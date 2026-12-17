@@ -540,7 +540,7 @@ List<KeybindingRule> defaultMonacoKeybindings({
   // Upstream registers these at `EditorContrib + 75`, above the core cursor
   // rules and the anchor cancel, so the same weight is used here.
   addWhen(
-    _c(EditorKey.space, ctrl: true, shift: true),
+    ctrlCmd(EditorKey.space, shift: true),
     'editor.action.triggerParameterHints',
     'editorTextFocus',
   );
@@ -583,6 +583,30 @@ List<KeybindingRule> defaultMonacoKeybindings({
     'editorTextFocus && parameterHintsVisible && '
         'parameterHintsMultipleSignatures',
     weight: 1175,
+  );
+
+  // Code actions (`contrib/codeAction/browser/codeActionCommands.ts`):
+  //   * editor.action.quickFix — CtrlCmd+. (textInputFocus; writable &&
+  //     hasCodeActionsProvider folded into the when)
+  //   * editor.action.refactor — CtrlCmd+Shift+R
+  //   * editor.action.organizeImports — Shift+Alt+O
+  //   * editor.action.sourceAction — no default keybinding upstream
+  const String codeActionsWhen =
+      'writable && editorHasCodeActionsProvider';
+  addWhen(
+    ctrlCmd(EditorKey.period),
+    'editor.action.quickFix',
+    codeActionsWhen,
+  );
+  addWhen(
+    _c(EditorKey.keyR, ctrl: true, shift: true),
+    'editor.action.refactor',
+    codeActionsWhen,
+  );
+  addWhen(
+    _c(EditorKey.keyO, shift: true, alt: true),
+    'editor.action.organizeImports',
+    codeActionsWhen,
   );
 
   // Linked editing (`contrib/linkedEditing/browser/linkedEditing.ts`):

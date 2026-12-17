@@ -26,6 +26,36 @@
 import '../textbuffer/document.dart';
 import '../textbuffer/position.dart';
 
+/// Upstream `AbstractGotoLineQuickAccessProvider.ZERO_BASED_OFFSET_STORAGE_KEY`
+/// and its application-scoped boolean storage.
+///
+/// The quick picker shows an `indexZero` toggle button while the input is in
+/// offset mode (`::...`). Toggling it persists `gotoLine.useZeroBasedOffset`
+/// so the next picker starts with the same mode. The standalone port has no
+/// storage service, so the preference lives on [GotoLinePreferences.instance]
+/// (an injectable singleton hosts can replace); [GotoLinePreferences.storageKey]
+/// is the upstream storage key a host adapter should persist.
+class GotoLinePreferences {
+  GotoLinePreferences({bool useZeroBasedOffset = false})
+    : _useZeroBasedOffset = useZeroBasedOffset;
+
+  /// Upstream storage key `gotoLine.useZeroBasedOffset`.
+  static const String storageKey = 'gotoLine.useZeroBasedOffset';
+
+  /// Application-wide default. Hosts that persist settings can pass their own
+  /// [GotoLinePreferences] to `SemiCodeEditor.gotoLinePreferences`.
+  static final GotoLinePreferences instance = GotoLinePreferences();
+
+  bool _useZeroBasedOffset;
+
+  bool get useZeroBasedOffset => _useZeroBasedOffset;
+
+  set useZeroBasedOffset(bool value) {
+    if (_useZeroBasedOffset == value) return;
+    _useZeroBasedOffset = value;
+  }
+}
+
 /// Result of parsing one goto-line input value.
 class GotoLineResult {
   const GotoLineResult({

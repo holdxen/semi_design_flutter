@@ -21,6 +21,7 @@ import 'package:semi_design_flutter/src/monaco/editor_view/editor_scroll_state.d
 import 'package:semi_design_flutter/src/monaco/editor_view/layers/content_decorations_layer.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/monaco_editor_view.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/semi_code_editor.dart';
+import 'package:semi_design_flutter/src/monaco/codicon/codicon_widget.dart';
 import 'package:semi_design_flutter/src/monaco/language/document_symbol.dart';
 import 'package:semi_design_flutter/src/monaco/language/language_features.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/document.dart';
@@ -93,6 +94,8 @@ _pump(
   required String text,
   required List<DocumentSymbol>? symbols,
   Position? caret,
+  String? openSymbolToSideDirection,
+  ValueChanged<DocumentSymbol>? onOpenSymbolToSide,
 }) async {
   final MonacoEditorController controller = MonacoEditorController(text: text);
   final DocumentSymbolService service = DocumentSymbolService();
@@ -115,6 +118,8 @@ _pump(
         focusNode: focus,
         documentSymbolService: service,
         scrollState: scroll,
+        openSymbolToSideDirection: openSymbolToSideDirection,
+        onOpenSymbolToSide: onOpenSymbolToSide,
       ),
     ),
   );
@@ -166,6 +171,13 @@ List<DocumentSymbol> _nestedSymbols() => <DocumentSymbol>[
   ),
   _symbol('topLevel', line: 9, kind: 'function', endColumn: 30),
 ];
+
+Future<Position?> _currentSelection(WidgetTester tester) async {
+  final MonacoEditorController controller = tester
+      .widget<SemiCodeEditor>(find.byType(SemiCodeEditor))
+      .controller!;
+  return controller.primarySelection.getPosition();
+}
 
 void main() {
   testWidgets(
@@ -394,6 +406,159 @@ void main() {
         env.controller.primarySelection,
         Selection.collapsed(const Position(1, 1)),
       );
+    },
+  );
+
+  testWidgets(
+    'shows a symbols (N) header, kind icons and grouped headers for :kind queries',
+    (WidgetTester tester) async {
+      await _pump(tester, text: _nestedText, symbols: _nestedSymbols());
+      await _openOutline(tester);
+      final Finder picker = find.byKey(_pickerKey);
+      // Flattened symbols: Foo, Foo › bar, Foo › baz, topLevel = 4.
+      expect(
+        find.descendant(of: picker, matching: find.text('symbols (4)')),
+        findsOneWidget,
+      );
+      // One `$(symbol-kind)` codicon per row (class/function/method/...).
+      expect(
+        find.descendant(of: picker, matching: find.byType(CodiconIcon)),
+        findsNWidgets(4),
+      );
+      // Rows are keyed by their flattened index.
+      expect(find.byKey(const ValueKey<String>('monaco-symbol-item-0')), findsOneWidget);
+      expect(find.byKey(const ValueKey<String>('monaco-symbol-item-3')), findsOneWidget);
+
+      // `:method` groups the two methods under `methods (2)` and hides the
+      // `symbols (N)` header (upstream `filterBySymbolKind` branch).
+      await _filter(tester, ':method');
+      expect(
+        find.descendant(of: picker, matching: find.text('methods (2)')),
+        findsOneWidget,
+      );
+      expect(find.text('symbols (4)'), findsNothing);
+      expect(_visibleLabels(tester), containsAll(<String>['Foo › bar', 'Foo › baz']));
+      expect(_visibleLabels(tester), isNot(contains('topLevel')));
+
+      // `:function` groups the single function.
+      await _filter(tester, ':function');
+      expect(
+        find.descendant(of: picker, matching: find.text('functions (1)')),
+        findsOneWidget,
+      );
+      expect(_visibleLabels(tester), contains('topLevel'));
+    },
+  );
+
+  testWidgets(
+    ':kind groups sort by the localized kind label (upstream compareByKindAndScore)',
+    (WidgetTester tester) async {
+      final List<DocumentSymbol> symbols = <DocumentSymbol>[
+        // Document order deliberately puts `enum` before `enumMember`; the
+        // localized group labels sort "enumeration members" before
+        // "enumerations" (space < 's'), reversing them.
+        _symbol('Zeta', line: 1, kind: 'enum'),
+        _symbol('Alpha', line: 2, kind: 'enumMember'),
+        _symbol('Beta', line: 3, kind: 'enum'),
+        _symbol('Gamma', line: 4, kind: 'enumMember'),
+      ];
+      final String text = 'Zeta\nAlpha\nBeta\nGamma';
+      await _pump(tester, text: text, symbols: symbols);
+      await _openOutline(tester);
+      await _filter(tester, ':enum');
+      final List<String> labels = _visibleLabels(tester);
+      // Group headers, then entries in score/document order within each group.
+      expect(labels, <String>[
+        'enumeration members (2)',
+        'Alpha',
+        'enumMember',
+        'Gamma',
+        'enumMember',
+        'enumerations (2)',
+        'Zeta',
+        'enum',
+        'Beta',
+        'enum',
+      ]);
+      // Enter accepts the first row (`Alpha`, line 2).
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      final Position? selection = await _currentSelection(tester);
+      expect(selection, const Position(2, 1));
+    },
+  );
+
+  testWidgets(
+    'side-by-side button opens the symbol via the host hook instead of navigating',
+    (WidgetTester tester) async {
+      final List<DocumentSymbol> opened = <DocumentSymbol>[];
+      final ({
+        MonacoEditorController controller,
+        FocusNode focus,
+        EditorScrollState scroll,
+      })
+      env = await _pump(
+        tester,
+        text: _nestedText,
+        symbols: _nestedSymbols(),
+        openSymbolToSideDirection: 'right',
+        onOpenSymbolToSide: opened.add,
+      );
+      await _openOutline(tester);
+      // One button per symbol row (4 symbols).
+      for (int i = 0; i < 4; i++) {
+        expect(
+          find.byKey(ValueKey<String>('monaco-symbol-side-by-side-$i')),
+          findsOneWidget,
+        );
+      }
+      await tester.tap(
+        find.byKey(const ValueKey<String>('monaco-symbol-side-by-side-1')),
+      );
+      await tester.pump();
+      expect(opened.map((DocumentSymbol s) => s.name), <String>['bar']);
+      expect(
+        find.byKey(_pickerKey),
+        findsNothing,
+        reason: 'triggering the side-by-side button closes the picker',
+      );
+      // The current editor selection did not move.
+      expect(
+        env.controller.primarySelection,
+        Selection.collapsed(const Position(1, 1)),
+      );
+    },
+  );
+
+  testWidgets(
+    'Ctrl/Cmd+Enter accepts in the background and keeps the picker open',
+    (WidgetTester tester) async {
+      final ({
+        MonacoEditorController controller,
+        FocusNode focus,
+        EditorScrollState scroll,
+      })
+      env = await _pump(tester, text: _nestedText, symbols: _nestedSymbols());
+      await _openOutline(tester);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      // Navigated to the first symbol (Foo, line 1) ...
+      expect(
+        env.controller.primarySelection,
+        Selection.collapsed(const Position(1, 1)),
+      );
+      // ... while the picker and filter focus remain (upstream
+      // `canAcceptInBackground` + `preserveFocus`).
+      expect(find.byKey(_pickerKey), findsOneWidget);
+      expect(
+        tester.widget<EditableText>(find.byKey(_filterKey)).focusNode.hasFocus,
+        isTrue,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(find.byKey(_pickerKey), findsNothing);
     },
   );
 }

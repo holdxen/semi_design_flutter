@@ -6661,7 +6661,12 @@ class _MonacoEditorController implements MonacoEditorController {
         final int otherLineNumber = up ? lineNumber - 1 : lineNumber + 1;
         final String otherLineText = _document.getLineContent(otherLineNumber);
         if (otherLineText.isEmpty) {
-          // Both lines are empty: upstream adds a no-op edit at (1, 1).
+          // Both lines are empty: upstream adds a no-op edit at (1, 1) and
+          // tracks the selection at the other line. Keep the no-op edit so the
+          // cursor-state computer still runs and the selection moves.
+          plan.edits.add(
+            const _EditPlan(start: 0, end: 0, text: '', caretBase: 0),
+          );
           logicalOps.add(LinesOperationOp(major, 0, 0));
           hasAnyOperation = true;
         } else {
@@ -6687,8 +6692,8 @@ class _MonacoEditorController implements MonacoEditorController {
           logicalOps.add(LinesOperationOp(major, insertOffset, insertOffset));
           logicalOps.add(LinesOperationOp(major, deleteStart, deleteEnd));
           hasAnyOperation = true;
-          s = Selection(otherLineNumber, 1, otherLineNumber, 1);
         }
+        s = Selection(otherLineNumber, 1, otherLineNumber, 1);
         plan.reversed = s.isReversed();
         plan.empty = s.startLineNumber == s.endLineNumber &&
             s.startColumn == s.endColumn;
@@ -6865,22 +6870,27 @@ class _MonacoEditorController implements MonacoEditorController {
         entry.plan,
     ];
 
-    // Track every surviving cursor (including edge cursors, which have no
-    // operations of their own but are still moved by the other cursors' edits)
-    // through the combined edit operations, like upstream `trackSelection`.
+    // Track every surviving cursor that produced edit operations through the
+    // combined edits, like upstream `trackSelection`. Cursors with no
+    // operations (moving past a document edge) are NOT tracked: upstream
+    // `CommandExecutor` returns `selectionsBefore[i]` for a command with no
+    // inverse edits, so an edge cursor keeps its original selection even when
+    // other cursors edit the document.
     final List<_MoveLinesCursorPlan> surviving = <_MoveLinesCursorPlan>[];
-    final List<TrackedRange> tracked = <TrackedRange>[];
+    final List<TrackedRange?> tracked = <TrackedRange?>[];
     for (int major = 0; major < cursorPlans.length; major++) {
       if (losers.contains(major)) continue;
       final _MoveLinesCursorPlan plan = cursorPlans[major];
       surviving.add(plan);
       tracked.add(
-        TrackedRange.forSelection(
-          start: plan.trackedStartOffset,
-          end: plan.trackedEndOffset,
-          empty: plan.empty,
-          atLineMaxColumn: plan.atLineMaxColumn,
-        ),
+        plan.skipped
+            ? null
+            : TrackedRange.forSelection(
+                start: plan.trackedStartOffset,
+                end: plan.trackedEndOffset,
+                empty: plan.empty,
+                atLineMaxColumn: plan.atLineMaxColumn,
+              ),
       );
     }
     int delta = 0;
@@ -6888,8 +6898,8 @@ class _MonacoEditorController implements MonacoEditorController {
       final int editStart = edit.start + delta;
       final int editEnd = edit.end + delta;
       final int textLength = edit.text.length;
-      for (final TrackedRange range in tracked) {
-        range.acceptEdit(
+      for (final TrackedRange? range in tracked) {
+        range?.acceptEdit(
           editStart: editStart,
           editEnd: editEnd,
           textLength: textLength,
@@ -6900,7 +6910,11 @@ class _MonacoEditorController implements MonacoEditorController {
     final List<({int anchor, int extent})> resultingOffsets =
         <({int anchor, int extent})>[];
     for (int i = 0; i < surviving.length; i++) {
-      final TrackedRange range = tracked[i];
+      final TrackedRange? range = tracked[i];
+      if (range == null) {
+        resultingOffsets.add((anchor: 0, extent: 0));
+        continue;
+      }
       resultingOffsets.add(
         surviving[i].reversed
             ? (anchor: range.end, extent: range.start)
@@ -6916,6 +6930,10 @@ class _MonacoEditorController implements MonacoEditorController {
         for (int i = 0; i < mapped.length; i++) {
           Selection selection = mapped[i];
           final _MoveLinesCursorPlan plan = surviving[i];
+          if (plan.skipped) {
+            adjusted.add(plan.originalSelection);
+            continue;
+          }
           if (plan.moveEndPositionDown) {
             selection = _setSelectionEndPosition(
               selection,

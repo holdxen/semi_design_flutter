@@ -6,8 +6,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:semi_design_flutter/src/monaco/controller/goto_line.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/editor_decoration.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/layers/content_decorations_layer.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_scroll_state.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/monaco_editor_view.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/semi_code_editor.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/position.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/selection.dart';
@@ -62,7 +66,24 @@ Future<void> _submit(WidgetTester tester) async {
   await tester.pump();
 }
 
+List<EditorDecoration> _lineDecorations(WidgetTester tester) {
+  final Finder finder = find.byKey(const ValueKey<String>('editor-underlays'));
+  if (finder.evaluate().isEmpty) return const <EditorDecoration>[];
+  final EditorLayerStackView stack = tester.widget<EditorLayerStackView>(
+    finder,
+  );
+  return <EditorDecoration>[
+    for (final EditorContentDecorationsLayer layer
+        in stack.layers.whereType<EditorContentDecorationsLayer>())
+      ...layer.decorations.where(
+        (EditorDecoration d) => d.kind == EditorDecorationKind.line,
+      ),
+  ];
+}
+
 void main() {
+  setUp(() => GotoLinePreferences.instance.useZeroBasedOffset = false);
+
   testWidgets(
     'Ctrl+G opens the bar pre-filled with the current line and previews it',
     (WidgetTester tester) async {
@@ -313,4 +334,93 @@ void main() {
     expect(_previewText(tester), '输入要转到的行号（1 至 80）。');
     expect(env.scroll.scrollTop, before);
   });
+
+  testWidgets(
+    '::offset offers the zero-based toggle and persists gotoLine.useZeroBasedOffset',
+    (WidgetTester tester) async {
+      expect(GotoLinePreferences.storageKey, 'gotoLine.useZeroBasedOffset');
+      expect(GotoLinePreferences.instance.useZeroBasedOffset, isFalse);
+      final ({
+        MonacoEditorController controller,
+        FocusNode focus,
+        EditorScrollState scroll,
+      })
+      env = await _pump(tester);
+      await _openGotoLine(tester);
+      await tester.enterText(find.byKey(_fieldKey), '::5');
+      await tester.pump();
+      // Offset 5 is 1-based by default -> 0-based offset 4 = line 2, col 1.
+      expect(_previewText(tester), '按 Enter 转到第 2 行第 1 列。');
+      final Finder toggle = find.byKey(
+        const ValueKey<String>('monaco-goto-line-zero-based-toggle'),
+      );
+      expect(toggle, findsOneWidget);
+      expect(find.text('0 基偏移：关'), findsOneWidget);
+
+      await tester.tap(toggle);
+      await tester.pump();
+      expect(GotoLinePreferences.instance.useZeroBasedOffset, isTrue);
+      // Offset 5 is now 0-based -> line 2, col 2.
+      expect(_previewText(tester), '按 Enter 转到第 2 行第 2 列。');
+      expect(find.text('0 基偏移：开'), findsOneWidget);
+      await _submit(tester);
+      expect(
+        env.controller.primarySelection,
+        Selection.collapsed(const Position(2, 2)),
+      );
+
+      // The preference persists for the next picker open (application storage).
+      await _openGotoLine(tester);
+      await tester.enterText(find.byKey(_fieldKey), '::1');
+      await tester.pump();
+      expect(find.text('0 基偏移：开'), findsOneWidget);
+      expect(_previewText(tester), '按 Enter 转到第 1 行第 2 列。');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+
+      // Line input never shows the offset toggle.
+      await _openGotoLine(tester);
+      await tester.enterText(find.byKey(_fieldKey), '2');
+      await tester.pump();
+      expect(toggle, findsNothing);
+    },
+  );
+
+  testWidgets(
+    'the preview highlights the target line and removes the decoration on cancel/invalid input',
+    (WidgetTester tester) async {
+      final ({
+        MonacoEditorController controller,
+        FocusNode focus,
+        EditorScrollState scroll,
+      })
+      env = await _pump(tester, text: 'one\ntwo\nthree');
+      expect(_lineDecorations(tester), isEmpty);
+      await _openGotoLine(tester);
+      await tester.enterText(find.byKey(_fieldKey), '2:2');
+      await tester.pump();
+      expect(_lineDecorations(tester), hasLength(1));
+      expect(_lineDecorations(tester).single.range.startLineNumber, 2);
+      expect(_lineDecorations(tester).single.range.endLineNumber, 2);
+
+      // Typing again updates the highlighted line.
+      await tester.enterText(find.byKey(_fieldKey), '3');
+      await tester.pump();
+      expect(_lineDecorations(tester).single.range.startLineNumber, 3);
+
+      // Invalid input clears the decoration.
+      await tester.enterText(find.byKey(_fieldKey), 'zzz');
+      await tester.pump();
+      expect(_lineDecorations(tester), isEmpty);
+
+      // A valid preview closed with Escape also clears it.
+      await tester.enterText(find.byKey(_fieldKey), '2');
+      await tester.pump();
+      expect(_lineDecorations(tester), hasLength(1));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(_lineDecorations(tester), isEmpty);
+      expect(env.controller.primarySelection, Selection.collapsed(const Position(1, 1)));
+    },
+  );
 }

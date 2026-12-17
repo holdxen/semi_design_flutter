@@ -51,6 +51,11 @@
 // `accessibilityVerbose` appends the navigation hint to the semantic label
 // (`diffEditor.accessibilityVerbose`).
 //
+// `diffWordWrap` is applied to the inner editors by `Monaco.createDiffEditor`
+// (and so wraps in `EditableDiffEditor`, whose panes are `SemiCodeEditor`s);
+// this read-only renderer draws fixed rows through `DiffPane` without a wrap
+// projection, so it does not visually wrap long lines yet.
+//
 // 1:1 reference: `DiffEditorWidget` + `DiffEditorViewModel` in
 // `src/vs/editor/browser/widget/diffEditor/`.
 
@@ -186,6 +191,12 @@ class SemiDiffEditor extends StatefulWidget {
   /// the hidden-lines overlay even when `isFullyRevealed` (the default variant
   /// removes the band once a run is fully revealed). Off by default so the
   /// default layout matches `variant: 'default'`.
+  ///
+  /// With the flag on, the band centre is a focusable disclosure button
+  /// (`role=button`, `aria-expanded`, label `Show N hidden lines` /
+  /// `Collapse unchanged lines`) that toggles on Enter/Space and keeps
+  /// keyboard focus across collapse/expand; breadcrumb items are focusable
+  /// `Go to {name}` buttons.
   final bool persistentCollapseControl;
 
   /// Shows the compact read-only navigation bar above the panes: change
@@ -374,7 +385,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
 
   @override
   void didChangeMetrics() {
-    final Duration now = SchedulerBinding.instance.currentFrameTimeStamp;
+    final Duration now = SchedulerBinding.instance.currentSystemFrameTimeStamp;
     final Duration? last = _lastWindowResizeStamp;
     if (last == null || now - last > const Duration(milliseconds: 200)) {
       _windowResizeEventCount = 0;
@@ -387,7 +398,8 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   void _recordWidth(double width) {
     double? smoothResizeStartWidth;
     if (_resizeLastWidth != null && width != _resizeLastWidth) {
-      final Duration now = SchedulerBinding.instance.currentFrameTimeStamp;
+      final Duration now =
+          SchedulerBinding.instance.currentSystemFrameTimeStamp;
       final Duration? lastChange = _lastWidthChangeStamp;
       if (lastChange != null &&
           now - lastChange > const Duration(milliseconds: 200) &&

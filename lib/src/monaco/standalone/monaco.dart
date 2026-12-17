@@ -442,7 +442,13 @@ class MonacoDiffEditor extends ChangeNotifier {
   }) {
     if (_disposed) return;
     if (options != null) _editorOptions = options;
-    if (diffOptions != null) _diffOptions = diffOptions;
+    if (diffOptions != null) {
+      _diffOptions = diffOptions;
+      // The simple-diff result depends on ignoreTrimWhitespace /
+      // maxComputationTime as well as the text; drop the cache.
+      _cachedSimpleOriginal = null;
+      _cachedSimpleModified = null;
+    }
     _applyControllerOptions();
     layoutController.updateOptions(_diffOptions);
     _syncSimpleDiff(notify: true);

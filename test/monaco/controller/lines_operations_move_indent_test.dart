@@ -336,6 +336,18 @@ void main() {
       c.dispose();
     });
 
+    test('built-in javascript configuration honours indentationRules', () {
+      final MonacoEditorController c = editor(
+        'function f() {\n    const a = 1;\n}',
+        languageId: 'javascript',
+        selections: <Selection>[caret(2, 1)],
+      );
+      c.executeCommand('editor.action.moveLinesUpAction');
+      expect(c.value, 'const a = 1;\nfunction f() {\n}');
+      expectSelections(c, <Selection>[caret(1, 1)]);
+      c.dispose();
+    });
+
     test('auto-indented move is one undo step', () {
       const LanguageConfiguration config = LanguageConfiguration(
         indentationRules: IndentationRules(

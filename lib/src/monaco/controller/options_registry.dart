@@ -107,7 +107,7 @@ const List<MonacoOptionSpec> monacoOptionSpecs = <MonacoOptionSpec>[
   MonacoOptionSpec(key: "inDiffEditor", type: "boolean", defaultValue: false, status: MonacoOptionStatus.explicitException, note: "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"),
   MonacoOptionSpec(key: "inertialScroll", type: "boolean", defaultValue: false, status: MonacoOptionStatus.explicitException, note: "惯性滚动未实现；仅存值。"),
   MonacoOptionSpec(key: "letterSpacing", type: "integer", defaultValue: 0, min: -5, max: 20, status: MonacoOptionStatus.implemented),
-  MonacoOptionSpec(key: "lightbulb", type: "object", defaultValue: const <String, Object?>{"enabled": "onCode"}, status: MonacoOptionStatus.explicitException, note: "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"),
+  MonacoOptionSpec(key: "lightbulb", type: "object", defaultValue: const <String, Object?>{"enabled": "onCode"}, status: MonacoOptionStatus.partial, note: "lightbulb.enabled (off/on/onCode) 已接入自动显示；AI 灯图标与 gutter 变体未实现。"),
   MonacoOptionSpec(key: "lineDecorationsWidth", type: "integer", defaultValue: 10, min: 0, status: MonacoOptionStatus.explicitException, note: "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"),
   MonacoOptionSpec(key: "lineHeight", type: "integer", defaultValue: 0, min: 0, max: 150, status: MonacoOptionStatus.implemented),
   MonacoOptionSpec(key: "lineNumbers", type: "object", defaultValue: const <String, Object?>{"renderType": 1, "renderFn": null}, status: MonacoOptionStatus.partial, note: "on/off is wired; relative, interval and render-function modes remain incomplete."),

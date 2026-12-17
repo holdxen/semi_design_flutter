@@ -185,4 +185,16 @@ void main() {
     expect(visibleColumnFromColumn('中a', 2, 4), 2);
     expect(columnFromVisibleColumn('中a', 2, 4), 2);
   });
+
+  test('GotoLinePreferences mirrors the upstream storage key and toggle', () {
+    expect(GotoLinePreferences.storageKey, 'gotoLine.useZeroBasedOffset');
+    final GotoLinePreferences preferences = GotoLinePreferences();
+    expect(preferences.useZeroBasedOffset, isFalse);
+    preferences.useZeroBasedOffset = true;
+    expect(preferences.useZeroBasedOffset, isTrue);
+    preferences.useZeroBasedOffset = true;
+    expect(preferences.useZeroBasedOffset, isTrue);
+    preferences.useZeroBasedOffset = false;
+    expect(preferences.useZeroBasedOffset, isFalse);
+  });
 }

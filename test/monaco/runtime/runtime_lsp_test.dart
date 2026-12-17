@@ -643,6 +643,105 @@ void main() {
       expect(it.handle.binding.registrationCount, 8);
     });
 
+    test('without a language filter, language switch reopens the same URI '
+        'under the new language', () async {
+      final _LspFixture it = _LspFixture(languageIds: null);
+      addTearDown(it.dispose);
+      final MonacoEditorController controller = it.create(
+        text: dartSource,
+        documentName: 'one.dart',
+      );
+      await it.runtime.startLsp();
+      await pumpLsp();
+      await waitFor(
+        () => it.handle.binding.isRegistered,
+        description: 'LSP providers register for dart',
+      );
+      expect(it.handle.binding.registeredLanguages, <String>['dart']);
+      expect(it.handle.binding.registrationCount, 8);
+      expect(it.handle.trackedUris, <String>[oneDartUri]);
+
+      // The document stays tracked and the synchronizer follows upstream:
+      // didClose under the old language, then didOpen under the new language.
+      controller.languageId = 'json';
+      await waitFor(
+        () =>
+            it.handle.binding.registeredLanguages.length == 1 &&
+            it.handle.binding.registeredLanguages.single == 'json',
+        description: 'LSP providers move from dart to json',
+      );
+      expect(it.handle.trackedUris, <String>[oneDartUri]);
+      expect(
+        it.handle.client.documents.entryForUri(oneDartUri)!.languageId,
+        'json',
+      );
+      await waitFor(
+        () =>
+            it.server.notificationsFor('textDocument/didClose').length == 1 &&
+            it.server.notificationsFor('textDocument/didOpen').length == 2,
+        description: 'language switch sends didClose + didOpen',
+      );
+      expect(
+        it.server
+            .notificationsFor('textDocument/didClose')
+            .single
+            .paramsMap!['textDocument'],
+        <String, Object?>{'uri': oneDartUri},
+      );
+      expect(
+        it.server
+            .notificationsFor('textDocument/didOpen')
+            .last
+            .paramsMap!['textDocument'],
+        <String, Object?>{
+          'uri': oneDartUri,
+          'languageId': 'json',
+          'version': controller.model.getVersionId(),
+          'text': dartSource,
+        },
+      );
+      expect(it.handle.binding.registrationCount, 8);
+      // LSP and builtin JSON providers now coexist for json; hover merges the
+      // LSP provider first.
+      expect(
+        it.runtime.services.hover.registry.providersFor('json'),
+        hasLength(2),
+      );
+      final MonacoHover? hover = await it.runtime.services.hover.provideHover(
+        controller: controller,
+        position: const Position(1, 7),
+      );
+      expect(hover, isNotNull);
+      expect(hover!.contents, startsWith('**void** main()'));
+
+      controller.languageId = 'dart';
+      await waitFor(
+        () =>
+            it.handle.binding.registeredLanguages.length == 1 &&
+            it.handle.binding.registeredLanguages.single == 'dart',
+        description: 'LSP providers move back to dart',
+      );
+      await waitFor(
+        () =>
+            it.server.notificationsFor('textDocument/didClose').length == 2 &&
+            it.server.notificationsFor('textDocument/didOpen').length == 3,
+        description: 'switching back sends didClose + didOpen again',
+      );
+      expect(
+        it.server
+            .notificationsFor('textDocument/didOpen')
+            .last
+            .paramsMap!['textDocument'],
+        <String, Object?>{
+          'uri': oneDartUri,
+          'languageId': 'dart',
+          'version': controller.model.getVersionId(),
+          'text': dartSource,
+        },
+      );
+      expect(it.handle.binding.registrationCount, 8);
+    });
+
     test('detach sends didClose and clears markers; dispose shuts down the '
         'owned client and unregisters everything', () async {
       final _LspFixture it = _LspFixture(languageIds: <String>{'dart'});

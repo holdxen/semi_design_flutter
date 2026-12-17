@@ -44,6 +44,7 @@ enum EditorKey {
   keyN,
   keyO,
   keyP,
+  keyR,
   keyT,
   keyV,
   keyX,

@@ -257,17 +257,17 @@
       "key": "codeLensFontFamily",
       "type": "string",
       "default": "",
-      "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
-      "coveredBy": "—（显式例外，无需行为测试）"
+      "status": "implemented",
+      "note": "接入 CodeLens 行文本字体；空串回退 editor.fontFamily。",
+      "coveredBy": "test/monaco/editor_view/code_lens_widget_test.dart"
     },
     {
       "key": "codeLensFontSize",
       "type": "integer",
       "default": 0,
-      "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
-      "coveredBy": "—（显式例外，无需行为测试）"
+      "status": "implemented",
+      "note": "接入 CodeLens 行高/字号；<5 时按 Upstream 回退为 90% fontSize。",
+      "coveredBy": "test/monaco/editor_view/code_lens_widget_test.dart"
     },
     {
       "key": "colorDecorators",
@@ -320,9 +320,9 @@
       "key": "contextmenu",
       "type": "boolean",
       "default": true,
-      "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
-      "coveredBy": "—（显式例外，无需行为测试）"
+      "status": "implemented",
+      "note": "接入右键/Shift+F10/ContextMenu 菜单开关（_contextMenuEnabled）。",
+      "coveredBy": "test/monaco/editor_view/contextmenu_upstream_test.dart"
     },
     {
       "key": "copyWithSyntaxHighlighting",
@@ -801,9 +801,9 @@
       "default": {
         "enabled": "onCode"
       },
-      "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
-      "coveredBy": "—（显式例外，无需行为测试）"
+      "status": "partial",
+      "note": "lightbulb.enabled (off/on/onCode) 已接入自动显示；AI 灯图标与 gutter 变体未实现。",
+      "coveredBy": "test/monaco/editor_view/code_action_upstream_test.dart"
     },
     {
       "key": "lineDecorationsWidth",

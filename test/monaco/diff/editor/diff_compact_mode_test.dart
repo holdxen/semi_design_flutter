@@ -94,6 +94,23 @@ List<String> _compactModified() => <String>[
   ],
 ];
 
+/// One symbol starting inside the hidden modified range [5, 37).
+class _FakeBreadcrumbs implements DiffEditorBreadcrumbsSource {
+  @override
+  List<DiffBreadcrumbItem> getBreadcrumbItems(
+    LineRange startRange,
+  ) => const <DiffBreadcrumbItem>[
+    DiffBreadcrumbItem(name: 'method bar', startLineNumber: 25, kind: 'method'),
+  ];
+
+  @override
+  List<DiffBreadcrumbItem> getAt(int lineNumber) =>
+      const <DiffBreadcrumbItem>[];
+
+  @override
+  void dispose() {}
+}
+
 void main() {
   setUp(() {
     clearFontMeasurementCache();
@@ -489,8 +506,13 @@ void main() {
         ),
       );
       await tester.pump();
+      // The root semantic label is merged with the navigation bar text
+      // (`差异 0/1`), so compare the first line.
       expect(
-        _semanticsOf(tester, find.byType(SemiDiffEditor)).label,
+        _semanticsOf(
+          tester,
+          find.byType(SemiDiffEditor),
+        ).label.split('\n').first,
         'Compare',
       );
 
@@ -506,7 +528,10 @@ void main() {
       );
       await tester.pump();
       expect(
-        _semanticsOf(tester, find.byType(SemiDiffEditor)).label,
+        _semanticsOf(
+          tester,
+          find.byType(SemiDiffEditor),
+        ).label.split('\n').first,
         'Compare use Alt+F1 to open the accessibility help.',
       );
       handle.dispose();
@@ -644,7 +669,6 @@ void main() {
       'SemiDiffEditor: focusable toggle, aria-expanded and retained focus',
       (WidgetTester tester) async {
         final SemanticsHandle handle = tester.ensureSemantics();
-        addTearDown(handle.dispose);
 
         await tester.pumpWidget(
           _host(
@@ -722,6 +746,7 @@ void main() {
         await tester.pump();
         expect(find.text('Collapse unchanged lines'), findsNWidgets(2));
         expect(node.hasFocus, isTrue);
+        handle.dispose();
         expect(tester.takeException(), isNull);
       },
     );
@@ -730,7 +755,6 @@ void main() {
       'EditableDiff: focusable toggle, aria-expanded and retained focus',
       (WidgetTester tester) async {
         final SemanticsHandle handle = tester.ensureSemantics();
-        addTearDown(handle.dispose);
         final MonacoEditorController original = MonacoEditorController(
           text: _original40().join('\n'),
         );
@@ -800,6 +824,58 @@ void main() {
           ).flagsCollection.isExpanded,
           Tristate.isFalse,
         );
+        handle.dispose();
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'compact disclosure breadcrumbs are focusable buttons (Enter reveals)',
+      (WidgetTester tester) async {
+        final SemanticsHandle handle = tester.ensureSemantics();
+        await tester.pumpWidget(
+          _host(
+            SemiDiffEditor(
+              originalText: _original40().join('\n'),
+              modifiedText: _modified40().join('\n'),
+              hideUnchangedRegions: true,
+              persistentCollapseControl: true,
+              useInlineViewWhenSpaceIsLimited: false,
+              breadcrumbsSource: _FakeBreadcrumbs(),
+            ),
+            width: 800,
+            height: 900,
+          ),
+        );
+        await tester.pump();
+        expect(find.text('32 hidden lines'), findsNWidgets(2));
+        expect(find.text('method bar'), findsNWidgets(2));
+
+        // Upstream compact variant: `aria-label="Go to {name}"`, role button.
+        final SemanticsData data = _semanticsOf(
+          tester,
+          find.text('method bar').first,
+        );
+        expect(data.label, 'Go to method bar');
+        expect(data.flagsCollection.isButton, isTrue);
+
+        // Enter on the focused breadcrumb reveals from the bottom
+        // (`showModifiedLine` with `RevealPreference.FromBottom`): the hidden
+        // window shrinks from 32 to 20 lines (lines up to the target shown).
+        final Focus breadcrumb = tester.widget<Focus>(
+          find.byKey(
+            const ValueKey<String>('diff-breadcrumb-focus-original-1-0'),
+          ),
+        );
+        breadcrumb.focusNode!.requestFocus();
+        await tester.pump();
+        expect(breadcrumb.focusNode!.hasFocus, isTrue);
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        await tester.pump();
+        expect(find.text('20 hidden lines'), findsNWidgets(2));
+        expect(find.text('32 hidden lines'), findsNothing);
+        handle.dispose();
         expect(tester.takeException(), isNull);
       },
     );

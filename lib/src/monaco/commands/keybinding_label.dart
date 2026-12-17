@@ -140,6 +140,8 @@ String _keyLabel(EditorKey key) {
       return 'O';
     case EditorKey.keyP:
       return 'P';
+    case EditorKey.keyR:
+      return 'R';
     case EditorKey.keyT:
       return 'T';
     case EditorKey.keyU:

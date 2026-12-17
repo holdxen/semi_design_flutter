@@ -170,6 +170,20 @@ const LanguageConfiguration _jsonConfiguration = LanguageConfiguration(
     CharacterPair('[', ']'),
     CharacterPair('"', '"'),
   ],
+  // `extensions/json/language-configuration.json`.
+  indentationRules: IndentationRules(
+    increaseIndentPattern:
+        r'({+(?=((\\.|[^"\\])*"(\\.|[^"\\])*")*[^"}]*)$)|(\[+(?=((\\.|[^"\\])*"(\\.|[^"\\])*")*[^"\]]*)$)',
+    decreaseIndentPattern: r'^\s*[}\]]' r',?\s*$',
+  ),
+  onEnterRules: <OnEnterRule>[
+    OnEnterRule(
+      afterPattern: r'^\s*//\s*\S|\s//\s+\S',
+      beforePattern: r'^(?!\s*$)',
+      action: OnEnterAction.none,
+      appendText: '// ',
+    ),
+  ],
 );
 
 const LanguageConfiguration _javascriptConfiguration = LanguageConfiguration(
@@ -190,9 +204,15 @@ const LanguageConfiguration _javascriptConfiguration = LanguageConfiguration(
     CharacterPair('"', '"'),
     CharacterPair('`', '`'),
   ],
+  // `extensions/typescript-basics/language-configuration.json` (shared with
+  // `javascript-language-configuration.json`).
   indentationRules: IndentationRules(
-    increaseIndentPattern: r'^.*\{[^}]*$',
-    decreaseIndentPattern: r'^\s*\}',
+    increaseIndentPattern: r'^.*(\{[^}]*|\([^)]*|\[[^\]]*)$',
+    decreaseIndentPattern: r'^\s*[}\]\).*$',
+    indentNextLinePattern:
+        r'^((.*=>\s*)|((.*[^\w]+|\s*)((if|while|for)\s*\(.*\)\s*|else\s*)))$',
+    unIndentedLinePattern:
+        r'^(\t|[ ])*[ ]\*[^/]*\*/\s*$|^(\t|[ ])*[ ]\*/\s*$|^(\t|[ ])*\*([ ]([^\*]|\*(?!/))*)?$',
   ),
 );
 

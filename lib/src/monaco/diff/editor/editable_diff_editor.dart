@@ -131,6 +131,10 @@ class EditableDiffEditor extends StatefulWidget {
   /// Mirrors `SemiDiffEditor.persistentCollapseControl` / upstream's
   /// `variant: 'compact'` disclosure toggle. Off by default: the default
   /// variant removes the band once a run is fully revealed.
+  ///
+  /// When on, the band centre is a focusable disclosure button with
+  /// `aria-expanded` that toggles on Enter/Space and keeps keyboard focus;
+  /// breadcrumb items are focusable `Go to {name}` buttons.
   final bool persistentCollapseControl;
 
   @override
@@ -1183,6 +1187,9 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
       child: Semantics(
         button: true,
         label: 'Go to ${item.name}',
+        excludeSemantics: true,
+        onTap: () =>
+            _revealBreadcrumb(region, item, originalSide: originalSide),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 2),
           child: Row(
@@ -1201,6 +1208,9 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
     // Enter/Space.
     final FocusNode node = _breadcrumbFocusNode(side, region.id, index);
     return Focus(
+      key: ValueKey<String>(
+        'editable-diff-breadcrumb-focus-$side-$keyLine-$index',
+      ),
       focusNode: node,
       onKeyEvent: (FocusNode focusNode, KeyEvent event) {
         if (event is! KeyDownEvent) return KeyEventResult.ignored;

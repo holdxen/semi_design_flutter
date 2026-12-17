@@ -38,6 +38,7 @@ import '../commands/context_key_service.dart';
 import '../commands/default_keybindings.dart';
 import '../commands/keybinding.dart';
 import '../commands/keybinding_label.dart';
+import '../codicon/codicon_widget.dart';
 import '../controller/cursor_movement.dart';
 import '../controller/editor_options.dart';
 import '../controller/floating_menu.dart';
@@ -129,6 +130,7 @@ class SemiCodeEditor extends StatefulWidget {
     this.focusNode,
     this.autofocus = false,
     this.scrollState,
+    this.gotoLinePreferences,
     this.lineHeights,
     this.lineHeightDecorations = const <EditorLineHeightDecoration>[],
     this.viewZoneController,
@@ -148,6 +150,8 @@ class SemiCodeEditor extends StatefulWidget {
     this.completionService,
     this.signatureHelpService,
     this.documentSymbolService,
+    this.openSymbolToSideDirection,
+    this.onOpenSymbolToSide,
     this.definitionService,
     this.referenceService,
     this.codeActionService,
@@ -157,6 +161,8 @@ class SemiCodeEditor extends StatefulWidget {
     this.inlineCompletionService,
     this.documentLinkService,
     this.onOpenLink,
+    this.onShare,
+    this.onCopyAsHtml,
     this.inlayHintService,
     this.documentColorService,
     this.colorPickerHost,
@@ -202,6 +208,11 @@ class SemiCodeEditor extends StatefulWidget {
   final FocusNode? focusNode;
   final bool autofocus;
   final EditorScrollState? scrollState;
+
+  /// Application-scoped goto-line preferences (upstream
+  /// `gotoLine.useZeroBasedOffset` storage). Defaults to
+  /// [GotoLinePreferences.instance].
+  final GotoLinePreferences? gotoLinePreferences;
 
   /// Optional custom row heights (WP3 P2), expressed in model space.
   ///
@@ -291,6 +302,18 @@ class SemiCodeEditor extends StatefulWidget {
   /// Optional document-symbol service; Ctrl/Cmd+Shift+O opens a symbol picker (M9).
   final DocumentSymbolService? documentSymbolService;
 
+  /// Quick-outline side-by-side direction (`'right'` or `'down'`) mirroring
+  /// upstream `openSideBySideDirection`. When set together with
+  /// [onOpenSymbolToSide], every symbol row gets an "Open to the Side/Bottom"
+  /// button; activating it calls [onOpenSymbolToSide] instead of navigating in
+  /// place.
+  final String? openSymbolToSideDirection;
+
+  /// Host hook invoked by the quick-outline side-by-side button. The host opens
+  /// [symbol]'s selection range in another pane; the picker closes without
+  /// moving the current editor's selection.
+  final ValueChanged<DocumentSymbol>? onOpenSymbolToSide;
+
   /// Optional definition service; F12 opens a definition picker (M9).
   final DefinitionService? definitionService;
 
@@ -318,6 +341,16 @@ class SemiCodeEditor extends StatefulWidget {
 
   /// Called when a link is Ctrl/Cmd+clicked (M10).
   final ValueChanged<String>? onOpenLink;
+
+  /// Context-menu "Share…" hook. When supplied, the menu offers a Share item
+  /// that receives the selected text (or the whole document when the selection
+  /// is empty). Upstream gets this from workbench share contributions.
+  final ValueChanged<String>? onShare;
+
+  /// Context-menu "Copy As → HTML" hook. When supplied, the menu offers a
+  /// "Copy as HTML" item that receives the selected text (or the whole
+  /// document); the host writes the syntax-highlighted clipboard payload.
+  final ValueChanged<String>? onCopyAsHtml;
 
   /// Optional inlay-hint service; hints are drawn inline (M10).
   final InlayHintService? inlayHintService;
@@ -524,8 +557,14 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   bool _codeActionPickerVisible = false;
   List<CodeAction> _codeActions = const <CodeAction>[];
   int _codeActionIndex = 0;
+  int _codeActionPreviewIndex = -1;
   int _codeActionRequest = 0;
   CancellationTokenSource? _codeActionToken;
+  Timer? _lightbulbTimer;
+  CancellationTokenSource? _lightbulbToken;
+  int _lightbulbRequest = 0;
+  bool _lightbulbVisible = false;
+  List<CodeAction> _lightbulbActions = const <CodeAction>[];
   bool _renameVisible = false;
   final TextEditingController _renameController = TextEditingController();
   final FocusNode _renameFocus = FocusNode();
@@ -697,6 +736,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
 
   MonacoEditorOptions get _options => _controller.options;
 
+  GotoLinePreferences get _gotoLinePreferences =>
+      widget.gotoLinePreferences ?? GotoLinePreferences.instance;
+
   SemiCodeTheme get _theme =>
       widget.theme ?? MonacoThemes.currentTheme.semiTheme;
 
@@ -827,6 +869,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _lastCodeLensEnabled = _options.codeLens;
     _subscribeCodeLensProviderChanges();
     _subscribeDocumentLinkProviderChanges();
+    _scheduleLightbulb();
     _createInputBridge();
     _createFindController();
     _markerService.addListener(_onMarkersChanged);
@@ -899,8 +942,18 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
           return KeyEventResult.handled;
         }
         if (event.logicalKey == LogicalKeyboardKey.enter) {
+          final Set<LogicalKeyboardKey> pressed =
+              HardwareKeyboard.instance.logicalKeysPressed;
+          final bool background =
+              pressed.contains(LogicalKeyboardKey.controlLeft) ||
+              pressed.contains(LogicalKeyboardKey.controlRight) ||
+              pressed.contains(LogicalKeyboardKey.metaLeft) ||
+              pressed.contains(LogicalKeyboardKey.metaRight);
+          // Ctrl/Cmd+Enter accepts in the background: navigate while keeping
+          // the picker open and the filter focused.
           _acceptSymbol(
             visible[_symbolIndex.clamp(0, visible.length - 1)].symbol,
+            inBackground: background,
           );
           return KeyEventResult.handled;
         }
@@ -1121,6 +1174,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     if (!identical(oldWidget.documentLinkService, widget.documentLinkService)) {
       _subscribeDocumentLinkProviderChanges();
       _scheduleDocumentLinks();
+    }
+    if (!identical(oldWidget.codeActionService, widget.codeActionService)) {
+      _scheduleLightbulb();
     }
 
     if (!identical(oldWidget.focusNode, widget.focusNode)) {
@@ -1343,6 +1399,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _signatureToken = null;
     _codeActionToken?.cancel();
     _codeActionToken = null;
+    _lightbulbTimer?.cancel();
+    _lightbulbToken?.cancel();
+    _lightbulbToken = null;
     _snippetSession?.dispose();
     _markerService.removeListener(_onMarkersChanged);
     for (final InlineProgressManager manager
@@ -1705,6 +1764,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     } else if (_hadFocus && mounted) {
       unawaited(_controller.refreshWordHighlights());
     }
+    // Upstream `LightBulbWidget.update`: the bulb hides while the editor has no
+    // text focus and re-evaluates when focus returns.
+    _scheduleLightbulb();
     widget.onFocusChanged?.call(_hadFocus);
     // Context-key driven overlays (the floating menu's default actions use
     // `editorTextFocus`) re-evaluate when focus enters or leaves the editor.
@@ -1920,6 +1982,15 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     }
     if (change.content || change.language || change.options) {
       _scheduleUnicodeHighlights();
+    }
+    // `CodeActionOracle`: cursor moves, content/language changes and option
+    // changes re-evaluate the lightbulb after a 250 ms debounce.
+    if (change.content ||
+        change.selection ||
+        change.language ||
+        change.options ||
+        change.model) {
+      _scheduleLightbulb();
     }
     if (change.content ||
         change.options ||
@@ -2415,6 +2486,33 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         decorations.add(
           EditorDecoration.line(
             range: active.range,
+            color: _theme.color(
+              'editor.rangeHighlightBackground',
+              fallback: const Color(0x33F2D8A1),
+            ),
+          ),
+        );
+      }
+    }
+    // `gotoLineQuickAccess.ts` `addDecorations`: while the goto-line picker is
+    // open, the target line is highlighted with a whole-line `rangeHighlight`
+    // decoration (and an overview-ruler mark upstream).
+    if (_gotoLineVisible) {
+      final GotoLineResult gotoResult = _parseGotoLineText(
+        _gotoLineController.text,
+      );
+      final int? targetLine = gotoResult.lineNumber;
+      if (targetLine != null &&
+          targetLine >= 1 &&
+          targetLine <= _controller.model.getLineCount()) {
+        decorations.add(
+          EditorDecoration.line(
+            range: Range(
+              targetLine,
+              1,
+              targetLine,
+              _controller.model.getLineMaxColumn(targetLine),
+            ),
             color: _theme.color(
               'editor.rangeHighlightBackground',
               fallback: const Color(0x33F2D8A1),
@@ -3086,6 +3184,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     final bool hasDefinitionProvider =
         widget.definitionService?.registry.hasProvidersFor(languageId) ??
         false;
+    final bool hasReferenceProvider =
+        widget.referenceService?.registry.hasProvidersFor(languageId) ?? false;
     final bool hasRenameProvider =
         widget.renameService != null && _controller.hasRenameProvider;
     final bool hasCodeActionProvider =
@@ -3094,6 +3194,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     final bool hasFormatting =
         _controller.isCommandRegistered('editor.action.formatDocument') &&
         _controller.hasDocumentFormattingProvider;
+    final String selected = _selectedText();
+    final String selectedOrAll = selected.isEmpty
+        ? _controller.value
+        : selected;
     // Upstream `ContextMenuController._getMenuActions` reads `MenuId.EditorContext`
     // and drops items whose `when` clause fails. The relevant predicates are:
     // `hasDefinitionProvider`, `writable && hasRenameProvider`,
@@ -3136,6 +3240,25 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         onTap: () =>
             _controller.executeCommand('editor.action.clipboardPasteAction'),
       ),
+      // Copy As / Share submenus (`MenuId.EditorContextCopy` /
+      // `EditorContextShare`): upstream fills them from workbench/extension
+      // contributions; the standalone port exposes plain-text copy and the
+      // host hooks for syntax-highlighted HTML and share.
+      (
+        label: '复制为纯文本',
+        shortcut: null,
+        enabled: true,
+        onTap: () => _controller.executeCommand(
+          'editor.action.clipboardCopyAction',
+        ),
+      ),
+      if (widget.onCopyAsHtml != null)
+        (
+          label: '复制为 HTML',
+          shortcut: null,
+          enabled: true,
+          onTap: () => widget.onCopyAsHtml!(selectedOrAll),
+        ),
       (
         label: '全选',
         shortcut: 'Ctrl+A',
@@ -3148,6 +3271,23 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
           shortcut: 'F12',
           enabled: true,
           onTap: () => unawaited(_openDefinitionPicker()),
+        ),
+      // `MenuId.EditorContextPeek` submenu (gotoSymbol/goToCommands.ts).
+      if (hasDefinitionProvider)
+        (
+          label: '速览定义',
+          shortcut: 'Alt+F12',
+          enabled: true,
+          // Peek always opens the preview list, even for a single target
+          // (upstream `openInPeek`).
+          onTap: () => unawaited(_openDefinitionPicker(forcePicker: true)),
+        ),
+      if (hasReferenceProvider)
+        (
+          label: '速览引用',
+          shortcut: 'Shift+Alt+F12',
+          enabled: true,
+          onTap: () => unawaited(_openReferencePicker(forcePicker: true)),
         ),
       if (hasRenameProvider)
         (
@@ -3176,6 +3316,22 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
             ),
           ),
         ),
+      // `RefactorAction` context-menu entry (`editor.action.refactor`,
+      // `CodeActionKind.Refactor`).
+      if (!readOnly && hasCodeActionProvider)
+        (
+          label: '重构…',
+          shortcut: 'Ctrl+Shift+R',
+          enabled: true,
+          onTap: () => unawaited(_openCodeActionPicker(onlyKind: 'refactor')),
+        ),
+      if (!readOnly && hasCodeActionProvider)
+        (
+          label: '组织导入',
+          shortcut: 'Shift+Alt+O',
+          enabled: true,
+          onTap: () => unawaited(_organizeImports()),
+        ),
       if (!readOnly && _controller.isCommandRegistered('editor.action.selectHighlights'))
         (
           label: '更改所有匹配项',
@@ -3184,6 +3340,13 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
           onTap: () => _controller.executeCommand(
             'editor.action.selectHighlights',
           ),
+        ),
+      if (widget.onShare != null)
+        (
+          label: '分享…',
+          shortcut: null,
+          enabled: true,
+          onTap: () => widget.onShare!(selectedOrAll),
         ),
       (
         label: _commandTitle(
@@ -3265,7 +3428,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     // inside the editor viewport; upstream's context view scrolls when it
     // cannot fit, so the port scrolls the item column instead of clipping the
     // trailing actions.
-    final double menuMaxHeight = math.max(56, _scroll.viewportHeight - 8);
+    // 10 = 2px border + 8px viewport margin reserved for the scrollable child.
+    final double menuMaxHeight = math.max(56, _scroll.viewportHeight - 10);
     return Material(
       color: _menuBackground,
       elevation: 4,
@@ -3303,10 +3467,15 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     if (position == null) return const SizedBox.shrink();
     final double viewportWidth = _scroll.viewportWidth;
     final double viewportHeight = _scroll.viewportHeight;
-    final double menuHeight = math.min(
-      _contextMenuItems().length * 28.0 + 10,
-      math.max(56, viewportHeight - 8),
-    );
+    final int itemCount = _contextMenuItems().length;
+    // Divider lines sit above item 2 and item 5 (`_buildContextMenu`).
+    final double naturalHeight =
+        itemCount * 28.0 +
+        (itemCount > 2 ? 1.0 : 0.0) +
+        (itemCount > 5 ? 1.0 : 0.0);
+    // The constrained scrollable child plus the 1px border on each side.
+    final double menuHeight =
+        math.min(naturalHeight, math.max(56, viewportHeight - 10)) + 2;
     final double left = position.dx.clamp(0, math.max(0, viewportWidth - 196));
     final double top = position.dy.clamp(
       0,
@@ -3627,6 +3796,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     final bool hasSignatureHelpProvider =
         widget.signatureHelpService?.registry.hasProvidersFor(languageId) ??
         false;
+    final bool hasCodeActionsProvider =
+        widget.codeActionService?.registry.hasProvidersFor(languageId) ?? false;
     final bool hintsVisible = _signatureHelp != null;
     final bool multipleSignatures =
         hintsVisible && _signatureHelp!.signatures.length > 1;
@@ -3636,6 +3807,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       'hasCodeLensProvider': hasCodeLensProvider,
       'editorHasSignatureHelpProvider': hasSignatureHelpProvider,
       'hasSignatureHelpProvider': hasSignatureHelpProvider,
+      'editorHasCodeActionsProvider': hasCodeActionsProvider,
+      'hasCodeActionsProvider': hasCodeActionsProvider,
       // `contrib/parameterHints/browser/provideSignatureHelp.ts` `Context`.
       'parameterHintsVisible': hintsVisible,
       'parameterHintsMultipleSignatures': multipleSignatures,
@@ -3912,6 +4085,23 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         return true;
       case MonacoQuickAccessCommands.showNextParameterHint:
         _cycleSignature(1);
+        return true;
+      case MonacoQuickAccessCommands.quickFix:
+        unawaited(_openCodeActionPicker());
+        return true;
+      case MonacoQuickAccessCommands.refactor:
+        unawaited(_openCodeActionPicker(onlyKind: 'refactor'));
+        return true;
+      case MonacoQuickAccessCommands.sourceAction:
+        unawaited(
+          _openCodeActionPicker(
+            onlyKind: 'source',
+            includeSourceActions: true,
+          ),
+        );
+        return true;
+      case MonacoQuickAccessCommands.organizeImports:
+        unawaited(_organizeImports());
         return true;
       default:
         return false;
@@ -4262,6 +4452,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       _controller.model,
       value,
       tabSize: _controller.tabSize,
+      useZeroBasedOffset: _gotoLinePreferences.useZeroBasedOffset,
     );
   }
 
@@ -4283,6 +4474,14 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       );
       _revealViewLine(viewLine);
     }
+  }
+
+  /// Upstream `offsetButton`: toggles `gotoLine.useZeroBasedOffset` and
+  /// re-parses the current input.
+  void _toggleGotoLineZeroBased() {
+    _gotoLinePreferences.useZeroBasedOffset =
+        !_gotoLinePreferences.useZeroBasedOffset;
+    _updateGotoLinePreview();
   }
 
   void _submitGotoLine(String text) {
@@ -4307,6 +4506,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     final Color focusColor = _theme.color(
       'focusBorder',
       fallback: const Color(0xFF007ACC),
+    );
+    final GotoLineResult gotoResult = _parseGotoLineText(
+      _gotoLineController.text,
     );
     return Semantics(
       container: true,
@@ -4380,6 +4582,51 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                     style: TextStyle(
                       color: fg.withValues(alpha: 0.6),
                       fontSize: 11,
+                    ),
+                  ),
+                ),
+              // Upstream `picker.buttons = inOffsetMode ? [offsetButton] : []`:
+              // the zero-based toggle is only offered for `::<offset>` input.
+              if (gotoResult.inOffsetMode)
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Semantics(
+                      button: true,
+                      toggled: _gotoLinePreferences.useZeroBasedOffset,
+                      label: '切换 0 基偏移',
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: GestureDetector(
+                          key: const ValueKey<String>(
+                            'monaco-goto-line-zero-based-toggle',
+                          ),
+                          behavior: HitTestBehavior.opaque,
+                          onTap: _toggleGotoLineZeroBased,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _gotoLinePreferences.useZeroBasedOffset
+                                  ? focusColor.withValues(alpha: 0.2)
+                                  : fg.withValues(alpha: 0.08),
+                              borderRadius: BorderRadius.circular(3),
+                            ),
+                            child: Text(
+                              _gotoLinePreferences.useZeroBasedOffset
+                                  ? '0 基偏移：开'
+                                  : '0 基偏移：关',
+                              style: TextStyle(
+                                color: fg.withValues(alpha: 0.8),
+                                fontSize: 11,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -4703,6 +4950,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     setState(() {
       _codeActions = sorted;
       _codeActionIndex = firstEnabled;
+      _codeActionPreviewIndex = -1;
       _codeActionPickerVisible = true;
     });
   }
@@ -4710,6 +4958,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   void _hideCodeActionPicker() {
     _codeActionToken?.cancel();
     _codeActionToken = null;
+    _codeActionPreviewIndex = -1;
     if (!_codeActionPickerVisible) return;
     _codeActionRequest++;
     if (!mounted) return;
@@ -4739,6 +4988,287 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       if (_codeActions[next].disabled == null) break;
     }
     setState(() => _codeActionIndex = next);
+  }
+
+  /// Upstream `editor.action.organizeImports`:
+  /// `CodeActionAutoApply.IfSingle` over `source.organizeImports` source
+  /// actions. One valid action is applied directly; none reports the upstream
+  /// "No organize imports action available" message; several open the picker.
+  Future<void> _organizeImports() async {
+    final CodeActionService? service = widget.codeActionService;
+    if (service == null) return;
+    _suggestRequest++;
+    _hideSuggest();
+    _hideSignatureHelp();
+    final int request = ++_codeActionRequest;
+    _codeActionToken?.cancel();
+    final CancellationTokenSource tokenSource = CancellationTokenSource();
+    _codeActionToken = tokenSource;
+    final Selection selection = _controller.primarySelection;
+    final List<CodeAction> actions = await service.provideCodeActions(
+      controller: _controller,
+      range: Range(
+        selection.startLineNumber,
+        selection.startColumn,
+        selection.endLineNumber,
+        selection.endColumn,
+      ),
+      token: tokenSource.token,
+      onlyKind: 'source.organizeImports',
+      includeSourceActions: true,
+    );
+    if (!mounted ||
+        request != _codeActionRequest ||
+        tokenSource.token.isCancelled) {
+      return;
+    }
+    final List<CodeAction> sorted = sortCodeActionsForMenu(actions);
+    final List<CodeAction> valid = sorted
+        .where((CodeAction action) => action.disabled == null)
+        .toList();
+    final Position position = _controller.primarySelection.getPosition();
+    if (valid.isEmpty) {
+      String message = '没有可用的组织导入操作';
+      for (final CodeAction action in sorted) {
+        if (action.disabled != null) {
+          message = action.disabled!;
+          break;
+        }
+      }
+      setState(() {
+        _codeActionPickerVisible = false;
+        _codeActions = const <CodeAction>[];
+      });
+      _controller.messageController.showMessage(message, position);
+      return;
+    }
+    if (valid.length == 1) {
+      _runCodeAction(valid.single);
+      return;
+    }
+    setState(() {
+      _codeActions = sorted;
+      _codeActionIndex = 0;
+      _codeActionPreviewIndex = -1;
+      _codeActionPickerVisible = true;
+    });
+  }
+
+  // --- Lightbulb (`contrib/codeAction/browser/lightBulbWidget.ts`) ---------
+
+  /// `editor.lightbulb.enabled`: `off`, `on` or `onCode` (default). The
+  /// option is stored through the generic `extraOptions` map.
+  String get _lightbulbMode {
+    final Object? value = _options.optionValue('lightbulb');
+    if (value is Map) {
+      final Object? enabled = value['enabled'];
+      if (enabled is String) return enabled;
+    }
+    return 'onCode';
+  }
+
+  /// Upstream `CodeActionOracle._getRangeOfSelectionUnlessWhitespaceEnclosed`:
+  /// `onCode` only triggers for a non-empty selection or a caret next to
+  /// non-whitespace (looking only left/right at the line edges).
+  bool _lightbulbAllowedForSelection(Selection selection) {
+    final String mode = _lightbulbMode;
+    if (mode == 'off') return false;
+    if (mode == 'on') return true;
+    final bool empty =
+        selection.startLineNumber == selection.endLineNumber &&
+        selection.startColumn == selection.endColumn;
+    if (!empty) return true;
+    final Document model = _controller.model;
+    final int lineNumber = selection.positionLineNumber;
+    if (lineNumber < 1 || lineNumber > model.getLineCount()) return false;
+    final String line = model.getLineContent(lineNumber);
+    if (line.isEmpty) return false;
+    bool isSpace(String character) => character.trim().isEmpty;
+    final int column = selection.positionColumn;
+    if (column <= 1) return !isSpace(line[0]);
+    if (column >= line.length + 1) {
+      return !isSpace(line[line.length - 1]);
+    }
+    return !(isSpace(line[column - 2]) && isSpace(line[column - 1]));
+  }
+
+  void _scheduleLightbulb() {
+    _lightbulbTimer?.cancel();
+    _lightbulbToken?.cancel();
+    _lightbulbToken = null;
+    final CodeActionService? service = widget.codeActionService;
+    if (service == null ||
+        !_focus.hasFocus ||
+        _lightbulbMode == 'off' ||
+        !_lightbulbAllowedForSelection(_controller.primarySelection)) {
+      _hideLightbulb();
+      return;
+    }
+    _lightbulbTimer = Timer(const Duration(milliseconds: 250), () {
+      _refreshLightbulb();
+    });
+  }
+
+  void _hideLightbulb() {
+    _lightbulbTimer?.cancel();
+    _lightbulbToken?.cancel();
+    _lightbulbToken = null;
+    _lightbulbRequest++;
+    if (!_lightbulbVisible && _lightbulbActions.isEmpty) return;
+    if (!mounted) {
+      _lightbulbVisible = false;
+      _lightbulbActions = const <CodeAction>[];
+      return;
+    }
+    setState(() {
+      _lightbulbVisible = false;
+      _lightbulbActions = const <CodeAction>[];
+    });
+  }
+
+  Future<void> _refreshLightbulb() async {
+    final CodeActionService? service = widget.codeActionService;
+    if (service == null || !_focus.hasFocus || _lightbulbMode == 'off') {
+      _hideLightbulb();
+      return;
+    }
+    final Selection selection = _controller.primarySelection;
+    if (!_lightbulbAllowedForSelection(selection)) {
+      _hideLightbulb();
+      return;
+    }
+    final int request = ++_lightbulbRequest;
+    final int version = _controller.model.getVersionId();
+    _lightbulbToken?.cancel();
+    final CancellationTokenSource tokenSource = CancellationTokenSource();
+    _lightbulbToken = tokenSource;
+    List<CodeAction> actions;
+    try {
+      actions = await service.provideCodeActions(
+        controller: _controller,
+        range: Range(
+          selection.startLineNumber,
+          selection.startColumn,
+          selection.endLineNumber,
+          selection.endColumn,
+        ),
+        token: tokenSource.token,
+        includeSourceActions: false,
+      );
+    } catch (_) {
+      return;
+    }
+    if (!mounted ||
+        request != _lightbulbRequest ||
+        tokenSource.token.isCancelled ||
+        _controller.model.getVersionId() != version ||
+        !_focus.hasFocus) {
+      return;
+    }
+    // `CodeActionSet.validActions`: disabled actions never show the bulb.
+    final List<CodeAction> valid = actions
+        .where((CodeAction action) => action.disabled == null)
+        .toList();
+    setState(() {
+      _lightbulbActions = valid;
+      _lightbulbVisible = valid.isNotEmpty;
+    });
+  }
+
+  Widget _buildLightbulbOverlay() {
+    if (!_lightbulbVisible || _lightbulbActions.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final Position caret = _controller.primarySelection.getPosition();
+    final int viewLine = _viewModel.modelToViewLine(
+      caret.lineNumber,
+      caret.column,
+    );
+    final ViewLayout layout = _viewLayout();
+    final double rowTop = layout.lineTop(viewLine) - _scroll.scrollTop;
+    final double top = (rowTop + (layout.lineHeightFor(viewLine) - 18) / 2)
+        .clamp(0.0, math.max(0.0, _scroll.viewportHeight - 18));
+    final Color color = _theme.color(
+      'editorLightBulb.foreground',
+      fallback: const Color(0xFFD7BA7D),
+    );
+    final String title = _lightbulbActions.first.title;
+    return Positioned(
+      left: 2,
+      top: top,
+      child: Semantics(
+        button: true,
+        label: '代码操作：$title',
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            key: const ValueKey<String>('monaco-lightbulb'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              unawaited(_openCodeActionPicker());
+            },
+            child: Icon(Icons.lightbulb_outline, size: 16, color: color),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Preview panel for the hovered code action (upstream `canPreview` /
+  /// action-list preview): lists the edits the action would apply without
+  /// applying them.
+  Widget _codeActionPreviewPanel(CodeAction action) {
+    final Color fg = _theme.colors.foreground;
+    String previewText(String text) {
+      final String single = text.replaceAll('\n', r'\n');
+      return single.length <= 60 ? single : '${single.substring(0, 57)}...';
+    }
+
+    return Container(
+      key: const ValueKey<String>('monaco-code-action-preview'),
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(10, 5, 10, 7),
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(color: fg.withValues(alpha: 0.12)),
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          Text(
+            '预览：${action.title}',
+            style: TextStyle(color: fg, fontSize: 11),
+          ),
+          if (action.edit.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                '（无文本编辑，执行命令）',
+                style: TextStyle(
+                  color: fg.withValues(alpha: 0.55),
+                  fontSize: 10,
+                ),
+              ),
+            )
+          else
+            for (final MonacoTextEdit edit in action.edit)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  '${edit.range.startLineNumber}:${edit.range.startColumn}-'
+                  '${edit.range.endLineNumber}:${edit.range.endColumn} → '
+                  '"${previewText(edit.newText)}"',
+                  style: TextStyle(
+                    color: fg.withValues(alpha: 0.7),
+                    fontSize: 10,
+                  ),
+                ),
+              ),
+        ],
+      ),
+    );
   }
 
   Widget _buildCodeActionPickerOverlay() {
@@ -4819,12 +5349,25 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                               enabled: !disabled,
                               selected: !disabled && i == _codeActionIndex,
                               label: action.title,
-                              child: GestureDetector(
-                                behavior: HitTestBehavior.opaque,
-                                onTap: disabled
-                                    ? null
-                                    : () => _runCodeAction(action),
-                                child: Container(
+                              child: MouseRegion(
+                                onEnter: (_) {
+                                  if (_codeActionPreviewIndex != i) {
+                                    setState(() => _codeActionPreviewIndex = i);
+                                  }
+                                },
+                                onExit: (_) {
+                                  if (_codeActionPreviewIndex == i) {
+                                    setState(
+                                      () => _codeActionPreviewIndex = -1,
+                                    );
+                                  }
+                                },
+                                child: GestureDetector(
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: disabled
+                                      ? null
+                                      : () => _runCodeAction(action),
+                                  child: Container(
                                   color: !disabled && i == _codeActionIndex
                                       ? _selectedWidgetBackground
                                       : null,
@@ -4872,6 +5415,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                                         ),
                                     ],
                                   ),
+                                  ),
                                 ),
                               ),
                             ),
@@ -4879,6 +5423,12 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                         );
                       },
                     ),
+                  ),
+                if (_codeActionPreviewIndex >= 0 &&
+                    _codeActionPreviewIndex < _codeActions.length &&
+                    _codeActions[_codeActionPreviewIndex].edit.isNotEmpty)
+                  _codeActionPreviewPanel(
+                    _codeActions[_codeActionPreviewIndex],
                   ),
               ],
             ),
@@ -5129,7 +5679,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     );
   }
 
-  Future<void> _openDefinitionPicker({Position? position}) async {
+  Future<void> _openDefinitionPicker({
+    Position? position,
+    bool forcePicker = false,
+  }) async {
     final DefinitionService? service = widget.definitionService;
     if (service == null) return;
     _suggestRequest++;
@@ -5141,7 +5694,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       position: position ?? _controller.primarySelection.getPosition(),
     );
     if (!mounted || request != _locationRequest) return;
-    if (locations.length == 1) {
+    if (locations.length == 1 && !forcePicker) {
       _acceptLocation(locations.first);
       return;
     }
@@ -5154,7 +5707,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     });
   }
 
-  Future<void> _openReferencePicker() async {
+  Future<void> _openReferencePicker({bool forcePicker = false}) async {
     final ReferenceService? service = widget.referenceService;
     if (service == null) return;
     _suggestRequest++;
@@ -5166,7 +5719,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       position: _controller.primarySelection.getPosition(),
     );
     if (!mounted || request != _locationRequest) return;
-    if (locations.length == 1) {
+    if (locations.length == 1 && !forcePicker) {
       _acceptLocation(locations.first);
       return;
     }
@@ -5394,8 +5947,12 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         if (score != null) scored.add((index: i, score: score));
       }
       scored.sort((({int index, int score}) a, ({int index, int score}) b) {
-        final int kindCompare = (_symbolEntries[a.index].symbol.kind ?? '')
-            .compareTo(_symbolEntries[b.index].symbol.kind ?? '');
+        // Upstream `compareByKindAndScore`: sorts by the localized kind group
+        // label (`classes`, `enumeration members`, `enumerations`, ...), not by
+        // the raw enum name, then by score and document order.
+        final int kindCompare = symbolKindGroupLabel(
+          _symbolEntries[a.index].symbol.kind,
+        ).compareTo(symbolKindGroupLabel(_symbolEntries[b.index].symbol.kind));
         if (kindCompare != 0) return kindCompare;
         final int scoreCompare = b.score.compareTo(a.score);
         return scoreCompare != 0 ? scoreCompare : a.index.compareTo(b.index);
@@ -5431,6 +5988,42 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     ];
   }
 
+  /// Rows of the quick-outline list: separator headers interleaved with symbol
+  /// entries, mirroring upstream `doGetSymbolPicks`:
+  ///   * plain query -> one `symbols (N)` separator followed by the entries;
+  ///   * `:kind` query -> entries grouped by symbol kind, each group prefixed by
+  ///     its kind separator (`methods (2)`, ...).
+  List<({String? header, int? symbolIndex})> _symbolPickerRows(
+    List<({DocumentSymbol symbol, String? container})> visible,
+  ) {
+    final List<({String? header, int? symbolIndex})> rows =
+        <({String? header, int? symbolIndex})>[];
+    if (visible.isEmpty) return rows;
+    final bool kindFilter = _symbolFilterController.text.trim().startsWith(':');
+    if (kindFilter) {
+      int i = 0;
+      while (i < visible.length) {
+        final String? kind = visible[i].symbol.kind;
+        int j = i + 1;
+        while (j < visible.length &&
+            (visible[j].symbol.kind ?? '') == (kind ?? '')) {
+          j++;
+        }
+        rows.add((header: symbolKindGroupTitle(kind, j - i), symbolIndex: null));
+        for (int k = i; k < j; k++) {
+          rows.add((header: null, symbolIndex: k));
+        }
+        i = j;
+      }
+    } else {
+      rows.add((header: 'symbols (${visible.length})', symbolIndex: null));
+      for (int i = 0; i < visible.length; i++) {
+        rows.add((header: null, symbolIndex: i));
+      }
+    }
+    return rows;
+  }
+
   /// Moves the symbol-picker selection to [index] (clamped), previews the
   /// target by revealing it and updates the range highlight decoration.
   void _selectSymbolIndex(int index) {
@@ -5458,7 +6051,19 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _symbolFilterFocus.unfocus();
   }
 
-  void _acceptSymbol(DocumentSymbol symbol) {
+  void _acceptSymbol(
+    DocumentSymbol symbol, {
+    bool toSide = false,
+    bool inBackground = false,
+  }) {
+    // Side-by-side button (`onDidTriggerItemButton`): the host opens the target
+    // in another pane and the current editor's selection stays untouched.
+    if (toSide && widget.onOpenSymbolToSide != null) {
+      widget.onOpenSymbolToSide!(symbol);
+      _hideSymbolPicker();
+      _focus.requestFocus();
+      return;
+    }
     final Range range = symbol.selectionRange;
     // Upstream `gotoLocation`: `Range.collapseToStart(item.range.selection)`.
     _controller.setSelections(<Selection>[
@@ -5469,6 +6074,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       range.startColumn,
     );
     _revealViewLine(viewLine);
+    // `canAcceptInBackground`: Ctrl/Cmd+Enter navigates while keeping the
+    // picker open and the filter focused (`preserveFocus`).
+    if (inBackground) return;
     _hideSymbolPicker();
     _focus.requestFocus();
   }
@@ -5480,6 +6088,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     final Color fg = _theme.colors.foreground;
     final List<({DocumentSymbol symbol, String? container})> visible =
         _visibleSymbols();
+    final List<({String? header, int? symbolIndex})> rows =
+        _symbolPickerRows(visible);
     return Positioned(
       top: 8,
       left: 0,
@@ -5575,23 +6185,50 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                     constraints: const BoxConstraints(maxHeight: 240),
                     child: ListView.builder(
                       shrinkWrap: true,
-                      itemCount: visible.length,
+                      itemCount: rows.length,
                       itemBuilder: (BuildContext context, int i) {
-                        final DocumentSymbol symbol = visible[i].symbol;
-                        final String? container = visible[i].container;
+                        final ({String? header, int? symbolIndex}) row = rows[i];
+                        final String? header = row.header;
+                        if (header != null) {
+                          return Container(
+                            key: ValueKey<String>('monaco-symbol-group-$header'),
+                            width: double.infinity,
+                            padding: const EdgeInsets.fromLTRB(10, 5, 10, 2),
+                            child: Text(
+                              header,
+                              style: TextStyle(
+                                color: fg.withValues(alpha: 0.5),
+                                fontSize: 11,
+                              ),
+                            ),
+                          );
+                        }
+                        final int index = row.symbolIndex!;
+                        final DocumentSymbol symbol = visible[index].symbol;
+                        final String? container = visible[index].container;
                         final String symbolLabel = container == null
                             ? symbol.name
                             : '$container › ${symbol.name}';
+                        final String? sideDirection =
+                            widget.openSymbolToSideDirection;
+                        final bool showSideButton =
+                            widget.onOpenSymbolToSide != null &&
+                            (sideDirection == 'right' ||
+                                sideDirection == 'down');
                         return Semantics(
                           button: true,
                           excludeSemantics: true,
-                          selected: i == _symbolIndex,
-                          label: symbolLabel,
+                          selected: index == _symbolIndex,
+                          // Upstream `getAriaLabelForSymbol`: "name (kind)".
+                          label:
+                              '${symbol.name} '
+                              '(${symbolKindDisplayName(symbol.kind)})',
                           child: GestureDetector(
+                            key: ValueKey<String>('monaco-symbol-item-$index'),
                             behavior: HitTestBehavior.opaque,
                             onTap: () => _acceptSymbol(symbol),
                             child: Container(
-                              color: i == _symbolIndex
+                              color: index == _symbolIndex
                                   ? _selectedWidgetBackground
                                   : null,
                               padding: const EdgeInsets.symmetric(
@@ -5600,6 +6237,16 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                               ),
                               child: Row(
                                 children: <Widget>[
+                                  // Upstream `$(symbol-kind-icon) name`.
+                                  Padding(
+                                    padding: const EdgeInsets.only(right: 6),
+                                    child: CodiconIcon.byName(
+                                      symbolKindIconName(symbol.kind) ??
+                                          'symbol-property',
+                                      size: 14,
+                                      color: fg.withValues(alpha: 0.8),
+                                    ),
+                                  ),
                                   Expanded(
                                     child: Text(
                                       symbolLabel,
@@ -5620,6 +6267,36 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                                       style: TextStyle(
                                         color: fg.withValues(alpha: 0.55),
                                         fontSize: 11,
+                                      ),
+                                    ),
+                                  if (showSideButton)
+                                    Padding(
+                                      padding: const EdgeInsets.only(left: 6),
+                                      child: Semantics(
+                                        button: true,
+                                        label: sideDirection == 'down'
+                                            ? 'Open to the Bottom'
+                                            : 'Open to the Side',
+                                        child: MouseRegion(
+                                          cursor: SystemMouseCursors.click,
+                                          child: GestureDetector(
+                                            key: ValueKey<String>(
+                                              'monaco-symbol-side-by-side-$index',
+                                            ),
+                                            behavior: HitTestBehavior.opaque,
+                                            onTap: () => _acceptSymbol(
+                                              symbol,
+                                              toSide: true,
+                                            ),
+                                            child: CodiconIcon.byName(
+                                              sideDirection == 'down'
+                                                  ? 'split-vertical'
+                                                  : 'split-horizontal',
+                                              size: 14,
+                                              color: fg.withValues(alpha: 0.7),
+                                            ),
+                                          ),
+                                        ),
                                       ),
                                     ),
                                 ],
@@ -6190,6 +6867,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
           return KeyEventResult.handled;
         }
         if (quickAccessCommand != null &&
+            _runEditorUiAction(quickAccessCommand)) {
+          return KeyEventResult.handled;
+        }
+        if (quickAccessCommand != null &&
             _isAnchorOrWordHighlightCommand(quickAccessCommand) &&
             _controller.executeCommand(quickAccessCommand)) {
           return KeyEventResult.handled;
@@ -6222,6 +6903,15 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         if (visible.isNotEmpty &&
             event.logicalKey == LogicalKeyboardKey.enter &&
             !shift) {
+          // Ctrl/Cmd+Enter accepts in the background (`canAcceptInBackground`):
+          // navigate without closing the picker or moving focus.
+          if (ctrl || meta) {
+            _acceptSymbol(
+              visible[_symbolIndex.clamp(0, visible.length - 1)].symbol,
+              inBackground: true,
+            );
+            return KeyEventResult.handled;
+          }
           _acceptSymbol(
             visible[_symbolIndex.clamp(0, visible.length - 1)].symbol,
           );
@@ -10813,6 +11503,14 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                                     child: Stack(
                                       children: <Widget>[
                                         _buildCodeLensPickerOverlay(),
+                                      ],
+                                    ),
+                                  ),
+                                if (_lightbulbVisible)
+                                  Positioned.fill(
+                                    child: Stack(
+                                      children: <Widget>[
+                                        _buildLightbulbOverlay(),
                                       ],
                                     ),
                                   ),

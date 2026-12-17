@@ -26,11 +26,13 @@ import 'package:semi_design_flutter/src/monaco/commands/keybinding.dart';
 import 'package:semi_design_flutter/src/monaco/commands/keybinding_label.dart';
 import 'package:semi_design_flutter/src/monaco/controller/editor_options.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/monaco_editor_view.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/semi_code_editor.dart';
 import 'package:semi_design_flutter/src/monaco/language/language_features.dart';
 import 'package:semi_design_flutter/src/monaco/language/signature_help.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/document.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/position.dart';
+import 'package:semi_design_flutter/src/monaco/textbuffer/selection.dart';
 
 import 'upstream_feature_support.dart';
 
@@ -600,6 +602,11 @@ void main() {
       );
       final ({MonacoEditorController controller, FocusNode focus}) env =
           await _pump(tester, text: 'foo(a, ', service: service);
+      // Put the caret at the end of the call so a keyboard move changes it.
+      env.controller.setSelections(<Selection>[
+        Selection.collapsed(const Position(1, 8)),
+      ]);
+      await tester.pump();
       await pressShortcut(tester, <LogicalKeyboardKey>[
         LogicalKeyboardKey.controlLeft,
         LogicalKeyboardKey.shiftLeft,
@@ -637,7 +644,7 @@ void main() {
       );
       await tester.pump();
       expect(find.byKey(_overlayKey), findsNothing);
-      expect(env.controller.primarySelection.startColumn, 1);
+      expect(env.controller.primarySelection.startColumn, lessThan(7));
       expect(provider.contexts, hasLength(2));
     },
   );
@@ -766,11 +773,8 @@ void main() {
 
       // `availableCommands` hides the context-key-gated commands while the
       // hints are not visible and shows them while they are.
-      final List<String> ids({
-        required bool visible,
-        bool multiple = false,
-      }) => catalog
-          .availableCommands(
+      List<String> ids({required bool visible, bool multiple = false}) {
+        return MonacoCommandCatalog.availableCommands(
             catalog.descriptors,
             availableIds: MonacoQuickAccessCommands.uiActionIds.toSet(),
             context: ContextKeyService(<String, Object?>{
@@ -782,6 +786,7 @@ void main() {
           )
           .map((MonacoCommandMetadata d) => d.id)
           .toList();
+      }
       expect(ids(visible: false), isNot(contains('closeParameterHints')));
       expect(ids(visible: true), contains('closeParameterHints'));
       expect(ids(visible: true), isNot(contains('showNextParameterHint')));

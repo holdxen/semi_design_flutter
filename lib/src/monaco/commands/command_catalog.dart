@@ -44,6 +44,16 @@ abstract final class MonacoQuickAccessCommands {
   static const String showPrevParameterHint = 'showPrevParameterHint';
   static const String showNextParameterHint = 'showNextParameterHint';
 
+  /// `contrib/codeAction/browser/codeActionCommands.ts`:
+  ///   * editor.action.quickFix        CtrlCmd+.
+  ///   * editor.action.refactor        CtrlCmd+Shift+R
+  ///   * editor.action.sourceAction    (no default keybinding)
+  ///   * editor.action.organizeImports Shift+Alt+O
+  static const String quickFix = 'editor.action.quickFix';
+  static const String refactor = 'editor.action.refactor';
+  static const String sourceAction = 'editor.action.sourceAction';
+  static const String organizeImports = 'editor.action.organizeImports';
+
   /// Actions that `SemiCodeEditor` dispatches itself. They are advertised to
   /// the overlay through the same metadata as controller commands, but are not
   /// registered on the controller (so `controller.executeCommand` returns
@@ -57,6 +67,10 @@ abstract final class MonacoQuickAccessCommands {
     closeParameterHints,
     showPrevParameterHint,
     showNextParameterHint,
+    quickFix,
+    refactor,
+    sourceAction,
+    organizeImports,
   ];
 }
 
@@ -1323,6 +1337,50 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
         'Show Next Parameter Hint',
         'Next Signature',
         '下一个参数提示',
+      ],
+    ),
+
+    // `contrib/codeAction/browser/codeActionCommands.ts`:
+    //   * quickFix — CtrlCmd+., writable && hasCodeActionsProvider
+    //   * refactor — CtrlCmd+Shift+R, writable && hasCodeActionsProvider
+    //     (upstream additionally requires a provider supporting Refactor kinds;
+    //     the Dart port has no `contextKeyForSupportedActions` metadata)
+    //   * sourceAction — writable && hasCodeActionsProvider
+    //   * organizeImports — Shift+Alt+O; upstream requires a provider
+    //     supporting `source.organizeImports`
+    // The actions are dispatched by `SemiCodeEditor` (they need the picker
+    // overlay and provider registry); they are not controller commands.
+    _d(
+      MonacoQuickAccessCommands.quickFix,
+      '快速修复…',
+      _edit,
+      when: '$_writable && editorHasCodeActionsProvider',
+      aliases: <String>['Quick Fix', 'Quick Fix...', 'Code Action', '快速修复'],
+    ),
+    _d(
+      MonacoQuickAccessCommands.refactor,
+      '重构…',
+      _edit,
+      when: '$_writable && editorHasCodeActionsProvider',
+      aliases: <String>['Refactor', 'Refactor...', '重构'],
+    ),
+    _d(
+      MonacoQuickAccessCommands.sourceAction,
+      '源代码操作…',
+      _edit,
+      when: '$_writable && editorHasCodeActionsProvider',
+      aliases: <String>['Source Action', 'Source Action...', '源代码操作'],
+    ),
+    _d(
+      MonacoQuickAccessCommands.organizeImports,
+      '组织导入',
+      _edit,
+      when: '$_writable && editorHasCodeActionsProvider',
+      aliases: <String>[
+        'Organize Imports',
+        'Organize imports',
+        'Optimize Imports',
+        '组织导入',
       ],
     ),
 

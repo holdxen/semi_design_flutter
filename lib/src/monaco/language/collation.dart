@@ -19,9 +19,13 @@
 //    `caseFirst` (`false`/`lower`/`upper`) options.
 //
 // Deliberate limits (documented in the task report):
-//  * The locale is fixed to the `en-US` / root ordering captured from Node's
-//    `Intl.Collator`. Other locales (e.g. Swedish `ä`/`ö` after `z`, Spanish
-//    `ñ`, German phonebook `ä` = `ae`) are not provided.
+//  * Upstream calls `Intl.Collator()` with no locale, so sorting follows the
+//    host/browser locale (the repo's Playwright browser on this machine
+//    resolves to `zh-CN` with pinyin collation, where accented letters sort
+//    before their base letter). This port is fixed to the `en-US` / root
+//    ordering captured from Node's `Intl.Collator`; other locales (e.g.
+//    Swedish `ä`/`ö` after `z`, Spanish `ñ`, German phonebook `ä` = `ae`,
+//    `zh-CN` pinyin) are not provided.
 //  * `numeric`, `ignorePunctuation`, `usage: 'search'` and collation for
 //    non-Latin scripts are not implemented. Non-Latin code points are ordered
 //    by code point after the Latin/symbol repertoire (with Greek and Cyrillic

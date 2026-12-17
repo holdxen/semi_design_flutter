@@ -84,6 +84,42 @@ class _CodeActionProvider implements CodeActionProvider {
   ];
 }
 
+class _ReferenceProvider implements ReferenceProvider {
+  @override
+  Future<List<MonacoLocation>?> provideReferences(
+    Document model,
+    Position position,
+    CancellationToken token, {
+    required bool includeDeclaration,
+  }) async => <MonacoLocation>[
+    MonacoLocation(range: Range(1, 1, 1, 2), uri: 'file:///ref.dart'),
+  ];
+}
+
+class _RefactorAndFixProvider implements CodeActionProvider {
+  @override
+  Future<List<CodeAction>?> provideCodeActions(
+    Document model,
+    Range range,
+    CancellationToken token,
+  ) async => <CodeAction>[
+    CodeAction(
+      title: 'Fix it',
+      kind: 'source.organizeImports',
+      edit: <MonacoTextEdit>[
+        MonacoTextEdit(range: Range(1, 1, 1, 4), newText: 'bar'),
+      ],
+    ),
+    CodeAction(
+      title: 'Extract method',
+      kind: 'refactor.extract',
+      edit: <MonacoTextEdit>[
+        MonacoTextEdit(range: Range(1, 1, 1, 4), newText: 'baz'),
+      ],
+    ),
+  ];
+}
+
 class _FormattingProvider implements DocumentFormattingProvider {
   @override
   Future<List<MonacoTextEdit>?> provideDocumentFormattingEdits(
@@ -105,8 +141,11 @@ Future<MonacoEditorController> _pump(
   RenameService? renameService,
   CodeActionService? codeActionService,
   DocumentFormattingService? formattingService,
+  ReferenceService? referenceService,
   FocusNode? focus,
   ValueChanged<String>? onOpenLink,
+  ValueChanged<String>? onShare,
+  ValueChanged<String>? onCopyAsHtml,
   double height = 240,
 }) async {
   final MonacoEditorController controller = MonacoEditorController(
@@ -125,7 +164,10 @@ Future<MonacoEditorController> _pump(
         definitionService: definitionService,
         renameService: renameService,
         codeActionService: codeActionService,
+        referenceService: referenceService,
         onOpenLink: onOpenLink,
+        onShare: onShare,
+        onCopyAsHtml: onCopyAsHtml,
       ),
       height: height,
     ),
@@ -376,6 +418,16 @@ void main() {
     (WidgetTester tester) async {
       await _pump(tester);
       await _openWithKeyboard(tester);
+      // The menu now carries more contributions than fit in the 240px host;
+      // scroll the menu column to the trailing Command Palette action.
+      await tester.scrollUntilVisible(
+        find.text('显示并运行命令'),
+        60,
+        scrollable: find.descendant(
+          of: find.byKey(_menuKey),
+          matching: find.byType(Scrollable),
+        ),
+      );
       await tester.tap(find.text('显示并运行命令'));
       await tester.pump();
       expect(
@@ -404,4 +456,200 @@ void main() {
     expect(controller.readOnly, isTrue);
     expect(controller.value, 'abc');
   });
+
+  testWidgets(
+    'Peek Definition / Peek References appear with providers and open the pickers',
+    (WidgetTester tester) async {
+      final DefinitionService definition = DefinitionService();
+      definition.registry.register(
+        selector: const LanguageSelector.language('plaintext'),
+        provider: _DefinitionProvider(),
+      );
+      final ReferenceService references = ReferenceService();
+      references.registry.register(
+        selector: const LanguageSelector.language('plaintext'),
+        provider: _ReferenceProvider(),
+      );
+      await _pump(
+        tester,
+        text: 'abc',
+        definitionService: definition,
+        referenceService: references,
+      );
+      await _openWithKeyboard(tester);
+      // Both Peek entries come from the `MenuId.EditorContextPeek` submenu.
+      Finder inMenu(String label) => find.descendant(
+        of: find.byKey(_menuKey),
+        matching: find.text(label),
+      );
+      await tester.scrollUntilVisible(
+        inMenu('速览定义'),
+        60,
+        scrollable: find.descendant(
+          of: find.byKey(_menuKey),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      expect(inMenu('速览定义'), findsOneWidget);
+      expect(inMenu('速览引用'), findsOneWidget);
+      await tester.tap(inMenu('速览定义'));
+      await tester.pump();
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('monaco-location-picker')),
+        findsOneWidget,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+
+      await _openWithKeyboard(tester);
+      await tester.scrollUntilVisible(
+        find.descendant(
+          of: find.byKey(_menuKey),
+          matching: find.text('速览引用'),
+        ),
+        60,
+        scrollable: find.descendant(
+          of: find.byKey(_menuKey),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.tap(
+        find.descendant(of: find.byKey(_menuKey), matching: find.text('速览引用')),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('monaco-location-picker')),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'Refactor and Organize Imports entries filter/apply source actions',
+    (WidgetTester tester) async {
+      final CodeActionService actions = CodeActionService();
+      actions.registry.register(
+        selector: const LanguageSelector.language('plaintext'),
+        provider: _RefactorAndFixProvider(),
+      );
+      final MonacoEditorController controller = await _pump(
+        tester,
+        text: 'abc',
+        codeActionService: actions,
+      );
+      await _openWithKeyboard(tester);
+      final Finder scrollable = find.descendant(
+        of: find.byKey(_menuKey),
+        matching: find.byType(Scrollable),
+      );
+      await tester.scrollUntilVisible(
+        find.descendant(of: find.byKey(_menuKey), matching: find.text('重构…')),
+        60,
+        scrollable: scrollable,
+      );
+      await tester.tap(
+        find.descendant(of: find.byKey(_menuKey), matching: find.text('重构…')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+      // `editor.action.refactor` requests `refactor` actions only.
+      expect(
+        find.byKey(const ValueKey<String>('monaco-code-action-picker')),
+        findsOneWidget,
+      );
+      expect(find.text('Extract method'), findsOneWidget);
+      expect(find.text('Fix it'), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+
+      // `editor.action.organizeImports` with a single valid action applies it
+      // (`CodeActionAutoApply.IfSingle`) without showing the picker.
+      await _openWithKeyboard(tester);
+      await tester.scrollUntilVisible(
+        find.descendant(
+          of: find.byKey(_menuKey),
+          matching: find.text('组织导入'),
+        ),
+        60,
+        scrollable: scrollable,
+      );
+      await tester.tap(
+        find.descendant(of: find.byKey(_menuKey), matching: find.text('组织导入')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(controller.value, 'bar');
+      expect(
+        find.byKey(const ValueKey<String>('monaco-code-action-picker')),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
+    'Copy As / Share entries are host-driven and absent without hooks',
+    (WidgetTester tester) async {
+      await _pump(tester, text: 'abc');
+      await _openWithKeyboard(tester);
+      // No hooks -> no HTML copy / share rows; plain-text Copy As is always
+      // available.
+      expect(find.text('复制为 HTML'), findsNothing);
+      expect(find.text('分享…'), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byKey(_menuKey),
+          matching: find.text('复制为纯文本'),
+        ),
+        findsOneWidget,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+
+      final List<String> copyAs = <String>[];
+      final List<String> shared = <String>[];
+      final MonacoEditorController controller = await _pump(
+        tester,
+        text: 'abc',
+        onCopyAsHtml: copyAs.add,
+        onShare: shared.add,
+      );
+      controller.setSelections(<Selection>[Selection(1, 1, 1, 3)]);
+      await tester.pump();
+      await _openWithKeyboard(tester);
+      final Finder scrollable = find.descendant(
+        of: find.byKey(_menuKey),
+        matching: find.byType(Scrollable),
+      );
+      await tester.scrollUntilVisible(
+        find.descendant(
+          of: find.byKey(_menuKey),
+          matching: find.text('复制为 HTML'),
+        ),
+        60,
+        scrollable: scrollable,
+      );
+      await tester.tap(
+        find.descendant(
+          of: find.byKey(_menuKey),
+          matching: find.text('复制为 HTML'),
+        ),
+      );
+      await tester.pump();
+      expect(copyAs, <String>['ab']);
+
+      await _openWithKeyboard(tester);
+      await tester.scrollUntilVisible(
+        find.descendant(of: find.byKey(_menuKey), matching: find.text('分享…')),
+        60,
+        scrollable: scrollable,
+      );
+      await tester.tap(
+        find.descendant(of: find.byKey(_menuKey), matching: find.text('分享…')),
+      );
+      await tester.pump();
+      expect(shared, <String>['ab']);
+    },
+  );
 }

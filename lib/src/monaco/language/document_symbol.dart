@@ -18,6 +18,208 @@ import 'language_features.dart';
 /// convention (`deprecated`).
 const String documentSymbolTagDeprecated = 'deprecated';
 
+/// Normalises a Dart symbol kind (lower-case LSP name, or `enumMember` /
+/// `enum-member` / `typeParameter`) to the lower-case key used by the quick
+/// outline kind maps.
+String _symbolKindKey(String? kind) {
+  if (kind == null) return '';
+  return kind
+      .trim()
+      .replaceAll('-', '')
+      .replaceAll('_', '')
+      .toLowerCase();
+}
+
+/// Upstream `SymbolKinds.toIcon(kind)`: the codicon name for a document symbol
+/// kind (`symbol-method`, `symbol-class`, ...), or null for an unknown kind
+/// (callers fall back to `symbol-property`).
+String? symbolKindIconName(String? kind) {
+  switch (_symbolKindKey(kind)) {
+    case 'file':
+      return 'symbol-file';
+    case 'module':
+      return 'symbol-module';
+    case 'namespace':
+    case 'package':
+      return 'symbol-namespace';
+    case 'class':
+      return 'symbol-class';
+    case 'method':
+      return 'symbol-method';
+    case 'property':
+      return 'symbol-property';
+    case 'field':
+      return 'symbol-field';
+    case 'constructor':
+      return 'symbol-constructor';
+    case 'enum':
+      return 'symbol-enum';
+    case 'interface':
+      return 'symbol-interface';
+    case 'function':
+      return 'symbol-function';
+    case 'variable':
+      return 'symbol-variable';
+    case 'constant':
+      return 'symbol-constant';
+    case 'string':
+      return 'symbol-string';
+    case 'number':
+      return 'symbol-number';
+    case 'boolean':
+      return 'symbol-boolean';
+    case 'array':
+      return 'symbol-array';
+    case 'object':
+      return 'symbol-object';
+    case 'key':
+      return 'symbol-key';
+    case 'null':
+      return 'symbol-null';
+    case 'enummember':
+      return 'symbol-enum-member';
+    case 'struct':
+      return 'symbol-struct';
+    case 'event':
+      return 'symbol-event';
+    case 'operator':
+      return 'symbol-operator';
+    case 'typeparameter':
+      return 'symbol-type-parameter';
+    default:
+      return null;
+  }
+}
+
+/// Upstream `symbolKindNames[kind]` (singular, lower-case): used for the
+/// accessible label `"name (kind)"`.
+String symbolKindDisplayName(String? kind) {
+  switch (_symbolKindKey(kind)) {
+    case 'array':
+      return 'array';
+    case 'boolean':
+      return 'boolean';
+    case 'class':
+      return 'class';
+    case 'constant':
+      return 'constant';
+    case 'constructor':
+      return 'constructor';
+    case 'enum':
+      return 'enumeration';
+    case 'enummember':
+      return 'enumeration member';
+    case 'event':
+      return 'event';
+    case 'field':
+      return 'field';
+    case 'file':
+      return 'file';
+    case 'function':
+      return 'function';
+    case 'interface':
+      return 'interface';
+    case 'key':
+      return 'key';
+    case 'method':
+      return 'method';
+    case 'module':
+      return 'module';
+    case 'namespace':
+      return 'namespace';
+    case 'null':
+      return 'null';
+    case 'number':
+      return 'number';
+    case 'object':
+      return 'object';
+    case 'operator':
+      return 'operator';
+    case 'package':
+      return 'package';
+    case 'property':
+      return 'property';
+    case 'string':
+      return 'string';
+    case 'struct':
+      return 'struct';
+    case 'typeparameter':
+      return 'type parameter';
+    case 'variable':
+      return 'variable';
+    default:
+      return 'property';
+  }
+}
+
+/// Upstream `NLS_SYMBOL_KIND_CACHE[kind]` group title without the count
+/// placeholder (`properties`, `functions`, ...). This is also the sort key of
+/// `compareByKindAndScore` (`kindA.localeCompare(kindB)` compares these
+/// localized labels, not the raw enum names).
+String symbolKindGroupLabel(String? kind) {
+  switch (_symbolKindKey(kind)) {
+    case 'array':
+      return 'arrays';
+    case 'boolean':
+      return 'booleans';
+    case 'class':
+      return 'classes';
+    case 'constant':
+      return 'constants';
+    case 'constructor':
+      return 'constructors';
+    case 'enum':
+      return 'enumerations';
+    case 'enummember':
+      return 'enumeration members';
+    case 'event':
+      return 'events';
+    case 'field':
+      return 'fields';
+    case 'file':
+      return 'files';
+    case 'function':
+      return 'functions';
+    case 'interface':
+      return 'interfaces';
+    case 'key':
+      return 'keys';
+    case 'method':
+      return 'methods';
+    case 'module':
+      return 'modules';
+    case 'namespace':
+      return 'namespaces';
+    case 'null':
+      return 'nulls';
+    case 'number':
+      return 'numbers';
+    case 'object':
+      return 'objects';
+    case 'operator':
+      return 'operators';
+    case 'package':
+      return 'packages';
+    case 'property':
+      return 'properties';
+    case 'string':
+      return 'strings';
+    case 'struct':
+      return 'structs';
+    case 'typeparameter':
+      return 'type parameters';
+    case 'variable':
+      return 'variables';
+    default:
+      return 'properties';
+  }
+}
+
+/// Upstream `format(NLS_SYMBOL_KIND_CACHE[kind], count)` — e.g.
+/// `methods (2)`; unknown kinds fall back to `properties (N)`.
+String symbolKindGroupTitle(String? kind, int count) =>
+    '${symbolKindGroupLabel(kind)} ($count)';
+
 class DocumentSymbol {
   const DocumentSymbol({
     required this.name,

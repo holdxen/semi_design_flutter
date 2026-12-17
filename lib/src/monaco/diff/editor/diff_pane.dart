@@ -709,6 +709,8 @@ class _DiffPaneState extends State<DiffPane> {
     final Widget tappable = Semantics(
       button: true,
       label: 'Go to ${item.name}',
+      excludeSemantics: true,
+      onTap: () => onTap(band, item),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => onTap(band, item),
@@ -723,6 +725,9 @@ class _DiffPaneState extends State<DiffPane> {
     // `role=button`, `aria-label="Go to {name}"` and activates on Enter/Space.
     final FocusNode node = _breadcrumbFocusNode(side, band.expandId, index);
     return Focus(
+      key: ValueKey<String>(
+        'diff-breadcrumb-focus-$side-${band.expandId}-$index',
+      ),
       focusNode: node,
       onKeyEvent: (FocusNode focusNode, KeyEvent event) {
         if (event is! KeyDownEvent) return KeyEventResult.ignored;

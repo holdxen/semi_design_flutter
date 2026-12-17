@@ -33,14 +33,14 @@ behaviour is wired.
 | 23 | `bracketPairGuides` | partial | test/monaco/parity/options_registry_test.dart（默认值/值域）；indentation guides are wired; bracket-pair guide modes are not. |
 | 24 | `stickyTabStops` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 25 | `codeLens` | implemented | test/monaco/parity/options_registry_test.dart（默认值/值域）； |
-| 26 | `codeLensFontFamily` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
-| 27 | `codeLensFontSize` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
+| 26 | `codeLensFontFamily` | implemented | test/monaco/editor_view/code_lens_widget_test.dart；接入 CodeLens 行文本字体；空串回退 editor.fontFamily。 |
+| 27 | `codeLensFontSize` | implemented | test/monaco/editor_view/code_lens_widget_test.dart；接入 CodeLens 行高/字号；<5 时按 Upstream 回退为 90% fontSize。 |
 | 28 | `colorDecorators` | implemented | test/monaco/parity/options_registry_test.dart（默认值/值域）； |
 | 29 | `colorDecoratorActivatedOn` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 30 | `colorDecoratorsLimit` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 31 | `columnSelection` | partial | m4_edit_test.dart / semi_code_editor_test.dart；keyboard rectangle selection is wired; mouse/view-column behavior remains partial. |
 | 32 | `comments` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
-| 33 | `contextmenu` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
+| 33 | `contextmenu` | implemented | test/monaco/editor_view/contextmenu_upstream_test.dart；接入右键/Shift+F10/ContextMenu 菜单开关（_contextMenuEnabled）。 |
 | 34 | `copyWithSyntaxHighlighting` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 35 | `cursorBlinking` | implemented | options_behavior_test.dart（cursor options reach the view）； |
 | 36 | `cursorSmoothCaretAnimation` | explicit exception | —（显式例外，无需行为测试）；平滑光标动画未实现；仅存值。 |
@@ -88,7 +88,7 @@ behaviour is wired.
 | 78 | `inDiffEditor` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 79 | `inertialScroll` | explicit exception | —（显式例外，无需行为测试）；惯性滚动未实现；仅存值。 |
 | 80 | `letterSpacing` | implemented | options_registry_test.dart（defaults/clamp）； |
-| 81 | `lightbulb` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
+| 81 | `lightbulb` | partial | test/monaco/editor_view/code_action_upstream_test.dart；lightbulb.enabled (off/on/onCode) 已接入自动显示；AI 灯图标与 gutter 变体未实现。 |
 | 82 | `lineDecorationsWidth` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 83 | `lineHeight` | implemented | options_registry_test.dart（defaults/clamp）； |
 | 84 | `lineNumbers` | partial | test/monaco/parity/options_registry_test.dart（默认值/值域）；on/off is wired; relative, interval and render-function modes remain incomplete. |
