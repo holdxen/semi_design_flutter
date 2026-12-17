@@ -7,32 +7,37 @@
 //
 //  * `start` inserts the expanded snippet text, appends a final tab stop when
 //    the snippet uses placeholders but has none (upstream insertion parses with
-//    `insertFinalTabstop: true`), registers a tracked range per placeholder
+//    `insertFinalTabstop: true`), registers one tracked range per placeholder
 //    occurrence and selects the first tab-stop group.
-//  * Repeated indices (`$1 … $1`) are one group. Selecting it puts a cursor on
-//    every occurrence, so typing into the group keeps the mirrors in sync
-//    (upstream "snippets, repeated tabstops" / "typing").
+//  * Repeated indices (`$1 … $1`) are one group. Selecting it selects every
+//    occurrence, so typing into the group keeps the mirrors in sync (upstream
+//    "snippets, repeated tabstops").
 //  * Leaving a group applies its placeholder transforms
 //    (`${1/regex/format/options}`) to the current placeholder text, like
-//    upstream `OneSnippet.move` (upstream "snippets, transform" and #96545).
+//    upstream `OneSnippet.move` (upstream "snippets, transform", #96545).
 //  * `next`/`previous` navigate index groups with the final tab stop last
 //    (upstream `Placeholder.compareByIndex` + `groupBy`).
 //  * Choices (`${1|a,b|}`) expose their options; `chooseOption` applies one the
 //    way the upstream choice completion item does (replace the active
 //    placeholder range with the option text).
 //
+// Placeholder ranges are tracked with the upstream decoration semantics: the
+// active tab stop uses `AlwaysGrowsWhenTypingAtEdges`, the final tab stop and
+// every inactive placeholder use `NeverGrowsWhenTypingAtEdges` (upstream
+// `OneSnippet._decor`), and edits are mapped like `nodeAcceptEdit` from
+// `textbuffer/interval_tree.dart`. Tracking is done here (rather than with
+// controller tracked decorations) so that typing over a multi-cursor mirrored
+// group still grows the placeholder ranges like upstream decorations do.
+//
 // Known gaps (they need editor/suggest layers outside this file):
 //  * Upstream keeps snippet mode active at the last placeholder and lets Tab
 //    fall through to indentation; here `next()` from the last group finishes the
 //    session, which is what this controller's Tab handler expects.
 //  * `SnippetSession.adjustWhitespace` (multi-line indentation normalization),
-//    the choice suggest widget (`snippetController2`) and nested snippet
-//    `merge` are not ported.
-//  * Placeholder decoration stickiness switching (active vs inactive) and
-//    overtyping capture are not ported; all tracked ranges use
-//    `alwaysGrowsWhenTypingAtEdges`.
+//    the choice suggest widget (`snippetController2`), nested snippet `merge`
+//    and overtyping capture are not ported.
 import '../controller/monaco_editor_controller.dart';
-import '../textbuffer/interval_tree.dart' show TrackedRangeStickiness;
+import '../textbuffer/document.dart';
 import '../textbuffer/range.dart';
 import '../textbuffer/selection.dart';
 import 'snippet.dart';
@@ -57,16 +62,17 @@ class SnippetSession {
   final Map<int, List<_SnippetOccurrence>> _groups =
       <int, List<_SnippetOccurrence>>{};
   final List<int> _orderedStops = <int>[];
+  void Function(DocumentContentChangedEvent event)? _contentListener;
   int _active = -1;
   bool _started = false;
   bool _finished = false;
 
   bool get isActive => _started && !_finished;
 
-  /// One past the first tab-stop group (`OneSnippet.isAtFirstPlaceholder`).
+  /// `OneSnippet.isAtFirstPlaceholder`: no group, or the first one is active.
   bool get isAtFirstPlaceholder => _active <= 0;
 
-  /// The final tab-stop group is active (`OneSnippet.isAtLastPlaceholder`).
+  /// `OneSnippet.isAtLastPlaceholder`: the final tab-stop group is active.
   bool get isAtLastPlaceholder =>
       _orderedStops.isNotEmpty && _active == _orderedStops.length - 1;
 
@@ -75,9 +81,8 @@ class SnippetSession {
       : -1;
 
   /// How many placeholder occurrences the active group selects.
-  int get activePlaceholderCount => activeStopIndex < 0
-      ? 0
-      : (_groups[activeStopIndex]?.length ?? 0);
+  int get activePlaceholderCount =>
+      activeStopIndex < 0 ? 0 : (_groups[activeStopIndex]?.length ?? 0);
 
   /// Whether the snippet contains any choice placeholder
   /// (`OneSnippet.hasChoice`).
@@ -98,7 +103,7 @@ class SnippetSession {
     final List<_SnippetOccurrence>? occurrences = _groups[activeStopIndex];
     if (occurrences == null || occurrences.isEmpty) return null;
     if (occurrences.first.choices.isEmpty) return null;
-    return _trackedRange(occurrences.first);
+    return _rangeOf(occurrences.first.range);
   }
 
   /// Inserts the snippet at the primary selection and starts the session.
@@ -149,20 +154,17 @@ class SnippetSession {
     for (final SnippetTabStop stop in stops) {
       final int index = stop.index;
       indices.add(index);
-      final int occurrence = occurrenceCount.update(
+      occurrenceCount.update(
         index,
         (int count) => count + 1,
         ifAbsent: () => 0,
       );
-      final String? id = controller.model.setTrackedRange(
-        'snippet-stop-$index-$occurrence',
-        _rangeFromOffsets(controller, selectionStart + stop.start,
-            selectionStart + stop.end),
-        TrackedRangeStickiness.neverGrowsWhenTypingAtEdges,
-      );
       _groups.putIfAbsent(index, () => <_SnippetOccurrence>[]).add(
         _SnippetOccurrence(
-          trackedId: id,
+          range: _SnippetRange(
+            start: selectionStart + stop.start,
+            end: selectionStart + stop.end,
+          ),
           transform: stop.transform,
           choices: stop.choices,
         ),
@@ -178,7 +180,11 @@ class SnippetSession {
       _finished = true;
       return true;
     }
+    // Placeholder tracking starts after the insertion edit.
+    _contentListener = _handleContentChanged;
+    controller.model.addContentListener(_contentListener!);
     _active = 0;
+    _refreshStickiness();
     _selectCurrent();
     return true;
   }
@@ -193,6 +199,7 @@ class SnippetSession {
       return false;
     }
     _active++;
+    _refreshStickiness();
     _selectCurrent();
     return true;
   }
@@ -202,6 +209,7 @@ class SnippetSession {
     if (!isActive || _active <= 0) return false;
     _applyTransforms();
     _active--;
+    _refreshStickiness();
     _selectCurrent();
     return true;
   }
@@ -215,17 +223,19 @@ class SnippetSession {
     if (occurrences == null || occurrences.isEmpty) return false;
     final _SnippetOccurrence occurrence = occurrences.first;
     if (!occurrence.choices.contains(value)) return false;
-    final Range? range = _trackedRange(occurrence);
-    if (range == null) return false;
-    final int start = controller.model.getOffsetAt(
-      range.startLineNumber,
-      range.startColumn,
-    );
-    final int end = controller.model.getOffsetAt(
-      range.endLineNumber,
-      range.endColumn,
-    );
-    if (start < 0 || end > controller.value.length || start > end) return false;
+    final _SnippetRange range = occurrence.range;
+    if (range.start < 0 ||
+        range.end > controller.value.length ||
+        range.start > range.end) {
+      return false;
+    }
+    final int start = range.start;
+    final int end = range.end;
+    // Collapse the selection onto the placeholder first: the controller mirrors
+    // platform edits to every cursor, and this is a session edit, not typing.
+    controller.setSelections(<Selection>[
+      _selectionFromOffsets(controller, start, start),
+    ]);
     final String next = controller.value.replaceRange(start, end, value);
     controller.applyTextInput(
       next,
@@ -240,31 +250,25 @@ class SnippetSession {
   /// Applies the transforms of the active placeholder group to the current
   /// placeholder text (upstream `OneSnippet.move`).
   void _applyTransforms() {
-    final int index = activeStopIndex;
-    final List<_SnippetOccurrence>? occurrences = _groups[index];
+    final List<_SnippetOccurrence>? occurrences = _groups[activeStopIndex];
     if (occurrences == null) return;
     final String value = controller.value;
     final List<_SnippetEdit> edits = <_SnippetEdit>[];
-    // ignore: avoid_print
-    print('DEBUG group=$index occurrences=${occurrences.length} transforms=${occurrences.map((_SnippetOccurrence o) => o.transform?.toTextmateString()).toList()} value=[$value]');
     for (final _SnippetOccurrence occurrence in occurrences) {
       final SnippetTransform? transform = occurrence.transform;
       if (transform == null) continue;
-      final Range? range = _trackedRange(occurrence);
-      if (range == null) continue;
-      final int start = controller.model.getOffsetAt(
-        range.startLineNumber,
-        range.startColumn,
-      );
-      final int end = controller.model.getOffsetAt(
-        range.endLineNumber,
-        range.endColumn,
-      );
-      if (start < 0 || end > value.length || start > end) continue;
-      final String current = value.substring(start, end);
+      final _SnippetRange range = occurrence.range;
+      if (range.start < 0 ||
+          range.end > value.length ||
+          range.start > range.end) {
+        continue;
+      }
+      final String current = value.substring(range.start, range.end);
       final String resolved = transform.resolve(current);
       if (resolved == current) continue;
-      edits.add(_SnippetEdit(start: start, end: end, text: resolved));
+      edits.add(
+        _SnippetEdit(start: range.start, end: range.end, text: resolved),
+      );
     }
     // Apply right-to-left so the offsets of earlier edits stay valid.
     edits.sort(
@@ -275,6 +279,10 @@ class SnippetSession {
       final String value = controller.value;
       final int start = edit.start.clamp(0, value.length);
       final int end = edit.end.clamp(start, value.length);
+      // Collapse the selection so this edit is not mirrored to other cursors.
+      controller.setSelections(<Selection>[
+        _selectionFromOffsets(controller, start, start),
+      ]);
       final String next = value.replaceRange(start, end, edit.text);
       final int caret = start + edit.text.length;
       controller.applyTextInput(
@@ -286,61 +294,186 @@ class SnippetSession {
     }
   }
 
+  /// Upstream decoration stickiness: all occurrences of the active group grow
+  /// when typing at their edges, except the final tab stop; everything else
+  /// never grows (`OneSnippet._decor.active` / `.activeFinal` / `.inactive*`).
+  void _refreshStickiness() {
+    final int index = activeStopIndex;
+    for (final MapEntry<int, List<_SnippetOccurrence>> group
+        in _groups.entries) {
+      final bool active = group.key == index && group.key != 0;
+      for (final _SnippetOccurrence occurrence in group.value) {
+        occurrence.range.alwaysGrows = active;
+      }
+    }
+  }
+
   void _selectCurrent() {
     final int index = activeStopIndex;
     if (index < 0) return;
-    final List<Selection> selections = <Selection>[];
-    for (final _SnippetOccurrence occurrence
-        in _groups[index] ?? const <_SnippetOccurrence>[]) {
-      final Range? range = _trackedRange(occurrence);
-      if (range == null) continue;
-      selections.add(
-        Selection(
-          range.startLineNumber,
-          range.startColumn,
-          range.endLineNumber,
-          range.endColumn,
+    final List<_SnippetOccurrence>? occurrences = _groups[index];
+    if (occurrences == null || occurrences.isEmpty) return;
+    final List<Selection> selections = <Selection>[
+      for (final _SnippetOccurrence occurrence in occurrences)
+        _selectionFromOffsets(
+          controller,
+          occurrence.range.start,
+          occurrence.range.end,
         ),
-      );
+    ];
+    controller.setSelections(selections);
+  }
+
+  /// Maps every tracked placeholder range through one content-change batch,
+  /// with the upstream decoration stickiness (see `nodeAcceptEdit`).
+  void _handleContentChanged(DocumentContentChangedEvent event) {
+    if (event.changes.isEmpty) return;
+    final List<DocumentContentChange> changes =
+        List<DocumentContentChange>.of(event.changes)
+          ..sort(
+            (DocumentContentChange a, DocumentContentChange b) =>
+                a.rangeOffset.compareTo(b.rangeOffset),
+          );
+    int delta = 0;
+    for (final DocumentContentChange change in changes) {
+      final int start = change.rangeOffset + delta;
+      final int end = start + change.rangeLength;
+      final int textLength = change.text.length;
+      for (final List<_SnippetOccurrence> occurrences in _groups.values) {
+        for (final _SnippetOccurrence occurrence in occurrences) {
+          _acceptEdit(occurrence.range, start, end, textLength);
+        }
+      }
+      delta += textLength - change.rangeLength;
     }
-    // Upstream switches decoration stickiness: only the active tab stop grows
-    // when typing at its edges (`OneSnippet._decor.active`), while the final
-    // tab stop and every inactive placeholder use
-    // `NeverGrowsWhenTypingAtEdges` (`.activeFinal` / `.inactive*`).
-    for (final MapEntry<int, List<_SnippetOccurrence>> group in _groups.entries) {
-      final bool isActive = group.key == index && group.key != 0;
-      for (final _SnippetOccurrence occurrence in group.value) {
-        final String? id = occurrence.trackedId;
-        if (id == null) continue;
-        final Range? range = controller.model.getTrackedRange(id);
-        if (range == null) continue;
-        controller.model.setTrackedRange(
-          id,
-          range,
-          isActive
-              ? TrackedRangeStickiness.alwaysGrowsWhenTypingAtEdges
-              : TrackedRangeStickiness.neverGrowsWhenTypingAtEdges,
-        );
+  }
+
+  /// Port of upstream `nodeAcceptEdit` for a plain offset range.
+  void _acceptEdit(_SnippetRange range, int start, int end, int textLength) {
+    const int markerDefined = 0;
+    const int forceStay = 2;
+
+    final bool startStickToPreviousCharacter = range.alwaysGrows;
+    final bool endStickToPreviousCharacter = !range.alwaysGrows;
+
+    final int deletingCount = end - start;
+    final int insertingCount = textLength;
+    final int commonLength = deletingCount > insertingCount
+        ? insertingCount
+        : deletingCount;
+
+    final int nodeStart = range.start;
+    final int nodeEnd = range.end;
+
+    bool startDone = false;
+    bool endDone = false;
+
+    // Handle start of range.
+    final int moveSemantics = deletingCount > 0 ? forceStay : markerDefined;
+    if (_adjustMarker(
+      nodeStart,
+      startStickToPreviousCharacter,
+      start,
+      moveSemantics,
+    )) {
+      startDone = true;
+    }
+    if (_adjustMarker(
+      nodeEnd,
+      endStickToPreviousCharacter,
+      start,
+      moveSemantics,
+    )) {
+      endDone = true;
+    }
+
+    if (commonLength > 0) {
+      final int commonSemantics =
+          deletingCount > insertingCount ? forceStay : markerDefined;
+      if (!startDone &&
+          _adjustMarker(
+            nodeStart,
+            startStickToPreviousCharacter,
+            start + commonLength,
+            commonSemantics,
+          )) {
+        startDone = true;
+      }
+      if (!endDone &&
+          _adjustMarker(
+            nodeEnd,
+            endStickToPreviousCharacter,
+            start + commonLength,
+            commonSemantics,
+          )) {
+        endDone = true;
       }
     }
-    if (selections.isNotEmpty) controller.setSelections(selections);
+
+    if (!startDone &&
+        _adjustMarker(
+          nodeStart,
+          startStickToPreviousCharacter,
+          end,
+          markerDefined,
+        )) {
+      range.start = start + insertingCount;
+      startDone = true;
+    }
+    if (!endDone &&
+        _adjustMarker(
+          nodeEnd,
+          endStickToPreviousCharacter,
+          end,
+          markerDefined,
+        )) {
+      range.end = start + insertingCount;
+      endDone = true;
+    }
+
+    final int deltaColumn = insertingCount - deletingCount;
+    if (!startDone) {
+      final int value = nodeStart + deltaColumn;
+      range.start = value < 0 ? 0 : value;
+    }
+    if (!endDone) {
+      final int value = nodeEnd + deltaColumn;
+      range.end = value < 0 ? 0 : value;
+    }
+
+    if (range.start > range.end) {
+      range.end = range.start;
+    }
   }
 
-  Range? _trackedRange(_SnippetOccurrence occurrence) {
-    final String? id = occurrence.trackedId;
-    if (id == null) return null;
-    return controller.model.getTrackedRange(id);
+  bool _adjustMarker(
+    int markerOffset,
+    bool stickToPreviousCharacter,
+    int checkOffset,
+    int moveSemantics,
+  ) {
+    if (markerOffset < checkOffset) return true;
+    if (markerOffset > checkOffset) return false;
+    if (moveSemantics == 1) return false; // forceMove
+    if (moveSemantics == 2) return true; // forceStay
+    return stickToPreviousCharacter;
   }
 
-  /// Ends the session and removes the tracked placeholder ranges.
+  Range _rangeOf(_SnippetRange range) => _rangeFromOffsets(
+        controller,
+        range.start,
+        range.end,
+      );
+
+  /// Ends the session and stops tracking placeholder ranges.
   void finish() {
     if (_finished) return;
     _finished = true;
-    for (final List<_SnippetOccurrence> occurrences in _groups.values) {
-      for (final _SnippetOccurrence occurrence in occurrences) {
-        final String? id = occurrence.trackedId;
-        if (id != null) controller.model.setTrackedRange(id, null, 0);
-      }
+    final void Function(DocumentContentChangedEvent event)? listener =
+        _contentListener;
+    if (listener != null) {
+      controller.model.removeContentListener(listener);
+      _contentListener = null;
     }
     _groups.clear();
     _orderedStops.clear();
@@ -351,15 +484,26 @@ class SnippetSession {
 }
 
 class _SnippetOccurrence {
-  const _SnippetOccurrence({
-    required this.trackedId,
+  _SnippetOccurrence({
+    required this.range,
     required this.transform,
     required this.choices,
   });
 
-  final String? trackedId;
+  final _SnippetRange range;
   final SnippetTransform? transform;
   final List<String> choices;
+}
+
+class _SnippetRange {
+  _SnippetRange({required this.start, required this.end});
+
+  int start;
+  int end;
+
+  /// Upstream decoration stickiness (`AlwaysGrowsWhenTypingAtEdges` when true,
+  /// otherwise `NeverGrowsWhenTypingAtEdges`).
+  bool alwaysGrows = false;
 }
 
 class _SnippetEdit {
@@ -374,10 +518,20 @@ class _SnippetEdit {
   final String text;
 }
 
-// Kept as a function (rather than importing Range at every call site) so the
+// Kept as functions (rather than importing Range at every call site) so the
 // session can convert offsets without exposing intermediate positions.
 Range _rangeFromOffsets(MonacoEditorController controller, int start, int end) {
   final a = controller.model.getPositionAt(start);
   final b = controller.model.getPositionAt(end);
   return Range(a.lineNumber, a.column, b.lineNumber, b.column);
+}
+
+Selection _selectionFromOffsets(
+  MonacoEditorController controller,
+  int start,
+  int end,
+) {
+  final a = controller.model.getPositionAt(start);
+  final b = controller.model.getPositionAt(end);
+  return Selection(a.lineNumber, a.column, b.lineNumber, b.column);
 }

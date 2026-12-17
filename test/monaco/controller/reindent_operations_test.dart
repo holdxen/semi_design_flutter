@@ -52,24 +52,22 @@ const LanguageConfiguration _tsTestConfiguration = LanguageConfiguration(
     decreaseIndentPattern: r'^\s*[}\]\)].*$',
     indentNextLinePattern:
         r'^((.*=>\s*)|((.*[^\w]+|\s*)(if|while|for)\s*\(.*\)\s*))$',
-    unIndentedLinePattern:
-        r'^(\t|[ ])*[ ]\*[^/]*\*/\s*$|^(\t|[ ])*[ ]\*/\s*$|^(\t|[ ])*\*([ ]([^\*]|\*(?!/))*)?$',
+    unIndentedLinePattern: r'^(\t|[ ])*[ ]\*[^/]*\*/\s*$|^(\t|[ ])*[ ]\*/\s*$|^(\t|[ ])*\*([ ]([^\*]|\*(?!/))*)?$',
   ),
 );
 
 const String _tsTestLanguageId = 'ts-test';
 
 LanguageConfigurationRegistry _tsTestConfigurations() =>
-    LanguageConfigurationRegistry()..register(_tsTestLanguageId, _tsTestConfiguration);
+    LanguageConfigurationRegistry()
+      ..register(_tsTestLanguageId, _tsTestConfiguration);
 
 /// Upstream `StandardTokenTypeData[][]` → the port's per-line token provider.
 ///
 /// Each entry is `(startIndex, standardTokenType)`; a token runs until the next
 /// entry's start index (the last one runs to the end of the line), exactly like
 /// the upstream `registerTokenizationSupport` helper.
-ReindentLineTokensProvider _tokensProvider(
-  List<List<(int, int)>> lineData,
-) {
+ReindentLineTokensProvider _tokensProvider(List<List<(int, int)>> lineData) {
   return (int lineNumber) {
     if (lineNumber < 1 || lineNumber > lineData.length) return null;
     return <ReindentLineToken>[
@@ -87,8 +85,7 @@ List<ReindentEdit> _reindent(
   int? endLineNumber,
 }) {
   final Document model = Document.create(text);
-  final LanguageConfiguration configuration =
-      languageId == _tsTestLanguageId
+  final LanguageConfiguration configuration = languageId == _tsTestLanguageId
       ? _tsTestConfiguration
       : const LanguageConfiguration();
   return getReindentEditOperations(
@@ -104,7 +101,8 @@ List<ReindentEdit> _reindent(
 }
 
 /// `getIRange(operation.range)` assertions from the upstream test.
-void _expectEdit(ReindentEdit edit, {
+void _expectEdit(
+  ReindentEdit edit, {
   required int line,
   required int startColumn,
   required int endColumn,
@@ -155,9 +153,7 @@ class _FakeTokenizationSupport extends TokenizationSupport {
         for (int i = 0; i < entries.length; i++)
           TokenizedToken(
             startIndex: entries[i].$1,
-            endIndex: i + 1 < entries.length
-                ? entries[i + 1].$1
-                : line.length,
+            endIndex: i + 1 < entries.length ? entries[i + 1].$1 : line.length,
             type: _scopeForTokenType(entries[i].$2),
             scope: _scopeForTokenType(entries[i].$2),
           ),
@@ -237,7 +233,13 @@ void main() {
         languageId: _tsTestLanguageId,
       );
       expect(edits, hasLength(1));
-      _expectEdit(edits[0], line: 2, startColumn: 1, endColumn: 1, text: '    ');
+      _expectEdit(
+        edits[0],
+        line: 2,
+        startColumn: 1,
+        endColumn: 1,
+        text: '    ',
+      );
     });
 
     test('Issue #86176: quote in a comment after the brace still indents', () {
@@ -246,7 +248,13 @@ void main() {
         languageId: _tsTestLanguageId,
       );
       expect(edits, hasLength(1));
-      _expectEdit(edits[0], line: 2, startColumn: 1, endColumn: 1, text: '    ');
+      _expectEdit(
+        edits[0],
+        line: 2,
+        startColumn: 1,
+        endColumn: 1,
+        text: '    ',
+      );
     });
 
     test('Issue #141816: braces inside a regex do not indent', () {
@@ -274,25 +282,28 @@ void main() {
       expect(edits, isEmpty);
     });
 
-    test('Issue #209859: lines that start inside a string are not reindented', () {
-      final List<ReindentEdit> edits = _reindent(
-        'const foo = `some text\n'
-        '         which is strangely\n'
-        '    indented. It should\n'
-        '   not be reindented.`',
-        languageId: _tsTestLanguageId,
-        tokens: <List<(int, int)>>[
-          <(int, int)>[
-            (0, ReindentTokenType.other),
-            (12, ReindentTokenType.string),
+    test(
+      'Issue #209859: lines that start inside a string are not reindented',
+      () {
+        final List<ReindentEdit> edits = _reindent(
+          'const foo = `some text\n'
+          '         which is strangely\n'
+          '    indented. It should\n'
+          '   not be reindented.`',
+          languageId: _tsTestLanguageId,
+          tokens: <List<(int, int)>>[
+            <(int, int)>[
+              (0, ReindentTokenType.other),
+              (12, ReindentTokenType.string),
+            ],
+            <(int, int)>[(0, ReindentTokenType.string)],
+            <(int, int)>[(0, ReindentTokenType.string)],
+            <(int, int)>[(0, ReindentTokenType.string)],
           ],
-          <(int, int)>[(0, ReindentTokenType.string)],
-          <(int, int)>[(0, ReindentTokenType.string)],
-          <(int, int)>[(0, ReindentTokenType.string)],
-        ],
-      );
-      expect(edits, isEmpty);
-    });
+        );
+        expect(edits, isEmpty);
+      },
+    );
 
     test('empty model and missing indentation rules produce no edits', () {
       expect(_reindent('', languageId: _tsTestLanguageId), isEmpty);
@@ -305,17 +316,14 @@ void main() {
         languageId: _tsTestLanguageId,
       );
       // Line 1 keeps its two spaces; line 2 is re-indented relative to them.
-      expect(
-        edits,
-        <ReindentEdit>[
-          const ReindentEdit(
-            lineNumber: 2,
-            startColumn: 1,
-            endColumn: 9,
-            text: '    ',
-          ),
-        ],
-      );
+      expect(edits, <ReindentEdit>[
+        const ReindentEdit(
+          lineNumber: 2,
+          startColumn: 1,
+          endColumn: 9,
+          text: '    ',
+        ),
+      ]);
     });
   });
 
@@ -474,10 +482,7 @@ void main() {
         readOnly: true,
       );
       addTearDown(controller.dispose);
-      expect(
-        controller.executeCommand('editor.action.reindentlines'),
-        isFalse,
-      );
+      expect(controller.executeCommand('editor.action.reindentlines'), isFalse);
       expect(controller.value, 'function foo(\nbar: string\n){}');
     });
 
@@ -522,9 +527,7 @@ void main() {
         'function foo(\nbar: string\n){}',
       );
       addTearDown(controller.dispose);
-      controller.setSelections(<Selection>[
-        Selection(2, 1, 2, 12),
-      ]);
+      controller.setSelections(<Selection>[Selection(2, 1, 2, 12)]);
       expect(
         controller.executeCommand('editor.action.reindentselectedlines'),
         isTrue,
@@ -549,9 +552,7 @@ void main() {
         'function foo(\nbar: string\n){}',
       );
       addTearDown(controller.dispose);
-      controller.setSelections(<Selection>[
-        Selection(1, 1, 1, 5),
-      ]);
+      controller.setSelections(<Selection>[Selection(1, 1, 1, 5)]);
       // startLineNumber == 1 and startLineNumber == endLineNumber -> skipped.
       expect(
         controller.executeCommand('editor.action.reindentselectedlines'),
@@ -566,9 +567,7 @@ void main() {
         readOnly: true,
       );
       addTearDown(controller.dispose);
-      controller.setSelections(<Selection>[
-        Selection(2, 1, 2, 12),
-      ]);
+      controller.setSelections(<Selection>[Selection(2, 1, 2, 12)]);
       expect(
         controller.executeCommand('editor.action.reindentselectedlines'),
         isFalse,

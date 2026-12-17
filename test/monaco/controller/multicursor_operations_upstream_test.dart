@@ -44,10 +44,7 @@ void main() {
       addTearDown(controller.dispose);
       controller.setSelections(<Selection>[caret(2, 2)]);
       controller.executeCommand('editor.action.addCursorsToBottom');
-      expect(controller.selections, <Selection>[
-        caret(2, 2),
-        caret(3, 2),
-      ]);
+      expect(controller.selections, <Selection>[caret(2, 2), caret(3, 2)]);
     });
 
     test('repeats the primary selection columns on every line', () {
@@ -92,10 +89,7 @@ void main() {
       addTearDown(controller.dispose);
       controller.setSelections(<Selection>[caret(2, 2)]);
       controller.executeCommand('editor.action.addCursorsToTop');
-      expect(controller.selections, <Selection>[
-        caret(2, 2),
-        caret(1, 2),
-      ]);
+      expect(controller.selections, <Selection>[caret(2, 2), caret(1, 2)]);
     });
 
     test('adds the lines above the primary line in descending order', () {
@@ -185,7 +179,10 @@ void main() {
       final MonacoEditorController controller = _controller('a\nb');
       addTearDown(controller.dispose);
       controller.setSelections(<Selection>[caret(1, 1)]);
-      expect(controller.executeCommand('editor.action.focusNextCursor'), isTrue);
+      expect(
+        controller.executeCommand('editor.action.focusNextCursor'),
+        isTrue,
+      );
       expect(controller.selections, <Selection>[caret(1, 1)]);
     });
 
@@ -200,7 +197,10 @@ void main() {
         caret(2, 1),
         caret(3, 1),
       ]);
-      expect(controller.executeCommand('editor.action.focusNextCursor'), isTrue);
+      expect(
+        controller.executeCommand('editor.action.focusNextCursor'),
+        isTrue,
+      );
       expect(controller.selections, <Selection>[
         caret(1, 1),
         caret(2, 1),
@@ -227,10 +227,7 @@ void main() {
         'foo bar foo baz foo',
       );
       addTearDown(controller.dispose);
-      controller.setSelections(<Selection>[
-        sel(1, 1, 1, 4),
-        sel(1, 9, 1, 12),
-      ]);
+      controller.setSelections(<Selection>[sel(1, 1, 1, 4), sel(1, 9, 1, 12)]);
       controller.executeCommand('editor.action.moveSelectionToNextFindMatch');
       expect(controller.selections, <Selection>[
         sel(1, 1, 1, 4),

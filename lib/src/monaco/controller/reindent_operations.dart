@@ -151,7 +151,8 @@ class IndentRulesSupport {
       _indentNextLinePattern?.hasMatch(text) ?? false;
 
   /// 1:1: `shouldIgnore(text)` — the line matches `unIndentedLinePattern`.
-  bool shouldIgnore(String text) => _unIndentedLinePattern?.hasMatch(text) ?? false;
+  bool shouldIgnore(String text) =>
+      _unIndentedLinePattern?.hasMatch(text) ?? false;
 
   /// 1:1: `getIndentMetadata(text)`.
   int getIndentMetadata(String text) {
@@ -207,7 +208,10 @@ class ProcessedIndentRulesSupport {
   /// 1:1: `getProcessedLine(lineNumber, newIndentation?)`.
   String getProcessedLine(int lineNumber, [String? newIndentation]) {
     final String line = _model.getLineContent(lineNumber);
-    final String processedLine = _processTokens(line, lineTokens?.call(lineNumber));
+    final String processedLine = _processTokens(
+      line,
+      lineTokens?.call(lineNumber),
+    );
     if (newIndentation == null) return processedLine;
     final int currentIndentation = getLeadingWhitespace(processedLine).length;
     return newIndentation + processedLine.substring(currentIndentation);
@@ -215,15 +219,21 @@ class ProcessedIndentRulesSupport {
 
   /// 1:1: `shouldIncrease(lineNumber, newIndentation?)`.
   bool shouldIncrease(int lineNumber, [String? newIndentation]) =>
-      _indentRulesSupport.shouldIncrease(getProcessedLine(lineNumber, newIndentation));
+      _indentRulesSupport.shouldIncrease(
+        getProcessedLine(lineNumber, newIndentation),
+      );
 
   /// 1:1: `shouldDecrease(lineNumber, newIndentation?)`.
   bool shouldDecrease(int lineNumber, [String? newIndentation]) =>
-      _indentRulesSupport.shouldDecrease(getProcessedLine(lineNumber, newIndentation));
+      _indentRulesSupport.shouldDecrease(
+        getProcessedLine(lineNumber, newIndentation),
+      );
 
   /// 1:1: `shouldIgnore(lineNumber, newIndentation?)`.
   bool shouldIgnore(int lineNumber, [String? newIndentation]) =>
-      _indentRulesSupport.shouldIgnore(getProcessedLine(lineNumber, newIndentation));
+      _indentRulesSupport.shouldIgnore(
+        getProcessedLine(lineNumber, newIndentation),
+      );
 
   /// 1:1: `shouldIndentNextLine(lineNumber, newIndentation?)`.
   bool shouldIndentNextLine(int lineNumber, [String? newIndentation]) =>
@@ -351,7 +361,7 @@ int prevIndentTabStop(int column, int indentSize) =>
 int _visibleColumn(String indentation, int tabSize, int count) {
   int result = 0;
   for (int i = 0; i < indentation.length; i++) {
-    if (indentation.codeUnitAt(i) == 0x09 /* tab */) {
+    if (indentation.codeUnitAt(i) == 0x09 /* tab */ ) {
       result = nextRenderTabStop(result, tabSize);
     } else {
       result++;
@@ -365,9 +375,7 @@ int _visibleColumn(String indentation, int tabSize, int count) {
 /// Lines that start inside a string token keep their indentation untouched
 /// (issue #209859): reindenting the inside of a multi-line string would corrupt
 /// its contents.
-bool doesLineStartWithString(
-  List<ReindentLineToken>? tokens,
-) {
+bool doesLineStartWithString(List<ReindentLineToken>? tokens) {
   if (tokens == null) return false;
   return tokenTypeAt(tokens, 0) == ReindentTokenType.string;
 }

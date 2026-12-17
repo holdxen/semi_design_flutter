@@ -48,7 +48,7 @@ UPSTREAM_VSCODE=$HOME/Documents/Code/Html/vscode \
 | Upstream module | Dart port | Coverage |
 | --- | --- | --- |
 | `charCode.ts` | `textbuffer/char_code.dart` + `diff/diff_support.dart` | 12 constants compared exactly; `UTF8_BOM` missing from `diff_support`'s subset (gap below) |
-| `strings.ts` (subset) | `textbuffer/strings.dart`, `textbuffer/model_types.dart`, `language/unicode_highlighter.dart` | 19 tests over surrogate helpers, code-point stepping, whitespace/RTL/BOM helpers, `isBasicASCII`, `escapeRegExpCharacters` |
+| `strings.ts` (subset) | `textbuffer/strings.dart`, `textbuffer/model_types.dart`, `language/unicode_highlighter.dart` | 16 tests over surrogate helpers, code-point stepping, whitespace/RTL/BOM helpers, `isBasicASCII`, `escapeRegExpCharacters` |
 | `arrays.ts` | `diff/diff_support.dart` | `forEachAdjacent`, `forEachWithNeighbors`, `groupAdjacentBy`, `pushMany`, `equals`, `compareBy`, `reverseOrder`, `numberComparator` matched against runtime output |
 | `arraysFind.ts` | `diff/diff_support.dart` (`MonotonousArray` helpers) | `findLastIdxMonotonous`, `findFirstIdxMonotonousOrArrLen`, `findLastMonotonous`, `findFirstMonotonous`, incl. `startIdx`/`endIdxEx` variants |
 | `map.ts` (`SetMap` only) | `diff/diff_support.dart` | `add` / `delete` / `forEach` / `get` state after a mutation sequence |
@@ -94,25 +94,29 @@ compared here.
 
 ## Known divergences found by these tests
 
-All values below are captured Upstream output vs observed Dart output.
+All values below are captured Upstream output vs observed Dart output. The first
+four were **fixed in wave 17** (see the lib changes) and their tests now assert
+strict parity; the remaining ones are still pinned as documented gaps.
 
-1. **`escapeRegExpCharacters` is broken for metacharacters.** Upstream returns
-   `a\+b\*c\?` for `a+b*c?`; Dart produces `a\$&b\$&c\$&` because
-   `replaceAll(RegExp(...), r'\$&')` does not substitute `$&` in Dart. This
-   affects every character in `[\\{}*+?|^$.[]()]`. Search/find callers rely on
-   this escape (`textbuffer/strings.dart`).
-2. **`containsRTL` uses block ranges.** Upstream tests an explicit generated
-   character list; Dart treats whole Hebrew/Arabic blocks as RTL. Captured
-   divergences: `a\u0591b` / `\u0591` (upstream false, Dart true), `\uFEFFabc`
-   (false/true), `a\u200Fb` / `\u200F` (true/false), `\uFB1D` (true/false).
-3. **`getLeadingWhitespace(start)` past the end.** Upstream's JS `substring`
-   clamps and returns `""`; Dart throws `RangeError`.
-4. **Grapheme stepping at boundaries.** Upstream returns 1 for
-   `nextCharLength(str, str.length)`, `prevCharLength(str, 0)`; Dart returns 0.
-5. **Grapheme stepping inside a cluster.** Starting inside a multi-code-unit
-   cluster (emoji surrogate pairs, ZWJ components) Upstream continues the
-   cluster (`👍🏽`@1 → 3, `👨‍👩‍👧‍👦`@2/5/8 → 9/6/3); Dart re-segments the
-   suffix and returns 1.
+1. ~~**`escapeRegExpCharacters` was broken for metacharacters.**~~
+   **Fixed**: `textbuffer/strings.dart` now uses `replaceAllMapped` (Dart's
+   `replaceAll` does not substitute `$&`), so `a+b*c?` → `a\+b\*c\?` exactly
+   like upstream. All 22 captured inputs match.
+2. ~~**`containsRTL` used block ranges.**~~ **Fixed**: `textbuffer/model_types.dart`
+   now carries the code-point table generated from upstream `makeContainsRtl()`,
+   so `\u0591`/`\uFEFF` are false and `\u200F`/`\uFB1D` are true like
+   upstream; all 30 captured inputs match.
+3. ~~**`getLeadingWhitespace(start)` past the end threw.**~~ **Fixed**: the Dart
+   helper clamps `start`/`end` like JS `substring`; every captured variant
+   (including `start > length`) now matches.
+4. ~~**Grapheme stepping at boundaries returned 0.**~~ **Fixed**:
+   `nextCharLength(str, str.length)` / `prevCharLength(str, 0)` return 1 like
+   upstream; every captured boundary offset matches.
+5. **Grapheme stepping inside a cluster (still diverges).** Starting inside a
+   multi-code-unit cluster (emoji surrogate pairs, ZWJ components) Upstream
+   continues the cluster (`👍🏽`@1 → 3, `👨‍👩‍👧‍👦`@2/5/8 → 9/6/3); Dart
+   re-segments the suffix and returns 1 (UAX #29 GB11 needs the preceding
+   context that upstream's context-free break tree does not require).
 6. **`getNextCodePoint` out of range.** Upstream returns `NaN`; Dart's `int`
    API returns 0 (documented, cannot represent `NaN`).
 7. **`numberComparator` exact value.** Upstream subtracts (`1 - 3 = -2`);

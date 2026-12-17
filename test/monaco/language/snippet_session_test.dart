@@ -78,12 +78,12 @@ void main() {
     expect(controller.value, 'abcfooabc');
     expect(controller.selections, <Selection>[
       Selection(1, 1, 1, 4),
-      Selection(1, 8, 1, 11),
+      Selection(1, 7, 1, 10),
     ]);
     expect(session.activePlaceholderCount, 2);
 
     expect(session.next(), isTrue);
-    expect(controller.selections, <Selection>[Selection(1, 11, 1, 11)]);
+    expect(controller.selections, <Selection>[Selection(1, 10, 1, 10)]);
     expect(session.isAtLastPlaceholder, isTrue);
   });
 
@@ -99,14 +99,17 @@ void main() {
 
     _type(controller, 'X');
     expect(controller.value, 'XfooX');
+    // Typing leaves the caret after the typed text; the placeholder ranges
+    // still cover it, like upstream "snippets, selections & typing" where
+    // `prev()` selects the typed text again.
+    expect(session.next(), isTrue);
+    expect(controller.selections, <Selection>[Selection(1, 6, 1, 6)]);
+    expect(session.isAtLastPlaceholder, isTrue);
+    expect(session.previous(), isTrue);
     expect(controller.selections, <Selection>[
       Selection(1, 1, 1, 2),
       Selection(1, 5, 1, 6),
     ]);
-
-    expect(session.next(), isTrue);
-    expect(controller.selections, <Selection>[Selection(1, 7, 1, 7)]);
-    expect(session.isAtLastPlaceholder, isTrue);
   });
 
   test('placeholder transforms run when leaving the tab stop', () {
@@ -223,8 +226,9 @@ void main() {
     ]);
 
     expect(session.next(), isTrue);
-    // The `[{]` transform of the mirror occurrence removes its `{`.
-    expect(controller.value, '{fff');
+    // `${1/[{]/}/}` parses as regex `[{]` with format `}`, so the mirror
+    // occurrence's `{` becomes `}` exactly like in the previous test.
+    expect(controller.value, '{fff}');
     expect(controller.selections, <Selection>[Selection(1, 2, 1, 5)]);
   });
 
@@ -309,7 +313,7 @@ void main() {
     expect(session.activePlaceholderCount, 2);
     expect(controller.selections, <Selection>[
       Selection(1, 1, 1, 10),
-      Selection(1, 14, 1, 24),
+      Selection(1, 13, 1, 22),
     ]);
   });
 
@@ -329,6 +333,10 @@ void main() {
 
     _type(controller, 'long');
     expect(controller.value, 'long = long');
+    // The placeholder ranges grew with the typed text (upstream "snippets,
+    // selections & typing"): navigating back selects `long` in every mirror.
+    expect(session.next(), isTrue);
+    expect(session.previous(), isTrue);
     expect(controller.selections, <Selection>[
       Selection(1, 1, 1, 5),
       Selection(1, 8, 1, 12),
@@ -356,7 +364,7 @@ void main() {
       expect(controller.value, 'demo.dart = demo.dart');
       expect(controller.selections, <Selection>[
         Selection(1, 1, 1, 10),
-        Selection(1, 14, 1, 24),
+        Selection(1, 13, 1, 22),
       ]);
       expect(controller.executeCommand('tab'), isTrue);
       expect(
@@ -368,7 +376,7 @@ void main() {
       expect(controller.executeCommand('outdent'), isTrue);
       expect(controller.selections, <Selection>[
         Selection(1, 1, 1, 10),
-        Selection(1, 14, 1, 24),
+        Selection(1, 13, 1, 22),
       ]);
     },
   );

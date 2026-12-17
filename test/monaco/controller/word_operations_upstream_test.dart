@@ -285,31 +285,33 @@ void main() {
       expect(serializePipePositions(text, stops), expected);
     });
 
-    test('selection mode keeps the anchor (upstream cursorWordRight selection)',
-        () {
-      final MonacoEditorController controller = MonacoEditorController(
-        text: '    \tMy First Line\t \n\tMy Second Line\n    Third Line🐶\n\n1',
-      );
-      addTearDown(controller.dispose);
-      controller.setSelections(<Selection>[caret(1, 1)]);
-      controller.executeCommand('cursorWordEndRightSelect');
-      expect(
-        controller.selections,
-        <Selection>[Selection(1, 1, 1, 8)],
-      );
-    });
+    test(
+      'selection mode keeps the anchor (upstream cursorWordRight selection)',
+      () {
+        final MonacoEditorController controller = MonacoEditorController(
+          text:
+              '    \tMy First Line\t \n\tMy Second Line\n    Third Line🐶\n\n1',
+        );
+        addTearDown(controller.dispose);
+        controller.setSelections(<Selection>[caret(1, 1)]);
+        controller.executeCommand('cursorWordEndRightSelect');
+        expect(controller.selections, <Selection>[Selection(1, 1, 1, 8)]);
+      },
+    );
 
-    test('is what Ctrl/Cmd+Right resolves to (kbOpts of CursorWordEndRight)',
-        () {
-      final MonacoEditorController controller = MonacoEditorController(
-        text: 'foo bar',
-      );
-      addTearDown(controller.dispose);
-      controller.setSelections(<Selection>[caret(1, 1)]);
-      controller.executeCommand('cursorWordRight');
-      // `cursorWordRight` is `CursorWordRight` = WordEnd navigation upstream.
-      expect(controller.primarySelection.getPosition(), const Position(1, 4));
-    });
+    test(
+      'is what Ctrl/Cmd+Right resolves to (kbOpts of CursorWordEndRight)',
+      () {
+        final MonacoEditorController controller = MonacoEditorController(
+          text: 'foo bar',
+        );
+        addTearDown(controller.dispose);
+        controller.setSelections(<Selection>[caret(1, 1)]);
+        controller.executeCommand('cursorWordRight');
+        // `cursorWordRight` is `CursorWordRight` = WordEnd navigation upstream.
+        expect(controller.primarySelection.getPosition(), const Position(1, 4));
+      },
+    );
   });
 
   group('cursorWordAccessibility', () {
@@ -359,6 +361,31 @@ void main() {
       controller.setSelections(<Selection>[caret(1, 8)]);
       controller.executeCommand('cursorWordStartLeft');
       expect(controller.primarySelection.getPosition(), const Position(1, 1));
+    });
+  });
+
+  group('selection mode', () {
+    test('cursorWordStartLeftSelect keeps the anchor', () {
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'foo bar baz',
+      );
+      addTearDown(controller.dispose);
+      controller.setSelections(<Selection>[caret(1, 8)]);
+      expect(controller.executeCommand('cursorWordStartLeftSelect'), isTrue);
+      expect(controller.selections, <Selection>[Selection(1, 8, 1, 5)]);
+    });
+
+    test('cursorWordAccessibilityLeftSelect keeps the anchor', () {
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'foo bar',
+      );
+      addTearDown(controller.dispose);
+      controller.setSelections(<Selection>[caret(1, 8)]);
+      expect(
+        controller.executeCommand('cursorWordAccessibilityLeftSelect'),
+        isTrue,
+      );
+      expect(controller.selections, <Selection>[Selection(1, 8, 1, 5)]);
     });
   });
 
@@ -454,22 +481,25 @@ void main() {
     });
   });
 
-  group('deleteWordStartLeft/EndLeft delete across line breaks (issue #24947)', () {
-    for (final String command in <String>[
-      'deleteWordStartLeft',
-      'deleteWordEndLeft',
-    ]) {
-      test('$command joins lines at the line start', () {
-        final MonacoEditorController controller = MonacoEditorController(
-          text: '{\n}',
-        );
-        addTearDown(controller.dispose);
-        controller.setSelections(<Selection>[caret(2, 1)]);
-        controller.executeCommand(command);
-        expect(controller.value, '{}');
-      });
-    }
-  });
+  group(
+    'deleteWordStartLeft/EndLeft delete across line breaks (issue #24947)',
+    () {
+      for (final String command in <String>[
+        'deleteWordStartLeft',
+        'deleteWordEndLeft',
+      ]) {
+        test('$command joins lines at the line start', () {
+          final MonacoEditorController controller = MonacoEditorController(
+            text: '{\n}',
+          );
+          addTearDown(controller.dispose);
+          controller.setSelections(<Selection>[caret(2, 1)]);
+          controller.executeCommand(command);
+          expect(controller.value, '{}');
+        });
+      }
+    },
+  );
 
   group('deleteWordEndLeft', () {
     test('repeated deletes leave the expected caret stops', () {
@@ -490,7 +520,8 @@ void main() {
 
   group('deleteWordStartRight', () {
     test('repeated deletes leave the expected caret stops', () {
-      const String expected = '   |/* |Just |some |text |a|+= |3 |+|5|-|3 |*/  |';
+      const String expected =
+          '   |/* |Just |some |text |a|+= |3 |+|5|-|3 |*/  |';
       final (String text, List<Position> _) = deserializePipePositions(
         expected,
       );
@@ -523,7 +554,8 @@ void main() {
 
   group('deleteWordEndRight', () {
     test('repeated deletes leave the expected caret stops', () {
-      const String expected = '   /*| Just| some| text| a|+=| 3| +|5|-|3| */|  |';
+      const String expected =
+          '   /*| Just| some| text| a|+=| 3| +|5|-|3| */|  |';
       final (String text, List<Position> _) = deserializePipePositions(
         expected,
       );
@@ -733,9 +765,7 @@ void main() {
     ]) {
       expect(controller.isCommandRegistered(id), isTrue, reason: id);
       expect(
-        controller.commandMetadata.any(
-          (MonacoCommandMetadata d) => d.id == id,
-        ),
+        controller.commandMetadata.any((MonacoCommandMetadata d) => d.id == id),
         isTrue,
         reason: id,
       );
