@@ -2350,7 +2350,8 @@ void main() {
 
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
-    expect(controller.primarySelection, Selection(2, 1, 2, 5));
+    // Upstream `gotoLocation` collapses the symbol selection range to its start.
+    expect(controller.primarySelection, Selection.collapsed(const Position(2, 1)));
     expect(
       find.byKey(const ValueKey<String>('monaco-symbol-picker')),
       findsNothing,
@@ -2401,7 +2402,7 @@ void main() {
     expect(find.text('Foo'), findsNothing);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
-    expect(controller.primarySelection, Selection(2, 1, 2, 4));
+    expect(controller.primarySelection, Selection.collapsed(const Position(2, 1)));
 
     focus.requestFocus();
     await tester.pump();

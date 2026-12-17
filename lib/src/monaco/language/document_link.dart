@@ -23,6 +23,15 @@ abstract interface class DocumentLinkProvider {
   );
 }
 
+/// Optional `LinkProvider.resolveLink` capability: providers may return links
+/// without a target and resolve them lazily when the link is opened.
+abstract interface class DocumentLinkResolver {
+  Future<MonacoDocumentLink?> resolveDocumentLink(
+    MonacoDocumentLink link,
+    CancellationToken token,
+  );
+}
+
 class DocumentLinkService {
   DocumentLinkService([
     LanguageFeatureRegistry<DocumentLinkProvider>? registry,
@@ -37,22 +46,111 @@ class DocumentLinkService {
   }) async {
     final CancellationToken effectiveToken =
         token ?? (CancellationTokenSource()..token).token;
-    final List<MonacoDocumentLink> result = <MonacoDocumentLink>[];
+    // Upstream `getLinks`: ask all providers in parallel (`ordered(model)`
+    // reversed, so higher-priority providers are merged last and win
+    // overlaps), then combine their link lists with `LinksList._union`.
+    final List<DocumentLinkProvider> providers = registry
+        .providersFor(controller.languageId)
+        .reversed
+        .toList();
+    if (providers.isEmpty || effectiveToken.isCancelled) {
+      return const <MonacoDocumentLink>[];
+    }
+    final List<List<MonacoDocumentLink>?> lists =
+        List<List<MonacoDocumentLink>?>.filled(providers.length, null);
+    await Future.wait(<Future<void>>[
+      for (int i = 0; i < providers.length; i++)
+        () async {
+          try {
+            final List<MonacoDocumentLink>? links = await providers[i]
+                .provideDocumentLinks(controller.model, effectiveToken);
+            if (links != null) lists[i] = links;
+          } catch (_) {
+            // Provider failures are isolated: other providers still contribute.
+          }
+        }(),
+    ]);
+    // Upstream returns `LinksList.Empty` when the token was cancelled while
+    // providers were running.
+    if (effectiveToken.isCancelled) return const <MonacoDocumentLink>[];
+    List<MonacoDocumentLink> result = <MonacoDocumentLink>[];
+    for (final List<MonacoDocumentLink>? links in lists) {
+      if (links == null) continue;
+      result = _union(result, links);
+    }
+    return result;
+  }
+
+  /// Resolves a target-less [link] through the first provider that implements
+  /// [DocumentLinkResolver]. Mirrors `Link.resolve`: the provider receives the
+  /// link it produced and the result must carry a target.
+  Future<MonacoDocumentLink?> resolveLink({
+    required MonacoDocumentLink link,
+    required String languageId,
+    CancellationToken? token,
+  }) async {
+    if (link.target != null) return link;
+    final CancellationToken effectiveToken =
+        token ?? (CancellationTokenSource()..token).token;
     for (final DocumentLinkProvider provider
-        in registry.providersFor(controller.languageId)) {
-      if (effectiveToken.isCancelled) break;
+        in registry.providersFor(languageId)) {
+      if (effectiveToken.isCancelled) return null;
+      if (provider is! DocumentLinkResolver) continue;
       try {
-        final List<MonacoDocumentLink>? links =
-            await provider.provideDocumentLinks(
-          controller.model,
+        final MonacoDocumentLink? resolved =
+            await (provider as DocumentLinkResolver).resolveDocumentLink(
+          link,
           effectiveToken,
         );
-        if (links != null && !effectiveToken.isCancelled) {
-          result.addAll(links);
+        if (resolved != null &&
+            resolved.target != null &&
+            !effectiveToken.isCancelled) {
+          return resolved;
         }
       } catch (_) {
         continue;
       }
+    }
+    return null;
+  }
+
+  /// 1:1: `LinksList._union` — merge [oldLinks] with [newLinks], removing old
+  /// links that intersect or touch a new link (new wins) and keeping the
+  /// result ordered by range start.
+  static List<MonacoDocumentLink> _union(
+    List<MonacoDocumentLink> oldLinks,
+    List<MonacoDocumentLink> newLinks,
+  ) {
+    final List<MonacoDocumentLink> result = <MonacoDocumentLink>[];
+    int oldIndex = 0;
+    int newIndex = 0;
+    final int oldLen = oldLinks.length;
+    final int newLen = newLinks.length;
+    while (oldIndex < oldLen && newIndex < newLen) {
+      final MonacoDocumentLink oldLink = oldLinks[oldIndex];
+      final MonacoDocumentLink newLink = newLinks[newIndex];
+      if (Range.areIntersectingOrTouching(oldLink.range, newLink.range)) {
+        // Remove the old link (the new provider wins overlaps/duplicates).
+        oldIndex++;
+        continue;
+      }
+      final int comparison = Range.compareRangesUsingStarts(
+        oldLink.range,
+        newLink.range,
+      );
+      if (comparison < 0) {
+        result.add(oldLink);
+        oldIndex++;
+      } else {
+        result.add(newLink);
+        newIndex++;
+      }
+    }
+    for (; oldIndex < oldLen; oldIndex++) {
+      result.add(oldLinks[oldIndex]);
+    }
+    for (; newIndex < newLen; newIndex++) {
+      result.add(newLinks[newIndex]);
     }
     return result;
   }

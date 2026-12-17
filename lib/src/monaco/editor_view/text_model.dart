@@ -649,6 +649,13 @@ class TextModel implements SearchableModel {
   void undo() => _document.undo();
   void redo() => _document.redo();
 
+  /// 1:1: `pushStackElement()` — closes the current undo group, so the next
+  /// edit starts a new undo step.
+  void pushStackElement() => _document.pushStackElement();
+
+  /// 1:1: `popStackElement()` — reopens the current undo group.
+  void popStackElement() => _document.popStackElement();
+
   bool get canUndo => _document.canUndo;
   bool get canRedo => _document.canRedo;
 

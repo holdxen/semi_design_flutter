@@ -86,6 +86,40 @@ class DocumentContentChangedEvent {
   final String eol;
 
   final List<Selection>? resultingSelection;
+
+  /// 1:1: `InternalModelContentChangeEvent._mergeChangeEvents`.
+  ///
+  /// Deferred emission merges events fired inside one batch (notably undo/redo,
+  /// where a content edit and the `setEOL` restoration are one event):
+  /// changes concatenate in fire order, `eol`/`versionId` come from the later
+  /// event, `isEolChange` is true only when *both* are EOL changes, and
+  /// undo/redo/flush flags OR together.
+  static DocumentContentChangedEvent merge(
+      DocumentContentChangedEvent a, DocumentContentChangedEvent b) {
+    return DocumentContentChangedEvent(
+      changes: <DocumentContentChange>[...a.changes, ...b.changes],
+      versionId: b.versionId,
+      isUndoing: a.isUndoing || b.isUndoing,
+      isRedoing: a.isRedoing || b.isRedoing,
+      isFlush: a.isFlush || b.isFlush,
+      isEolChange: a.isEolChange && b.isEolChange,
+      eol: b.eol,
+      resultingSelection: b.resultingSelection ?? a.resultingSelection,
+    );
+  }
+
+  DocumentContentChangedEvent withResultingSelection(
+          List<Selection>? selection) =>
+      DocumentContentChangedEvent(
+        changes: changes,
+        versionId: versionId,
+        isUndoing: isUndoing,
+        isRedoing: isRedoing,
+        isFlush: isFlush,
+        isEolChange: isEolChange,
+        eol: eol,
+        resultingSelection: selection ?? resultingSelection,
+      );
 }
 
 /// A mutable text document with history and decorations.
@@ -152,6 +186,46 @@ class Document
 
   final List<void Function(DocumentContentChangedEvent)> _contentListeners =
       <void Function(DocumentContentChangedEvent)>[];
+
+  // 1:1: `DidChangeContentEmitter` deferred state. `beginDeferredEmit` /
+  // `endDeferredEmit` coalesce events fired during one model operation; this is
+  // what turns undo-of-(edit+EOL) into a single content event.
+  int _contentDeferredCnt = 0;
+  DocumentContentChangedEvent? _deferredContentEvent;
+
+  void _beginDeferredContentEmit() => _contentDeferredCnt++;
+
+  void _endDeferredContentEmit([List<Selection>? resultingSelection]) {
+    _contentDeferredCnt--;
+    if (_contentDeferredCnt == 0) {
+      final DocumentContentChangedEvent? pending = _deferredContentEvent;
+      if (pending != null) {
+        _deferredContentEvent = null;
+        _dispatchContentEvent(
+            resultingSelection == null
+                ? pending
+                : pending.withResultingSelection(resultingSelection));
+      }
+    }
+  }
+
+  void _emitContentEvent(DocumentContentChangedEvent event) {
+    if (_contentDeferredCnt > 0) {
+      final DocumentContentChangedEvent? pending = _deferredContentEvent;
+      _deferredContentEvent =
+          pending == null ? event : DocumentContentChangedEvent.merge(pending, event);
+      return;
+    }
+    _dispatchContentEvent(event);
+  }
+
+  void _dispatchContentEvent(DocumentContentChangedEvent event) {
+    for (final void Function(DocumentContentChangedEvent) listener
+        in List<void Function(DocumentContentChangedEvent)>.of(
+            _contentListeners)) {
+      listener(event);
+    }
+  }
 
   final List<void Function()> _decorationListeners = <void Function()>[];
 
@@ -323,11 +397,7 @@ class Document
       isFlush: true,
       eol: getEOL(),
     );
-    for (final void Function(DocumentContentChangedEvent) listener
-        in List<void Function(DocumentContentChangedEvent)>.of(
-            _contentListeners)) {
-      listener(event);
-    }
+    _emitContentEvent(event);
   }
 
   // ---------------------------------------------------------------------------
@@ -355,33 +425,41 @@ class Document
     List<Selection>? Function(List<IValidEditOperation> inverseOperations)?
         cursorStateComputer,
   ) {
-    // One undo element per user gesture: get (or create) the open element, then
-    // append this batch's changes to it.
-    final SingleModelEditStackElement element =
-        _undoStack.getOrCreateEditStackElement(
-      beforeCursorState,
-      alternativeVersionId: _alternativeVersionId,
-      eol: getEndOfLineSequence(),
-    );
+    _beginDeferredContentEmit();
+    List<Selection>? afterCursorState;
+    try {
+      // One undo element per user gesture: get (or create) the open element, then
+      // append this batch's changes to it.
+      final SingleModelEditStackElement element =
+          _undoStack.getOrCreateEditStackElement(
+        beforeCursorState,
+        alternativeVersionId: _alternativeVersionId,
+        eol: getEndOfLineSequence(),
+      );
 
-    final ApplyEditsResult result =
-        _buffer.applyEdits(operations, false, true);
+      final ApplyEditsResult result =
+          _buffer.applyEdits(operations, false, true);
 
-    final List<Selection>? afterCursorState =
-        cursorStateComputer?.call(result.reverseEdits ?? const <IValidEditOperation>[]);
+      afterCursorState = cursorStateComputer
+          ?.call(result.reverseEdits ?? const <IValidEditOperation>[]);
 
-    final List<TextChange> textChanges = _textChangesOf(result);
-    _afterEdits(result, afterCursorState);
-    // Record the *post-edit* alternative version and EOL, matching Upstream's
-    // `editStackElement.append(..., getModelEOL(model),
-    // model.getAlternativeVersionId(), ...)`.
-    element.append(
-      textChanges,
-      getEndOfLineSequence(),
-      _alternativeVersionId,
-      afterCursorState,
-    );
-    return afterCursorState;
+      final List<TextChange> textChanges = _textChangesOf(result);
+      _afterEdits(result, afterCursorState);
+      // Record the *post-edit* alternative version and EOL, matching Upstream's
+      // `editStackElement.append(..., getModelEOL(model),
+      // model.getAlternativeVersionId(), ...)`.
+      element.append(
+        textChanges,
+        getEndOfLineSequence(),
+        _alternativeVersionId,
+        afterCursorState,
+      );
+      return afterCursorState;
+    } finally {
+      // Deferred content events fire after the undo element recorded the edit,
+      // matching Upstream's `DidChangeContentEmitter.endDeferredEmit`.
+      _endDeferredContentEmit(afterCursorState);
+    }
   }
 
   /// 1:1: `applyEdits(operations, computeUndoEdits)`.
@@ -391,12 +469,17 @@ class Document
   List<IValidEditOperation> applyEdits(
       List<ValidAnnotatedEditOperation> operations,
       {bool computeUndoEdits = true}) {
-    final ApplyEditsResult result =
-        _buffer.applyEdits(operations, false, computeUndoEdits);
-    final List<IValidEditOperation> reverse =
-        result.reverseEdits ?? const <IValidEditOperation>[];
-    _afterEdits(result, null);
-    return reverse;
+    _beginDeferredContentEmit();
+    try {
+      final ApplyEditsResult result =
+          _buffer.applyEdits(operations, false, computeUndoEdits);
+      final List<IValidEditOperation> reverse =
+          result.reverseEdits ?? const <IValidEditOperation>[];
+      _afterEdits(result, null);
+      return reverse;
+    } finally {
+      _endDeferredContentEmit();
+    }
   }
 
   /// Turns the buffer's content changes into the `TextChange` list undo needs.
@@ -445,10 +528,7 @@ class Document
         isEolChange: false,
         resultingSelection: resultingSelection,
       );
-      for (final void Function(DocumentContentChangedEvent) listener
-          in _contentListeners) {
-        listener(event);
-      }
+      _emitContentEvent(event);
     }
   }
 
@@ -495,30 +575,31 @@ class Document
       isEolChange: true,
       eol: getEOL(),
     );
-    for (final void Function(DocumentContentChangedEvent) listener
-        in List<void Function(DocumentContentChangedEvent)>.of(
-            _contentListeners)) {
-      listener(event);
-    }
+    _emitContentEvent(event);
   }
 
   /// 1:1: `pushEOL(eol)` — the preferred way to change EOL: lands on the undo
   /// stack as (part of) the current edit group.
   void pushEOL(int eol) {
     if (getEndOfLineSequence() == eol) return;
-    final SingleModelEditStackElement element =
-        _undoStack.getOrCreateEditStackElement(
-      null,
-      alternativeVersionId: _alternativeVersionId,
-      eol: getEndOfLineSequence(),
-    );
-    setEOL(eol);
-    element.append(
-      const <TextChange>[],
-      getEndOfLineSequence(),
-      _alternativeVersionId,
-      null,
-    );
+    _beginDeferredContentEmit();
+    try {
+      final SingleModelEditStackElement element =
+          _undoStack.getOrCreateEditStackElement(
+        null,
+        alternativeVersionId: _alternativeVersionId,
+        eol: getEndOfLineSequence(),
+      );
+      setEOL(eol);
+      element.append(
+        const <TextChange>[],
+        getEndOfLineSequence(),
+        _alternativeVersionId,
+        null,
+      );
+    } finally {
+      _endDeferredContentEmit();
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -577,6 +658,7 @@ class Document
     required bool isUndoing,
     List<Selection>? resultingSelection,
   }) {
+    _beginDeferredContentEmit();
     _isUndoing = isUndoing;
     _isRedoing = !isUndoing;
     try {
@@ -611,6 +693,9 @@ class Document
     } finally {
       _isUndoing = false;
       _isRedoing = false;
+      // 1:1: `_onDidChangeDecorations.endDeferredEmit()` /
+      // `_eventEmitter.endDeferredEmit(resultingSelection)`.
+      _endDeferredContentEmit(resultingSelection);
     }
   }
 

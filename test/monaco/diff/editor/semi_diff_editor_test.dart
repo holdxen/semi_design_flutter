@@ -16,8 +16,24 @@ Widget _host(Widget child, {double height = 400}) => Directionality(
 String _text(List<String> lines) => lines.join('\n');
 
 void main() {
-  setUp(clearFontMeasurementCache);
-  tearDown(clearFontMeasurementCache);
+  setUp(() {
+    clearFontMeasurementCache();
+    // Wider than the default 800px test surface so the diff stays above
+    // `renderSideBySideInlineBreakpoint` (900) and renders side by side.
+    final TestFlutterView view =
+        TestWidgetsFlutterBinding.ensureInitialized().platformDispatcher.views
+            .first as TestFlutterView;
+    view.physicalSize = const Size(1200, 800);
+    view.devicePixelRatio = 1.0;
+  });
+  tearDown(() {
+    final TestFlutterView view =
+        TestWidgetsFlutterBinding.ensureInitialized().platformDispatcher.views
+            .first as TestFlutterView;
+    view.resetPhysicalSize();
+    view.resetDevicePixelRatio();
+    clearFontMeasurementCache();
+  });
 
   testWidgets('renders two aligned panes sharing one scroll state', (
     WidgetTester tester,
@@ -158,6 +174,9 @@ void main() {
     expect(tester.takeException(), isNull);
 
     await tester.tap(labels.first);
+    // The label binds double click ("Double click to unfold"), so a single
+    // tap resolves once Flutter's double-tap timeout expires.
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.pump();
 
     expect(find.textContaining('hidden lines'), findsNothing);
@@ -506,6 +525,7 @@ void main() {
 
       // The centre of the band keeps the existing unfold-everything behavior.
       await tester.tap(find.text('19 hidden lines').first);
+      await tester.pump(const Duration(milliseconds: 350));
       await tester.pump();
       expect(find.textContaining('hidden lines'), findsNothing);
       expect(views()[0].document.getLineCount(), 42);

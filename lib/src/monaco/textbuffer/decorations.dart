@@ -437,12 +437,13 @@ class DecorationManager {
   }
 
   /// 1:1: `DidChangeDecorationsEmitter.fire()` — used when text edits shift
-  /// decorations; every affected flag is set.
+  /// decorations. Upstream sets the minimap, overview-ruler and glyph-margin
+  /// flags; `affectsLineNumber` is *not* set here (and is sticky once a
+  /// line-number decoration has been seen — see [_doFire]).
   void fireAllChanged() {
     _affectsMinimap = true;
     _affectsOverviewRuler = true;
     _affectsGlyphMargin = true;
-    _affectsLineNumber = true;
     _tryFire();
   }
 
@@ -465,7 +466,9 @@ class DecorationManager {
     _affectsMinimap = false;
     _affectsOverviewRuler = false;
     _affectsGlyphMargin = false;
-    _affectsLineNumber = false;
+    // Upstream `DidChangeDecorationsEmitter.doFire` deliberately does not reset
+    // `_affectsLineNumber`: it is sticky once a `lineNumberClassName`
+    // decoration has been seen, so later events keep reporting it.
     if (_changeListeners.isNotEmpty) {
       for (final void Function() listener
           in List<void Function()>.of(_changeListeners)) {

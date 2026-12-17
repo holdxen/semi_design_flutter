@@ -68,8 +68,24 @@ Widget _host(Widget child) => Directionality(
 );
 
 void main() {
-  setUp(clearFontMeasurementCache);
-  tearDown(clearFontMeasurementCache);
+  setUp(() {
+    clearFontMeasurementCache();
+    // Wider than the default 800px test surface so the diff stays above
+    // `renderSideBySideInlineBreakpoint` (900) and renders side by side.
+    final TestFlutterView view =
+        TestWidgetsFlutterBinding.ensureInitialized().platformDispatcher.views
+            .first as TestFlutterView;
+    view.physicalSize = const Size(1200, 800);
+    view.devicePixelRatio = 1.0;
+  });
+  tearDown(() {
+    final TestFlutterView view =
+        TestWidgetsFlutterBinding.ensureInitialized().platformDispatcher.views
+            .first as TestFlutterView;
+    view.resetPhysicalSize();
+    view.resetDevicePixelRatio();
+    clearFontMeasurementCache();
+  });
 
   test('Everything changed', () {
     final DiffModel model = DiffModel.compute(

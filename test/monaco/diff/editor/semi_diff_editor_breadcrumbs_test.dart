@@ -74,8 +74,24 @@ List<DocumentSymbol> _symbolsFor30() => <DocumentSymbol>[
 String _text(List<String> lines) => lines.join('\n');
 
 void main() {
-  setUp(clearFontMeasurementCache);
-  tearDown(clearFontMeasurementCache);
+  setUp(() {
+    clearFontMeasurementCache();
+    // Wider than the default 800px test surface so the diff stays above
+    // `renderSideBySideInlineBreakpoint` (900) and renders side by side.
+    final TestFlutterView view =
+        TestWidgetsFlutterBinding.ensureInitialized().platformDispatcher.views
+            .first as TestFlutterView;
+    view.physicalSize = const Size(1200, 800);
+    view.devicePixelRatio = 1.0;
+  });
+  tearDown(() {
+    final TestFlutterView view =
+        TestWidgetsFlutterBinding.ensureInitialized().platformDispatcher.views
+            .first as TestFlutterView;
+    view.resetPhysicalSize();
+    view.resetDevicePixelRatio();
+    clearFontMeasurementCache();
+  });
 
   testWidgets('without a provider the band shows only its label', (
     WidgetTester tester,

@@ -7,9 +7,10 @@
   "upstreamVersion": "1.148.0",
   "upstreamTestFiles": {
    "src/vs/editor/test/common/model/textModel.test.ts": "286389ef0e9d1bb99906914f51d80469be3b3653",
-   "src/vs/editor/test/common/model/textModelSearch.test.ts": "d2067f3081411d5bc37f5b41145863fd05bd63ba"
+   "src/vs/editor/test/common/model/textModelSearch.test.ts": "d2067f3081411d5bc37f5b41145863fd05bd63ba",
+   "src/vs/editor/test/common/model/modelDecorations.test.ts": "f2ce54ae716a9643b30285c6eeaad5ebd35c76e9"
   },
-  "capturedAt": "2026-12-17T02:14:56.822Z",
+  "capturedAt": "2026-12-17T02:39:22.934Z",
   "sourceHarness": "src/vs/editor/test/common/testTextModel.ts (createTextModel)"
  },
  "valueCases": [
@@ -4665,5 +4666,8091 @@
     "matches": null
    }
   }
- ]
+ ],
+ "eolSwitchCases": [
+  {
+   "name": "setEOL switches LF to CRLF and emits an isEolChange event",
+   "text": "abc\ndef",
+   "initial": {
+    "eol": "\n",
+    "endOfLineSequence": 0,
+    "versionId": 1,
+    "alternativeVersionId": 1,
+    "value": "abc\ndef",
+    "lines": [
+     "abc",
+     "def"
+    ],
+    "canUndo": false,
+    "canRedo": false
+   },
+   "steps": [
+    {
+     "label": "setEOL(CRLF)",
+     "eol": 1,
+     "state": {
+      "eol": "\r\n",
+      "endOfLineSequence": 1,
+      "versionId": 2,
+      "alternativeVersionId": 2,
+      "value": "abc\r\ndef",
+      "lines": [
+       "abc",
+       "def"
+      ],
+      "canUndo": false,
+      "canRedo": false
+     },
+     "events": [
+      {
+       "changes": [
+        {
+         "range": [
+          1,
+          1,
+          2,
+          4
+         ],
+         "rangeOffset": 0,
+         "rangeLength": 7,
+         "text": "abc\r\ndef"
+        }
+       ],
+       "eol": "\r\n",
+       "versionId": 2,
+       "isUndoing": false,
+       "isRedoing": false,
+       "isFlush": false,
+       "isEolChange": true
+      }
+     ]
+    },
+    {
+     "label": "setEOL(CRLF) again",
+     "eol": 1,
+     "state": {
+      "eol": "\r\n",
+      "endOfLineSequence": 1,
+      "versionId": 2,
+      "alternativeVersionId": 2,
+      "value": "abc\r\ndef",
+      "lines": [
+       "abc",
+       "def"
+      ],
+      "canUndo": false,
+      "canRedo": false
+     },
+     "events": []
+    },
+    {
+     "label": "setEOL(LF)",
+     "eol": 0,
+     "state": {
+      "eol": "\n",
+      "endOfLineSequence": 0,
+      "versionId": 3,
+      "alternativeVersionId": 3,
+      "value": "abc\ndef",
+      "lines": [
+       "abc",
+       "def"
+      ],
+      "canUndo": false,
+      "canRedo": false
+     },
+     "events": [
+      {
+       "changes": [
+        {
+         "range": [
+          1,
+          1,
+          2,
+          4
+         ],
+         "rangeOffset": 0,
+         "rangeLength": 8,
+         "text": "abc\ndef"
+        }
+       ],
+       "eol": "\n",
+       "versionId": 3,
+       "isUndoing": false,
+       "isRedoing": false,
+       "isFlush": false,
+       "isEolChange": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "setEOL switches CRLF to LF",
+   "text": "a\r\nb\r\nc",
+   "initial": {
+    "eol": "\r\n",
+    "endOfLineSequence": 1,
+    "versionId": 1,
+    "alternativeVersionId": 1,
+    "value": "a\r\nb\r\nc",
+    "lines": [
+     "a",
+     "b",
+     "c"
+    ],
+    "canUndo": false,
+    "canRedo": false
+   },
+   "steps": [
+    {
+     "label": "setEOL(LF)",
+     "eol": 0,
+     "state": {
+      "eol": "\n",
+      "endOfLineSequence": 0,
+      "versionId": 2,
+      "alternativeVersionId": 2,
+      "value": "a\nb\nc",
+      "lines": [
+       "a",
+       "b",
+       "c"
+      ],
+      "canUndo": false,
+      "canRedo": false
+     },
+     "events": [
+      {
+       "changes": [
+        {
+         "range": [
+          1,
+          1,
+          3,
+          2
+         ],
+         "rangeOffset": 0,
+         "rangeLength": 7,
+         "text": "a\nb\nc"
+        }
+       ],
+       "eol": "\n",
+       "versionId": 2,
+       "isUndoing": false,
+       "isRedoing": false,
+       "isFlush": false,
+       "isEolChange": true
+      }
+     ]
+    },
+    {
+     "label": "setEOL(LF) again",
+     "eol": 0,
+     "state": {
+      "eol": "\n",
+      "endOfLineSequence": 0,
+      "versionId": 2,
+      "alternativeVersionId": 2,
+      "value": "a\nb\nc",
+      "lines": [
+       "a",
+       "b",
+       "c"
+      ],
+      "canUndo": false,
+      "canRedo": false
+     },
+     "events": []
+    }
+   ]
+  },
+  {
+   "name": "setEOL on a single-line document",
+   "text": "abc",
+   "initial": {
+    "eol": "\n",
+    "endOfLineSequence": 0,
+    "versionId": 1,
+    "alternativeVersionId": 1,
+    "value": "abc",
+    "lines": [
+     "abc"
+    ],
+    "canUndo": false,
+    "canRedo": false
+   },
+   "steps": [
+    {
+     "label": "setEOL(CRLF)",
+     "eol": 1,
+     "state": {
+      "eol": "\r\n",
+      "endOfLineSequence": 1,
+      "versionId": 2,
+      "alternativeVersionId": 2,
+      "value": "abc",
+      "lines": [
+       "abc"
+      ],
+      "canUndo": false,
+      "canRedo": false
+     },
+     "events": [
+      {
+       "changes": [
+        {
+         "range": [
+          1,
+          1,
+          1,
+          4
+         ],
+         "rangeOffset": 0,
+         "rangeLength": 3,
+         "text": "abc"
+        }
+       ],
+       "eol": "\r\n",
+       "versionId": 2,
+       "isUndoing": false,
+       "isRedoing": false,
+       "isFlush": false,
+       "isEolChange": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "setEOL normalizes mixed EOLs to LF",
+   "text": "a\r\nb\nc",
+   "initial": {
+    "eol": "\n",
+    "endOfLineSequence": 0,
+    "versionId": 1,
+    "alternativeVersionId": 1,
+    "value": "a\nb\nc",
+    "lines": [
+     "a",
+     "b",
+     "c"
+    ],
+    "canUndo": false,
+    "canRedo": false
+   },
+   "steps": [
+    {
+     "label": "setEOL(LF)",
+     "eol": 0,
+     "state": {
+      "eol": "\n",
+      "endOfLineSequence": 0,
+      "versionId": 1,
+      "alternativeVersionId": 1,
+      "value": "a\nb\nc",
+      "lines": [
+       "a",
+       "b",
+       "c"
+      ],
+      "canUndo": false,
+      "canRedo": false
+     },
+     "events": []
+    }
+   ]
+  }
+ ],
+ "eolDecorationCases": {
+  "name": "decorations are updated when changing EOL (modelDecorations.test.ts)",
+  "text": "My First Line\r\n\t\tMy Second Line\n    Third Line\n\r\n1",
+  "afterFirstEdit": [
+   {
+    "className": "myType1",
+    "range": [
+     1,
+     3,
+     4,
+     1
+    ]
+   },
+   {
+    "className": "myType2",
+    "range": [
+     1,
+     4,
+     4,
+     1
+    ]
+   },
+   {
+    "className": "myType3",
+    "range": [
+     1,
+     5,
+     4,
+     1
+    ]
+   },
+   {
+    "className": "myType4",
+    "range": [
+     1,
+     6,
+     4,
+     1
+    ]
+   },
+   {
+    "className": "myType5",
+    "range": [
+     1,
+     7,
+     4,
+     1
+    ]
+   },
+   {
+    "className": "myType6",
+    "range": [
+     1,
+     8,
+     4,
+     1
+    ]
+   },
+   {
+    "className": "myType7",
+    "range": [
+     1,
+     9,
+     4,
+     1
+    ]
+   },
+   {
+    "className": "myType8",
+    "range": [
+     1,
+     10,
+     4,
+     1
+    ]
+   },
+   {
+    "className": "myType9",
+    "range": [
+     1,
+     11,
+     4,
+     1
+    ]
+   }
+  ],
+  "afterEolAndSecondEdit": [
+   {
+    "className": "myType1",
+    "range": [
+     1,
+     4,
+     4,
+     1
+    ]
+   },
+   {
+    "className": "myType2",
+    "range": [
+     1,
+     5,
+     4,
+     1
+    ]
+   },
+   {
+    "className": "myType3",
+    "range": [
+     1,
+     6,
+     4,
+     1
+    ]
+   },
+   {
+    "className": "myType4",
+    "range": [
+     1,
+     7,
+     4,
+     1
+    ]
+   },
+   {
+    "className": "myType5",
+    "range": [
+     1,
+     8,
+     4,
+     1
+    ]
+   },
+   {
+    "className": "myType6",
+    "range": [
+     1,
+     9,
+     4,
+     1
+    ]
+   },
+   {
+    "className": "myType7",
+    "range": [
+     1,
+     10,
+     4,
+     1
+    ]
+   },
+   {
+    "className": "myType8",
+    "range": [
+     1,
+     11,
+     4,
+     1
+    ]
+   },
+   {
+    "className": "myType9",
+    "range": [
+     1,
+     12,
+     4,
+     1
+    ]
+   }
+  ],
+  "allSorted": [
+   {
+    "range": [
+     1,
+     4,
+     4,
+     1
+    ],
+    "className": "myType1"
+   },
+   {
+    "range": [
+     1,
+     5,
+     4,
+     1
+    ],
+    "className": "myType2"
+   },
+   {
+    "range": [
+     1,
+     6,
+     4,
+     1
+    ],
+    "className": "myType3"
+   },
+   {
+    "range": [
+     1,
+     7,
+     4,
+     1
+    ],
+    "className": "myType4"
+   },
+   {
+    "range": [
+     1,
+     8,
+     4,
+     1
+    ],
+    "className": "myType5"
+   },
+   {
+    "range": [
+     1,
+     9,
+     4,
+     1
+    ],
+    "className": "myType6"
+   },
+   {
+    "range": [
+     1,
+     10,
+     4,
+     1
+    ],
+    "className": "myType7"
+   },
+   {
+    "range": [
+     1,
+     11,
+     4,
+     1
+    ],
+    "className": "myType8"
+   },
+   {
+    "range": [
+     1,
+     12,
+     4,
+     1
+    ],
+    "className": "myType9"
+   }
+  ]
+ },
+ "eolUndoRedoCases": [
+  {
+   "name": "pushEOL groups with undo/redo",
+   "steps": [
+    {
+     "label": "initial",
+     "state": {
+      "eol": "\n",
+      "endOfLineSequence": 0,
+      "versionId": 1,
+      "alternativeVersionId": 1,
+      "value": "abc\ndef",
+      "lines": [
+       "abc",
+       "def"
+      ],
+      "canUndo": false,
+      "canRedo": false
+     },
+     "events": []
+    },
+    {
+     "label": "pushEditOperations insert X at 1:1",
+     "state": {
+      "eol": "\n",
+      "endOfLineSequence": 0,
+      "versionId": 2,
+      "alternativeVersionId": 2,
+      "value": "Xbc\ndef",
+      "lines": [
+       "Xbc",
+       "def"
+      ],
+      "canUndo": true,
+      "canRedo": false
+     },
+     "events": [
+      {
+       "changes": [
+        {
+         "range": [
+          1,
+          1,
+          1,
+          2
+         ],
+         "rangeOffset": 0,
+         "rangeLength": 1,
+         "text": "X"
+        }
+       ],
+       "eol": "\n",
+       "versionId": 2,
+       "isUndoing": false,
+       "isRedoing": false,
+       "isFlush": false,
+       "isEolChange": false
+      }
+     ]
+    },
+    {
+     "label": "pushEOL(CRLF)",
+     "state": {
+      "eol": "\r\n",
+      "endOfLineSequence": 1,
+      "versionId": 3,
+      "alternativeVersionId": 3,
+      "value": "Xbc\r\ndef",
+      "lines": [
+       "Xbc",
+       "def"
+      ],
+      "canUndo": true,
+      "canRedo": false
+     },
+     "events": [
+      {
+       "changes": [
+        {
+         "range": [
+          1,
+          1,
+          2,
+          4
+         ],
+         "rangeOffset": 0,
+         "rangeLength": 7,
+         "text": "Xbc\r\ndef"
+        }
+       ],
+       "eol": "\r\n",
+       "versionId": 3,
+       "isUndoing": false,
+       "isRedoing": false,
+       "isFlush": false,
+       "isEolChange": true
+      }
+     ]
+    },
+    {
+     "label": "pushEditOperations replace d with Y at 2:1",
+     "state": {
+      "eol": "\r\n",
+      "endOfLineSequence": 1,
+      "versionId": 4,
+      "alternativeVersionId": 4,
+      "value": "Xbc\r\nYef",
+      "lines": [
+       "Xbc",
+       "Yef"
+      ],
+      "canUndo": true,
+      "canRedo": false
+     },
+     "events": [
+      {
+       "changes": [
+        {
+         "range": [
+          2,
+          1,
+          2,
+          2
+         ],
+         "rangeOffset": 5,
+         "rangeLength": 1,
+         "text": "Y"
+        }
+       ],
+       "eol": "\r\n",
+       "versionId": 4,
+       "isUndoing": false,
+       "isRedoing": false,
+       "isFlush": false,
+       "isEolChange": false
+      }
+     ]
+    },
+    {
+     "label": "pushStackElement closes group A",
+     "state": {
+      "eol": "\r\n",
+      "endOfLineSequence": 1,
+      "versionId": 4,
+      "alternativeVersionId": 4,
+      "value": "Xbc\r\nYef",
+      "lines": [
+       "Xbc",
+       "Yef"
+      ],
+      "canUndo": true,
+      "canRedo": false
+     },
+     "events": []
+    },
+    {
+     "label": "pushEditOperations insert Z at 1:1",
+     "state": {
+      "eol": "\r\n",
+      "endOfLineSequence": 1,
+      "versionId": 5,
+      "alternativeVersionId": 5,
+      "value": "ZXbc\r\nYef",
+      "lines": [
+       "ZXbc",
+       "Yef"
+      ],
+      "canUndo": true,
+      "canRedo": false
+     },
+     "events": [
+      {
+       "changes": [
+        {
+         "range": [
+          1,
+          1,
+          1,
+          1
+         ],
+         "rangeOffset": 0,
+         "rangeLength": 0,
+         "text": "Z"
+        }
+       ],
+       "eol": "\r\n",
+       "versionId": 5,
+       "isUndoing": false,
+       "isRedoing": false,
+       "isFlush": false,
+       "isEolChange": false
+      }
+     ]
+    },
+    {
+     "label": "pushStackElement closes group B",
+     "state": {
+      "eol": "\r\n",
+      "endOfLineSequence": 1,
+      "versionId": 5,
+      "alternativeVersionId": 5,
+      "value": "ZXbc\r\nYef",
+      "lines": [
+       "ZXbc",
+       "Yef"
+      ],
+      "canUndo": true,
+      "canRedo": false
+     },
+     "events": []
+    },
+    {
+     "label": "undo group B",
+     "state": {
+      "eol": "\r\n",
+      "endOfLineSequence": 1,
+      "versionId": 6,
+      "alternativeVersionId": 4,
+      "value": "Xbc\r\nYef",
+      "lines": [
+       "Xbc",
+       "Yef"
+      ],
+      "canUndo": true,
+      "canRedo": true
+     },
+     "events": [
+      {
+       "changes": [
+        {
+         "range": [
+          1,
+          1,
+          1,
+          2
+         ],
+         "rangeOffset": 0,
+         "rangeLength": 1,
+         "text": ""
+        }
+       ],
+       "eol": "\r\n",
+       "versionId": 6,
+       "isUndoing": true,
+       "isRedoing": false,
+       "isFlush": false,
+       "isEolChange": false
+      }
+     ]
+    },
+    {
+     "label": "undo group A",
+     "state": {
+      "eol": "\n",
+      "endOfLineSequence": 0,
+      "versionId": 8,
+      "alternativeVersionId": 1,
+      "value": "abc\ndef",
+      "lines": [
+       "abc",
+       "def"
+      ],
+      "canUndo": false,
+      "canRedo": true
+     },
+     "events": [
+      {
+       "changes": [
+        {
+         "range": [
+          2,
+          1,
+          2,
+          2
+         ],
+         "rangeOffset": 5,
+         "rangeLength": 1,
+         "text": "d"
+        },
+        {
+         "range": [
+          1,
+          1,
+          1,
+          2
+         ],
+         "rangeOffset": 0,
+         "rangeLength": 1,
+         "text": "a"
+        },
+        {
+         "range": [
+          1,
+          1,
+          2,
+          4
+         ],
+         "rangeOffset": 0,
+         "rangeLength": 8,
+         "text": "abc\ndef"
+        }
+       ],
+       "eol": "\n",
+       "versionId": 8,
+       "isUndoing": true,
+       "isRedoing": false,
+       "isFlush": false,
+       "isEolChange": false
+      }
+     ]
+    },
+    {
+     "label": "redo group A",
+     "state": {
+      "eol": "\r\n",
+      "endOfLineSequence": 1,
+      "versionId": 10,
+      "alternativeVersionId": 4,
+      "value": "Xbc\r\ndYf",
+      "lines": [
+       "Xbc",
+       "dYf"
+      ],
+      "canUndo": true,
+      "canRedo": true
+     },
+     "events": [
+      {
+       "changes": [
+        {
+         "range": [
+          2,
+          2,
+          2,
+          3
+         ],
+         "rangeOffset": 5,
+         "rangeLength": 1,
+         "text": "Y"
+        },
+        {
+         "range": [
+          1,
+          1,
+          1,
+          2
+         ],
+         "rangeOffset": 0,
+         "rangeLength": 1,
+         "text": "X"
+        },
+        {
+         "range": [
+          1,
+          1,
+          2,
+          4
+         ],
+         "rangeOffset": 0,
+         "rangeLength": 7,
+         "text": "Xbc\r\ndYf"
+        }
+       ],
+       "eol": "\r\n",
+       "versionId": 10,
+       "isUndoing": false,
+       "isRedoing": true,
+       "isFlush": false,
+       "isEolChange": false
+      }
+     ]
+    },
+    {
+     "label": "redo group B",
+     "state": {
+      "eol": "\r\n",
+      "endOfLineSequence": 1,
+      "versionId": 11,
+      "alternativeVersionId": 5,
+      "value": "ZXbc\r\ndYf",
+      "lines": [
+       "ZXbc",
+       "dYf"
+      ],
+      "canUndo": true,
+      "canRedo": false
+     },
+     "events": [
+      {
+       "changes": [
+        {
+         "range": [
+          1,
+          1,
+          1,
+          1
+         ],
+         "rangeOffset": 0,
+         "rangeLength": 0,
+         "text": "Z"
+        }
+       ],
+       "eol": "\r\n",
+       "versionId": 11,
+       "isUndoing": false,
+       "isRedoing": true,
+       "isFlush": false,
+       "isEolChange": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "pushEOL alone is its own undo group",
+   "steps": [
+    {
+     "label": "edit insert X at 1:1",
+     "state": {
+      "eol": "\n",
+      "endOfLineSequence": 0,
+      "versionId": 2,
+      "alternativeVersionId": 2,
+      "value": "X\nb",
+      "lines": [
+       "X",
+       "b"
+      ],
+      "canUndo": true,
+      "canRedo": false
+     },
+     "events": [
+      {
+       "changes": [
+        {
+         "range": [
+          1,
+          1,
+          1,
+          2
+         ],
+         "rangeOffset": 0,
+         "rangeLength": 1,
+         "text": "X"
+        }
+       ],
+       "eol": "\n",
+       "versionId": 2,
+       "isUndoing": false,
+       "isRedoing": false,
+       "isFlush": false,
+       "isEolChange": false
+      }
+     ]
+    },
+    {
+     "label": "pushStackElement",
+     "state": {
+      "eol": "\n",
+      "endOfLineSequence": 0,
+      "versionId": 2,
+      "alternativeVersionId": 2,
+      "value": "X\nb",
+      "lines": [
+       "X",
+       "b"
+      ],
+      "canUndo": true,
+      "canRedo": false
+     },
+     "events": []
+    },
+    {
+     "label": "pushEOL(CRLF)",
+     "state": {
+      "eol": "\r\n",
+      "endOfLineSequence": 1,
+      "versionId": 3,
+      "alternativeVersionId": 3,
+      "value": "X\r\nb",
+      "lines": [
+       "X",
+       "b"
+      ],
+      "canUndo": true,
+      "canRedo": false
+     },
+     "events": [
+      {
+       "changes": [
+        {
+         "range": [
+          1,
+          1,
+          2,
+          2
+         ],
+         "rangeOffset": 0,
+         "rangeLength": 3,
+         "text": "X\r\nb"
+        }
+       ],
+       "eol": "\r\n",
+       "versionId": 3,
+       "isUndoing": false,
+       "isRedoing": false,
+       "isFlush": false,
+       "isEolChange": true
+      }
+     ]
+    },
+    {
+     "label": "undo",
+     "state": {
+      "eol": "\n",
+      "endOfLineSequence": 0,
+      "versionId": 4,
+      "alternativeVersionId": 2,
+      "value": "X\nb",
+      "lines": [
+       "X",
+       "b"
+      ],
+      "canUndo": true,
+      "canRedo": true
+     },
+     "events": [
+      {
+       "changes": [
+        {
+         "range": [
+          1,
+          1,
+          2,
+          2
+         ],
+         "rangeOffset": 0,
+         "rangeLength": 4,
+         "text": "X\nb"
+        }
+       ],
+       "eol": "\n",
+       "versionId": 4,
+       "isUndoing": false,
+       "isRedoing": false,
+       "isFlush": false,
+       "isEolChange": true
+      }
+     ]
+    },
+    {
+     "label": "redo",
+     "state": {
+      "eol": "\r\n",
+      "endOfLineSequence": 1,
+      "versionId": 5,
+      "alternativeVersionId": 3,
+      "value": "X\r\nb",
+      "lines": [
+       "X",
+       "b"
+      ],
+      "canUndo": true,
+      "canRedo": false
+     },
+     "events": [
+      {
+       "changes": [
+        {
+         "range": [
+          1,
+          1,
+          2,
+          2
+         ],
+         "rangeOffset": 0,
+         "rangeLength": 3,
+         "text": "X\r\nb"
+        }
+       ],
+       "eol": "\r\n",
+       "versionId": 5,
+       "isUndoing": false,
+       "isRedoing": false,
+       "isFlush": false,
+       "isEolChange": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "direct setEOL is not on the undo stack",
+   "steps": [
+    {
+     "label": "edit insert X at 1:1",
+     "state": {
+      "eol": "\n",
+      "endOfLineSequence": 0,
+      "versionId": 2,
+      "alternativeVersionId": 2,
+      "value": "X\nb",
+      "lines": [
+       "X",
+       "b"
+      ],
+      "canUndo": true,
+      "canRedo": false
+     },
+     "events": [
+      {
+       "changes": [
+        {
+         "range": [
+          1,
+          1,
+          1,
+          2
+         ],
+         "rangeOffset": 0,
+         "rangeLength": 1,
+         "text": "X"
+        }
+       ],
+       "eol": "\n",
+       "versionId": 2,
+       "isUndoing": false,
+       "isRedoing": false,
+       "isFlush": false,
+       "isEolChange": false
+      }
+     ]
+    },
+    {
+     "label": "pushStackElement",
+     "state": {
+      "eol": "\n",
+      "endOfLineSequence": 0,
+      "versionId": 2,
+      "alternativeVersionId": 2,
+      "value": "X\nb",
+      "lines": [
+       "X",
+       "b"
+      ],
+      "canUndo": true,
+      "canRedo": false
+     },
+     "events": []
+    },
+    {
+     "label": "setEOL(CRLF) direct",
+     "state": {
+      "eol": "\r\n",
+      "endOfLineSequence": 1,
+      "versionId": 3,
+      "alternativeVersionId": 3,
+      "value": "X\r\nb",
+      "lines": [
+       "X",
+       "b"
+      ],
+      "canUndo": true,
+      "canRedo": false
+     },
+     "events": [
+      {
+       "changes": [
+        {
+         "range": [
+          1,
+          1,
+          2,
+          2
+         ],
+         "rangeOffset": 0,
+         "rangeLength": 3,
+         "text": "X\r\nb"
+        }
+       ],
+       "eol": "\r\n",
+       "versionId": 3,
+       "isUndoing": false,
+       "isRedoing": false,
+       "isFlush": false,
+       "isEolChange": true
+      }
+     ]
+    },
+    {
+     "label": "undo edit (restores stack EOL)",
+     "state": {
+      "eol": "\n",
+      "endOfLineSequence": 0,
+      "versionId": 5,
+      "alternativeVersionId": 1,
+      "value": "a\nb",
+      "lines": [
+       "a",
+       "b"
+      ],
+      "canUndo": false,
+      "canRedo": true
+     },
+     "events": [
+      {
+       "changes": [
+        {
+         "range": [
+          1,
+          1,
+          1,
+          2
+         ],
+         "rangeOffset": 0,
+         "rangeLength": 1,
+         "text": "a"
+        },
+        {
+         "range": [
+          1,
+          1,
+          2,
+          2
+         ],
+         "rangeOffset": 0,
+         "rangeLength": 4,
+         "text": "a\nb"
+        }
+       ],
+       "eol": "\n",
+       "versionId": 5,
+       "isUndoing": true,
+       "isRedoing": false,
+       "isFlush": false,
+       "isEolChange": false
+      }
+     ]
+    },
+    {
+     "label": "redo edit",
+     "state": {
+      "eol": "\n",
+      "endOfLineSequence": 0,
+      "versionId": 6,
+      "alternativeVersionId": 2,
+      "value": "X\nb",
+      "lines": [
+       "X",
+       "b"
+      ],
+      "canUndo": true,
+      "canRedo": false
+     },
+     "events": [
+      {
+       "changes": [
+        {
+         "range": [
+          1,
+          1,
+          1,
+          2
+         ],
+         "rangeOffset": 0,
+         "rangeLength": 1,
+         "text": "X"
+        }
+       ],
+       "eol": "\n",
+       "versionId": 6,
+       "isUndoing": false,
+       "isRedoing": true,
+       "isFlush": false,
+       "isEolChange": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "direct setEOL before an edit is captured as the element EOL",
+   "steps": [
+    {
+     "label": "setEOL(CRLF) direct",
+     "state": {
+      "eol": "\r\n",
+      "endOfLineSequence": 1,
+      "versionId": 2,
+      "alternativeVersionId": 2,
+      "value": "a\r\nb",
+      "lines": [
+       "a",
+       "b"
+      ],
+      "canUndo": false,
+      "canRedo": false
+     },
+     "events": [
+      {
+       "changes": [
+        {
+         "range": [
+          1,
+          1,
+          2,
+          2
+         ],
+         "rangeOffset": 0,
+         "rangeLength": 3,
+         "text": "a\r\nb"
+        }
+       ],
+       "eol": "\r\n",
+       "versionId": 2,
+       "isUndoing": false,
+       "isRedoing": false,
+       "isFlush": false,
+       "isEolChange": true
+      }
+     ]
+    },
+    {
+     "label": "edit insert X at 1:1",
+     "state": {
+      "eol": "\r\n",
+      "endOfLineSequence": 1,
+      "versionId": 3,
+      "alternativeVersionId": 3,
+      "value": "X\r\nb",
+      "lines": [
+       "X",
+       "b"
+      ],
+      "canUndo": true,
+      "canRedo": false
+     },
+     "events": [
+      {
+       "changes": [
+        {
+         "range": [
+          1,
+          1,
+          1,
+          2
+         ],
+         "rangeOffset": 0,
+         "rangeLength": 1,
+         "text": "X"
+        }
+       ],
+       "eol": "\r\n",
+       "versionId": 3,
+       "isUndoing": false,
+       "isRedoing": false,
+       "isFlush": false,
+       "isEolChange": false
+      }
+     ]
+    },
+    {
+     "label": "pushStackElement",
+     "state": {
+      "eol": "\r\n",
+      "endOfLineSequence": 1,
+      "versionId": 3,
+      "alternativeVersionId": 3,
+      "value": "X\r\nb",
+      "lines": [
+       "X",
+       "b"
+      ],
+      "canUndo": true,
+      "canRedo": false
+     },
+     "events": []
+    },
+    {
+     "label": "undo edit",
+     "state": {
+      "eol": "\r\n",
+      "endOfLineSequence": 1,
+      "versionId": 4,
+      "alternativeVersionId": 2,
+      "value": "a\r\nb",
+      "lines": [
+       "a",
+       "b"
+      ],
+      "canUndo": false,
+      "canRedo": true
+     },
+     "events": [
+      {
+       "changes": [
+        {
+         "range": [
+          1,
+          1,
+          1,
+          2
+         ],
+         "rangeOffset": 0,
+         "rangeLength": 1,
+         "text": "a"
+        }
+       ],
+       "eol": "\r\n",
+       "versionId": 4,
+       "isUndoing": true,
+       "isRedoing": false,
+       "isFlush": false,
+       "isEolChange": false
+      }
+     ]
+    },
+    {
+     "label": "redo edit",
+     "state": {
+      "eol": "\r\n",
+      "endOfLineSequence": 1,
+      "versionId": 5,
+      "alternativeVersionId": 3,
+      "value": "X\r\nb",
+      "lines": [
+       "X",
+       "b"
+      ],
+      "canUndo": true,
+      "canRedo": false
+     },
+     "events": [
+      {
+       "changes": [
+        {
+         "range": [
+          1,
+          1,
+          1,
+          2
+         ],
+         "rangeOffset": 0,
+         "rangeLength": 1,
+         "text": "X"
+        }
+       ],
+       "eol": "\r\n",
+       "versionId": 5,
+       "isUndoing": false,
+       "isRedoing": true,
+       "isFlush": false,
+       "isEolChange": false
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "alternativeVersionCases": {
+  "steps": [
+   {
+    "label": "initial",
+    "versionId": 1,
+    "alternativeVersionId": 1,
+    "value": "abc",
+    "eol": "\n",
+    "canUndo": false,
+    "canRedo": false
+   },
+   {
+    "label": "edit A",
+    "versionId": 2,
+    "alternativeVersionId": 2,
+    "value": "Aabc",
+    "eol": "\n",
+    "canUndo": true,
+    "canRedo": false
+   },
+   {
+    "label": "edit B",
+    "versionId": 3,
+    "alternativeVersionId": 3,
+    "value": "BAabc",
+    "eol": "\n",
+    "canUndo": true,
+    "canRedo": false
+   },
+   {
+    "label": "undo B",
+    "versionId": 4,
+    "alternativeVersionId": 2,
+    "value": "Aabc",
+    "eol": "\n",
+    "canUndo": true,
+    "canRedo": true
+   },
+   {
+    "label": "undo A",
+    "versionId": 5,
+    "alternativeVersionId": 1,
+    "value": "abc",
+    "eol": "\n",
+    "canUndo": false,
+    "canRedo": true
+   },
+   {
+    "label": "redo A",
+    "versionId": 6,
+    "alternativeVersionId": 2,
+    "value": "Aabc",
+    "eol": "\n",
+    "canUndo": true,
+    "canRedo": true
+   },
+   {
+    "label": "redo B",
+    "versionId": 7,
+    "alternativeVersionId": 3,
+    "value": "BAabc",
+    "eol": "\n",
+    "canUndo": true,
+    "canRedo": false
+   },
+   {
+    "label": "edit C after redo",
+    "versionId": 8,
+    "alternativeVersionId": 8,
+    "value": "CBAabc",
+    "eol": "\n",
+    "canUndo": true,
+    "canRedo": false
+   },
+   {
+    "label": "undo C",
+    "versionId": 9,
+    "alternativeVersionId": 3,
+    "value": "BAabc",
+    "eol": "\n",
+    "canUndo": true,
+    "canRedo": true
+   },
+   {
+    "label": "edit D after undo (clears redo)",
+    "versionId": 10,
+    "alternativeVersionId": 10,
+    "value": "DBAabc",
+    "eol": "\n",
+    "canUndo": true,
+    "canRedo": false
+   },
+   {
+    "label": "setEOL(CRLF)",
+    "versionId": 11,
+    "alternativeVersionId": 11,
+    "value": "DBAabc",
+    "eol": "\r\n",
+    "canUndo": true,
+    "canRedo": false
+   },
+   {
+    "label": "setValue",
+    "versionId": 12,
+    "alternativeVersionId": 12,
+    "value": "zzz\nyyy",
+    "eol": "\n",
+    "canUndo": false,
+    "canRedo": false
+   }
+  ]
+ },
+ "optionCreationCases": [
+  {
+   "name": "defaults",
+   "text": "some text",
+   "options": {},
+   "resolved": {
+    "tabSize": 4,
+    "indentSize": 4,
+    "originalIndentSize": 4,
+    "insertSpaces": true,
+    "defaultEOL": 1,
+    "trimAutoWhitespace": true
+   },
+   "formatting": {
+    "tabSize": 4,
+    "insertSpaces": true
+   },
+   "normalize": [
+    {
+     "input": "\t",
+     "expected": "    "
+    },
+    {
+     "input": "    ",
+     "expected": "    "
+    },
+    {
+     "input": "  ",
+     "expected": "  "
+    },
+    {
+     "input": " a",
+     "expected": " a"
+    },
+    {
+     "input": "\ta",
+     "expected": "    a"
+    },
+    {
+     "input": "    a",
+     "expected": "    a"
+    },
+    {
+     "input": " \t    a",
+     "expected": "        a"
+    }
+   ]
+  },
+  {
+   "name": "tabSize 2 with indentSize tabSize",
+   "text": "some text",
+   "options": {
+    "tabSize": 2,
+    "indentSize": "tabSize"
+   },
+   "resolved": {
+    "tabSize": 2,
+    "indentSize": 2,
+    "originalIndentSize": "tabSize",
+    "insertSpaces": true,
+    "defaultEOL": 1,
+    "trimAutoWhitespace": true
+   },
+   "formatting": {
+    "tabSize": 2,
+    "insertSpaces": true
+   },
+   "normalize": [
+    {
+     "input": "\t",
+     "expected": "  "
+    },
+    {
+     "input": "    ",
+     "expected": "    "
+    },
+    {
+     "input": "  ",
+     "expected": "  "
+    },
+    {
+     "input": " a",
+     "expected": " a"
+    },
+    {
+     "input": "\ta",
+     "expected": "  a"
+    },
+    {
+     "input": "    a",
+     "expected": "    a"
+    },
+    {
+     "input": " \t    a",
+     "expected": "      a"
+    }
+   ]
+  },
+  {
+   "name": "tabSize 2 keeps numeric indentSize 4",
+   "text": "some text",
+   "options": {
+    "tabSize": 2
+   },
+   "resolved": {
+    "tabSize": 2,
+    "indentSize": 4,
+    "originalIndentSize": 4,
+    "insertSpaces": true,
+    "defaultEOL": 1,
+    "trimAutoWhitespace": true
+   },
+   "formatting": {
+    "tabSize": 4,
+    "insertSpaces": true
+   },
+   "normalize": [
+    {
+     "input": "\t",
+     "expected": "    "
+    },
+    {
+     "input": "    ",
+     "expected": "    "
+    },
+    {
+     "input": "  ",
+     "expected": "  "
+    },
+    {
+     "input": " a",
+     "expected": " a"
+    },
+    {
+     "input": "\ta",
+     "expected": "    a"
+    },
+    {
+     "input": "    a",
+     "expected": "    a"
+    },
+    {
+     "input": " \t    a",
+     "expected": "        a"
+    }
+   ]
+  },
+  {
+   "name": "indentSize 3",
+   "text": "some text",
+   "options": {
+    "indentSize": 3
+   },
+   "resolved": {
+    "tabSize": 4,
+    "indentSize": 3,
+    "originalIndentSize": 3,
+    "insertSpaces": true,
+    "defaultEOL": 1,
+    "trimAutoWhitespace": true
+   },
+   "formatting": {
+    "tabSize": 3,
+    "insertSpaces": true
+   },
+   "normalize": [
+    {
+     "input": "\t",
+     "expected": "   "
+    },
+    {
+     "input": "    ",
+     "expected": "    "
+    },
+    {
+     "input": "  ",
+     "expected": "  "
+    },
+    {
+     "input": " a",
+     "expected": " a"
+    },
+    {
+     "input": "\ta",
+     "expected": "   a"
+    },
+    {
+     "input": "    a",
+     "expected": "    a"
+    },
+    {
+     "input": " \t    a",
+     "expected": "       a"
+    }
+   ]
+  },
+  {
+   "name": "insertSpaces false",
+   "text": "some text",
+   "options": {
+    "insertSpaces": false
+   },
+   "resolved": {
+    "tabSize": 4,
+    "indentSize": 4,
+    "originalIndentSize": 4,
+    "insertSpaces": false,
+    "defaultEOL": 1,
+    "trimAutoWhitespace": true
+   },
+   "formatting": {
+    "tabSize": 4,
+    "insertSpaces": false
+   },
+   "normalize": [
+    {
+     "input": "\t",
+     "expected": "\t"
+    },
+    {
+     "input": "    ",
+     "expected": "\t"
+    },
+    {
+     "input": "  ",
+     "expected": "  "
+    },
+    {
+     "input": " a",
+     "expected": " a"
+    },
+    {
+     "input": "\ta",
+     "expected": "\ta"
+    },
+    {
+     "input": "    a",
+     "expected": "\ta"
+    },
+    {
+     "input": " \t    a",
+     "expected": "\t\ta"
+    }
+   ]
+  },
+  {
+   "name": "trimAutoWhitespace false",
+   "text": "some text",
+   "options": {
+    "trimAutoWhitespace": false
+   },
+   "resolved": {
+    "tabSize": 4,
+    "indentSize": 4,
+    "originalIndentSize": 4,
+    "insertSpaces": true,
+    "defaultEOL": 1,
+    "trimAutoWhitespace": false
+   },
+   "formatting": {
+    "tabSize": 4,
+    "insertSpaces": true
+   },
+   "normalize": [
+    {
+     "input": "\t",
+     "expected": "    "
+    },
+    {
+     "input": "    ",
+     "expected": "    "
+    },
+    {
+     "input": "  ",
+     "expected": "  "
+    },
+    {
+     "input": " a",
+     "expected": " a"
+    },
+    {
+     "input": "\ta",
+     "expected": "    a"
+    },
+    {
+     "input": "    a",
+     "expected": "    a"
+    },
+    {
+     "input": " \t    a",
+     "expected": "        a"
+    }
+   ]
+  },
+  {
+   "name": "tabSize 1 and indentSize tabSize",
+   "text": "some text",
+   "options": {
+    "tabSize": 1,
+    "indentSize": "tabSize"
+   },
+   "resolved": {
+    "tabSize": 1,
+    "indentSize": 1,
+    "originalIndentSize": "tabSize",
+    "insertSpaces": true,
+    "defaultEOL": 1,
+    "trimAutoWhitespace": true
+   },
+   "formatting": {
+    "tabSize": 1,
+    "insertSpaces": true
+   },
+   "normalize": [
+    {
+     "input": "\t",
+     "expected": " "
+    },
+    {
+     "input": "    ",
+     "expected": "    "
+    },
+    {
+     "input": "  ",
+     "expected": "  "
+    },
+    {
+     "input": " a",
+     "expected": " a"
+    },
+    {
+     "input": "\ta",
+     "expected": " a"
+    },
+    {
+     "input": "    a",
+     "expected": "    a"
+    },
+    {
+     "input": " \t    a",
+     "expected": "      a"
+    }
+   ]
+  },
+  {
+   "name": "tabSize 0 clamps to 1 (indentSize tabSize follows)",
+   "text": "some text",
+   "options": {
+    "tabSize": 0,
+    "indentSize": "tabSize"
+   },
+   "resolved": {
+    "tabSize": 1,
+    "indentSize": 1,
+    "originalIndentSize": "tabSize",
+    "insertSpaces": true,
+    "defaultEOL": 1,
+    "trimAutoWhitespace": true
+   },
+   "formatting": {
+    "tabSize": 1,
+    "insertSpaces": true
+   },
+   "normalize": [
+    {
+     "input": "\t",
+     "expected": " "
+    },
+    {
+     "input": "    ",
+     "expected": "    "
+    },
+    {
+     "input": "  ",
+     "expected": "  "
+    },
+    {
+     "input": " a",
+     "expected": " a"
+    },
+    {
+     "input": "\ta",
+     "expected": " a"
+    },
+    {
+     "input": "    a",
+     "expected": "    a"
+    },
+    {
+     "input": " \t    a",
+     "expected": "      a"
+    }
+   ]
+  },
+  {
+   "name": "indentSize 0 clamps to 1",
+   "text": "some text",
+   "options": {
+    "indentSize": 0
+   },
+   "resolved": {
+    "tabSize": 4,
+    "indentSize": 1,
+    "originalIndentSize": 1,
+    "insertSpaces": true,
+    "defaultEOL": 1,
+    "trimAutoWhitespace": true
+   },
+   "formatting": {
+    "tabSize": 1,
+    "insertSpaces": true
+   },
+   "normalize": [
+    {
+     "input": "\t",
+     "expected": " "
+    },
+    {
+     "input": "    ",
+     "expected": "    "
+    },
+    {
+     "input": "  ",
+     "expected": "  "
+    },
+    {
+     "input": " a",
+     "expected": " a"
+    },
+    {
+     "input": "\ta",
+     "expected": " a"
+    },
+    {
+     "input": "    a",
+     "expected": "    a"
+    },
+    {
+     "input": " \t    a",
+     "expected": "      a"
+    }
+   ]
+  },
+  {
+   "name": "detectIndentation on 2-space text",
+   "text": "a\n  b\n  c",
+   "options": {
+    "detectIndentation": true
+   },
+   "resolved": {
+    "tabSize": 2,
+    "indentSize": 2,
+    "originalIndentSize": "tabSize",
+    "insertSpaces": true,
+    "defaultEOL": 1,
+    "trimAutoWhitespace": true
+   },
+   "formatting": {
+    "tabSize": 2,
+    "insertSpaces": true
+   },
+   "normalize": [
+    {
+     "input": "\t",
+     "expected": "  "
+    },
+    {
+     "input": "    ",
+     "expected": "    "
+    },
+    {
+     "input": "  ",
+     "expected": "  "
+    },
+    {
+     "input": " a",
+     "expected": " a"
+    },
+    {
+     "input": "\ta",
+     "expected": "  a"
+    },
+    {
+     "input": "    a",
+     "expected": "    a"
+    },
+    {
+     "input": " \t    a",
+     "expected": "      a"
+    }
+   ]
+  },
+  {
+   "name": "detectIndentation on tab-indented text",
+   "text": "a\n\tb\n\tc",
+   "options": {
+    "detectIndentation": true
+   },
+   "resolved": {
+    "tabSize": 4,
+    "indentSize": 4,
+    "originalIndentSize": "tabSize",
+    "insertSpaces": false,
+    "defaultEOL": 1,
+    "trimAutoWhitespace": true
+   },
+   "formatting": {
+    "tabSize": 4,
+    "insertSpaces": false
+   },
+   "normalize": [
+    {
+     "input": "\t",
+     "expected": "\t"
+    },
+    {
+     "input": "    ",
+     "expected": "\t"
+    },
+    {
+     "input": "  ",
+     "expected": "  "
+    },
+    {
+     "input": " a",
+     "expected": " a"
+    },
+    {
+     "input": "\ta",
+     "expected": "\ta"
+    },
+    {
+     "input": "    a",
+     "expected": "\ta"
+    },
+    {
+     "input": " \t    a",
+     "expected": "\t\ta"
+    }
+   ]
+  },
+  {
+   "name": "defaultEOL CRLF",
+   "text": "some text",
+   "options": {
+    "defaultEOL": 2
+   },
+   "resolved": {
+    "tabSize": 4,
+    "indentSize": 4,
+    "originalIndentSize": 4,
+    "insertSpaces": true,
+    "defaultEOL": 2,
+    "trimAutoWhitespace": true
+   },
+   "formatting": {
+    "tabSize": 4,
+    "insertSpaces": true
+   },
+   "normalize": [
+    {
+     "input": "\t",
+     "expected": "    "
+    },
+    {
+     "input": "    ",
+     "expected": "    "
+    },
+    {
+     "input": "  ",
+     "expected": "  "
+    },
+    {
+     "input": " a",
+     "expected": " a"
+    },
+    {
+     "input": "\ta",
+     "expected": "    a"
+    },
+    {
+     "input": "    a",
+     "expected": "    a"
+    },
+    {
+     "input": " \t    a",
+     "expected": "        a"
+    }
+   ]
+  }
+ ],
+ "optionUpdateCases": [
+  {
+   "name": "tabSize update follows indentSize tabSize",
+   "options": {
+    "tabSize": 2,
+    "indentSize": "tabSize"
+   },
+   "initial": {
+    "resolved": {
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize",
+     "insertSpaces": true,
+     "defaultEOL": 1,
+     "trimAutoWhitespace": true
+    },
+    "formatting": {
+     "tabSize": 2,
+     "insertSpaces": true
+    }
+   },
+   "steps": [
+    {
+     "update": {
+      "tabSize": 4
+     },
+     "resolved": {
+      "tabSize": 4,
+      "indentSize": 4,
+      "originalIndentSize": "tabSize",
+      "insertSpaces": true,
+      "defaultEOL": 1,
+      "trimAutoWhitespace": true
+     },
+     "formatting": {
+      "tabSize": 4,
+      "insertSpaces": true
+     },
+     "events": [
+      {
+       "tabSize": true,
+       "indentSize": true,
+       "insertSpaces": false,
+       "trimAutoWhitespace": false
+      }
+     ],
+     "normalize": [
+      {
+       "input": "\t",
+       "expected": "    "
+      },
+      {
+       "input": "    ",
+       "expected": "    "
+      },
+      {
+       "input": "  ",
+       "expected": "  "
+      },
+      {
+       "input": " a",
+       "expected": " a"
+      },
+      {
+       "input": "\ta",
+       "expected": "    a"
+      },
+      {
+       "input": "    a",
+       "expected": "    a"
+      },
+      {
+       "input": " \t    a",
+       "expected": "        a"
+      }
+     ]
+    },
+    {
+     "update": {
+      "tabSize": 4
+     },
+     "resolved": {
+      "tabSize": 4,
+      "indentSize": 4,
+      "originalIndentSize": "tabSize",
+      "insertSpaces": true,
+      "defaultEOL": 1,
+      "trimAutoWhitespace": true
+     },
+     "formatting": {
+      "tabSize": 4,
+      "insertSpaces": true
+     },
+     "events": [],
+     "normalize": [
+      {
+       "input": "\t",
+       "expected": "    "
+      },
+      {
+       "input": "    ",
+       "expected": "    "
+      },
+      {
+       "input": "  ",
+       "expected": "  "
+      },
+      {
+       "input": " a",
+       "expected": " a"
+      },
+      {
+       "input": "\ta",
+       "expected": "    a"
+      },
+      {
+       "input": "    a",
+       "expected": "    a"
+      },
+      {
+       "input": " \t    a",
+       "expected": "        a"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "indentSize update",
+   "options": {},
+   "initial": {
+    "resolved": {
+     "tabSize": 4,
+     "indentSize": 4,
+     "originalIndentSize": 4,
+     "insertSpaces": true,
+     "defaultEOL": 1,
+     "trimAutoWhitespace": true
+    },
+    "formatting": {
+     "tabSize": 4,
+     "insertSpaces": true
+    }
+   },
+   "steps": [
+    {
+     "update": {
+      "indentSize": 2
+     },
+     "resolved": {
+      "tabSize": 4,
+      "indentSize": 2,
+      "originalIndentSize": 2,
+      "insertSpaces": true,
+      "defaultEOL": 1,
+      "trimAutoWhitespace": true
+     },
+     "formatting": {
+      "tabSize": 2,
+      "insertSpaces": true
+     },
+     "events": [
+      {
+       "tabSize": false,
+       "indentSize": true,
+       "insertSpaces": false,
+       "trimAutoWhitespace": false
+      }
+     ],
+     "normalize": [
+      {
+       "input": "\t",
+       "expected": "  "
+      },
+      {
+       "input": "    ",
+       "expected": "    "
+      },
+      {
+       "input": "  ",
+       "expected": "  "
+      },
+      {
+       "input": " a",
+       "expected": " a"
+      },
+      {
+       "input": "\ta",
+       "expected": "  a"
+      },
+      {
+       "input": "    a",
+       "expected": "    a"
+      },
+      {
+       "input": " \t    a",
+       "expected": "      a"
+      }
+     ]
+    },
+    {
+     "update": {
+      "indentSize": 2
+     },
+     "resolved": {
+      "tabSize": 4,
+      "indentSize": 2,
+      "originalIndentSize": 2,
+      "insertSpaces": true,
+      "defaultEOL": 1,
+      "trimAutoWhitespace": true
+     },
+     "formatting": {
+      "tabSize": 2,
+      "insertSpaces": true
+     },
+     "events": [],
+     "normalize": [
+      {
+       "input": "\t",
+       "expected": "  "
+      },
+      {
+       "input": "    ",
+       "expected": "    "
+      },
+      {
+       "input": "  ",
+       "expected": "  "
+      },
+      {
+       "input": " a",
+       "expected": " a"
+      },
+      {
+       "input": "\ta",
+       "expected": "  a"
+      },
+      {
+       "input": "    a",
+       "expected": "    a"
+      },
+      {
+       "input": " \t    a",
+       "expected": "      a"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "insertSpaces and tabSize update in one call",
+   "options": {},
+   "initial": {
+    "resolved": {
+     "tabSize": 4,
+     "indentSize": 4,
+     "originalIndentSize": 4,
+     "insertSpaces": true,
+     "defaultEOL": 1,
+     "trimAutoWhitespace": true
+    },
+    "formatting": {
+     "tabSize": 4,
+     "insertSpaces": true
+    }
+   },
+   "steps": [
+    {
+     "update": {
+      "insertSpaces": false,
+      "tabSize": 2
+     },
+     "resolved": {
+      "tabSize": 2,
+      "indentSize": 4,
+      "originalIndentSize": 4,
+      "insertSpaces": false,
+      "defaultEOL": 1,
+      "trimAutoWhitespace": true
+     },
+     "formatting": {
+      "tabSize": 4,
+      "insertSpaces": false
+     },
+     "events": [
+      {
+       "tabSize": true,
+       "indentSize": false,
+       "insertSpaces": true,
+       "trimAutoWhitespace": false
+      }
+     ],
+     "normalize": [
+      {
+       "input": "\t",
+       "expected": "\t"
+      },
+      {
+       "input": "    ",
+       "expected": "\t"
+      },
+      {
+       "input": "  ",
+       "expected": "  "
+      },
+      {
+       "input": " a",
+       "expected": " a"
+      },
+      {
+       "input": "\ta",
+       "expected": "\ta"
+      },
+      {
+       "input": "    a",
+       "expected": "\ta"
+      },
+      {
+       "input": " \t    a",
+       "expected": "\t\ta"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "empty update is a no-op",
+   "options": {},
+   "initial": {
+    "resolved": {
+     "tabSize": 4,
+     "indentSize": 4,
+     "originalIndentSize": 4,
+     "insertSpaces": true,
+     "defaultEOL": 1,
+     "trimAutoWhitespace": true
+    },
+    "formatting": {
+     "tabSize": 4,
+     "insertSpaces": true
+    }
+   },
+   "steps": [
+    {
+     "update": {},
+     "resolved": {
+      "tabSize": 4,
+      "indentSize": 4,
+      "originalIndentSize": 4,
+      "insertSpaces": true,
+      "defaultEOL": 1,
+      "trimAutoWhitespace": true
+     },
+     "formatting": {
+      "tabSize": 4,
+      "insertSpaces": true
+     },
+     "events": [],
+     "normalize": [
+      {
+       "input": "\t",
+       "expected": "    "
+      },
+      {
+       "input": "    ",
+       "expected": "    "
+      },
+      {
+       "input": "  ",
+       "expected": "  "
+      },
+      {
+       "input": " a",
+       "expected": " a"
+      },
+      {
+       "input": "\ta",
+       "expected": "    a"
+      },
+      {
+       "input": "    a",
+       "expected": "    a"
+      },
+      {
+       "input": " \t    a",
+       "expected": "        a"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "same values are a no-op",
+   "options": {
+    "insertSpaces": false
+   },
+   "initial": {
+    "resolved": {
+     "tabSize": 4,
+     "indentSize": 4,
+     "originalIndentSize": 4,
+     "insertSpaces": false,
+     "defaultEOL": 1,
+     "trimAutoWhitespace": true
+    },
+    "formatting": {
+     "tabSize": 4,
+     "insertSpaces": false
+    }
+   },
+   "steps": [
+    {
+     "update": {
+      "insertSpaces": false
+     },
+     "resolved": {
+      "tabSize": 4,
+      "indentSize": 4,
+      "originalIndentSize": 4,
+      "insertSpaces": false,
+      "defaultEOL": 1,
+      "trimAutoWhitespace": true
+     },
+     "formatting": {
+      "tabSize": 4,
+      "insertSpaces": false
+     },
+     "events": [],
+     "normalize": [
+      {
+       "input": "\t",
+       "expected": "\t"
+      },
+      {
+       "input": "    ",
+       "expected": "\t"
+      },
+      {
+       "input": "  ",
+       "expected": "  "
+      },
+      {
+       "input": " a",
+       "expected": " a"
+      },
+      {
+       "input": "\ta",
+       "expected": "\ta"
+      },
+      {
+       "input": "    a",
+       "expected": "\ta"
+      },
+      {
+       "input": " \t    a",
+       "expected": "\t\ta"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "trimAutoWhitespace update",
+   "options": {},
+   "initial": {
+    "resolved": {
+     "tabSize": 4,
+     "indentSize": 4,
+     "originalIndentSize": 4,
+     "insertSpaces": true,
+     "defaultEOL": 1,
+     "trimAutoWhitespace": true
+    },
+    "formatting": {
+     "tabSize": 4,
+     "insertSpaces": true
+    }
+   },
+   "steps": [
+    {
+     "update": {
+      "trimAutoWhitespace": false
+     },
+     "resolved": {
+      "tabSize": 4,
+      "indentSize": 4,
+      "originalIndentSize": 4,
+      "insertSpaces": true,
+      "defaultEOL": 1,
+      "trimAutoWhitespace": false
+     },
+     "formatting": {
+      "tabSize": 4,
+      "insertSpaces": true
+     },
+     "events": [
+      {
+       "tabSize": false,
+       "indentSize": false,
+       "insertSpaces": false,
+       "trimAutoWhitespace": true
+      }
+     ],
+     "normalize": [
+      {
+       "input": "\t",
+       "expected": "    "
+      },
+      {
+       "input": "    ",
+       "expected": "    "
+      },
+      {
+       "input": "  ",
+       "expected": "  "
+      },
+      {
+       "input": " a",
+       "expected": " a"
+      },
+      {
+       "input": "\ta",
+       "expected": "    a"
+      },
+      {
+       "input": "    a",
+       "expected": "    a"
+      },
+      {
+       "input": " \t    a",
+       "expected": "        a"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "indentSize update leaves tabSize tracking",
+   "options": {
+    "tabSize": 2,
+    "indentSize": "tabSize"
+   },
+   "initial": {
+    "resolved": {
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize",
+     "insertSpaces": true,
+     "defaultEOL": 1,
+     "trimAutoWhitespace": true
+    },
+    "formatting": {
+     "tabSize": 2,
+     "insertSpaces": true
+    }
+   },
+   "steps": [
+    {
+     "update": {
+      "indentSize": 3
+     },
+     "resolved": {
+      "tabSize": 2,
+      "indentSize": 3,
+      "originalIndentSize": 3,
+      "insertSpaces": true,
+      "defaultEOL": 1,
+      "trimAutoWhitespace": true
+     },
+     "formatting": {
+      "tabSize": 3,
+      "insertSpaces": true
+     },
+     "events": [
+      {
+       "tabSize": false,
+       "indentSize": true,
+       "insertSpaces": false,
+       "trimAutoWhitespace": false
+      }
+     ],
+     "normalize": [
+      {
+       "input": "\t",
+       "expected": "   "
+      },
+      {
+       "input": "    ",
+       "expected": "    "
+      },
+      {
+       "input": "  ",
+       "expected": "  "
+      },
+      {
+       "input": " a",
+       "expected": " a"
+      },
+      {
+       "input": "\ta",
+       "expected": "   a"
+      },
+      {
+       "input": "    a",
+       "expected": "    a"
+      },
+      {
+       "input": " \t    a",
+       "expected": "       a"
+      }
+     ]
+    },
+    {
+     "update": {
+      "tabSize": 5
+     },
+     "resolved": {
+      "tabSize": 5,
+      "indentSize": 3,
+      "originalIndentSize": 3,
+      "insertSpaces": true,
+      "defaultEOL": 1,
+      "trimAutoWhitespace": true
+     },
+     "formatting": {
+      "tabSize": 3,
+      "insertSpaces": true
+     },
+     "events": [
+      {
+       "tabSize": true,
+       "indentSize": false,
+       "insertSpaces": false,
+       "trimAutoWhitespace": false
+      }
+     ],
+     "normalize": [
+      {
+       "input": "\t",
+       "expected": "   "
+      },
+      {
+       "input": "    ",
+       "expected": "    "
+      },
+      {
+       "input": "  ",
+       "expected": "  "
+      },
+      {
+       "input": " a",
+       "expected": " a"
+      },
+      {
+       "input": "\ta",
+       "expected": "   a"
+      },
+      {
+       "input": "    a",
+       "expected": "    a"
+      },
+      {
+       "input": " \t    a",
+       "expected": "       a"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "tabSize update when indentSize is numeric",
+   "options": {
+    "tabSize": 2,
+    "indentSize": 3
+   },
+   "initial": {
+    "resolved": {
+     "tabSize": 2,
+     "indentSize": 3,
+     "originalIndentSize": 3,
+     "insertSpaces": true,
+     "defaultEOL": 1,
+     "trimAutoWhitespace": true
+    },
+    "formatting": {
+     "tabSize": 3,
+     "insertSpaces": true
+    }
+   },
+   "steps": [
+    {
+     "update": {
+      "tabSize": 5
+     },
+     "resolved": {
+      "tabSize": 5,
+      "indentSize": 3,
+      "originalIndentSize": 3,
+      "insertSpaces": true,
+      "defaultEOL": 1,
+      "trimAutoWhitespace": true
+     },
+     "formatting": {
+      "tabSize": 3,
+      "insertSpaces": true
+     },
+     "events": [
+      {
+       "tabSize": true,
+       "indentSize": false,
+       "insertSpaces": false,
+       "trimAutoWhitespace": false
+      }
+     ],
+     "normalize": [
+      {
+       "input": "\t",
+       "expected": "   "
+      },
+      {
+       "input": "    ",
+       "expected": "    "
+      },
+      {
+       "input": "  ",
+       "expected": "  "
+      },
+      {
+       "input": " a",
+       "expected": " a"
+      },
+      {
+       "input": "\ta",
+       "expected": "   a"
+      },
+      {
+       "input": "    a",
+       "expected": "    a"
+      },
+      {
+       "input": " \t    a",
+       "expected": "       a"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "indentSize: tabSize re-enables tracking",
+   "options": {
+    "tabSize": 2,
+    "indentSize": 3
+   },
+   "initial": {
+    "resolved": {
+     "tabSize": 2,
+     "indentSize": 3,
+     "originalIndentSize": 3,
+     "insertSpaces": true,
+     "defaultEOL": 1,
+     "trimAutoWhitespace": true
+    },
+    "formatting": {
+     "tabSize": 3,
+     "insertSpaces": true
+    }
+   },
+   "steps": [
+    {
+     "update": {
+      "indentSize": "tabSize"
+     },
+     "resolved": {
+      "tabSize": 2,
+      "indentSize": 2,
+      "originalIndentSize": "tabSize",
+      "insertSpaces": true,
+      "defaultEOL": 1,
+      "trimAutoWhitespace": true
+     },
+     "formatting": {
+      "tabSize": 2,
+      "insertSpaces": true
+     },
+     "events": [
+      {
+       "tabSize": false,
+       "indentSize": true,
+       "insertSpaces": false,
+       "trimAutoWhitespace": false
+      }
+     ],
+     "normalize": [
+      {
+       "input": "\t",
+       "expected": "  "
+      },
+      {
+       "input": "    ",
+       "expected": "    "
+      },
+      {
+       "input": "  ",
+       "expected": "  "
+      },
+      {
+       "input": " a",
+       "expected": " a"
+      },
+      {
+       "input": "\ta",
+       "expected": "  a"
+      },
+      {
+       "input": "    a",
+       "expected": "    a"
+      },
+      {
+       "input": " \t    a",
+       "expected": "      a"
+      }
+     ]
+    },
+    {
+     "update": {
+      "tabSize": 6
+     },
+     "resolved": {
+      "tabSize": 6,
+      "indentSize": 6,
+      "originalIndentSize": "tabSize",
+      "insertSpaces": true,
+      "defaultEOL": 1,
+      "trimAutoWhitespace": true
+     },
+     "formatting": {
+      "tabSize": 6,
+      "insertSpaces": true
+     },
+     "events": [
+      {
+       "tabSize": true,
+       "indentSize": true,
+       "insertSpaces": false,
+       "trimAutoWhitespace": false
+      }
+     ],
+     "normalize": [
+      {
+       "input": "\t",
+       "expected": "      "
+      },
+      {
+       "input": "    ",
+       "expected": "    "
+      },
+      {
+       "input": "  ",
+       "expected": "  "
+      },
+      {
+       "input": " a",
+       "expected": " a"
+      },
+      {
+       "input": "\ta",
+       "expected": "      a"
+      },
+      {
+       "input": "    a",
+       "expected": "    a"
+      },
+      {
+       "input": " \t    a",
+       "expected": "          a"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "update then normalizeIndentation uses new options",
+   "options": {},
+   "initial": {
+    "resolved": {
+     "tabSize": 4,
+     "indentSize": 4,
+     "originalIndentSize": 4,
+     "insertSpaces": true,
+     "defaultEOL": 1,
+     "trimAutoWhitespace": true
+    },
+    "formatting": {
+     "tabSize": 4,
+     "insertSpaces": true
+    }
+   },
+   "steps": [
+    {
+     "update": {
+      "indentSize": 2,
+      "insertSpaces": true
+     },
+     "resolved": {
+      "tabSize": 4,
+      "indentSize": 2,
+      "originalIndentSize": 2,
+      "insertSpaces": true,
+      "defaultEOL": 1,
+      "trimAutoWhitespace": true
+     },
+     "formatting": {
+      "tabSize": 2,
+      "insertSpaces": true
+     },
+     "events": [
+      {
+       "tabSize": false,
+       "indentSize": true,
+       "insertSpaces": false,
+       "trimAutoWhitespace": false
+      }
+     ],
+     "normalize": [
+      {
+       "input": "\t",
+       "expected": "  "
+      },
+      {
+       "input": "    ",
+       "expected": "    "
+      },
+      {
+       "input": "  ",
+       "expected": "  "
+      },
+      {
+       "input": " a",
+       "expected": " a"
+      },
+      {
+       "input": "\ta",
+       "expected": "  a"
+      },
+      {
+       "input": "    a",
+       "expected": "    a"
+      },
+      {
+       "input": " \t    a",
+       "expected": "      a"
+      }
+     ]
+    },
+    {
+     "update": {
+      "insertSpaces": false,
+      "tabSize": 4,
+      "indentSize": 4
+     },
+     "resolved": {
+      "tabSize": 4,
+      "indentSize": 4,
+      "originalIndentSize": 4,
+      "insertSpaces": false,
+      "defaultEOL": 1,
+      "trimAutoWhitespace": true
+     },
+     "formatting": {
+      "tabSize": 4,
+      "insertSpaces": false
+     },
+     "events": [
+      {
+       "tabSize": false,
+       "indentSize": true,
+       "insertSpaces": true,
+       "trimAutoWhitespace": false
+      }
+     ],
+     "normalize": [
+      {
+       "input": "\t",
+       "expected": "\t"
+      },
+      {
+       "input": "    ",
+       "expected": "\t"
+      },
+      {
+       "input": "  ",
+       "expected": "  "
+      },
+      {
+       "input": " a",
+       "expected": " a"
+      },
+      {
+       "input": "\ta",
+       "expected": "\ta"
+      },
+      {
+       "input": "    a",
+       "expected": "\ta"
+      },
+      {
+       "input": " \t    a",
+       "expected": "\t\ta"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "detectIndentationMethodCases": [
+  {
+   "name": "detects 2-space indentation",
+   "text": "a\n  b\n  c",
+   "options": {},
+   "initial": {
+    "resolved": {
+     "tabSize": 4,
+     "indentSize": 4,
+     "originalIndentSize": 4,
+     "insertSpaces": true,
+     "defaultEOL": 1,
+     "trimAutoWhitespace": true
+    },
+    "formatting": {
+     "tabSize": 4,
+     "insertSpaces": true
+    }
+   },
+   "steps": [
+    {
+     "call": {
+      "insertSpaces": true,
+      "tabSize": 4
+     },
+     "resolved": {
+      "tabSize": 2,
+      "indentSize": 2,
+      "originalIndentSize": 2,
+      "insertSpaces": true,
+      "defaultEOL": 1,
+      "trimAutoWhitespace": true
+     },
+     "formatting": {
+      "tabSize": 2,
+      "insertSpaces": true
+     },
+     "events": [
+      {
+       "tabSize": true,
+       "indentSize": true,
+       "insertSpaces": false,
+       "trimAutoWhitespace": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "detects tabs",
+   "text": "a\n\tb\n\tc",
+   "options": {},
+   "initial": {
+    "resolved": {
+     "tabSize": 4,
+     "indentSize": 4,
+     "originalIndentSize": 4,
+     "insertSpaces": true,
+     "defaultEOL": 1,
+     "trimAutoWhitespace": true
+    },
+    "formatting": {
+     "tabSize": 4,
+     "insertSpaces": true
+    }
+   },
+   "steps": [
+    {
+     "call": {
+      "insertSpaces": true,
+      "tabSize": 4
+     },
+     "resolved": {
+      "tabSize": 4,
+      "indentSize": 4,
+      "originalIndentSize": 4,
+      "insertSpaces": false,
+      "defaultEOL": 1,
+      "trimAutoWhitespace": true
+     },
+     "formatting": {
+      "tabSize": 4,
+      "insertSpaces": false
+     },
+     "events": [
+      {
+       "tabSize": false,
+       "indentSize": false,
+       "insertSpaces": true,
+       "trimAutoWhitespace": false
+      }
+     ]
+    },
+    {
+     "call": {
+      "insertSpaces": false,
+      "tabSize": 4
+     },
+     "resolved": {
+      "tabSize": 4,
+      "indentSize": 4,
+      "originalIndentSize": 4,
+      "insertSpaces": false,
+      "defaultEOL": 1,
+      "trimAutoWhitespace": true
+     },
+     "formatting": {
+      "tabSize": 4,
+      "insertSpaces": false
+     },
+     "events": []
+    }
+   ]
+  },
+  {
+   "name": "no clues uses the passed defaults",
+   "text": "a\nb\nc",
+   "options": {},
+   "initial": {
+    "resolved": {
+     "tabSize": 4,
+     "indentSize": 4,
+     "originalIndentSize": 4,
+     "insertSpaces": true,
+     "defaultEOL": 1,
+     "trimAutoWhitespace": true
+    },
+    "formatting": {
+     "tabSize": 4,
+     "insertSpaces": true
+    }
+   },
+   "steps": [
+    {
+     "call": {
+      "insertSpaces": false,
+      "tabSize": 3
+     },
+     "resolved": {
+      "tabSize": 3,
+      "indentSize": 3,
+      "originalIndentSize": 3,
+      "insertSpaces": false,
+      "defaultEOL": 1,
+      "trimAutoWhitespace": true
+     },
+     "formatting": {
+      "tabSize": 3,
+      "insertSpaces": false
+     },
+     "events": [
+      {
+       "tabSize": true,
+       "indentSize": true,
+       "insertSpaces": true,
+       "trimAutoWhitespace": false
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "calling again with the same resolved options is a no-op",
+   "text": "a\n  b\n  c",
+   "options": {},
+   "initial": {
+    "resolved": {
+     "tabSize": 4,
+     "indentSize": 4,
+     "originalIndentSize": 4,
+     "insertSpaces": true,
+     "defaultEOL": 1,
+     "trimAutoWhitespace": true
+    },
+    "formatting": {
+     "tabSize": 4,
+     "insertSpaces": true
+    }
+   },
+   "steps": [
+    {
+     "call": {
+      "insertSpaces": true,
+      "tabSize": 4
+     },
+     "resolved": {
+      "tabSize": 2,
+      "indentSize": 2,
+      "originalIndentSize": 2,
+      "insertSpaces": true,
+      "defaultEOL": 1,
+      "trimAutoWhitespace": true
+     },
+     "formatting": {
+      "tabSize": 2,
+      "insertSpaces": true
+     },
+     "events": [
+      {
+       "tabSize": true,
+       "indentSize": true,
+       "insertSpaces": false,
+       "trimAutoWhitespace": false
+      }
+     ]
+    },
+    {
+     "call": {
+      "insertSpaces": true,
+      "tabSize": 4
+     },
+     "resolved": {
+      "tabSize": 2,
+      "indentSize": 2,
+      "originalIndentSize": 2,
+      "insertSpaces": true,
+      "defaultEOL": 1,
+      "trimAutoWhitespace": true
+     },
+     "formatting": {
+      "tabSize": 2,
+      "insertSpaces": true
+     },
+     "events": []
+    }
+   ]
+  },
+  {
+   "name": "overrides a numeric indentSize",
+   "text": "a\n    b\n    c",
+   "options": {
+    "indentSize": 2
+   },
+   "initial": {
+    "resolved": {
+     "tabSize": 4,
+     "indentSize": 2,
+     "originalIndentSize": 2,
+     "insertSpaces": true,
+     "defaultEOL": 1,
+     "trimAutoWhitespace": true
+    },
+    "formatting": {
+     "tabSize": 2,
+     "insertSpaces": true
+    }
+   },
+   "steps": [
+    {
+     "call": {
+      "insertSpaces": true,
+      "tabSize": 4
+     },
+     "resolved": {
+      "tabSize": 4,
+      "indentSize": 4,
+      "originalIndentSize": 4,
+      "insertSpaces": true,
+      "defaultEOL": 1,
+      "trimAutoWhitespace": true
+     },
+     "formatting": {
+      "tabSize": 4,
+      "insertSpaces": true
+     },
+     "events": [
+      {
+       "tabSize": false,
+       "indentSize": true,
+       "insertSpaces": false,
+       "trimAutoWhitespace": false
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "guessIndentationCases": [
+  {
+   "name": "no clues",
+   "text": "x\nx\nx\nx\nx\nx\nx",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": true,
+     "tabSize": 13370,
+     "indentSize": 13370,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": false,
+     "tabSize": 13371,
+     "indentSize": 13371,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "no spaces, 1xTAB",
+   "text": "\tx\nx\nx\nx\nx\nx\nx",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": false,
+     "tabSize": 13370,
+     "indentSize": 13370,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": false,
+     "tabSize": 13371,
+     "indentSize": 13371,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "1x2",
+   "text": "  x\nx\nx\nx\nx\nx\nx",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": true,
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": true,
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "7xTAB",
+   "text": "\tx\n\tx\n\tx\n\tx\n\tx\n\tx\n\tx",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": false,
+     "tabSize": 13370,
+     "indentSize": 13370,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": false,
+     "tabSize": 13371,
+     "indentSize": 13371,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "4x2, 4xTAB",
+   "text": "\tx\n  x\n\tx\n  x\n\tx\n  x\n\tx\n  x",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": true,
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": false,
+     "tabSize": 13371,
+     "indentSize": 13371,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "4x1, 4xTAB",
+   "text": "\tx\n x\n\tx\n x\n\tx\n x\n\tx\n x",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": false,
+     "tabSize": 13370,
+     "indentSize": 13370,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": false,
+     "tabSize": 13371,
+     "indentSize": 13371,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "4x2, 5xTAB",
+   "text": "\tx\n\tx\n  x\n\tx\n  x\n\tx\n  x\n\tx\n  x",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": false,
+     "tabSize": 13370,
+     "indentSize": 13370,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": false,
+     "tabSize": 13371,
+     "indentSize": 13371,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "1x2, 5xTAB",
+   "text": "\tx\n\tx\nx\n\tx\nx\n\tx\nx\n\tx\n  x",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": false,
+     "tabSize": 13370,
+     "indentSize": 13370,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": false,
+     "tabSize": 13371,
+     "indentSize": 13371,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "1x4, 5xTAB",
+   "text": "\tx\n\tx\nx\n\tx\nx\n\tx\nx\n\tx\n    x",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": false,
+     "tabSize": 13370,
+     "indentSize": 13370,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": false,
+     "tabSize": 13371,
+     "indentSize": 13371,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "1x2, 1x4, 5xTAB",
+   "text": "\tx\n\tx\nx\n\tx\nx\n\tx\n  x\n\tx\n    x",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": false,
+     "tabSize": 13370,
+     "indentSize": 13370,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": false,
+     "tabSize": 13371,
+     "indentSize": 13371,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "7x1 - 1 space is never guessed as an indentation",
+   "text": "x\n x\n x\n x\n x\n x\n x\n x",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": true,
+     "tabSize": 13370,
+     "indentSize": 13370,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": false,
+     "tabSize": 13371,
+     "indentSize": 13371,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "1x10, 6x1",
+   "text": "x\n          x\n x\n x\n x\n x\n x\n x",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": true,
+     "tabSize": 13370,
+     "indentSize": 13370,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": true,
+     "tabSize": 13371,
+     "indentSize": 13371,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "whitespace lines don't count",
+   "text": "\n  \n    \n      \n        \n          \n            \n              ",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": true,
+     "tabSize": 13370,
+     "indentSize": 13370,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": false,
+     "tabSize": 13371,
+     "indentSize": 13371,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "6x3, 3x4",
+   "text": "x\n   x\n   x\n    x\nx\n   x\n   x\n    x\nx\n   x\n   x\n    x",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": true,
+     "tabSize": 3,
+     "indentSize": 3,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": true,
+     "tabSize": 3,
+     "indentSize": 3,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "6x5, 3x4",
+   "text": "x\n     x\n     x\n    x\nx\n     x\n     x\n    x\nx\n     x\n     x\n    x",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": true,
+     "tabSize": 5,
+     "indentSize": 5,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": true,
+     "tabSize": 5,
+     "indentSize": 5,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "6x7, 1x5, 2x4",
+   "text": "x\n       x\n       x\n     x\nx\n       x\n       x\n    x\nx\n       x\n       x\n    x",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": true,
+     "tabSize": 7,
+     "indentSize": 7,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": true,
+     "tabSize": 7,
+     "indentSize": 7,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "8x2",
+   "text": "x\n  x\n  x\n  x\n  x\nx\n  x\n  x\n  x\n  x",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": true,
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": true,
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "8x2 (second)",
+   "text": "x\n  x\n  x\nx\n  x\n  x\nx\n  x\n  x\nx\n  x\n  x",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": true,
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": true,
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "4x2, 4x4",
+   "text": "x\n  x\n    x\nx\n  x\n    x\nx\n  x\n    x\nx\n  x\n    x",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": true,
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": true,
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "6x2, 3x4",
+   "text": "x\n  x\n  x\n    x\nx\n  x\n  x\n    x\nx\n  x\n  x\n    x",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": true,
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": true,
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "4x2, 4x4 (second)",
+   "text": "x\n  x\n  x\n    x\n    x\nx\n  x\n  x\n    x\n    x",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": true,
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": true,
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "2x2, 4x4",
+   "text": "x\n  x\n    x\n    x\nx\n  x\n    x\n    x",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": true,
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": true,
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "8x4",
+   "text": "x\n    x\n    x\nx\n    x\n    x\nx\n    x\n    x\nx\n    x\n    x",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": true,
+     "tabSize": 4,
+     "indentSize": 4,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": true,
+     "tabSize": 4,
+     "indentSize": 4,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "2x2, 4x4, 2x6",
+   "text": "x\n  x\n    x\n    x\n      x\nx\n  x\n    x\n    x\n      x",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": true,
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": true,
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "1x2, 2x4, 2x6, 1x8",
+   "text": "x\n  x\n    x\n    x\n      x\n      x\n        x",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": true,
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": true,
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "6x4, 2x5, 2x8",
+   "text": "x\n    x\n    x\n    x\n     x\n        x\nx\n    x\n    x\n    x\n     x\n        x",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": true,
+     "tabSize": 4,
+     "indentSize": 4,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": true,
+     "tabSize": 4,
+     "indentSize": 4,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "3x4, 1x5, 2x8",
+   "text": "x\n    x\n    x\n    x\n     x\n        x\n        x",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": true,
+     "tabSize": 4,
+     "indentSize": 4,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": true,
+     "tabSize": 4,
+     "indentSize": 4,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "6x4, 2x5, 4x8",
+   "text": "x\nx\n    x\n    x\n     x\n        x\n        x\nx\nx\n    x\n    x\n     x\n        x\n        x",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": true,
+     "tabSize": 4,
+     "indentSize": 4,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": true,
+     "tabSize": 4,
+     "indentSize": 4,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "5x1, 2x0, 1x3, 2x4",
+   "text": "x\n x\n x\n x\n x\n x\nx\n   x\n    x\n    x",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": true,
+     "tabSize": 3,
+     "indentSize": 3,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": true,
+     "tabSize": 3,
+     "indentSize": 3,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "mixed whitespace 1",
+   "text": "\t x\n \t x\n\tx",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": false,
+     "tabSize": 13370,
+     "indentSize": 13370,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": false,
+     "tabSize": 13371,
+     "indentSize": 13371,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "mixed whitespace 2",
+   "text": "\tx\n\t    x",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": false,
+     "tabSize": 13370,
+     "indentSize": 13370,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": false,
+     "tabSize": 13371,
+     "indentSize": 13371,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "issue #44991: wrong indentation size auto-detection",
+   "text": "a = 10             # 0 space indent\nb = 5              # 0 space indent\nif a > 10:         # 0 space indent\n    a += 1         # 4 space indent      delta 4 spaces\n    if b > 5:      # 4 space indent\n        b += 1     # 8 space indent      delta 4 spaces\n        b += 1     # 8 space indent\n        b += 1     # 8 space indent\n# comment line 1   # 0 space indent      delta 8 spaces\n# comment line 2   # 0 space indent\n# comment line 3   # 0 space indent\n        b += 1     # 8 space indent      delta 8 spaces\n        b += 1     # 8 space indent\n        b += 1     # 8 space indent",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": true,
+     "tabSize": 4,
+     "indentSize": 4,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": true,
+     "tabSize": 4,
+     "indentSize": 4,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "issue #55818: broken indentation detection",
+   "text": "\n/* REQUIRE */\n\nconst foo = require ( 'foo' ),\n      bar = require ( 'bar' );\n\n/* MY FN */\n\nfunction myFn () {\n\n  const asd = 1,\n        dsa = 2;\n\n  return bar ( foo ( asd ) );\n\n}\n\n/* EXPORT */\n\nmodule.exports = myFn;\n",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": true,
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": true,
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "issue #70832: broken indentation detection",
+   "text": "x\nx\nx\nx\n\tx\n\t\tx\n    x\n\t\tx\n\tx\n\t\tx\n\tx\n\tx\n\tx\n\tx\nx",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": false,
+     "tabSize": 13370,
+     "indentSize": 13370,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": false,
+     "tabSize": 13371,
+     "indentSize": 13371,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "issue #62143: broken indentation detection (1)",
+   "text": "x\nx\n  x\n  x",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": true,
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": true,
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "issue #62143: broken indentation detection (2)",
+   "text": "x\n  - item2\n  - item3",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": true,
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": true,
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "issue #62143: broken indentation detection (3)",
+   "text": "x x\n  x\n  x",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": true,
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": true,
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "issue #62143: broken indentation detection (4)",
+   "text": "x x\n  x\n  x\n    x",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": true,
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": true,
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "issue #62143: broken indentation detection (5)",
+   "text": "<!--test1.md -->\n- item1\n  - item2\n    - item3",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": true,
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": true,
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "issue #84217: broken indentation detection (1)",
+   "text": "def main():\n    print('hello')",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": true,
+     "tabSize": 4,
+     "indentSize": 4,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": true,
+     "tabSize": 4,
+     "indentSize": 4,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "issue #84217: broken indentation detection (2)",
+   "text": "def main():\n    with open('foo') as fp:\n        print(fp.read())",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": true,
+     "tabSize": 4,
+     "indentSize": 4,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": true,
+     "tabSize": 4,
+     "indentSize": 4,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "issue #65668: YAML file indented with 2 spaces",
+   "text": "version: 2\n\njobs:\n  build:\n    docker:\n      - circleci/golang:1.11\n\n  environment:\n    TEST_RESULTS: /tmp/test-results\n\n  steps:\n    - checkout\n    - run: mkdir -p $TEST_RESULTS\n\n    - restore_cache:\n        keys:\n          - v1-pkg-cache\n\n    - run:\n        name: dep ensure\n        command: dep ensure -v\n\n    - run:\n        name: Run unit tests\n        command: |\n          trap \"go-junit-report <${TEST_RESULTS}/go-test.out > ${TEST_RESULTS}/go-test-report.xml\" EXIT\n          go test -v ./... | tee ${TEST_RESULTS}/go-test.out\n\n    - run:\n        name: Build\n        command: go build -v\n\n    - save_cache:\n        key: v1-pkg-cache\n        paths:\n          - \"/go/pkg\"\n\n    - store_artifacts:\n        path: /tmp/test-results\n        destination: raw-test-output\n\n    - store_test_results:\n        path: /tmp/test-results",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": true,
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": true,
+     "tabSize": 2,
+     "indentSize": 2,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  },
+  {
+   "name": "issue #249040: 4-space indent should win over 2-space when predominant",
+   "text": "function foo() {\n    let a = 1;\n    let b = 2;\n    if (true) {\n        console.log(a);\n        console.log(b);\n    }\n    const obj = {\n      x: 1,\n      y: 2\n    };\n    return obj;\n}",
+   "results": [
+    {
+     "defaults": {
+      "insertSpaces": true,
+      "tabSize": 13370
+     },
+     "insertSpaces": true,
+     "tabSize": 4,
+     "indentSize": 4,
+     "originalIndentSize": "tabSize"
+    },
+    {
+     "defaults": {
+      "insertSpaces": false,
+      "tabSize": 13371
+     },
+     "insertSpaces": true,
+     "tabSize": 4,
+     "indentSize": 4,
+     "originalIndentSize": "tabSize"
+    }
+   ]
+  }
+ ],
+ "decorationBasicCases": {
+  "basic": {
+   "name": "create and query decorations",
+   "text": "My First Line\r\n\t\tMy Second Line\n    Third Line\n\r\n1",
+   "createdCount": 7,
+   "idsUnique": true,
+   "all": [
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      1,
+      1,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": null,
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": {
+       "position": 1
+      },
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    },
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      1,
+      1,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": "myType",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    },
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      1,
+      1,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": "whole-line",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 1,
+      "collapseOnReplaceEdit": true,
+      "isWholeLine": true,
+      "showIfCollapsed": true,
+      "zIndex": 5,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    },
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      2,
+      3,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": "multi",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    },
+    {
+     "ownerId": 0,
+     "range": [
+      2,
+      1,
+      2,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": null,
+      "glyphMarginClassName": "gm",
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    },
+    {
+     "ownerId": 0,
+     "range": [
+      2,
+      1,
+      2,
+      3
+     ],
+     "options": {
+      "description": "test",
+      "className": "ruler",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": {
+       "color": "#ff0000",
+       "darkColor": "",
+       "position": 2
+      },
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    },
+    {
+     "ownerId": 0,
+     "range": [
+      3,
+      1,
+      3,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": null,
+      "glyphMarginClassName": null,
+      "lineNumberClassName": "ln",
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    }
+   ],
+   "line1": [
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      1,
+      1,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": null,
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": {
+       "position": 1
+      },
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    },
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      1,
+      1,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": "myType",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    },
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      1,
+      1,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": "whole-line",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 1,
+      "collapseOnReplaceEdit": true,
+      "isWholeLine": true,
+      "showIfCollapsed": true,
+      "zIndex": 5,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    },
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      2,
+      3,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": "multi",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    }
+   ],
+   "line2": [
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      2,
+      3,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": "multi",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    },
+    {
+     "ownerId": 0,
+     "range": [
+      2,
+      1,
+      2,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": null,
+      "glyphMarginClassName": "gm",
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    },
+    {
+     "ownerId": 0,
+     "range": [
+      2,
+      1,
+      2,
+      3
+     ],
+     "options": {
+      "description": "test",
+      "className": "ruler",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": {
+       "color": "#ff0000",
+       "darkColor": "",
+       "position": 2
+      },
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    }
+   ],
+   "line3": [
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      2,
+      3,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": "multi",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    },
+    {
+     "ownerId": 0,
+     "range": [
+      3,
+      1,
+      3,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": null,
+      "glyphMarginClassName": null,
+      "lineNumberClassName": "ln",
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    }
+   ],
+   "line4": [],
+   "line5": [],
+   "line99": [],
+   "lines1to2": [
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      1,
+      1,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": null,
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": {
+       "position": 1
+      },
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    },
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      1,
+      1,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": "myType",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    },
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      1,
+      1,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": "whole-line",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 1,
+      "collapseOnReplaceEdit": true,
+      "isWholeLine": true,
+      "showIfCollapsed": true,
+      "zIndex": 5,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    },
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      2,
+      3,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": "multi",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    },
+    {
+     "ownerId": 0,
+     "range": [
+      2,
+      1,
+      2,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": null,
+      "glyphMarginClassName": "gm",
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    },
+    {
+     "ownerId": 0,
+     "range": [
+      2,
+      1,
+      2,
+      3
+     ],
+     "options": {
+      "description": "test",
+      "className": "ruler",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": {
+       "color": "#ff0000",
+       "darkColor": "",
+       "position": 2
+      },
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    }
+   ],
+   "lines2to99": [
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      2,
+      3,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": "multi",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    },
+    {
+     "ownerId": 0,
+     "range": [
+      2,
+      1,
+      2,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": null,
+      "glyphMarginClassName": "gm",
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    },
+    {
+     "ownerId": 0,
+     "range": [
+      2,
+      1,
+      2,
+      3
+     ],
+     "options": {
+      "description": "test",
+      "className": "ruler",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": {
+       "color": "#ff0000",
+       "darkColor": "",
+       "position": 2
+      },
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    },
+    {
+     "ownerId": 0,
+     "range": [
+      3,
+      1,
+      3,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": null,
+      "glyphMarginClassName": null,
+      "lineNumberClassName": "ln",
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    }
+   ],
+   "lines0to0": [
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      1,
+      1,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": null,
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": {
+       "position": 1
+      },
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    },
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      1,
+      1,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": "myType",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    },
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      1,
+      1,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": "whole-line",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 1,
+      "collapseOnReplaceEdit": true,
+      "isWholeLine": true,
+      "showIfCollapsed": true,
+      "zIndex": 5,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    },
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      2,
+      3,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": "multi",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    }
+   ],
+   "overviewRuler": [
+    {
+     "ownerId": 0,
+     "range": [
+      2,
+      1,
+      2,
+      3
+     ],
+     "options": {
+      "description": "test",
+      "className": "ruler",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": {
+       "color": "#ff0000",
+       "darkColor": "",
+       "position": 2
+      },
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    }
+   ],
+   "margin": [
+    {
+     "ownerId": 0,
+     "range": [
+      2,
+      1,
+      2,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": null,
+      "glyphMarginClassName": "gm",
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    }
+   ],
+   "injectedText": [],
+   "firstRange": [
+    1,
+    1,
+    1,
+    2
+   ],
+   "firstOptions": {
+    "description": "test",
+    "className": "myType",
+    "glyphMarginClassName": null,
+    "lineNumberClassName": null,
+    "stickiness": 0,
+    "collapseOnReplaceEdit": false,
+    "isWholeLine": false,
+    "showIfCollapsed": false,
+    "zIndex": 0,
+    "hoverMessage": null,
+    "hoverMessageCopyContent": null,
+    "overviewRuler": null,
+    "minimap": null,
+    "after": null,
+    "before": null,
+    "lineHeight": null
+   },
+   "missingRange": null,
+   "missingOptions": null
+  },
+  "afterReuse": {
+   "name": "reusing ids keeps them positionally",
+   "reused": [
+    true,
+    true,
+    true
+   ],
+   "all": [
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      2,
+      1,
+      3
+     ],
+     "options": {
+      "description": "test",
+      "className": "a",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    },
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      3,
+      1,
+      4
+     ],
+     "options": {
+      "description": "test",
+      "className": "b",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    },
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      4,
+      1,
+      5
+     ],
+     "options": {
+      "description": "test",
+      "className": "c",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  },
+  "afterShrink": {
+   "name": "fewer new decorations than old ids deletes the extras",
+   "count": 2,
+   "all": [
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      2,
+      1,
+      3
+     ],
+     "options": {
+      "description": "test",
+      "className": "a",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    },
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      3,
+      1,
+      4
+     ],
+     "options": {
+      "description": "test",
+      "className": "b",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    }
+   ],
+   "deletedRange": null
+  },
+  "afterDelete": {
+   "name": "deleting all decorations",
+   "ids": [],
+   "count": 0,
+   "all": []
+  }
+ },
+ "decorationDeltaMatrixCases": [
+  {
+   "name": "deltaDecorations 1",
+   "initialIdsCount": 6,
+   "initialCountAfter": 6,
+   "initial": [
+    {
+     "className": "a",
+     "range": [
+      1,
+      1,
+      1,
+      2
+     ]
+    },
+    {
+     "className": "b",
+     "range": [
+      1,
+      1,
+      1,
+      15
+     ]
+    },
+    {
+     "className": "c",
+     "range": [
+      1,
+      1,
+      2,
+      1
+     ]
+    },
+    {
+     "className": "d",
+     "range": [
+      1,
+      1,
+      2,
+      24
+     ]
+    },
+    {
+     "className": "e",
+     "range": [
+      2,
+      1,
+      2,
+      24
+     ]
+    },
+    {
+     "className": "f",
+     "range": [
+      2,
+      1,
+      4,
+      16
+     ]
+    }
+   ],
+   "newIdsCount": 6,
+   "newCountAfter": 6,
+   "new": [
+    {
+     "className": "b",
+     "range": [
+      1,
+      1,
+      1,
+      15
+     ]
+    },
+    {
+     "className": "c",
+     "range": [
+      1,
+      1,
+      2,
+      1
+     ]
+    },
+    {
+     "className": "d",
+     "range": [
+      1,
+      1,
+      2,
+      24
+     ]
+    },
+    {
+     "className": "e",
+     "range": [
+      2,
+      1,
+      2,
+      21
+     ]
+    },
+    {
+     "className": "f",
+     "range": [
+      2,
+      17,
+      4,
+      16
+     ]
+    },
+    {
+     "className": "x",
+     "range": [
+      1,
+      1,
+      1,
+      2
+     ]
+    }
+   ]
+  },
+  {
+   "name": "deltaDecorations 2",
+   "initialIdsCount": 5,
+   "initialCountAfter": 5,
+   "initial": [
+    {
+     "className": "a",
+     "range": [
+      1,
+      1,
+      1,
+      2
+     ]
+    },
+    {
+     "className": "b",
+     "range": [
+      1,
+      2,
+      1,
+      3
+     ]
+    },
+    {
+     "className": "c",
+     "range": [
+      1,
+      3,
+      1,
+      4
+     ]
+    },
+    {
+     "className": "d",
+     "range": [
+      1,
+      4,
+      1,
+      5
+     ]
+    },
+    {
+     "className": "e",
+     "range": [
+      1,
+      5,
+      1,
+      6
+     ]
+    }
+   ],
+   "newIdsCount": 4,
+   "newCountAfter": 4,
+   "new": [
+    {
+     "className": "a",
+     "range": [
+      1,
+      2,
+      1,
+      3
+     ]
+    },
+    {
+     "className": "b",
+     "range": [
+      1,
+      3,
+      1,
+      4
+     ]
+    },
+    {
+     "className": "c",
+     "range": [
+      1,
+      4,
+      1,
+      5
+     ]
+    },
+    {
+     "className": "d",
+     "range": [
+      1,
+      5,
+      1,
+      6
+     ]
+    }
+   ]
+  },
+  {
+   "name": "deltaDecorations 3",
+   "initialIdsCount": 5,
+   "initialCountAfter": 5,
+   "initial": [
+    {
+     "className": "a",
+     "range": [
+      1,
+      1,
+      1,
+      2
+     ]
+    },
+    {
+     "className": "b",
+     "range": [
+      1,
+      2,
+      1,
+      3
+     ]
+    },
+    {
+     "className": "c",
+     "range": [
+      1,
+      3,
+      1,
+      4
+     ]
+    },
+    {
+     "className": "d",
+     "range": [
+      1,
+      4,
+      1,
+      5
+     ]
+    },
+    {
+     "className": "e",
+     "range": [
+      1,
+      5,
+      1,
+      6
+     ]
+    }
+   ],
+   "newIdsCount": 0,
+   "newCountAfter": 0,
+   "new": []
+  }
+ ],
+ "decorationAccessorCase": {
+  "name": "changeDecorations accessor",
+  "steps": [
+   {
+    "label": "addDecoration via changeDecorations",
+    "returnValue": 42,
+    "addedIdIsString": true,
+    "all": [
+     {
+      "ownerId": 0,
+      "range": [
+       1,
+       1,
+       1,
+       3
+      ],
+      "options": {
+       "description": "test",
+       "className": "added",
+       "glyphMarginClassName": null,
+       "lineNumberClassName": null,
+       "stickiness": 0,
+       "collapseOnReplaceEdit": false,
+       "isWholeLine": false,
+       "showIfCollapsed": false,
+       "zIndex": 0,
+       "hoverMessage": null,
+       "hoverMessageCopyContent": null,
+       "overviewRuler": null,
+       "minimap": null,
+       "after": null,
+       "before": null,
+       "lineHeight": null
+      }
+     }
+    ],
+    "events": [
+     {
+      "affectsMinimap": false,
+      "affectsOverviewRuler": false,
+      "affectsGlyphMargin": false,
+      "affectsLineNumber": false
+     }
+    ]
+   },
+   {
+    "label": "two addDecoration calls in one callback",
+    "count": 2,
+    "all": [
+     {
+      "ownerId": 0,
+      "range": [
+       1,
+       1,
+       1,
+       3
+      ],
+      "options": {
+       "description": "test",
+       "className": "added",
+       "glyphMarginClassName": null,
+       "lineNumberClassName": null,
+       "stickiness": 0,
+       "collapseOnReplaceEdit": false,
+       "isWholeLine": false,
+       "showIfCollapsed": false,
+       "zIndex": 0,
+       "hoverMessage": null,
+       "hoverMessageCopyContent": null,
+       "overviewRuler": null,
+       "minimap": null,
+       "after": null,
+       "before": null,
+       "lineHeight": null
+      }
+     },
+     {
+      "ownerId": 0,
+      "range": [
+       1,
+       2,
+       1,
+       5
+      ],
+      "options": {
+       "description": "test",
+       "className": "batch-ruler",
+       "glyphMarginClassName": null,
+       "lineNumberClassName": null,
+       "stickiness": 0,
+       "collapseOnReplaceEdit": false,
+       "isWholeLine": false,
+       "showIfCollapsed": false,
+       "zIndex": 0,
+       "hoverMessage": null,
+       "hoverMessageCopyContent": null,
+       "overviewRuler": {
+        "color": "#ff0000",
+        "darkColor": "",
+        "position": 2
+       },
+       "minimap": null,
+       "after": null,
+       "before": null,
+       "lineHeight": null
+      }
+     },
+     {
+      "ownerId": 0,
+      "range": [
+       2,
+       1,
+       2,
+       4
+      ],
+      "options": {
+       "description": "test",
+       "className": "batch-minimap",
+       "glyphMarginClassName": null,
+       "lineNumberClassName": null,
+       "stickiness": 0,
+       "collapseOnReplaceEdit": false,
+       "isWholeLine": false,
+       "showIfCollapsed": false,
+       "zIndex": 0,
+       "hoverMessage": null,
+       "hoverMessageCopyContent": null,
+       "overviewRuler": null,
+       "minimap": {
+        "position": 1
+       },
+       "after": null,
+       "before": null,
+       "lineHeight": null
+      }
+     }
+    ],
+    "events": [
+     {
+      "affectsMinimap": true,
+      "affectsOverviewRuler": true,
+      "affectsGlyphMargin": false,
+      "affectsLineNumber": false
+     }
+    ]
+   },
+   {
+    "label": "no-op deltaDecorations and empty callback",
+    "events": []
+   },
+   {
+    "label": "getDecorationOptions",
+    "options": {
+     "description": "test",
+     "className": "added",
+     "glyphMarginClassName": null,
+     "lineNumberClassName": null,
+     "stickiness": 0,
+     "collapseOnReplaceEdit": false,
+     "isWholeLine": false,
+     "showIfCollapsed": false,
+     "zIndex": 0,
+     "hoverMessage": null,
+     "hoverMessageCopyContent": null,
+     "overviewRuler": null,
+     "minimap": null,
+     "after": null,
+     "before": null,
+     "lineHeight": null
+    }
+   },
+   {
+    "label": "changeDecoration to an out-of-range range clamps it",
+    "range": [
+     1,
+     1,
+     2,
+     13
+    ],
+    "events": [
+     {
+      "affectsMinimap": false,
+      "affectsOverviewRuler": false,
+      "affectsGlyphMargin": false,
+      "affectsLineNumber": false
+     }
+    ]
+   },
+   {
+    "label": "changeDecorationOptions adds an overviewRuler",
+    "options": {
+     "description": "test",
+     "className": "changed",
+     "glyphMarginClassName": null,
+     "lineNumberClassName": null,
+     "stickiness": 0,
+     "collapseOnReplaceEdit": false,
+     "isWholeLine": false,
+     "showIfCollapsed": false,
+     "zIndex": 0,
+     "hoverMessage": null,
+     "hoverMessageCopyContent": null,
+     "overviewRuler": {
+      "color": "#00ff00",
+      "darkColor": "",
+      "position": 2
+     },
+     "minimap": null,
+     "after": null,
+     "before": null,
+     "lineHeight": null
+    },
+    "overviewRuler": [
+     {
+      "ownerId": 0,
+      "range": [
+       1,
+       1,
+       2,
+       13
+      ],
+      "options": {
+       "description": "test",
+       "className": "changed",
+       "glyphMarginClassName": null,
+       "lineNumberClassName": null,
+       "stickiness": 0,
+       "collapseOnReplaceEdit": false,
+       "isWholeLine": false,
+       "showIfCollapsed": false,
+       "zIndex": 0,
+       "hoverMessage": null,
+       "hoverMessageCopyContent": null,
+       "overviewRuler": {
+        "color": "#00ff00",
+        "darkColor": "",
+        "position": 2
+       },
+       "minimap": null,
+       "after": null,
+       "before": null,
+       "lineHeight": null
+      }
+     },
+     {
+      "ownerId": 0,
+      "range": [
+       1,
+       2,
+       1,
+       5
+      ],
+      "options": {
+       "description": "test",
+       "className": "batch-ruler",
+       "glyphMarginClassName": null,
+       "lineNumberClassName": null,
+       "stickiness": 0,
+       "collapseOnReplaceEdit": false,
+       "isWholeLine": false,
+       "showIfCollapsed": false,
+       "zIndex": 0,
+       "hoverMessage": null,
+       "hoverMessageCopyContent": null,
+       "overviewRuler": {
+        "color": "#ff0000",
+        "darkColor": "",
+        "position": 2
+       },
+       "minimap": null,
+       "after": null,
+       "before": null,
+       "lineHeight": null
+      }
+     }
+    ],
+    "events": [
+     {
+      "affectsMinimap": false,
+      "affectsOverviewRuler": true,
+      "affectsGlyphMargin": false,
+      "affectsLineNumber": false
+     }
+    ]
+   },
+   {
+    "label": "changeDecorationOptions removes the overviewRuler",
+    "options": {
+     "description": "test",
+     "className": "changed",
+     "glyphMarginClassName": null,
+     "lineNumberClassName": null,
+     "stickiness": 0,
+     "collapseOnReplaceEdit": false,
+     "isWholeLine": false,
+     "showIfCollapsed": false,
+     "zIndex": 0,
+     "hoverMessage": null,
+     "hoverMessageCopyContent": null,
+     "overviewRuler": null,
+     "minimap": null,
+     "after": null,
+     "before": null,
+     "lineHeight": null
+    },
+    "overviewRulerCount": 1,
+    "events": [
+     {
+      "affectsMinimap": false,
+      "affectsOverviewRuler": true,
+      "affectsGlyphMargin": false,
+      "affectsLineNumber": false
+     }
+    ]
+   },
+   {
+    "label": "removeDecoration",
+    "count": 2,
+    "all": [
+     {
+      "ownerId": 0,
+      "range": [
+       1,
+       2,
+       1,
+       5
+      ],
+      "options": {
+       "description": "test",
+       "className": "batch-ruler",
+       "glyphMarginClassName": null,
+       "lineNumberClassName": null,
+       "stickiness": 0,
+       "collapseOnReplaceEdit": false,
+       "isWholeLine": false,
+       "showIfCollapsed": false,
+       "zIndex": 0,
+       "hoverMessage": null,
+       "hoverMessageCopyContent": null,
+       "overviewRuler": {
+        "color": "#ff0000",
+        "darkColor": "",
+        "position": 2
+       },
+       "minimap": null,
+       "after": null,
+       "before": null,
+       "lineHeight": null
+      }
+     },
+     {
+      "ownerId": 0,
+      "range": [
+       2,
+       1,
+       2,
+       4
+      ],
+      "options": {
+       "description": "test",
+       "className": "batch-minimap",
+       "glyphMarginClassName": null,
+       "lineNumberClassName": null,
+       "stickiness": 0,
+       "collapseOnReplaceEdit": false,
+       "isWholeLine": false,
+       "showIfCollapsed": false,
+       "zIndex": 0,
+       "hoverMessage": null,
+       "hoverMessageCopyContent": null,
+       "overviewRuler": null,
+       "minimap": {
+        "position": 1
+       },
+       "after": null,
+       "before": null,
+       "lineHeight": null
+      }
+     }
+    ],
+    "events": [
+     {
+      "affectsMinimap": false,
+      "affectsOverviewRuler": false,
+      "affectsGlyphMargin": false,
+      "affectsLineNumber": false
+     }
+    ]
+   },
+   {
+    "label": "accessor is invalid after the callback returns",
+    "invalidAccessorThrew": true,
+    "events": []
+   },
+   {
+    "label": "ownerId 7",
+    "owner7": [
+     {
+      "ownerId": 7,
+      "range": [
+       1,
+       1,
+       1,
+       2
+      ],
+      "options": {
+       "description": "test",
+       "className": "owned",
+       "glyphMarginClassName": null,
+       "lineNumberClassName": null,
+       "stickiness": 0,
+       "collapseOnReplaceEdit": false,
+       "isWholeLine": false,
+       "showIfCollapsed": false,
+       "zIndex": 0,
+       "hoverMessage": null,
+       "hoverMessageCopyContent": null,
+       "overviewRuler": null,
+       "minimap": null,
+       "after": null,
+       "before": null,
+       "lineHeight": null
+      }
+     },
+     {
+      "ownerId": 0,
+      "range": [
+       1,
+       2,
+       1,
+       5
+      ],
+      "options": {
+       "description": "test",
+       "className": "batch-ruler",
+       "glyphMarginClassName": null,
+       "lineNumberClassName": null,
+       "stickiness": 0,
+       "collapseOnReplaceEdit": false,
+       "isWholeLine": false,
+       "showIfCollapsed": false,
+       "zIndex": 0,
+       "hoverMessage": null,
+       "hoverMessageCopyContent": null,
+       "overviewRuler": {
+        "color": "#ff0000",
+        "darkColor": "",
+        "position": 2
+       },
+       "minimap": null,
+       "after": null,
+       "before": null,
+       "lineHeight": null
+      }
+     },
+     {
+      "ownerId": 0,
+      "range": [
+       2,
+       1,
+       2,
+       4
+      ],
+      "options": {
+       "description": "test",
+       "className": "batch-minimap",
+       "glyphMarginClassName": null,
+       "lineNumberClassName": null,
+       "stickiness": 0,
+       "collapseOnReplaceEdit": false,
+       "isWholeLine": false,
+       "showIfCollapsed": false,
+       "zIndex": 0,
+       "hoverMessage": null,
+       "hoverMessageCopyContent": null,
+       "overviewRuler": null,
+       "minimap": {
+        "position": 1
+       },
+       "after": null,
+       "before": null,
+       "lineHeight": null
+      }
+     }
+    ],
+    "all": [
+     {
+      "ownerId": 7,
+      "range": [
+       1,
+       1,
+       1,
+       2
+      ],
+      "options": {
+       "description": "test",
+       "className": "owned",
+       "glyphMarginClassName": null,
+       "lineNumberClassName": null,
+       "stickiness": 0,
+       "collapseOnReplaceEdit": false,
+       "isWholeLine": false,
+       "showIfCollapsed": false,
+       "zIndex": 0,
+       "hoverMessage": null,
+       "hoverMessageCopyContent": null,
+       "overviewRuler": null,
+       "minimap": null,
+       "after": null,
+       "before": null,
+       "lineHeight": null
+      }
+     },
+     {
+      "ownerId": 0,
+      "range": [
+       1,
+       2,
+       1,
+       5
+      ],
+      "options": {
+       "description": "test",
+       "className": "batch-ruler",
+       "glyphMarginClassName": null,
+       "lineNumberClassName": null,
+       "stickiness": 0,
+       "collapseOnReplaceEdit": false,
+       "isWholeLine": false,
+       "showIfCollapsed": false,
+       "zIndex": 0,
+       "hoverMessage": null,
+       "hoverMessageCopyContent": null,
+       "overviewRuler": {
+        "color": "#ff0000",
+        "darkColor": "",
+        "position": 2
+       },
+       "minimap": null,
+       "after": null,
+       "before": null,
+       "lineHeight": null
+      }
+     },
+     {
+      "ownerId": 0,
+      "range": [
+       2,
+       1,
+       2,
+       4
+      ],
+      "options": {
+       "description": "test",
+       "className": "batch-minimap",
+       "glyphMarginClassName": null,
+       "lineNumberClassName": null,
+       "stickiness": 0,
+       "collapseOnReplaceEdit": false,
+       "isWholeLine": false,
+       "showIfCollapsed": false,
+       "zIndex": 0,
+       "hoverMessage": null,
+       "hoverMessageCopyContent": null,
+       "overviewRuler": null,
+       "minimap": {
+        "position": 1
+       },
+       "after": null,
+       "before": null,
+       "lineHeight": null
+      }
+     }
+    ],
+    "events": [
+     {
+      "affectsMinimap": false,
+      "affectsOverviewRuler": false,
+      "affectsGlyphMargin": false,
+      "affectsLineNumber": false
+     }
+    ]
+   }
+  ]
+ },
+ "decorationEventCases": [
+  {
+   "name": "edits, EOL and setValue",
+   "steps": [
+    {
+     "label": "edit with no decorations",
+     "events": [
+      {
+       "affectsMinimap": true,
+       "affectsOverviewRuler": true,
+       "affectsGlyphMargin": true,
+       "affectsLineNumber": false
+      }
+     ]
+    },
+    {
+     "label": "add plain decoration",
+     "events": [
+      {
+       "affectsMinimap": false,
+       "affectsOverviewRuler": false,
+       "affectsGlyphMargin": false,
+       "affectsLineNumber": false
+      }
+     ]
+    },
+    {
+     "label": "edit with a plain decoration",
+     "events": [
+      {
+       "affectsMinimap": true,
+       "affectsOverviewRuler": true,
+       "affectsGlyphMargin": true,
+       "affectsLineNumber": false
+      }
+     ]
+    },
+    {
+     "label": "setEOL",
+     "events": []
+    },
+    {
+     "label": "setValue",
+     "events": []
+    }
+   ]
+  },
+  {
+   "name": "affected flags per option",
+   "steps": [
+    {
+     "name": "plain",
+     "added": [
+      {
+       "affectsMinimap": false,
+       "affectsOverviewRuler": false,
+       "affectsGlyphMargin": false,
+       "affectsLineNumber": false
+      }
+     ],
+     "removed": [
+      {
+       "affectsMinimap": false,
+       "affectsOverviewRuler": false,
+       "affectsGlyphMargin": false,
+       "affectsLineNumber": false
+      }
+     ]
+    },
+    {
+     "name": "overviewRuler",
+     "added": [
+      {
+       "affectsMinimap": false,
+       "affectsOverviewRuler": true,
+       "affectsGlyphMargin": false,
+       "affectsLineNumber": false
+      }
+     ],
+     "removed": [
+      {
+       "affectsMinimap": false,
+       "affectsOverviewRuler": true,
+       "affectsGlyphMargin": false,
+       "affectsLineNumber": false
+      }
+     ]
+    },
+    {
+     "name": "minimap",
+     "added": [
+      {
+       "affectsMinimap": true,
+       "affectsOverviewRuler": false,
+       "affectsGlyphMargin": false,
+       "affectsLineNumber": false
+      }
+     ],
+     "removed": [
+      {
+       "affectsMinimap": true,
+       "affectsOverviewRuler": false,
+       "affectsGlyphMargin": false,
+       "affectsLineNumber": false
+      }
+     ]
+    },
+    {
+     "name": "glyphMargin",
+     "added": [
+      {
+       "affectsMinimap": false,
+       "affectsOverviewRuler": false,
+       "affectsGlyphMargin": true,
+       "affectsLineNumber": false
+      }
+     ],
+     "removed": [
+      {
+       "affectsMinimap": false,
+       "affectsOverviewRuler": false,
+       "affectsGlyphMargin": true,
+       "affectsLineNumber": false
+      }
+     ]
+    },
+    {
+     "name": "lineNumber",
+     "added": [
+      {
+       "affectsMinimap": false,
+       "affectsOverviewRuler": false,
+       "affectsGlyphMargin": false,
+       "affectsLineNumber": true
+      }
+     ],
+     "removed": [
+      {
+       "affectsMinimap": false,
+       "affectsOverviewRuler": false,
+       "affectsGlyphMargin": false,
+       "affectsLineNumber": true
+      }
+     ]
+    },
+    {
+     "name": "all four",
+     "added": [
+      {
+       "affectsMinimap": true,
+       "affectsOverviewRuler": true,
+       "affectsGlyphMargin": true,
+       "affectsLineNumber": true
+      }
+     ],
+     "removed": [
+      {
+       "affectsMinimap": true,
+       "affectsOverviewRuler": true,
+       "affectsGlyphMargin": true,
+       "affectsLineNumber": true
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "batch and edit events",
+   "batch": {
+    "countAfterBatch": 3,
+    "events": [
+     {
+      "affectsMinimap": true,
+      "affectsOverviewRuler": true,
+      "affectsGlyphMargin": false,
+      "affectsLineNumber": false
+     }
+    ]
+   },
+   "editWithRichDecoration": [
+    {
+     "affectsMinimap": true,
+     "affectsOverviewRuler": true,
+     "affectsGlyphMargin": true,
+     "affectsLineNumber": true
+    }
+   ],
+   "removeAllDecorationsWithOwnerId": {
+    "count": 0,
+    "events": []
+   }
+  },
+  {
+   "name": "changeDecorationOptions flag transitions",
+   "addOverviewRuler": [
+    {
+     "affectsMinimap": false,
+     "affectsOverviewRuler": true,
+     "affectsGlyphMargin": false,
+     "affectsLineNumber": false
+    }
+   ],
+   "removeOverviewRuler": [
+    {
+     "affectsMinimap": false,
+     "affectsOverviewRuler": true,
+     "affectsGlyphMargin": false,
+     "affectsLineNumber": false
+    }
+   ]
+  }
+ ],
+ "decorationEditingCases": [
+  {
+   "name": "decorations are updated when inserting one line text before it",
+   "decoration": [
+    1,
+    2,
+    3,
+    2
+   ],
+   "edits": [
+    [
+     1,
+     1,
+     1,
+     1,
+     "Hallo "
+    ]
+   ],
+   "expected": [
+    1,
+    8,
+    3,
+    2
+   ],
+   "all": [
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      8,
+      3,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": "myType",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  },
+  {
+   "name": "... inserting one line text before it 2",
+   "decoration": [
+    1,
+    1,
+    3,
+    2
+   ],
+   "edits": [
+    [
+     1,
+     1,
+     1,
+     1,
+     "Hallo "
+    ]
+   ],
+   "expected": [
+    1,
+    1,
+    3,
+    2
+   ],
+   "all": [
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      1,
+      3,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": "myType",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  },
+  {
+   "name": "... inserting multiple lines text before it",
+   "decoration": [
+    1,
+    2,
+    3,
+    2
+   ],
+   "edits": [
+    [
+     1,
+     1,
+     1,
+     1,
+     "Hallo\nI'm inserting multiple\nlines"
+    ]
+   ],
+   "expected": [
+    3,
+    7,
+    5,
+    2
+   ],
+   "all": [
+    {
+     "ownerId": 0,
+     "range": [
+      3,
+      7,
+      5,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": "myType",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  },
+  {
+   "name": "decorations change when inserting text after them",
+   "decoration": [
+    1,
+    2,
+    3,
+    2
+   ],
+   "edits": [
+    [
+     3,
+     2,
+     3,
+     2,
+     "Hallo"
+    ]
+   ],
+   "expected": [
+    1,
+    2,
+    3,
+    7
+   ],
+   "all": [
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      2,
+      3,
+      7
+     ],
+     "options": {
+      "description": "test",
+      "className": "myType",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  },
+  {
+   "name": "decorations are updated when inserting text inside",
+   "decoration": [
+    1,
+    2,
+    3,
+    2
+   ],
+   "edits": [
+    [
+     1,
+     3,
+     1,
+     3,
+     "Hallo "
+    ]
+   ],
+   "expected": [
+    1,
+    2,
+    3,
+    2
+   ],
+   "all": [
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      2,
+      3,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": "myType",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  },
+  {
+   "name": "... inserting text inside 2",
+   "decoration": [
+    1,
+    2,
+    3,
+    2
+   ],
+   "edits": [
+    [
+     3,
+     1,
+     3,
+     1,
+     "Hallo "
+    ]
+   ],
+   "expected": [
+    1,
+    2,
+    3,
+    8
+   ],
+   "all": [
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      2,
+      3,
+      8
+     ],
+     "options": {
+      "description": "test",
+      "className": "myType",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  },
+  {
+   "name": "... inserting text inside 3",
+   "decoration": [
+    1,
+    1,
+    2,
+    16
+   ],
+   "edits": [
+    [
+     2,
+     2,
+     2,
+     2,
+     "\n"
+    ]
+   ],
+   "expected": [
+    1,
+    1,
+    3,
+    15
+   ],
+   "all": [
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      1,
+      3,
+      15
+     ],
+     "options": {
+      "description": "test",
+      "className": "myType",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  },
+  {
+   "name": "... inserting multiple lines text inside",
+   "decoration": [
+    1,
+    2,
+    3,
+    2
+   ],
+   "edits": [
+    [
+     1,
+     3,
+     1,
+     3,
+     "Hallo\nI'm inserting multiple\nlines"
+    ]
+   ],
+   "expected": [
+    1,
+    2,
+    5,
+    2
+   ],
+   "all": [
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      2,
+      5,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": "myType",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  },
+  {
+   "name": "decorations are updated when deleting one line text before it",
+   "decoration": [
+    1,
+    2,
+    3,
+    2
+   ],
+   "edits": [
+    [
+     1,
+     1,
+     1,
+     2,
+     ""
+    ]
+   ],
+   "expected": [
+    1,
+    1,
+    3,
+    2
+   ],
+   "all": [
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      1,
+      3,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": "myType",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  },
+  {
+   "name": "... deleting multiple lines text before it",
+   "decoration": [
+    2,
+    2,
+    3,
+    2
+   ],
+   "edits": [
+    [
+     1,
+     1,
+     2,
+     1,
+     ""
+    ]
+   ],
+   "expected": [
+    1,
+    2,
+    2,
+    2
+   ],
+   "all": [
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      2,
+      2,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": "myType",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  },
+  {
+   "name": "... deleting multiple lines text before it 2",
+   "decoration": [
+    2,
+    3,
+    3,
+    2
+   ],
+   "edits": [
+    [
+     1,
+     1,
+     2,
+     2,
+     ""
+    ]
+   ],
+   "expected": [
+    1,
+    2,
+    2,
+    2
+   ],
+   "all": [
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      2,
+      2,
+      2
+     ],
+     "options": {
+      "description": "test",
+      "className": "myType",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  },
+  {
+   "name": "decorations are updated when deleting text inside",
+   "decoration": [
+    1,
+    2,
+    4,
+    1
+   ],
+   "edits": [
+    [
+     1,
+     3,
+     2,
+     1,
+     ""
+    ]
+   ],
+   "expected": [
+    1,
+    2,
+    3,
+    1
+   ],
+   "all": [
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      2,
+      3,
+      1
+     ],
+     "options": {
+      "description": "test",
+      "className": "myType",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  },
+  {
+   "name": "... deleting text inside 2",
+   "decoration": [
+    1,
+    2,
+    4,
+    1
+   ],
+   "edits": [
+    [
+     1,
+     1,
+     1,
+     2,
+     ""
+    ],
+    [
+     4,
+     1,
+     4,
+     1,
+     ""
+    ]
+   ],
+   "expected": [
+    1,
+    1,
+    4,
+    1
+   ],
+   "all": [
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      1,
+      4,
+      1
+     ],
+     "options": {
+      "description": "test",
+      "className": "myType",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  },
+  {
+   "name": "decorations are updated when deleting multiple lines text",
+   "decoration": [
+    1,
+    2,
+    4,
+    1
+   ],
+   "edits": [
+    [
+     1,
+     1,
+     3,
+     1,
+     ""
+    ]
+   ],
+   "expected": [
+    1,
+    1,
+    2,
+    1
+   ],
+   "all": [
+    {
+     "ownerId": 0,
+     "range": [
+      1,
+      1,
+      2,
+      1
+     ],
+     "options": {
+      "description": "test",
+      "className": "myType",
+      "glyphMarginClassName": null,
+      "lineNumberClassName": null,
+      "stickiness": 0,
+      "collapseOnReplaceEdit": false,
+      "isWholeLine": false,
+      "showIfCollapsed": false,
+      "zIndex": 0,
+      "hoverMessage": null,
+      "hoverMessageCopyContent": null,
+      "overviewRuler": null,
+      "minimap": null,
+      "after": null,
+      "before": null,
+      "lineHeight": null
+     }
+    }
+   ]
+  }
+ ],
+ "decorationRangeQueryCases": {
+  "name": "getDecorationsInRange (issue #16922)",
+  "pointAt2_6": [
+   "x1",
+   "x2",
+   "x3",
+   "x4"
+  ],
+  "pointAt1_1": [
+   "1",
+   "x1",
+   "x3"
+  ],
+  "outOfRange": [
+   "1",
+   "2",
+   "3",
+   "4",
+   "5",
+   "6",
+   "x1",
+   "x2",
+   "x3",
+   "x4"
+  ],
+  "invalidRange": [
+   "6"
+  ]
+ },
+ "decorationHoverCases": {
+  "name": "hover message and copy content updates (issue #4317)",
+  "first": {
+   "description": "test",
+   "className": null,
+   "glyphMarginClassName": null,
+   "lineNumberClassName": null,
+   "stickiness": 0,
+   "collapseOnReplaceEdit": false,
+   "isWholeLine": false,
+   "showIfCollapsed": false,
+   "zIndex": 0,
+   "hoverMessage": {
+    "value": "hello1"
+   },
+   "hoverMessageCopyContent": "https://example.com",
+   "overviewRuler": null,
+   "minimap": null,
+   "after": null,
+   "before": null,
+   "lineHeight": null
+  },
+  "second": {
+   "description": "test",
+   "className": null,
+   "glyphMarginClassName": null,
+   "lineNumberClassName": null,
+   "stickiness": 0,
+   "collapseOnReplaceEdit": false,
+   "isWholeLine": false,
+   "showIfCollapsed": false,
+   "zIndex": 0,
+   "hoverMessage": {
+    "value": "hello2"
+   },
+   "hoverMessageCopyContent": null,
+   "overviewRuler": null,
+   "minimap": null,
+   "after": null,
+   "before": null,
+   "lineHeight": null
+  },
+  "third": {
+   "description": "test",
+   "className": null,
+   "glyphMarginClassName": null,
+   "lineNumberClassName": null,
+   "stickiness": 0,
+   "collapseOnReplaceEdit": false,
+   "isWholeLine": false,
+   "showIfCollapsed": false,
+   "zIndex": 0,
+   "hoverMessage": {
+    "value": "hello2"
+   },
+   "hoverMessageCopyContent": "",
+   "overviewRuler": null,
+   "minimap": null,
+   "after": null,
+   "before": null,
+   "lineHeight": null
+  },
+  "fourth": {
+   "description": "test",
+   "className": null,
+   "glyphMarginClassName": null,
+   "lineNumberClassName": null,
+   "stickiness": 0,
+   "collapseOnReplaceEdit": false,
+   "isWholeLine": false,
+   "showIfCollapsed": false,
+   "zIndex": 0,
+   "hoverMessage": {
+    "value": "hello2"
+   },
+   "hoverMessageCopyContent": null,
+   "overviewRuler": null,
+   "minimap": null,
+   "after": null,
+   "before": null,
+   "lineHeight": null
+  }
+ },
+ "decorationInjectedCases": {
+  "name": "injected text decorations",
+  "all": [
+   {
+    "ownerId": 0,
+    "range": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "options": {
+     "description": "collapsed after",
+     "className": null,
+     "glyphMarginClassName": null,
+     "lineNumberClassName": null,
+     "stickiness": 0,
+     "collapseOnReplaceEdit": false,
+     "isWholeLine": false,
+     "showIfCollapsed": false,
+     "zIndex": 0,
+     "hoverMessage": null,
+     "hoverMessageCopyContent": null,
+     "overviewRuler": null,
+     "minimap": null,
+     "after": {
+      "content": "x",
+      "inlineClassName": null,
+      "widthInEm": null
+     },
+     "before": null,
+     "lineHeight": null
+    }
+   },
+   {
+    "ownerId": 0,
+    "range": [
+     1,
+     1,
+     1,
+     2
+    ],
+    "options": {
+     "description": "after range",
+     "className": null,
+     "glyphMarginClassName": null,
+     "lineNumberClassName": null,
+     "stickiness": 0,
+     "collapseOnReplaceEdit": false,
+     "isWholeLine": false,
+     "showIfCollapsed": false,
+     "zIndex": 0,
+     "hoverMessage": null,
+     "hoverMessageCopyContent": null,
+     "overviewRuler": null,
+     "minimap": null,
+     "after": {
+      "content": "y",
+      "inlineClassName": null,
+      "widthInEm": null
+     },
+     "before": null,
+     "lineHeight": null
+    }
+   },
+   {
+    "ownerId": 0,
+    "range": [
+     1,
+     2,
+     1,
+     2
+    ],
+    "options": {
+     "description": "collapsed before, shown",
+     "className": null,
+     "glyphMarginClassName": null,
+     "lineNumberClassName": null,
+     "stickiness": 0,
+     "collapseOnReplaceEdit": false,
+     "isWholeLine": false,
+     "showIfCollapsed": true,
+     "zIndex": 0,
+     "hoverMessage": null,
+     "hoverMessageCopyContent": null,
+     "overviewRuler": null,
+     "minimap": null,
+     "after": null,
+     "before": {
+      "content": "z",
+      "inlineClassName": null,
+      "widthInEm": null
+     },
+     "lineHeight": null
+    }
+   },
+   {
+    "ownerId": 0,
+    "range": [
+     2,
+     1,
+     2,
+     2
+    ],
+    "options": {
+     "description": "after line 2",
+     "className": null,
+     "glyphMarginClassName": null,
+     "lineNumberClassName": null,
+     "stickiness": 0,
+     "collapseOnReplaceEdit": false,
+     "isWholeLine": false,
+     "showIfCollapsed": false,
+     "zIndex": 0,
+     "hoverMessage": null,
+     "hoverMessageCopyContent": null,
+     "overviewRuler": null,
+     "minimap": null,
+     "after": {
+      "content": "q",
+      "inlineClassName": null,
+      "widthInEm": null
+     },
+     "before": null,
+     "lineHeight": null
+    }
+   }
+  ],
+  "injectedText": [
+   {
+    "ownerId": 0,
+    "range": [
+     1,
+     1,
+     1,
+     2
+    ],
+    "options": {
+     "description": "after range",
+     "className": null,
+     "glyphMarginClassName": null,
+     "lineNumberClassName": null,
+     "stickiness": 0,
+     "collapseOnReplaceEdit": false,
+     "isWholeLine": false,
+     "showIfCollapsed": false,
+     "zIndex": 0,
+     "hoverMessage": null,
+     "hoverMessageCopyContent": null,
+     "overviewRuler": null,
+     "minimap": null,
+     "after": {
+      "content": "y",
+      "inlineClassName": null,
+      "widthInEm": null
+     },
+     "before": null,
+     "lineHeight": null
+    }
+   },
+   {
+    "ownerId": 0,
+    "range": [
+     1,
+     2,
+     1,
+     2
+    ],
+    "options": {
+     "description": "collapsed before, shown",
+     "className": null,
+     "glyphMarginClassName": null,
+     "lineNumberClassName": null,
+     "stickiness": 0,
+     "collapseOnReplaceEdit": false,
+     "isWholeLine": false,
+     "showIfCollapsed": true,
+     "zIndex": 0,
+     "hoverMessage": null,
+     "hoverMessageCopyContent": null,
+     "overviewRuler": null,
+     "minimap": null,
+     "after": null,
+     "before": {
+      "content": "z",
+      "inlineClassName": null,
+      "widthInEm": null
+     },
+     "lineHeight": null
+    }
+   },
+   {
+    "ownerId": 0,
+    "range": [
+     2,
+     1,
+     2,
+     2
+    ],
+    "options": {
+     "description": "after line 2",
+     "className": null,
+     "glyphMarginClassName": null,
+     "lineNumberClassName": null,
+     "stickiness": 0,
+     "collapseOnReplaceEdit": false,
+     "isWholeLine": false,
+     "showIfCollapsed": false,
+     "zIndex": 0,
+     "hoverMessage": null,
+     "hoverMessageCopyContent": null,
+     "overviewRuler": null,
+     "minimap": null,
+     "after": {
+      "content": "q",
+      "inlineClassName": null,
+      "widthInEm": null
+     },
+     "before": null,
+     "lineHeight": null
+    }
+   }
+  ],
+  "overviewRulerCount": 0,
+  "optionsById": [
+   {
+    "description": "collapsed after",
+    "className": null,
+    "glyphMarginClassName": null,
+    "lineNumberClassName": null,
+    "stickiness": 0,
+    "collapseOnReplaceEdit": false,
+    "isWholeLine": false,
+    "showIfCollapsed": false,
+    "zIndex": 0,
+    "hoverMessage": null,
+    "hoverMessageCopyContent": null,
+    "overviewRuler": null,
+    "minimap": null,
+    "after": {
+     "content": "x",
+     "inlineClassName": null,
+     "widthInEm": null
+    },
+    "before": null,
+    "lineHeight": null
+   },
+   {
+    "description": "after range",
+    "className": null,
+    "glyphMarginClassName": null,
+    "lineNumberClassName": null,
+    "stickiness": 0,
+    "collapseOnReplaceEdit": false,
+    "isWholeLine": false,
+    "showIfCollapsed": false,
+    "zIndex": 0,
+    "hoverMessage": null,
+    "hoverMessageCopyContent": null,
+    "overviewRuler": null,
+    "minimap": null,
+    "after": {
+     "content": "y",
+     "inlineClassName": null,
+     "widthInEm": null
+    },
+    "before": null,
+    "lineHeight": null
+   },
+   {
+    "description": "collapsed before, shown",
+    "className": null,
+    "glyphMarginClassName": null,
+    "lineNumberClassName": null,
+    "stickiness": 0,
+    "collapseOnReplaceEdit": false,
+    "isWholeLine": false,
+    "showIfCollapsed": true,
+    "zIndex": 0,
+    "hoverMessage": null,
+    "hoverMessageCopyContent": null,
+    "overviewRuler": null,
+    "minimap": null,
+    "after": null,
+    "before": {
+     "content": "z",
+     "inlineClassName": null,
+     "widthInEm": null
+    },
+    "lineHeight": null
+   },
+   {
+    "description": "after line 2",
+    "className": null,
+    "glyphMarginClassName": null,
+    "lineNumberClassName": null,
+    "stickiness": 0,
+    "collapseOnReplaceEdit": false,
+    "isWholeLine": false,
+    "showIfCollapsed": false,
+    "zIndex": 0,
+    "hoverMessage": null,
+    "hoverMessageCopyContent": null,
+    "overviewRuler": null,
+    "minimap": null,
+    "after": {
+     "content": "q",
+     "inlineClassName": null,
+     "widthInEm": null
+    },
+    "before": null,
+    "lineHeight": null
+   }
+  ]
+ },
+ "decorationRangeClampCases": {
+  "name": "decoration ranges are clamped like _validateRangeRelaxedNoAllocations",
+  "ranges": [
+   [
+    1,
+    1,
+    1,
+    13
+   ],
+   [
+    1,
+    1,
+    1,
+    1
+   ],
+   [
+    1,
+    13,
+    1,
+    13
+   ]
+  ],
+  "all": [
+   {
+    "ownerId": 0,
+    "range": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "options": {
+     "description": "test",
+     "className": "clamped-start",
+     "glyphMarginClassName": null,
+     "lineNumberClassName": null,
+     "stickiness": 0,
+     "collapseOnReplaceEdit": false,
+     "isWholeLine": false,
+     "showIfCollapsed": false,
+     "zIndex": 0,
+     "hoverMessage": null,
+     "hoverMessageCopyContent": null,
+     "overviewRuler": null,
+     "minimap": null,
+     "after": null,
+     "before": null,
+     "lineHeight": null
+    }
+   },
+   {
+    "ownerId": 0,
+    "range": [
+     1,
+     1,
+     1,
+     13
+    ],
+    "options": {
+     "description": "test",
+     "className": "clamped-end",
+     "glyphMarginClassName": null,
+     "lineNumberClassName": null,
+     "stickiness": 0,
+     "collapseOnReplaceEdit": false,
+     "isWholeLine": false,
+     "showIfCollapsed": false,
+     "zIndex": 0,
+     "hoverMessage": null,
+     "hoverMessageCopyContent": null,
+     "overviewRuler": null,
+     "minimap": null,
+     "after": null,
+     "before": null,
+     "lineHeight": null
+    }
+   },
+   {
+    "ownerId": 0,
+    "range": [
+     1,
+     13,
+     1,
+     13
+    ],
+    "options": {
+     "description": "test",
+     "className": "clamped-column",
+     "glyphMarginClassName": null,
+     "lineNumberClassName": null,
+     "stickiness": 0,
+     "collapseOnReplaceEdit": false,
+     "isWholeLine": false,
+     "showIfCollapsed": false,
+     "zIndex": 0,
+     "hoverMessage": null,
+     "hoverMessageCopyContent": null,
+     "overviewRuler": null,
+     "minimap": null,
+     "after": null,
+     "before": null,
+     "lineHeight": null
+    }
+   }
+  ]
+ },
+ "decorationCollapseOnReplaceCase": {
+  "name": "collapseOnReplaceEdit collapses when the edit covers the range (issue #41492)",
+  "range": [
+   1,
+   1,
+   1,
+   1
+  ]
+ }
 }

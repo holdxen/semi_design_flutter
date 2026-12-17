@@ -527,6 +527,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   Timer? _linkTimer;
   List<MonacoDocumentLink> _documentLinks = const <MonacoDocumentLink>[];
   int _linkRequest = 0;
+  CancellationTokenSource? _linkToken;
+  MonacoDisposable? _linkRegistrySubscription;
   Timer? _inlayTimer;
   List<MonacoInlayHint> _inlayHints = const <MonacoInlayHint>[];
   int _inlayRequest = 0;
@@ -790,6 +792,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _mergedViewZones.addListener(_onViewZonesChanged);
     _lastCodeLensEnabled = _options.codeLens;
     _subscribeCodeLensProviderChanges();
+    _subscribeDocumentLinkProviderChanges();
     _createInputBridge();
     _createFindController();
     _markerService.addListener(_onMarkersChanged);
@@ -852,15 +855,13 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
             _visibleSymbols();
         if (visible.isEmpty) return KeyEventResult.ignored;
         if (event.logicalKey == LogicalKeyboardKey.arrowDown) {
-          setState(() {
-            _symbolIndex = (_symbolIndex + 1) % visible.length;
-          });
+          _selectSymbolIndex((_symbolIndex + 1) % visible.length);
           return KeyEventResult.handled;
         }
         if (event.logicalKey == LogicalKeyboardKey.arrowUp) {
-          setState(() {
-            _symbolIndex = (_symbolIndex - 1 + visible.length) % visible.length;
-          });
+          _selectSymbolIndex(
+            (_symbolIndex - 1 + visible.length) % visible.length,
+          );
           return KeyEventResult.handled;
         }
         if (event.logicalKey == LogicalKeyboardKey.enter) {
@@ -1078,6 +1079,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     if (!identical(oldWidget.codeLensService, widget.codeLensService)) {
       _subscribeCodeLensProviderChanges();
       _scheduleCodeLenses();
+    }
+    if (!identical(oldWidget.documentLinkService, widget.documentLinkService)) {
+      _subscribeDocumentLinkProviderChanges();
+      _scheduleDocumentLinks();
     }
 
     if (!identical(oldWidget.focusNode, widget.focusNode)) {
@@ -1322,6 +1327,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _symbolFilterFocus.dispose();
     _inlineTimer?.cancel();
     _linkTimer?.cancel();
+    _linkToken?.cancel();
+    _linkToken = null;
+    _linkRegistrySubscription?.call();
+    _linkRegistrySubscription = null;
     _inlayTimer?.cancel();
     _colorTimer?.cancel();
     _lensTimer?.cancel();
@@ -1788,6 +1797,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       _scheduleDocumentColors();
       _scheduleCodeLenses();
       _scheduleSemanticTokens();
+    } else if (change.language || change.options) {
+      // Upstream `LinkDetector` re-computes on model-language and
+      // configuration (`editor.links`) changes, and clears decorations when
+      // the feature is disabled.
+      _scheduleDocumentLinks();
     }
     if (change.language) {
       // Upstream `onDidChangeModelLanguage` -> `_onModelChange`, which
@@ -2273,6 +2287,26 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
           EditorDecoration.inline(
             range: link.range,
             color: linkColor.withValues(alpha: 0.14),
+          ),
+        );
+      }
+    }
+    // `editorNavigationQuickAccess.addDecorations`: the active quick-pick item
+    // highlights its whole range with `rangeHighlight` while the picker is
+    // open. Here the active Go to Symbol entry is previewed.
+    if (_symbolPickerVisible) {
+      final List<({DocumentSymbol symbol, String? container})> visible =
+          _visibleSymbols();
+      if (visible.isNotEmpty) {
+        final DocumentSymbol active =
+            visible[_symbolIndex.clamp(0, visible.length - 1)].symbol;
+        decorations.add(
+          EditorDecoration.line(
+            range: active.range,
+            color: _theme.color(
+              'editor.rangeHighlightBackground',
+              fallback: const Color(0x33F2D8A1),
+            ),
           ),
         );
       }
@@ -5084,12 +5118,31 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     if (!mounted || request != _symbolRequest) return;
     final List<({DocumentSymbol symbol, String? container})> flattened =
         _flattenSymbols(symbols);
+    // Upstream selects the innermost symbol containing the cursor when the
+    // picker opens (`findLast(items, Range.containsPosition(decoration, pos))`).
+    final Position caret = _controller.primarySelection.getPosition();
+    int initialIndex = 0;
+    for (int i = 0; i < flattened.length; i++) {
+      if (_positionInRange(flattened[i].symbol.range, caret)) {
+        // `findLast`: later entries overwrite earlier ones.
+        initialIndex = i;
+      }
+    }
     setState(() {
       _symbolEntries = flattened;
       _symbolFilterController.value = const TextEditingValue();
-      _symbolIndex = 0;
+      _symbolIndex = initialIndex;
       _symbolPickerVisible = true;
     });
+    if (flattened.isNotEmpty) {
+      final Range preview = flattened[initialIndex].symbol.range;
+      _revealViewLine(
+        _viewModel.modelToViewLine(
+          preview.startLineNumber,
+          preview.startColumn,
+        ),
+      );
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _symbolPickerVisible) {
         _symbolFilterFocus.requestFocus();
@@ -5120,15 +5173,81 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   }
 
   List<({DocumentSymbol symbol, String? container})> _visibleSymbols() {
-    final String query = _symbolFilterController.text.toLowerCase();
+    final String raw = _symbolFilterController.text.trim();
+    if (raw.isEmpty) return _symbolEntries;
+    // Upstream `AbstractGotoSymbolQuickAccessProvider.doGetSymbolPicks`:
+    // `:query` filters by symbol kind; a plain query is whitespace split into
+    // `symbolQuery` (matched against the symbol name) and `containerQuery`
+    // (matched against the container), scored with `scoreFuzzy2` and sorted by
+    // score (ties keep document order).
+    final bool kindFilter = raw.startsWith(':');
+    final String query = kindFilter ? raw.substring(1).trim() : raw;
     if (query.isEmpty) return _symbolEntries;
+    final List<({int index, int score})> scored =
+        <({int index, int score})>[];
+    if (kindFilter) {
+      for (int i = 0; i < _symbolEntries.length; i++) {
+        final ({DocumentSymbol symbol, String? container}) entry =
+            _symbolEntries[i];
+        final String kind = entry.symbol.kind ?? '';
+        final int? score = quickOutlineMatchScore(query, kind);
+        if (score != null) scored.add((index: i, score: score));
+      }
+      scored.sort((({int index, int score}) a, ({int index, int score}) b) {
+        final int kindCompare = (_symbolEntries[a.index].symbol.kind ?? '')
+            .compareTo(_symbolEntries[b.index].symbol.kind ?? '');
+        if (kindCompare != 0) return kindCompare;
+        final int scoreCompare = b.score.compareTo(a.score);
+        return scoreCompare != 0 ? scoreCompare : a.index.compareTo(b.index);
+      });
+    } else {
+      final List<String> parts = query.split(RegExp(r'\s+'));
+      final String symbolQuery = parts.first;
+      final String containerQuery = parts.skip(1).join(' ');
+      for (int i = 0; i < _symbolEntries.length; i++) {
+        final ({DocumentSymbol symbol, String? container}) entry =
+            _symbolEntries[i];
+        final String name = entry.symbol.name.trim();
+        int? score = quickOutlineMatchScore(symbolQuery, name);
+        if (score == null) continue;
+        if (containerQuery.isNotEmpty) {
+          final int? containerScore = quickOutlineMatchScore(
+            containerQuery,
+            entry.container ?? '',
+          );
+          if (containerScore == null) continue;
+          score += containerScore;
+        }
+        scored.add((index: i, score: score));
+      }
+      scored.sort((({int index, int score}) a, ({int index, int score}) b) {
+        final int scoreCompare = b.score.compareTo(a.score);
+        return scoreCompare != 0 ? scoreCompare : a.index.compareTo(b.index);
+      });
+    }
     return <({DocumentSymbol symbol, String? container})>[
-      for (final ({DocumentSymbol symbol, String? container}) entry
-          in _symbolEntries)
-        if (entry.symbol.name.toLowerCase().contains(query) ||
-            (entry.container?.toLowerCase().contains(query) ?? false))
-          entry,
+      for (final ({int index, int score}) hit in scored)
+        _symbolEntries[hit.index],
     ];
+  }
+
+  /// Moves the symbol-picker selection to [index] (clamped), previews the
+  /// target by revealing it and updates the range highlight decoration.
+  void _selectSymbolIndex(int index) {
+    final List<({DocumentSymbol symbol, String? container})> visible =
+        _visibleSymbols();
+    if (visible.isEmpty) {
+      if (_symbolIndex != 0 && mounted) {
+        setState(() => _symbolIndex = 0);
+      }
+      return;
+    }
+    final int next = index.clamp(0, visible.length - 1);
+    setState(() => _symbolIndex = next);
+    final Range range = visible[next].symbol.range;
+    _revealViewLine(
+      _viewModel.modelToViewLine(range.startLineNumber, range.startColumn),
+    );
   }
 
   void _hideSymbolPicker() {
@@ -5141,13 +5260,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
 
   void _acceptSymbol(DocumentSymbol symbol) {
     final Range range = symbol.selectionRange;
+    // Upstream `gotoLocation`: `Range.collapseToStart(item.range.selection)`.
     _controller.setSelections(<Selection>[
-      Selection(
-        range.startLineNumber,
-        range.startColumn,
-        range.endLineNumber,
-        range.endColumn,
-      ),
+      Selection.collapsed(range.getStartPosition()),
     ]);
     final int viewLine = _viewModel.modelToViewLine(
       range.startLineNumber,
@@ -5231,7 +5346,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                               cursorColor: fg,
                               backgroundCursorColor: fg,
                               onChanged: (_) {
-                                setState(() => _symbolIndex = 0);
+                                _selectSymbolIndex(0);
                               },
                             ),
                           ],
@@ -5289,7 +5404,14 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                                     child: Text(
                                       symbolLabel,
                                       overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(color: fg, fontSize: 12),
+                                      style: TextStyle(
+                                        color: fg,
+                                        fontSize: 12,
+                                        // Upstream `strikethrough: deprecated`.
+                                        decoration: symbol.isDeprecated
+                                            ? TextDecoration.lineThrough
+                                            : null,
+                                      ),
                                     ),
                                   ),
                                   if (symbol.kind != null)
@@ -5713,17 +5835,15 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         if (visible.isNotEmpty &&
             event.logicalKey == LogicalKeyboardKey.arrowDown &&
             !shift) {
-          setState(() {
-            _symbolIndex = (_symbolIndex + 1) % visible.length;
-          });
+          _selectSymbolIndex((_symbolIndex + 1) % visible.length);
           return KeyEventResult.handled;
         }
         if (visible.isNotEmpty &&
             event.logicalKey == LogicalKeyboardKey.arrowUp &&
             !shift) {
-          setState(() {
-            _symbolIndex = (_symbolIndex - 1 + visible.length) % visible.length;
-          });
+          _selectSymbolIndex(
+            (_symbolIndex - 1 + visible.length) % visible.length,
+          );
           return KeyEventResult.handled;
         }
         if (visible.isNotEmpty &&
@@ -6055,25 +6175,36 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
 
   bool _handleLinkActivated(Position position) {
     for (final MonacoDocumentLink link in _documentLinks) {
-      final Range range = link.range;
-      final bool afterStart =
-          position.lineNumber > range.startLineNumber ||
-          (position.lineNumber == range.startLineNumber &&
-              position.column >= range.startColumn);
-      final bool beforeEnd =
-          position.lineNumber < range.endLineNumber ||
-          (position.lineNumber == range.endLineNumber &&
-              position.column <= range.endColumn);
-      if (afterStart && beforeEnd && link.target != null) {
+      if (!_positionInRange(link.range, position)) continue;
+      // Upstream `LinkDetector.onEditorMouseUp` resolves the link occurrence
+      // first and only then opens it; a link without a target never falls
+      // through to Go to Definition.
+      if (link.target != null) {
         widget.onOpenLink?.call(link.target!);
-        return true;
+      } else {
+        unawaited(_openResolvedLink(link));
       }
+      return true;
     }
     if (widget.definitionService != null) {
       unawaited(_openDefinitionPicker(position: position));
       return true;
     }
     return false;
+  }
+
+  /// `Link.resolve`: lazily resolve a link without a target through the
+  /// provider's `resolveLink` before invoking the opener.
+  Future<void> _openResolvedLink(MonacoDocumentLink link) async {
+    final DocumentLinkService? service = widget.documentLinkService;
+    if (service == null) return;
+    final String languageId = _controller.languageId;
+    final MonacoDocumentLink? resolved = await service.resolveLink(
+      link: link,
+      languageId: languageId,
+    );
+    if (!mounted || resolved == null || resolved.target == null) return;
+    widget.onOpenLink?.call(resolved.target!);
   }
 
   void _scheduleSemanticTokens() {
@@ -6655,6 +6786,12 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _lensTimer?.cancel();
     _semanticTimer?.cancel();
     if (widget.documentLinkService == null || !_options.links) {
+      // `LinkDetector` stops the pending computation and removes all link
+      // decorations when `editor.links` turns off or the model changes.
+      _linkToken?.cancel();
+      _linkToken = null;
+      _linkRequest++;
+      _hoveredLinkIndex = -1;
       if (_documentLinks.isNotEmpty && mounted) {
         setState(() => _documentLinks = const <MonacoDocumentLink>[]);
       }
@@ -6665,18 +6802,47 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     });
   }
 
+  /// Mirrors upstream `linkProvider.onDidChange`: a provider registration or
+  /// removal re-computes the link model (upstream also stops an in-flight
+  /// computation).
+  void _subscribeDocumentLinkProviderChanges() {
+    _linkRegistrySubscription?.call();
+    _linkRegistrySubscription = null;
+    final DocumentLinkService? service = widget.documentLinkService;
+    if (service == null) return;
+    _linkRegistrySubscription = service.registry.onDidChange(() {
+      if (!mounted) return;
+      _linkToken?.cancel();
+      _linkToken = null;
+      _scheduleDocumentLinks();
+    });
+  }
+
   Future<void> _refreshDocumentLinks() async {
     final DocumentLinkService? service = widget.documentLinkService;
     if (service == null || !_options.links) return;
     final int request = ++_linkRequest;
     final int version = _controller.model.getVersionId();
-    final List<MonacoDocumentLink> links = await service.provideLinks(
-      controller: _controller,
-    );
+    final String languageId = _controller.languageId;
+    _linkToken?.cancel();
+    final CancellationTokenSource tokenSource = CancellationTokenSource();
+    _linkToken = tokenSource;
+    final CancellationToken token = tokenSource.token;
+    List<MonacoDocumentLink> links;
+    try {
+      links = await service.provideLinks(controller: _controller, token: token);
+    } catch (_) {
+      return;
+    }
     if (!mounted || request != _linkRequest) return;
+    if (token.isCancelled) return;
     if (_controller.model.getVersionId() != version) return;
+    if (_controller.languageId != languageId) return;
     if (!mounted) return;
-    setState(() => _documentLinks = links);
+    setState(() {
+      _documentLinks = links;
+      if (_hoveredLinkIndex >= links.length) _hoveredLinkIndex = -1;
+    });
   }
 
   void _scheduleInlineCompletion() {

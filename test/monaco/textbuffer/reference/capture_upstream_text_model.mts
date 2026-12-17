@@ -1370,6 +1370,7 @@ function eolSwitchCases(): unknown[] {
       m.setEOL(step.eol);
       recorded.push({
         label: step.label,
+        eol: step.eol,
         state: stateOf(m),
         events: events.map(contentEventToJson),
       });
@@ -2399,6 +2400,948 @@ function guessIndentationCases(): unknown[] {
 }
 
 // ---------------------------------------------------------------------------
+// Model-level decoration API (modelDecorations.test.ts and TextModel)
+// ---------------------------------------------------------------------------
+
+function decorationOptionsToJson(o: any): unknown {
+  if (!o) return null;
+  return {
+    description: o.description ?? null,
+    className: o.className ?? null,
+    glyphMarginClassName: o.glyphMarginClassName ?? null,
+    lineNumberClassName: o.lineNumberClassName ?? null,
+    stickiness: o.stickiness,
+    collapseOnReplaceEdit: !!o.collapseOnReplaceEdit,
+    isWholeLine: !!o.isWholeLine,
+    showIfCollapsed: !!o.showIfCollapsed,
+    zIndex: o.zIndex ?? 0,
+    hoverMessage: o.hoverMessage ?? null,
+    hoverMessageCopyContent: o.hoverMessageCopyContent ?? null,
+    overviewRuler: o.overviewRuler
+      ? {
+          color: o.overviewRuler.color ?? '',
+          darkColor: o.overviewRuler.darkColor ?? '',
+          position: o.overviewRuler.position,
+        }
+      : null,
+    minimap: o.minimap ? { position: o.minimap.position } : null,
+    after: o.after
+      ? {
+          content: o.after.content ?? '',
+          inlineClassName: o.after.inlineClassName ?? null,
+          widthInEm: o.after.widthInEm ?? null,
+        }
+      : null,
+    before: o.before
+      ? {
+          content: o.before.content ?? '',
+          inlineClassName: o.before.inlineClassName ?? null,
+          widthInEm: o.before.widthInEm ?? null,
+        }
+      : null,
+    lineHeight: typeof o.lineHeight === 'number' ? o.lineHeight : null,
+  };
+}
+
+function decorationToJson(d: any): any {
+  return {
+    ownerId: d.ownerId,
+    range: rangeArr(d.range),
+    options: decorationOptionsToJson(d.options),
+  };
+}
+
+function sortedDecorations(decs: any[]): any[] {
+  return decs.map(decorationToJson).sort((a: any, b: any) => {
+    const rangeCmp = compareRangeArr(a.range, b.range);
+    if (rangeCmp !== 0) return rangeCmp;
+    const classCmp = strcmp(
+      String(a.options.className ?? ''),
+      String(b.options.className ?? '')
+    );
+    if (classCmp !== 0) return classCmp;
+    const ownerCmp = a.ownerId - b.ownerId;
+    if (ownerCmp !== 0) return ownerCmp;
+    return strcmp(
+      String(a.options.description ?? ''),
+      String(b.options.description ?? '')
+    );
+  });
+}
+
+function decorationFlags(e: any): unknown {
+  return {
+    affectsMinimap: e.affectsMinimap,
+    affectsOverviewRuler: e.affectsOverviewRuler,
+    affectsGlyphMargin: e.affectsGlyphMargin,
+    affectsLineNumber: e.affectsLineNumber,
+  };
+}
+
+const DECORATION_SETUP_TEXT =
+  'My First Line\r\n\t\tMy Second Line\n    Third Line\n\r\n1';
+
+function decorationBasicCases(): unknown {
+  const m = model(DECORATION_SETUP_TEXT);
+  const specs: any[] = [
+    {
+      range: new Range(1, 1, 1, 2),
+      options: { description: 'test', className: 'myType' },
+    },
+    {
+      range: new Range(1, 2, 3, 2),
+      options: { description: 'test', className: 'multi' },
+    },
+    {
+      range: new Range(2, 1, 2, 3),
+      options: {
+        description: 'test',
+        className: 'ruler',
+        overviewRuler: { color: '#ff0000', position: 2 },
+      },
+    },
+    {
+      range: new Range(2, 1, 2, 2),
+      options: { description: 'test', glyphMarginClassName: 'gm' },
+    },
+    {
+      range: new Range(1, 1, 1, 2),
+      options: { description: 'test', minimap: { position: 1 } },
+    },
+    {
+      range: new Range(3, 1, 3, 2),
+      options: { description: 'test', lineNumberClassName: 'ln' },
+    },
+    {
+      range: new Range(1, 1, 1, 2),
+      options: {
+        description: 'test',
+        className: 'whole-line',
+        isWholeLine: true,
+        zIndex: 5,
+        showIfCollapsed: true,
+        stickiness: TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+        collapseOnReplaceEdit: true,
+      },
+    },
+  ];
+  const ids: string[] = m.deltaDecorations([], specs);
+  const out = {
+    name: 'create and query decorations',
+    text: DECORATION_SETUP_TEXT,
+    createdCount: ids.length,
+    idsUnique: new Set(ids).size === ids.length,
+    all: sortedDecorations(m.getAllDecorations()),
+    line1: sortedDecorations(m.getLineDecorations(1)),
+    line2: sortedDecorations(m.getLineDecorations(2)),
+    line3: sortedDecorations(m.getLineDecorations(3)),
+    line4: sortedDecorations(m.getLineDecorations(4)),
+    line5: sortedDecorations(m.getLineDecorations(5)),
+    line99: sortedDecorations(m.getLineDecorations(99)),
+    lines1to2: sortedDecorations(m.getLinesDecorations(1, 2)),
+    lines2to99: sortedDecorations(m.getLinesDecorations(2, 99)),
+    lines0to0: sortedDecorations(m.getLinesDecorations(0, 0)),
+    overviewRuler: sortedDecorations(m.getOverviewRulerDecorations()),
+    margin: sortedDecorations(m.getAllMarginDecorations()),
+    injectedText: sortedDecorations(m.getInjectedTextDecorations()),
+    firstRange: rangeArr(m.getDecorationRange(ids[0])!),
+    firstOptions: decorationOptionsToJson(m.getDecorationOptions(ids[0])),
+    missingRange: m.getDecorationRange('does-not-exist') ?? null,
+    missingOptions: decorationOptionsToJson(m.getDecorationOptions('does-not-exist')),
+  };
+  m.dispose();
+
+  // Reuse ids positionally, then shrink.
+  const m2 = model(
+    [
+      'This is a text',
+      'That has multiple lines',
+      'And is very friendly',
+      'Towards testing',
+    ].join('\n')
+  );
+  const initialSpecs: any[] = [
+    {
+      range: new Range(1, 1, 1, 2),
+      options: { description: 'test', className: 'a' },
+    },
+    {
+      range: new Range(1, 2, 1, 3),
+      options: { description: 'test', className: 'b' },
+    },
+    {
+      range: new Range(1, 3, 1, 4),
+      options: { description: 'test', className: 'c' },
+    },
+  ];
+  const initialIds = m2.deltaDecorations([], initialSpecs);
+  const updatedSpecs: any[] = [
+    {
+      range: new Range(1, 2, 1, 3),
+      options: { description: 'test', className: 'a' },
+    },
+    {
+      range: new Range(1, 3, 1, 4),
+      options: { description: 'test', className: 'b' },
+    },
+    {
+      range: new Range(1, 4, 1, 5),
+      options: { description: 'test', className: 'c' },
+    },
+  ];
+  const updatedIds = m2.deltaDecorations(initialIds, updatedSpecs);
+  const afterReuse = {
+    name: 'reusing ids keeps them positionally',
+    reused: updatedIds.map((id: string, i: number) => id === initialIds[i]),
+    all: sortedDecorations(m2.getAllDecorations()),
+  };
+  const shrunkIds = m2.deltaDecorations(updatedIds, updatedSpecs.slice(0, 2));
+  const afterShrink = {
+    name: 'fewer new decorations than old ids deletes the extras',
+    count: shrunkIds.length,
+    all: sortedDecorations(m2.getAllDecorations()),
+    deletedRange: m2.getDecorationRange(updatedIds[2]) ?? null,
+  };
+  const afterDeleteAll = m2.deltaDecorations(shrunkIds, []);
+  const afterDelete = {
+    name: 'deleting all decorations',
+    ids: afterDeleteAll,
+    count: m2.getAllDecorations().length,
+    all: sortedDecorations(m2.getAllDecorations()),
+  };
+  m2.dispose();
+  return { basic: out, afterReuse, afterShrink, afterDelete };
+}
+
+function decorationDeltaMatrixCases(): unknown[] {
+  const text = [
+    'This is a text',
+    'That has multiple lines',
+    'And is very friendly',
+    'Towards testing',
+  ];
+  const run = (
+    name: string,
+    decorations: [string, number, number, number, number][],
+    newDecorations: [string, number, number, number, number][]
+  ) => {
+    const m = model(text.join('\n'));
+    const toSpec = (d: [string, number, number, number, number]) => ({
+      range: new Range(d[1], d[2], d[3], d[4]),
+      options: { description: 'test', className: d[0] },
+    });
+    const initialIds = m.deltaDecorations([], decorations.map(toSpec));
+    const read = (ids: string[]) =>
+      ids
+        .map((id) => ({
+          className: m.getDecorationOptions(id)?.className,
+          range: rangeArr(m.getDecorationRange(id)!),
+        }))
+        .sort(
+          (a, b) =>
+            strcmp(String(a.className), String(b.className)) ||
+            compareRangeArr(a.range, b.range)
+        );
+    const result = {
+      name,
+      initialIdsCount: initialIds.length,
+      initialCountAfter: m.getAllDecorations().length,
+      initial: read(initialIds),
+    };
+    const newIds = m.deltaDecorations(initialIds, newDecorations.map(toSpec));
+    const out = {
+      ...result,
+      newIdsCount: newIds.length,
+      newCountAfter: m.getAllDecorations().length,
+      new: read(newIds),
+    };
+    m.dispose();
+    return out;
+  };
+
+  return [
+    run(
+      'deltaDecorations 1',
+      [
+        ['a', 1, 1, 1, 2],
+        ['b', 1, 1, 1, 15],
+        ['c', 1, 1, 2, 1],
+        ['d', 1, 1, 2, 24],
+        ['e', 2, 1, 2, 24],
+        ['f', 2, 1, 4, 16],
+      ],
+      [
+        ['x', 1, 1, 1, 2],
+        ['b', 1, 1, 1, 15],
+        ['c', 1, 1, 2, 1],
+        ['d', 1, 1, 2, 24],
+        ['e', 2, 1, 2, 21],
+        ['f', 2, 17, 4, 16],
+      ]
+    ),
+    run(
+      'deltaDecorations 2',
+      [
+        ['a', 1, 1, 1, 2],
+        ['b', 1, 2, 1, 3],
+        ['c', 1, 3, 1, 4],
+        ['d', 1, 4, 1, 5],
+        ['e', 1, 5, 1, 6],
+      ],
+      [
+        ['a', 1, 2, 1, 3],
+        ['b', 1, 3, 1, 4],
+        ['c', 1, 4, 1, 5],
+        ['d', 1, 5, 1, 6],
+      ]
+    ),
+    run(
+      'deltaDecorations 3',
+      [
+        ['a', 1, 1, 1, 2],
+        ['b', 1, 2, 1, 3],
+        ['c', 1, 3, 1, 4],
+        ['d', 1, 4, 1, 5],
+        ['e', 1, 5, 1, 6],
+      ],
+      []
+    ),
+  ];
+}
+
+function decorationAccessorCase(): unknown {
+  const m = model('Hello world,\nHow are you?');
+  // Force lazy decoration providers (e.g. bracket-pair colorization) to
+  // initialise before the listener is attached; their one-time init fires a
+  // decoration event that is not part of the accessor semantics under test.
+  m.getAllDecorations();
+  const events: any[] = [];
+  m.onDidChangeDecorations((e: any) => events.push(decorationFlags(e)));
+  const steps: any[] = [];
+  const take = () => {
+    const result = events.slice();
+    events.length = 0;
+    return result;
+  };
+
+  let addedId = '';
+  const returnValue = m.changeDecorations((a: any) => {
+    addedId = a.addDecoration(new Range(1, 1, 1, 3), {
+      description: 'test',
+      className: 'added',
+    });
+    return 42;
+  });
+  steps.push({
+    label: 'addDecoration via changeDecorations',
+    returnValue,
+    addedIdIsString: typeof addedId === 'string',
+    all: sortedDecorations(m.getAllDecorations()),
+    events: take(),
+  });
+
+  const batchIds: string[] = m.changeDecorations((a: any) => [
+    a.addDecoration(new Range(1, 2, 1, 5), {
+      description: 'test',
+      className: 'batch-ruler',
+      overviewRuler: { color: '#ff0000' },
+    }),
+    a.addDecoration(new Range(2, 1, 2, 4), {
+      description: 'test',
+      className: 'batch-minimap',
+      minimap: { position: 1 },
+    }),
+  ]);
+  steps.push({
+    label: 'two addDecoration calls in one callback',
+    count: batchIds.length,
+    all: sortedDecorations(m.getAllDecorations()),
+    events: take(),
+  });
+
+  m.deltaDecorations([], []);
+  m.changeDecorations((a: any) => a.deltaDecorations([], []));
+  steps.push({
+    label: 'no-op deltaDecorations and empty callback',
+    events: take(),
+  });
+
+  steps.push({
+    label: 'getDecorationOptions',
+    options: decorationOptionsToJson(m.getDecorationOptions(addedId)),
+  });
+
+  m.changeDecorations((a: any) => {
+    a.changeDecoration(addedId, new Range(0, 0, 99, 99));
+  });
+  steps.push({
+    label: 'changeDecoration to an out-of-range range clamps it',
+    range: rangeArr(m.getDecorationRange(addedId)!),
+    events: take(),
+  });
+
+  m.changeDecorations((a: any) => {
+    a.changeDecorationOptions(addedId, {
+      description: 'test',
+      className: 'changed',
+      overviewRuler: { color: '#00ff00' },
+    });
+  });
+  steps.push({
+    label: 'changeDecorationOptions adds an overviewRuler',
+    options: decorationOptionsToJson(m.getDecorationOptions(addedId)),
+    overviewRuler: sortedDecorations(m.getOverviewRulerDecorations()),
+    events: take(),
+  });
+
+  m.changeDecorations((a: any) => {
+    a.changeDecorationOptions(addedId, {
+      description: 'test',
+      className: 'changed',
+    });
+  });
+  steps.push({
+    label: 'changeDecorationOptions removes the overviewRuler',
+    options: decorationOptionsToJson(m.getDecorationOptions(addedId)),
+    overviewRulerCount: m.getOverviewRulerDecorations().length,
+    events: take(),
+  });
+
+  m.changeDecorations((a: any) => a.removeDecoration(addedId));
+  steps.push({
+    label: 'removeDecoration',
+    count: m.getAllDecorations().length,
+    all: sortedDecorations(m.getAllDecorations()),
+    events: take(),
+  });
+
+  let accessorRef: any;
+  m.changeDecorations((a: any) => {
+    accessorRef = a;
+    return 1;
+  });
+  let invalidAccessorThrew = false;
+  try {
+    accessorRef.addDecoration(new Range(1, 1, 1, 1), {
+      description: 'late',
+    });
+  } catch {
+    invalidAccessorThrew = true;
+  }
+  steps.push({
+    label: 'accessor is invalid after the callback returns',
+    invalidAccessorThrew,
+    events: take(),
+  });
+
+  // Note: a callback that throws is deliberately not captured. Upstream's
+  // `changeDecorations` catches it and routes it to `onUnexpectedError`, which
+  // the VS Code test error handler rethrows asynchronously (crashing this
+  // capture). The Dart port logs through `SemiLogger` and yields `null`; that
+  // error path is covered by a Dart-only test instead.
+
+  m.changeDecorations(
+    (a: any) =>
+      a.addDecoration(new Range(1, 1, 1, 2), {
+        description: 'test',
+        className: 'owned',
+      }),
+    7
+  );
+  steps.push({
+    label: 'ownerId 7',
+    owner7: sortedDecorations(m.getAllDecorations(7)),
+    all: sortedDecorations(m.getAllDecorations()),
+    events: take(),
+  });
+
+  m.dispose();
+  return { name: 'changeDecorations accessor', steps };
+}
+
+function decorationEventCases(): unknown[] {
+  const out: unknown[] = [];
+
+  // Edits, EOL and setValue.
+  {
+    const m = model('abc\ndef');
+    const events: any[] = [];
+    m.onDidChangeDecorations((e: any) => events.push(decorationFlags(e)));
+    const steps: any[] = [];
+    const take = () => {
+      const result = events.slice();
+      events.length = 0;
+      return result;
+    };
+    m.applyEdits([{ range: new Range(1, 1, 1, 1), text: 'X' }]);
+    steps.push({ label: 'edit with no decorations', events: take() });
+    m.deltaDecorations([], [
+      {
+        range: new Range(1, 1, 1, 2),
+        options: { description: 'test', className: 'plain' },
+      },
+    ]);
+    steps.push({ label: 'add plain decoration', events: take() });
+    m.applyEdits([{ range: new Range(1, 1, 1, 1), text: 'Y' }]);
+    steps.push({ label: 'edit with a plain decoration', events: take() });
+    m.setEOL(EOL_CRLF);
+    steps.push({ label: 'setEOL', events: take() });
+    m.setValue('zzz');
+    steps.push({ label: 'setValue', events: take() });
+    m.dispose();
+    out.push({ name: 'edits, EOL and setValue', steps });
+  }
+
+  // Per-option affected flags on add and remove.
+  {
+    const optionSets: { name: string; options: Record<string, unknown> }[] = [
+      { name: 'plain', options: { description: 'test', className: 'plain' } },
+      {
+        name: 'overviewRuler',
+        options: {
+          description: 'test',
+          overviewRuler: { color: '#ff0000' },
+        },
+      },
+      {
+        name: 'minimap',
+        options: { description: 'test', minimap: { position: 1 } },
+      },
+      {
+        name: 'glyphMargin',
+        options: { description: 'test', glyphMarginClassName: 'gm' },
+      },
+      {
+        name: 'lineNumber',
+        options: { description: 'test', lineNumberClassName: 'ln' },
+      },
+      {
+        name: 'all four',
+        options: {
+          description: 'test',
+          overviewRuler: { color: '#ff0000' },
+          minimap: { position: 1 },
+          glyphMarginClassName: 'gm',
+          lineNumberClassName: 'ln',
+        },
+      },
+    ];
+    const steps: any[] = [];
+    for (const set of optionSets) {
+      const m = model('abc\ndef');
+      const events: any[] = [];
+      m.onDidChangeDecorations((e: any) => events.push(decorationFlags(e)));
+      const ids = m.deltaDecorations([], [
+        { range: new Range(1, 1, 1, 2), options: set.options },
+      ]);
+      const added = events.slice();
+      events.length = 0;
+      m.deltaDecorations(ids, []);
+      steps.push({
+        name: set.name,
+        added,
+        removed: events.slice(),
+      });
+      m.dispose();
+    }
+    out.push({ name: 'affected flags per option', steps });
+  }
+
+  // Batch deferred emission.
+  {
+    const m = model('abc\ndef');
+    m.getAllDecorations();
+    const events: any[] = [];
+    m.onDidChangeDecorations((e: any) => events.push(decorationFlags(e)));
+    m.changeDecorations((a: any) => {
+      a.addDecoration(new Range(1, 1, 1, 2), {
+        description: 'test',
+        className: 'plain',
+      });
+      a.addDecoration(new Range(1, 2, 1, 3), {
+        description: 'test',
+        overviewRuler: { color: '#ff0000' },
+      });
+      a.addDecoration(new Range(2, 1, 2, 2), {
+        description: 'test',
+        minimap: { position: 1 },
+      });
+    });
+    const batchEvents = events.slice();
+    events.length = 0;
+    const ids = m.getAllDecorations().length;
+
+    // Edit with a rich decoration: all four flags are set.
+    m.changeDecorations((a: any) => {
+      a.addDecoration(new Range(1, 1, 1, 2), {
+        description: 'test',
+        overviewRuler: { color: '#ff0000' },
+        minimap: { position: 1 },
+        glyphMarginClassName: 'gm',
+        lineNumberClassName: 'ln',
+      });
+    });
+    events.length = 0;
+    m.applyEdits([{ range: new Range(1, 1, 1, 1), text: 'Z' }]);
+    const editEvents = events.slice();
+    events.length = 0;
+
+    m.removeAllDecorationsWithOwnerId(0);
+    const afterRemoveAll = {
+      count: m.getAllDecorations().length,
+      events: events.slice(),
+    };
+    m.dispose();
+    out.push({
+      name: 'batch and edit events',
+      batch: { countAfterBatch: ids, events: batchEvents },
+      editWithRichDecoration: editEvents,
+      removeAllDecorationsWithOwnerId: afterRemoveAll,
+    });
+  }
+
+  // changeDecorationOptions flag transitions.
+  {
+    const m = model('abc\ndef');
+    const events: any[] = [];
+    m.onDidChangeDecorations((e: any) => events.push(decorationFlags(e)));
+    const ids = m.deltaDecorations([], [
+      {
+        range: new Range(1, 1, 1, 2),
+        options: { description: 'test', className: 'plain' },
+      },
+    ]);
+    events.length = 0;
+    m.changeDecorations((a: any) => {
+      a.changeDecorationOptions(ids[0], {
+        description: 'test',
+        className: 'plain',
+        overviewRuler: { color: '#ff0000' },
+      });
+    });
+    const addRuler = events.slice();
+    events.length = 0;
+    m.changeDecorations((a: any) => {
+      a.changeDecorationOptions(ids[0], {
+        description: 'test',
+        className: 'plain',
+      });
+    });
+    const removeRuler = events.slice();
+    events.length = 0;
+    m.dispose();
+    out.push({
+      name: 'changeDecorationOptions flag transitions',
+      addOverviewRuler: addRuler,
+      removeOverviewRuler: removeRuler,
+    });
+  }
+
+  return out;
+}
+
+function decorationEditingCases(): unknown[] {
+  type Edit = [number, number, number, number, string];
+  const scenarios: {
+    name: string;
+    decoration: [number, number, number, number];
+    edits: Edit[];
+    expected: [number, number, number, number];
+  }[] = [
+    {
+      name: 'decorations are updated when inserting one line text before it',
+      decoration: [1, 2, 3, 2],
+      edits: [[1, 1, 1, 1, 'Hallo ']],
+      expected: [1, 8, 3, 2],
+    },
+    {
+      name: '... inserting one line text before it 2',
+      decoration: [1, 1, 3, 2],
+      edits: [[1, 1, 1, 1, 'Hallo ']],
+      expected: [1, 1, 3, 2],
+    },
+    {
+      name: '... inserting multiple lines text before it',
+      decoration: [1, 2, 3, 2],
+      edits: [[1, 1, 1, 1, "Hallo\nI'm inserting multiple\nlines"]],
+      expected: [3, 7, 5, 2],
+    },
+    {
+      name: 'decorations change when inserting text after them',
+      decoration: [1, 2, 3, 2],
+      edits: [[3, 2, 3, 2, 'Hallo']],
+      expected: [1, 2, 3, 7],
+    },
+    {
+      name: 'decorations are updated when inserting text inside',
+      decoration: [1, 2, 3, 2],
+      edits: [[1, 3, 1, 3, 'Hallo ']],
+      expected: [1, 2, 3, 2],
+    },
+    {
+      name: '... inserting text inside 2',
+      decoration: [1, 2, 3, 2],
+      edits: [[3, 1, 3, 1, 'Hallo ']],
+      expected: [1, 2, 3, 8],
+    },
+    {
+      name: '... inserting text inside 3',
+      decoration: [1, 1, 2, 16],
+      edits: [[2, 2, 2, 2, '\n']],
+      expected: [1, 1, 3, 15],
+    },
+    {
+      name: '... inserting multiple lines text inside',
+      decoration: [1, 2, 3, 2],
+      edits: [[1, 3, 1, 3, "Hallo\nI'm inserting multiple\nlines"]],
+      expected: [1, 2, 5, 2],
+    },
+    {
+      name: 'decorations are updated when deleting one line text before it',
+      decoration: [1, 2, 3, 2],
+      edits: [[1, 1, 1, 2, '']],
+      expected: [1, 1, 3, 2],
+    },
+    {
+      name: '... deleting multiple lines text before it',
+      decoration: [2, 2, 3, 2],
+      edits: [[1, 1, 2, 1, '']],
+      expected: [1, 2, 2, 2],
+    },
+    {
+      name: '... deleting multiple lines text before it 2',
+      decoration: [2, 3, 3, 2],
+      edits: [[1, 1, 2, 2, '']],
+      expected: [1, 2, 2, 2],
+    },
+    {
+      name: 'decorations are updated when deleting text inside',
+      decoration: [1, 2, 4, 1],
+      edits: [[1, 3, 2, 1, '']],
+      expected: [1, 2, 3, 1],
+    },
+    {
+      name: '... deleting text inside 2',
+      decoration: [1, 2, 4, 1],
+      edits: [
+        [1, 1, 1, 2, ''],
+        [4, 1, 4, 1, ''],
+      ],
+      expected: [1, 1, 4, 1],
+    },
+    {
+      name: 'decorations are updated when deleting multiple lines text',
+      decoration: [1, 2, 4, 1],
+      edits: [[1, 1, 3, 1, '']],
+      expected: [1, 1, 2, 1],
+    },
+  ];
+  return scenarios.map(({ name, decoration, edits, expected }) => {
+    const m = model(DECORATION_SETUP_TEXT);
+    const ids = m.deltaDecorations([], [
+      {
+        range: new Range(...decoration),
+        options: { description: 'test', className: 'myType' },
+      },
+    ]);
+    m.applyEdits(
+      edits.map(([sl, sc, el, ec, text]) => ({
+        range: new Range(sl, sc, el, ec),
+        text,
+      }))
+    );
+    const actual = rangeArr(m.getDecorationRange(ids[0])!);
+    if (compareRangeArr(actual, expected as unknown as number[]) !== 0) {
+      throw new Error(
+        `${name}: upstream=${JSON.stringify(actual)} source-test=${JSON.stringify(expected)}`
+      );
+    }
+    const out = {
+      name,
+      decoration,
+      edits,
+      expected: actual,
+      all: sortedDecorations(m.getAllDecorations()),
+    };
+    m.dispose();
+    return out;
+  });
+}
+
+function decorationRangeQueryCases(): unknown[] {
+  const m = model(['Hello world,', 'How are you?', 'Fine.', 'Good.'].join('\n'));
+  const specs: any[] = [
+    { range: new Range(1, 1, 1, 1), options: { description: 'test', className: '1' } },
+    { range: new Range(1, 13, 1, 13), options: { description: 'test', className: '2' } },
+    { range: new Range(2, 1, 2, 1), options: { description: 'test', className: '3' } },
+    { range: new Range(2, 1, 2, 4), options: { description: 'test', className: '4' } },
+    { range: new Range(2, 8, 2, 13), options: { description: 'test', className: '5' } },
+    { range: new Range(3, 1, 4, 6), options: { description: 'test', className: '6' } },
+    { range: new Range(1, 1, 3, 6), options: { description: 'test', className: 'x1' } },
+    { range: new Range(2, 5, 2, 8), options: { description: 'test', className: 'x2' } },
+    { range: new Range(1, 1, 2, 8), options: { description: 'test', className: 'x3' } },
+    { range: new Range(2, 5, 3, 1), options: { description: 'test', className: 'x4' } },
+  ];
+  m.deltaDecorations([], specs);
+  const inRange = (range: any) =>
+    m
+      .getDecorationsInRange(range)
+      .map((d: any) => d.options.className)
+      .sort();
+  const out = {
+    name: 'getDecorationsInRange (issue #16922)',
+    pointAt2_6: inRange(new Range(2, 6, 2, 6)),
+    pointAt1_1: inRange(new Range(1, 1, 1, 1)),
+    outOfRange: inRange(new Range(0, 0, 99, 99)),
+    invalidRange: inRange(new Range(99, 99, 99, 99)),
+  };
+  m.dispose();
+  return out;
+}
+
+function decorationHoverCases(): unknown {
+  const m = model('Hello world!');
+  let ids = m.deltaDecorations([], [
+    {
+      range: new Range(1, 1, 1, 5),
+      options: {
+        description: 'test',
+        hoverMessage: { value: 'hello1' },
+        hoverMessageCopyContent: 'https://example.com',
+      },
+    },
+  ]);
+  const first = decorationOptionsToJson(m.getDecorationOptions(ids[0]));
+  ids = m.deltaDecorations(ids, [
+    {
+      range: new Range(1, 1, 1, 5),
+      options: { description: 'test', hoverMessage: { value: 'hello2' } },
+    },
+  ]);
+  const second = decorationOptionsToJson(m.getDecorationOptions(ids[0]));
+  m.changeDecorations((a: any) => {
+    a.changeDecorationOptions(ids[0], {
+      description: 'test',
+      hoverMessage: { value: 'hello2' },
+      hoverMessageCopyContent: '',
+    });
+  });
+  const third = decorationOptionsToJson(m.getDecorationOptions(ids[0]));
+  m.changeDecorations((a: any) => {
+    a.changeDecorationOptions(ids[0], {
+      description: 'test',
+      hoverMessage: { value: 'hello2' },
+    });
+  });
+  const fourth = decorationOptionsToJson(m.getDecorationOptions(ids[0]));
+  m.dispose();
+  return {
+    name: 'hover message and copy content updates (issue #4317)',
+    first,
+    second,
+    third,
+    fourth,
+  };
+}
+
+function decorationInjectedCases(): unknown {
+  const m = model('abc\ndef');
+  const ids = m.deltaDecorations([], [
+    {
+      range: new Range(1, 1, 1, 1),
+      options: {
+        description: 'collapsed after',
+        after: { content: 'x' },
+      },
+    },
+    {
+      range: new Range(1, 1, 1, 2),
+      options: {
+        description: 'after range',
+        after: { content: 'y' },
+      },
+    },
+    {
+      range: new Range(1, 2, 1, 2),
+      options: {
+        description: 'collapsed before, shown',
+        showIfCollapsed: true,
+        before: { content: 'z' },
+      },
+    },
+    {
+      range: new Range(2, 1, 2, 2),
+      options: {
+        description: 'after line 2',
+        after: { content: 'q' },
+      },
+    },
+  ]);
+  const out = {
+    name: 'injected text decorations',
+    all: sortedDecorations(m.getAllDecorations()),
+    injectedText: sortedDecorations(m.getInjectedTextDecorations()),
+    overviewRulerCount: m.getOverviewRulerDecorations().length,
+    optionsById: ids.map((id: string) =>
+      decorationOptionsToJson(m.getDecorationOptions(id))
+    ),
+  };
+  m.dispose();
+  return out;
+}
+
+function decorationRangeClampCases(): unknown {
+  const m = model('Hello world!');
+  const ids = m.deltaDecorations([], [
+    {
+      range: new Range(1, 1, 100, 1),
+      options: { description: 'test', className: 'clamped-end' },
+    },
+    {
+      range: new Range(0, 0, 0, 0),
+      options: { description: 'test', className: 'clamped-start' },
+    },
+    {
+      range: new Range(1, 50, 1, 60),
+      options: { description: 'test', className: 'clamped-column' },
+    },
+  ]);
+  const out = {
+    name: 'decoration ranges are clamped like _validateRangeRelaxedNoAllocations',
+    ranges: ids.map((id: string) => rangeArr(m.getDecorationRange(id)!)),
+    all: sortedDecorations(m.getAllDecorations()),
+  };
+  m.dispose();
+  return out;
+}
+
+function decorationCollapseOnReplaceCase(): unknown {
+  const m = model('My First Line');
+  const ids = m.deltaDecorations([], [
+    {
+      range: new Range(1, 2, 1, 14),
+      options: {
+        description: 'test',
+        stickiness: TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+        collapseOnReplaceEdit: true,
+      },
+    },
+  ]);
+  m.applyEdits([
+    {
+      range: new Range(1, 1, 1, 14),
+      text: 'Some new text that is longer than the previous one',
+    },
+  ]);
+  const out = {
+    name: 'collapseOnReplaceEdit collapses when the edit covers the range (issue #41492)',
+    range: rangeArr(m.getDecorationRange(ids[0])!),
+  };
+  m.dispose();
+  return out;
+}
+
+// ---------------------------------------------------------------------------
 // Metadata and output
 // ---------------------------------------------------------------------------
 
@@ -2423,6 +3366,11 @@ const testFileHashes = {
   'src/vs/editor/test/common/model/textModelSearch.test.ts': execFileSync(
     'git',
     ['-C', VSCODE, 'hash-object', SEARCH_TEST_FILE],
+    { encoding: 'utf8' }
+  ).trim(),
+  'src/vs/editor/test/common/model/modelDecorations.test.ts': execFileSync(
+    'git',
+    ['-C', VSCODE, 'hash-object', DECORATIONS_TEST_FILE],
     { encoding: 'utf8' }
   ).trim(),
 };
@@ -2453,12 +3401,30 @@ const out = {
   characterCountCases: characterCountCases(),
   findMatchesCases: findMatchesCases(),
   findNextPrevCases: findNextPrevCases(),
+  eolSwitchCases: eolSwitchCases(),
+  eolDecorationCases: eolDecorationCases(),
+  eolUndoRedoCases: eolUndoRedoCases(),
+  alternativeVersionCases: alternativeVersionCases(),
+  optionCreationCases: optionCreationCases(),
+  optionUpdateCases: optionUpdateCases(),
+  detectIndentationMethodCases: detectIndentationMethodCases(),
+  guessIndentationCases: guessIndentationCases(),
+  decorationBasicCases: decorationBasicCases(),
+  decorationDeltaMatrixCases: decorationDeltaMatrixCases(),
+  decorationAccessorCase: decorationAccessorCase(),
+  decorationEventCases: decorationEventCases(),
+  decorationEditingCases: decorationEditingCases(),
+  decorationRangeQueryCases: decorationRangeQueryCases(),
+  decorationHoverCases: decorationHoverCases(),
+  decorationInjectedCases: decorationInjectedCases(),
+  decorationRangeClampCases: decorationRangeClampCases(),
+  decorationCollapseOnReplaceCase: decorationCollapseOnReplaceCase(),
 };
 
 const outPath = path.join(HERE, 'upstream_text_model_reference.json');
 fs.writeFileSync(outPath, JSON.stringify(out, null, 1));
 console.log(`Wrote ${outPath}`);
 console.log(
-  `valueCases=${out.valueCases.length} validatePosition=${out.validatePositionCases.cases.length} validateRange=${out.validateRangeCases.cases.length} modifyPosition=${out.modifyPositionCases.length} normalizeIndentation=${out.normalizeIndentationCases.length} rtl=${out.rtlCases.length} setValue=${out.setValueCases.length} snapshot=${out.snapshotCases.length} findMatches=${out.findMatchesCases.length} findNextPrev=${out.findNextPrevCases.length}`
+  `valueCases=${out.valueCases.length} validatePosition=${out.validatePositionCases.cases.length} validateRange=${out.validateRangeCases.cases.length} modifyPosition=${out.modifyPositionCases.length} normalizeIndentation=${out.normalizeIndentationCases.length} rtl=${out.rtlCases.length} setValue=${out.setValueCases.length} snapshot=${out.snapshotCases.length} findMatches=${out.findMatchesCases.length} findNextPrev=${out.findNextPrevCases.length} eolSwitch=${out.eolSwitchCases.length} eolUndoRedo=${out.eolUndoRedoCases.length} optionCreation=${out.optionCreationCases.length} optionUpdate=${out.optionUpdateCases.length} detectIndentationMethod=${out.detectIndentationMethodCases.length} guessIndentation=${out.guessIndentationCases.length} decorationEditing=${out.decorationEditingCases.length}`
 );
 fs.rmSync(shimPath, { force: true });

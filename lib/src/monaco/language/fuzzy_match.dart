@@ -55,6 +55,34 @@ int? fuzzyMatchScore(String pattern, String candidate) {
   return score - (c.length ~/ 16);
 }
 
+/// Subsequence score for editor quick-open filters (`scoreFuzzy2`), without the
+/// word-start restriction of [fuzzyMatchScore]: Go to Symbol / Go to Line style
+/// pickers match substrings anywhere (`oo` matches `foo`). Higher is better;
+/// an empty pattern matches with score 0.
+int? quickOutlineMatchScore(String pattern, String candidate) {
+  if (pattern.isEmpty) return 0;
+  final String p = pattern.toLowerCase();
+  final String c = candidate.toLowerCase();
+  int pi = 0;
+  int score = 0;
+  int lastMatch = -2;
+  for (int i = 0; i < c.length && pi < p.length; i++) {
+    if (c.codeUnitAt(i) != p.codeUnitAt(pi)) continue;
+    score += 1;
+    if (i == 0) score += 12;
+    if (i == lastMatch + 1) score += 6;
+    if (_isWordBoundary(candidate, i)) score += 4;
+    // Matching a separator/word boundary earlier is preferred over matching
+    // in the middle of a word.
+    if (pi == 0 && !_isWordBoundary(candidate, i)) score -= 2;
+    lastMatch = i;
+    pi++;
+  }
+  if (pi < p.length) return null;
+  // Prefer shorter candidates when the match quality is equal.
+  return score - (c.length ~/ 16);
+}
+
 /// Character indices of [candidate] matched by [pattern] (for highlighting).
 List<int> fuzzyMatchIndices(String pattern, String candidate) {
   if (pattern.isEmpty) return const <int>[];

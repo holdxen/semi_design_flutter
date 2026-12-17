@@ -499,6 +499,9 @@ void main() {
       ],
     );
 
+    // The aligned preview embeds `SemiDiffEditor`; keep the host above the
+    // default 900px inline breakpoint so it renders side by side (two bands).
+    await useTallDiffSurface(tester);
     await tester.pumpWidget(
       _host(
         EditableDiffEditor(
@@ -507,6 +510,7 @@ void main() {
           hideUnchangedRegions: true,
           symbolProvider: provider,
         ),
+        width: 1000,
       ),
     );
     await tester.pump();
