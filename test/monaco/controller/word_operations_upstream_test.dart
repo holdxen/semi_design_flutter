@@ -498,12 +498,11 @@ void main() {
         text,
         initialPosition: const Position(1, 1),
         command: 'deleteWordStartRight',
-        record: (MonacoEditorController controller) {
-          final int deleted =
-              deserializePipePositions(expected).$1.length -
-              controller.value.length;
-          return controller.model.getPositionAt(deleted);
-        },
+        // Upstream records `new Position(1, text.length - value.length + 1)`:
+        // for a right delete the remaining text is a suffix of the original,
+        // so the recorded stop is expressed in original coordinates.
+        record: (MonacoEditorController controller) =>
+            Position(1, text.length - controller.value.length + 1),
       );
       expect(serializePipePositions(text, stops), expected);
     });
@@ -532,12 +531,11 @@ void main() {
         text,
         initialPosition: const Position(1, 1),
         command: 'deleteWordEndRight',
-        record: (MonacoEditorController controller) {
-          final int deleted =
-              deserializePipePositions(expected).$1.length -
-              controller.value.length;
-          return controller.model.getPositionAt(deleted);
-        },
+        // Upstream records `new Position(1, text.length - value.length + 1)`:
+        // for a right delete the remaining text is a suffix of the original,
+        // so the recorded stop is expressed in original coordinates.
+        record: (MonacoEditorController controller) =>
+            Position(1, text.length - controller.value.length + 1),
       );
       expect(serializePipePositions(text, stops), expected);
     });

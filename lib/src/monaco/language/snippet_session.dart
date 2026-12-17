@@ -158,7 +158,7 @@ class SnippetSession {
         'snippet-stop-$index-$occurrence',
         _rangeFromOffsets(controller, selectionStart + stop.start,
             selectionStart + stop.end),
-        TrackedRangeStickiness.alwaysGrowsWhenTypingAtEdges,
+        TrackedRangeStickiness.neverGrowsWhenTypingAtEdges,
       );
       _groups.putIfAbsent(index, () => <_SnippetOccurrence>[]).add(
         _SnippetOccurrence(
@@ -300,6 +300,26 @@ class SnippetSession {
           range.endColumn,
         ),
       );
+    }
+    // Upstream switches decoration stickiness: only the active tab stop grows
+    // when typing at its edges (`OneSnippet._decor.active`), while the final
+    // tab stop and every inactive placeholder use
+    // `NeverGrowsWhenTypingAtEdges` (`.activeFinal` / `.inactive*`).
+    for (final MapEntry<int, List<_SnippetOccurrence>> group in _groups.entries) {
+      final bool isActive = group.key == index && group.key != 0;
+      for (final _SnippetOccurrence occurrence in group.value) {
+        final String? id = occurrence.trackedId;
+        if (id == null) continue;
+        final Range? range = controller.model.getTrackedRange(id);
+        if (range == null) continue;
+        controller.model.setTrackedRange(
+          id,
+          range,
+          isActive
+              ? TrackedRangeStickiness.alwaysGrowsWhenTypingAtEdges
+              : TrackedRangeStickiness.neverGrowsWhenTypingAtEdges,
+        );
+      }
     }
     if (selections.isNotEmpty) controller.setSelections(selections);
   }

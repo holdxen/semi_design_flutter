@@ -491,4 +491,53 @@ void main() {
       layout.dispose();
     });
   });
+
+  group('shouldRenderOldRevertArrows (diffEditorOptions.ts)', () {
+    test('renderMarginRevertIcon && renderSideBySide && !readOnly && '
+        '!renderGutterMenu', () {
+      final DiffEditorOptions defaults = DiffEditorOptions();
+      // Default renderGutterMenu is true, so the old arrows stay off.
+      expect(
+        defaults.shouldRenderOldRevertArrows(
+          renderSideBySide: true,
+          readOnly: false,
+        ),
+        isFalse,
+      );
+      // renderGutterMenu off + side by side + writable -> arrows.
+      expect(
+        DiffEditorOptions(renderGutterMenu: false).shouldRenderOldRevertArrows(
+          renderSideBySide: true,
+          readOnly: false,
+        ),
+        isTrue,
+      );
+      // renderMarginRevertIcon off hides them.
+      expect(
+        DiffEditorOptions(
+          renderMarginRevertIcon: false,
+          renderGutterMenu: false,
+        ).shouldRenderOldRevertArrows(
+          renderSideBySide: true,
+          readOnly: false,
+        ),
+        isFalse,
+      );
+      // Inline layout or a read-only editor hides them.
+      expect(
+        DiffEditorOptions(renderGutterMenu: false).shouldRenderOldRevertArrows(
+          renderSideBySide: false,
+          readOnly: false,
+        ),
+        isFalse,
+      );
+      expect(
+        DiffEditorOptions(renderGutterMenu: false).shouldRenderOldRevertArrows(
+          renderSideBySide: true,
+          readOnly: true,
+        ),
+        isFalse,
+      );
+    });
+  });
 }

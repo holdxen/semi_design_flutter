@@ -282,5 +282,36 @@ void main() {
       // The hunk navigation stays available (only the revert icons are gated).
       expect(find.text('差异 1/1'), findsOneWidget);
     });
+
+    testWidgets('a read-only modified editor hides the revert controls '
+        '(upstream !readOnly term)', (WidgetTester tester) async {
+      final ({MonacoEditorController original, MonacoEditorController modified})
+      c = _controllers();
+      addTearDown(c.original.dispose);
+      addTearDown(c.modified.dispose);
+      c.modified.options = MonacoEditorOptions(readOnly: true);
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: SizedBox(
+            width: 1200,
+            height: 400,
+            child: EditableDiffEditor(
+              originalController: c.original,
+              modifiedController: c.modified,
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('editable-diff-inline-modified-0')),
+        findsNothing,
+      );
+      expect(
+        find.byKey(const ValueKey<String>('editable-diff-inline-original-0')),
+        findsNothing,
+      );
+    });
   });
 }

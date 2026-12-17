@@ -139,20 +139,81 @@ int lastNonWhitespaceIndex(String str) {
   return -1;
 }
 
+/// Bidi "R"/"AL" code-point ranges, generated from upstream
+/// `makeContainsRtl()` in `src/vs/base/common/strings.ts`
+/// (https://github.com/alexdima/unicode-utils/blob/main/rtl-test.js).
+const List<List<int>> _rtlRanges = <List<int>>[
+  <int>[0x5BE, 0x5BE],
+  <int>[0x5C0, 0x5C0],
+  <int>[0x5C3, 0x5C3],
+  <int>[0x5C6, 0x5C6],
+  <int>[0x5D0, 0x5F4],
+  <int>[0x608, 0x608],
+  <int>[0x60B, 0x60B],
+  <int>[0x60D, 0x60D],
+  <int>[0x61B, 0x64A],
+  <int>[0x66D, 0x66F],
+  <int>[0x671, 0x6D5],
+  <int>[0x6E5, 0x6E6],
+  <int>[0x6EE, 0x6EF],
+  <int>[0x6FA, 0x710],
+  <int>[0x712, 0x72F],
+  <int>[0x74D, 0x7A5],
+  <int>[0x7B1, 0x7EA],
+  <int>[0x7F4, 0x7F5],
+  <int>[0x7FA, 0x7FA],
+  <int>[0x7FE, 0x815],
+  <int>[0x81A, 0x81A],
+  <int>[0x824, 0x824],
+  <int>[0x828, 0x828],
+  <int>[0x830, 0x858],
+  <int>[0x85E, 0x88E],
+  <int>[0x8A0, 0x8C9],
+  <int>[0x200F, 0x200F],
+  <int>[0xFB1D, 0xFB1D],
+  <int>[0xFB1F, 0xFB28],
+  <int>[0xFB2A, 0xFD3D],
+  <int>[0xFD50, 0xFDC7],
+  <int>[0xFDF0, 0xFDFC],
+  <int>[0xFE70, 0xFEFC],
+  <int>[0x10800, 0x1091B],
+  <int>[0x10920, 0x10A00],
+  <int>[0x10A10, 0x10A35],
+  <int>[0x10A40, 0x10AE4],
+  <int>[0x10AEB, 0x10B35],
+  <int>[0x10B40, 0x10D23],
+  <int>[0x10E80, 0x10EA9],
+  <int>[0x10EAD, 0x10F45],
+  <int>[0x10F51, 0x10F81],
+  <int>[0x10F86, 0x10FF6],
+  <int>[0x1E800, 0x1E8CF],
+  <int>[0x1E900, 0x1E943],
+  <int>[0x1E94B, 0x1EEBB],
+];
+
+bool _isRtlCodePoint(int codePoint) {
+  if (codePoint >= 1289 && codePoint <= 0x1EEBB) {
+    // Quick reject for the vast majority of characters (ASCII included).
+  }
+  for (final List<int> range in _rtlRanges) {
+    if (codePoint >= range[0] && codePoint <= range[1]) return true;
+    if (codePoint < range[0]) return false;
+  }
+  return false;
+}
+
 /// 1:1: `strings.containsRTL` — true if any bidi-RTL character is present.
 bool containsRTL(String str) {
   for (int i = 0; i < str.length; i++) {
-    if (_isBasicASCII(str.codeUnitAt(i))) continue;
-    final bool isRtl =
-        _inRange(str.codeUnitAt(i), 0x0590, 0x05FF) || // Hebrew
-        _inRange(str.codeUnitAt(i), 0x0600, 0x06FF) || // Arabic
-        _inRange(str.codeUnitAt(i), 0x0750, 0x077F) ||
-        _inRange(str.codeUnitAt(i), 0x08A0, 0x08FF) ||
-        _inRange(str.codeUnitAt(i), 0xFB50, 0xFDFF) ||
-        _inRange(str.codeUnitAt(i), 0xFE70, 0xFEFF) ||
-        _inRange(str.codeUnitAt(i), 0x10800, 0x10FFF) ||
-        _inRange(str.codeUnitAt(i), 0x1E800, 0x1EFFF);
-    if (isRtl) return true;
+    int codePoint = str.codeUnitAt(i);
+    if (codePoint >= 0xD800 && codePoint <= 0xDBFF && i + 1 < str.length) {
+      final int low = str.codeUnitAt(i + 1);
+      if (low >= 0xDC00 && low <= 0xDFFF) {
+        codePoint = 0x10000 + ((codePoint - 0xD800) << 10) + (low - 0xDC00);
+        i++;
+      }
+    }
+    if (_isRtlCodePoint(codePoint)) return true;
   }
   return false;
 }
@@ -173,17 +234,20 @@ const String utf8BomCharacter = '\uFEFF';
 bool startsWithUTF8BOM(String str) =>
     str.isNotEmpty && str.codeUnitAt(0) == 0xFEFF;
 
-bool _isBasicASCII(int code) => code >= 0 && code <= 127;
-
-bool _inRange(int value, int min, int max) => value >= min && value <= max;
-
 /// 1:1: `strings.getLeadingWhitespace` — the run of spaces/tabs at the start.
-String getLeadingWhitespace(String str, [int start = 0]) {
-  int i = start;
-  while (i < str.length) {
+///
+/// `start` is clamped into the string (upstream relies on JS
+/// `String.prototype.substring`, which clamps out-of-range indices).
+String getLeadingWhitespace(String str, [int start = 0, int? end]) {
+  int i = start < 0 ? 0 : (start > str.length ? str.length : start);
+  final int limit = end == null
+      ? str.length
+      : (end < i ? i : (end > str.length ? str.length : end));
+  final int from = i;
+  while (i < limit) {
     final int code = str.codeUnitAt(i);
     if (code != 0x20 && code != 0x09) break;
     i++;
   }
-  return str.substring(start, i);
+  return str.substring(from, i);
 }

@@ -310,6 +310,22 @@ class DiffEditorOptions {
   /// `diffEditor.onlyShowAccessibleDiffViewer` (default `false`).
   final bool onlyShowAccessibleDiffViewer;
 
+  /// 1:1: `DiffEditorOptions.shouldRenderOldRevertArrows`
+  /// (`diffEditorOptions.ts`):
+  ///
+  /// ```ts
+  /// renderMarginRevertIcon && renderSideBySide && !readOnly && !renderGutterMenu
+  /// ```
+  ///
+  /// The two layout/editor terms are passed in because the port keeps
+  /// `renderSideBySide` on [DiffEditorLayoutController] and `readOnly` on the
+  /// inner editors, like upstream.
+  bool shouldRenderOldRevertArrows({
+    required bool renderSideBySide,
+    required bool readOnly,
+  }) =>
+      renderMarginRevertIcon && renderSideBySide && !readOnly && !renderGutterMenu;
+
   /// `diffEditor.renderSideBySideInlineBreakpoint` (default `900`).
   final int renderSideBySideInlineBreakpoint;
 

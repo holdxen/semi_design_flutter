@@ -118,9 +118,11 @@ class EditableDiffEditor extends StatefulWidget {
   /// = `renderMarginRevertIcon && renderSideBySide && !readOnly && !renderGutterMenu`).
   /// The port has no glyph-margin *widget* lane, so this option gates the
   /// existing inline `→` / `←` hunk revert controls instead: `false` hides
-  /// every per-hunk control in both panes. Because there is no workbench menu
-  /// service, the `renderGutterMenu` term of upstream's derivation is not
-  /// applied (documented gap: `renderGutterMenu` itself is unimplemented).
+  /// every per-hunk control in both panes, and a read-only modified editor
+  /// hides them like upstream's `!readOnly` term. `renderSideBySide` is always
+  /// true for this widget (the inline mode is a separate preview), and the
+  /// `renderGutterMenu` term is treated as false because no gutter menu is
+  /// rendered (documented gap: `renderGutterMenu` is unimplemented).
   final bool renderMarginRevertIcon;
 
   /// Collapse unchanged line runs in both panes
@@ -1723,7 +1725,7 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
     required bool originalSide,
     required SemiDiffTheme diffTheme,
   }) {
-    if (!widget.renderMarginRevertIcon) {
+    if (!widget.renderMarginRevertIcon || widget.modifiedController.readOnly) {
       return const <MonacoContentWidget>[];
     }
     final List<MonacoContentWidget> result = <MonacoContentWidget>[];
