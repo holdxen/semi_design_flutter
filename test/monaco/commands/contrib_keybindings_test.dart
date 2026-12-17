@@ -275,12 +275,16 @@ void main() {
         linux,
         windows,
       ]) {
+        // Upstream binds Ctrl+Alt+Backspace to `editor.action.removeBrackets`
+        // on every platform (`contrib/bracketMatching`), so on Linux/Windows
+        // that chord must not resolve to a deleteWordPart* command. Upstream
+        // deleteWordPart* rules are macOS-only.
         expect(
           resolver.resolve(
             chord(EditorKey.backspace, ctrl: true, alt: true),
             context(),
           ),
-          isNull,
+          isNot('deleteWordPartLeft'),
         );
         expect(
           resolver.resolve(

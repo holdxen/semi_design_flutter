@@ -96,7 +96,7 @@ behaviour is wired.
 | 86 | `linkedEditing` | implemented | test/monaco/controller/linked_editing_test.dart / test/monaco/editor_view/linked_editing_test.dart；已接入 controller linkedEditing 会话（进入/镜像同步/wordPattern/强制启动一次高亮/取消/只读与语言切换）、SemiCodeEditor 装饰渲染与 CtrlCmd+Shift+F2 键位、editorHasRenameProvider 上下文键及 provider registry 变更刷新；option 切换即时重初始化。 |
 | 87 | `links` | implemented | test/monaco/parity/options_registry_test.dart（默认值/值域）； |
 | 88 | `markdownImages` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
-| 89 | `matchBrackets` | partial | options_behavior_test.dart（matchBrackets: never）；never and always are wired; near does not yet match upstream semantics. |
+| 89 | `matchBrackets` | implemented | test/monaco/editor_view/bracket_matcher_upstream_test.dart（never/near/always highlight semantics）+ options_behavior_test.dart； |
 | 90 | `minimap` | partial | test/monaco/parity/options_registry_test.dart（默认值/值域）；enabled, width and scroll-window interaction are wired; sectionHeaders 查找与 MinimapPainter 绘制已实现（SemiCodeEditor 尚未传参接线）；character rendering and many minimap sub-options remain incomplete. |
 | 91 | `mouseStyle` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 92 | `mouseWheelScrollSensitivity` | implemented | test/monaco/parity/options_registry_test.dart（默认值/值域）； |

@@ -872,14 +872,13 @@
       "key": "matchBrackets",
       "type": "string",
       "default": "always",
-      "status": "partial",
+      "status": "implemented",
       "enumValues": [
         "always",
         "never",
         "near"
       ],
-      "note": "never and always are wired; near does not yet match upstream semantics.",
-      "coveredBy": "options_behavior_test.dart（matchBrackets: never）"
+      "coveredBy": "test/monaco/editor_view/bracket_matcher_upstream_test.dart（never/near/always highlight semantics）+ options_behavior_test.dart"
     },
     {
       "key": "minimap",

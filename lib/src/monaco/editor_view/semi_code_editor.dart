@@ -31,6 +31,7 @@ import 'package:flutter/services.dart'
         KeyUpEvent,
         LogicalKeyboardKey;
 import 'package:flutter/semantics.dart' show SemanticsService;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/widgets.dart';
 
 import '../commands/command_catalog.dart';
@@ -41,6 +42,7 @@ import '../commands/keybinding_label.dart';
 import '../codicon/codicon_widget.dart';
 import '../controller/cursor_movement.dart';
 import '../controller/editor_options.dart';
+import '../controller/editor_zoom.dart';
 import '../controller/floating_menu.dart';
 import '../controller/goto_line.dart';
 import '../controller/inline_progress.dart';
@@ -1784,6 +1786,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     unawaited(_controller.refreshWordHighlights());
     _monaco.keybindingRevision.addListener(_onGlobalKeybindingsChanged);
     MonacoThemes.current.addListener(_onGlobalThemeChanged);
+    EditorZoom.instance.onDidChangeZoomLevel.addListener(_onEditorZoomChanged);
     _focus.addListener(_onFocusChanged);
     _scroll.addListener(_onScrollForHover);
     _scroll.addListener(_onScrollForCodeLens);
@@ -2502,13 +2505,21 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _mergedViewZones.dispose();
     // The word highlighter is a view contribution upstream: disposing the
     // editor drops its decorations even when the controller is host-owned.
-    _controller.stopWordHighlighting();
-    // Same for linked editing (`LinkedEditingContribution.dispose` clears the
-    // ranges): disposing the widget ends a session on a host-owned controller.
-    _controller.stopLinkedEditing();
-    // `InspectTokensController.dispose` stops the widget: a host-owned
-    // controller must not keep the inspector open after its editor is gone.
-    _controller.hideInspectTokens();
+    // Same for linked editing (`LinkedEditingContribution.dispose`) and
+    // `InspectTokensController.dispose`. These calls emit controller events;
+    // when the widget tree is locked (the editor is being disposed during a
+    // build/finalize pass) a still-mounted editor sharing this controller
+    // would call `setState` too early, so defer the cleanup to the next frame
+    // in that case.
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      final MonacoEditorController controller = _controller;
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        _disposeSharedViewContributions(controller);
+      });
+    } else {
+      _disposeSharedViewContributions(_controller);
+    }
     for (final String id in _registeredViewCommandIds) {
       _controller.unregisterCommand(id);
     }
@@ -2516,6 +2527,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _monaco.detachEditor(_controller);
     _monaco.keybindingRevision.removeListener(_onGlobalKeybindingsChanged);
     MonacoThemes.current.removeListener(_onGlobalThemeChanged);
+    EditorZoom.instance.onDidChangeZoomLevel
+        .removeListener(_onEditorZoomChanged);
     _focus.removeListener(_onFocusChanged);
     _controller.attachViewModel(null);
     _controller.attachCursorHistoryScroll();
@@ -2524,6 +2537,16 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _ownedFocus?.dispose();
     _ownedScroll?.dispose();
     super.dispose();
+  }
+
+  /// Clears the view contributions a host-owned controller outlives
+  /// (`contrib/wordHighlighter`, `contrib/linkedEditing`,
+  /// `contrib/inspectTokens`). Shared by [dispose]; runs after the current
+  /// frame when the widget tree was locked during disposal.
+  void _disposeSharedViewContributions(MonacoEditorController controller) {
+    controller.stopWordHighlighting();
+    controller.stopLinkedEditing();
+    controller.hideInspectTokens();
   }
 
   EditorCursorStyle _editorCursorStyle(MonacoCursorStyle style) {
@@ -2562,7 +2585,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
 
   void _measureMetrics() {
     final MonacoEditorOptions options = _options;
-    final double zoomMultiplier = 1 + options.zoomLevel * 0.1;
+    final double zoomMultiplier =
+        EditorZoom.effectiveZoomMultiplier(options.zoomLevel);
     final double effectiveFontSize = options.fontSize * zoomMultiplier;
     final ({String family, List<String> fallback}) resolved =
         resolveMonacoFontFamily(options.fontFamily);
@@ -2829,6 +2853,14 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         Selection(start.lineNumber, start.column, end.lineNumber, end.column),
       ]);
     }
+  }
+
+  /// Upstream's `EditorZoom.onDidChangeZoomLevel` makes every editor recompute
+  /// its font info, so `contrib/fontZoom` reaches all mounted editors.
+  void _onEditorZoomChanged() {
+    if (!mounted) return;
+    _measureMetrics();
+    setState(() {});
   }
 
   void _onGlobalThemeChanged() {

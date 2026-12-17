@@ -49,6 +49,7 @@ import 'caret_operations.dart';
 import 'cursor_collection.dart';
 import 'cursor_movement.dart';
 import 'editor_options.dart';
+import 'editor_zoom.dart';
 import 'in_place_replace.dart';
 import 'read_only_message.dart';
 import 'insert_final_new_line.dart';
@@ -2783,6 +2784,27 @@ class _MonacoEditorController implements MonacoEditorController {
     _register(
       'editor.action.jumpToBracket',
       (Object? _) => _jumpToBracket(),
+      allowReadOnly: true,
+    );
+    // `contrib/fontZoom/browser/fontZoom.ts`: the three actions mutate the
+    // global `EditorZoom` level, so they apply to every mounted editor.
+    // Upstream has no precondition and no keybinding, so they stay available
+    // on read-only models.
+    _register(
+      'editor.action.fontZoomIn',
+      (Object? _) => EditorZoom.instance
+          .setZoomLevel(EditorZoom.instance.zoomLevel + 1),
+      allowReadOnly: true,
+    );
+    _register(
+      'editor.action.fontZoomOut',
+      (Object? _) => EditorZoom.instance
+          .setZoomLevel(EditorZoom.instance.zoomLevel - 1),
+      allowReadOnly: true,
+    );
+    _register(
+      'editor.action.fontZoomReset',
+      (Object? _) => EditorZoom.instance.setZoomLevel(0),
       allowReadOnly: true,
     );
     // `contrib/bracketMatching/browser/bracketMatching.ts`: Select to Bracket

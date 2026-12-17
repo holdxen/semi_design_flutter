@@ -109,6 +109,7 @@ void main() {
       'renderLineHighlight',
       'wordWrap',
       'fontSize',
+      'matchBrackets',
     ]) {
       expect(implemented, contains(key), reason: key);
     }
@@ -122,7 +123,6 @@ void main() {
       'find',
       'inlayHints',
       'lineNumbers',
-      'matchBrackets',
       'minimap',
       'quickSuggestions',
       'rulers',

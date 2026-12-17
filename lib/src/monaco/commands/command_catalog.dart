@@ -590,6 +590,28 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
       aliases: <String>['Go to Bracket', 'Jump to Bracket', 'Matching Bracket'],
     ),
     _d(
+      'editor.action.fontZoomIn',
+      '增大编辑器字体',
+      _edit,
+      aliases: <String>['Increase Editor Font Size', 'Font Zoom In', 'Zoom In'],
+    ),
+    _d(
+      'editor.action.fontZoomOut',
+      '减小编辑器字体',
+      _edit,
+      aliases: <String>[
+        'Decrease Editor Font Size',
+        'Font Zoom Out',
+        'Zoom Out',
+      ],
+    ),
+    _d(
+      'editor.action.fontZoomReset',
+      '重置编辑器字体',
+      _edit,
+      aliases: <String>['Reset Editor Font Size', 'Font Zoom Reset', 'Zoom Reset'],
+    ),
+    _d(
       'editor.action.selectToBracket',
       '选择到括号',
       _selection,
