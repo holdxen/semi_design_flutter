@@ -13,6 +13,22 @@
 // Monaco places the collapsed-region overlay inside the editor and the editor's
 // scrollbars above it, so the thumb is never hidden by a band. The pane keeps that
 // order instead of drawing one band spanning both panes at the diff-editor level.
+//
+// Inline deleted code: the inline display document materialises the
+// deleted-code rows as ordinary text rows, so
+//   * `components/diffEditorViewZones/inlineDiffDeletedCodeMargin.ts`'s margin
+//     equivalent is the unified gutter, which numbers those rows with the
+//     **original** line number and paints the `−` indicator
+//     (`UnifiedDiffRender.lineNumbers`), and
+//     `hideOriginalLineNumbers` zeroes those numbers like the upstream option;
+//   * `components/diffEditorViewZones/copySelection.ts`'s DOM copy handler only
+//     exists upstream because the deleted code lives in a view-zone DOM node
+//     instead of the model; here the deleted row is ordinary text of the
+//     display document carrying the original line, so no copy handler has to
+//     remap DOM positions. The inline pane is a `MonacoEditorView` without a
+//     controller, though, so its clipboard command is not wired today: `copy`
+//     on the deleted rows is only available with a host-side controller, which
+//     is the same gap as the real-inner-editor inline migration.
 
 import 'dart:math' as math;
 

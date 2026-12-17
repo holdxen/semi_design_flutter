@@ -506,10 +506,9 @@ void main() {
       );
       // renderGutterMenu off + side by side + writable -> arrows.
       expect(
-        DiffEditorOptions(renderGutterMenu: false).shouldRenderOldRevertArrows(
-          renderSideBySide: true,
-          readOnly: false,
-        ),
+        DiffEditorOptions(
+          renderGutterMenu: false,
+        ).shouldRenderOldRevertArrows(renderSideBySide: true, readOnly: false),
         isTrue,
       );
       // renderMarginRevertIcon off hides them.
@@ -517,25 +516,20 @@ void main() {
         DiffEditorOptions(
           renderMarginRevertIcon: false,
           renderGutterMenu: false,
-        ).shouldRenderOldRevertArrows(
-          renderSideBySide: true,
-          readOnly: false,
-        ),
+        ).shouldRenderOldRevertArrows(renderSideBySide: true, readOnly: false),
         isFalse,
       );
       // Inline layout or a read-only editor hides them.
       expect(
-        DiffEditorOptions(renderGutterMenu: false).shouldRenderOldRevertArrows(
-          renderSideBySide: false,
-          readOnly: false,
-        ),
+        DiffEditorOptions(
+          renderGutterMenu: false,
+        ).shouldRenderOldRevertArrows(renderSideBySide: false, readOnly: false),
         isFalse,
       );
       expect(
-        DiffEditorOptions(renderGutterMenu: false).shouldRenderOldRevertArrows(
-          renderSideBySide: true,
-          readOnly: true,
-        ),
+        DiffEditorOptions(
+          renderGutterMenu: false,
+        ).shouldRenderOldRevertArrows(renderSideBySide: true, readOnly: true),
         isFalse,
       );
     });

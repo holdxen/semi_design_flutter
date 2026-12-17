@@ -2066,6 +2066,15 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         // them — `shouldRenderOldRevertArrows = renderMarginRevertIcon &&
         // renderSideBySide && !readOnly && !renderGutterMenu`, while
         // `renderGutterMenu` creates the 35 px split gutter instead.
+        //
+        // Geometry deviation: upstream shrinks the *original* pane by the gutter
+        // width (`originalWidth = sashLeft - gutterWidth`, the gutter then sits
+        // immediately left of the modified editor). The port reserves the same
+        // 35 px inside the modified pane's own row instead (`DiffEditorPane`
+        // builds `[split gutter][glyph margin][line numbers][text]`), so the
+        // original pane keeps its width and the modified editor's content is
+        // 35 px narrower. The gutter still sits between the panes and the
+        // toolbars use the modified pane's real `ViewLayout` for their rows.
         final bool modifiedWritable = !modifiedController.readOnly;
         final bool showOldRevertArrows =
             widget.renderMarginRevertIcon &&

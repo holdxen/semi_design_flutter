@@ -17,9 +17,6 @@ import 'package:semi_design_flutter/semi_design_flutter.dart';
 import 'package:semi_design_flutter/src/monaco/diff/editor/diff_revert.dart';
 import 'package:semi_design_flutter/src/monaco/diff/editor/diff_revert_feature.dart';
 import 'package:semi_design_flutter/src/monaco/diff/editor/diff_text.dart';
-import 'package:semi_design_flutter/src/monaco/diff/editor/diff_view_model.dart';
-import 'package:semi_design_flutter/src/monaco/diff/line_range.dart';
-import 'package:semi_design_flutter/src/monaco/diff/range_mapping.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
 
 void main() {

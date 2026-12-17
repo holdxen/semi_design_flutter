@@ -129,8 +129,9 @@ void main() {
         modifiedLines: modified,
         diffAlgorithm: DiffAlgorithm.legacy,
       );
-      final List<DetailedLineRangeMapping> expected =
-          run(LegacyLinesDiffComputer()).changes;
+      final List<DetailedLineRangeMapping> expected = run(
+        LegacyLinesDiffComputer(),
+      ).changes;
       expect(model.changes.length, expected.length);
       for (int i = 0; i < expected.length; i++) {
         expect(
@@ -151,8 +152,9 @@ void main() {
         modifiedLines: modified,
         diffAlgorithm: DiffAlgorithm.advanced,
       );
-      final List<DetailedLineRangeMapping> expected =
-          run(DefaultLinesDiffComputer()).changes;
+      final List<DetailedLineRangeMapping> expected = run(
+        DefaultLinesDiffComputer(),
+      ).changes;
       expect(model.changes.length, expected.length);
       for (int i = 0; i < expected.length; i++) {
         expect(

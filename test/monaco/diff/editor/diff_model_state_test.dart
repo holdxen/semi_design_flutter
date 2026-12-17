@@ -203,9 +203,7 @@ void main() {
         original: original,
         modified: modified,
         diffOptions: DiffEditorOptions(
-          hideUnchangedRegions: DiffHideUnchangedRegionsOptions(
-            enabled: true,
-          ),
+          hideUnchangedRegions: DiffHideUnchangedRegionsOptions(enabled: true),
         ),
       );
       addTearDown(diff.dispose);
@@ -255,9 +253,8 @@ void main() {
       await tester.pump();
     }
 
-    Finder bands(String side) => find.byKey(
-      ValueKey<String>('diff-unchanged-band-$side'),
-    );
+    Finder bands(String side) =>
+        find.byKey(ValueKey<String>('diff-unchanged-band-$side'));
 
     setUp(() {
       monaco = Monaco();
@@ -273,9 +270,7 @@ void main() {
         original: original,
         modified: modified,
         diffOptions: DiffEditorOptions(
-          hideUnchangedRegions: DiffHideUnchangedRegionsOptions(
-            enabled: true,
-          ),
+          hideUnchangedRegions: DiffHideUnchangedRegionsOptions(enabled: true),
         ),
       );
     });
@@ -322,8 +317,7 @@ void main() {
       expect(bands('original'), findsNothing);
       expect(bands('modified'), findsNothing);
 
-      final DiffEditorModelState? expanded =
-          diff.saveViewState().modelState;
+      final DiffEditorModelState? expanded = diff.saveViewState().modelState;
       expect(expanded, isNotNull);
       expect(expanded!.collapsedRegions, isEmpty);
     });

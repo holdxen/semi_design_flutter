@@ -80,31 +80,35 @@ void main() {
 
   SemiDiffTheme theme() => SemiDiffTheme.of(SemiCodeTheme.vs);
 
-  List<EditorDecoration> emptyRangeMarkers(List<EditorDecoration> all) =>
-      all.where((EditorDecoration d) => d.kind == EditorDecorationKind.anchor)
-          .toList();
+  List<EditorDecoration> emptyRangeMarkers(List<EditorDecoration> all) => all
+      .where((EditorDecoration d) => d.kind == EditorDecorationKind.anchor)
+      .toList();
 
   group('DiffModel.render empty-range decorations', () {
-    test('default (showEmptyDecorations: true) paints the removed-side bar', () {
-      final DiffRender render = model().render(
-        theme: theme(),
-        showEmptyDecorations: true,
-      );
-      final List<EditorDecoration> markers =
-          emptyRangeMarkers(render.originalDecorations);
-      expect(markers, hasLength(1));
-      // The bar sits at the change boundary (column 4 of display line 1).
-      expect(markers.single.range.startLineNumber, 1);
-      expect(markers.single.range.startColumn, 4);
-      expect(markers.single.range.isEmptyRange(), isTrue);
-      expect(markers.single.color, theme().removedText);
-      // The modified side's replacement range is not empty: normal char fill.
-      expect(
-        emptyRangeMarkers(render.modifiedDecorations),
-        isEmpty,
-        reason: 'the modified inner range 1:4-1:7 is not empty',
-      );
-    });
+    test(
+      'default (showEmptyDecorations: true) paints the removed-side bar',
+      () {
+        final DiffRender render = model().render(
+          theme: theme(),
+          showEmptyDecorations: true,
+        );
+        final List<EditorDecoration> markers = emptyRangeMarkers(
+          render.originalDecorations,
+        );
+        expect(markers, hasLength(1));
+        // The bar sits at the change boundary (column 4 of display line 1).
+        expect(markers.single.range.startLineNumber, 1);
+        expect(markers.single.range.startColumn, 4);
+        expect(markers.single.range.isEmptyRange(), isTrue);
+        expect(markers.single.color, theme().removedText);
+        // The modified side's replacement range is not empty: normal char fill.
+        expect(
+          emptyRangeMarkers(render.modifiedDecorations),
+          isEmpty,
+          reason: 'the modified inner range 1:4-1:7 is not empty',
+        );
+      },
+    );
 
     test('showEmptyDecorations: false suppresses the empty-range marker', () {
       final DiffRender render = model().render(
@@ -137,9 +141,9 @@ void main() {
   });
 
   group('SemiDiffEditor.showEmptyDecorations', () {
-    List<MonacoEditorView> views(WidgetTester tester) =>
-        tester.widgetList<MonacoEditorView>(find.byType(MonacoEditorView))
-            .toList();
+    List<MonacoEditorView> views(WidgetTester tester) => tester
+        .widgetList<MonacoEditorView>(find.byType(MonacoEditorView))
+        .toList();
 
     testWidgets('on by default: the original pane carries the empty marker', (
       WidgetTester tester,

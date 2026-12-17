@@ -42,7 +42,8 @@ DiffModel _model(List<String> original, List<String> modified) =>
     DiffModel.compute(originalLines: original, modifiedLines: modified);
 
 List<String> _lines(int count, {int? changedAt}) => <String>[
-  for (int i = 1; i <= count; i++) i == changedAt ? 'line $i changed' : 'line $i',
+  for (int i = 1; i <= count; i++)
+    i == changedAt ? 'line $i changed' : 'line $i',
 ];
 
 void main() {
@@ -188,7 +189,8 @@ void main() {
   });
 
   group('hidden areas and band zones (hideUnchangedRegionsFeature.ts)', () {
-    DiffModel collapsedFixture() => _model(_lines(40), _lines(40, changedAt: 40));
+    DiffModel collapsedFixture() =>
+        _model(_lines(40), _lines(40, changedAt: 40));
 
     ({DiffEditorProjection original, DiffEditorProjection modified}) buildFor({
       Set<int> expanded = const <int>{},
@@ -250,9 +252,7 @@ void main() {
         contextLineCount: 3,
         minimumLineCount: 3,
       ).single.id;
-      final projections = buildFor(
-        expanded: <int>{runId},
-      );
+      final projections = buildFor(expanded: <int>{runId});
       expect(projections.original.hiddenRanges, isEmpty);
       expect(projections.original.bands, isEmpty);
       expect(projections.modified.bands, isEmpty);
@@ -280,13 +280,10 @@ void main() {
     test('compact mode only collapses the inner unchanged regions', () {
       // Changes at lines 10 and 30 leave three unchanged runs; compact mode
       // keeps the first and the last visible.
-      final DiffModel model = _model(
-        _lines(40),
-        <String>[
-          for (int i = 1; i <= 40; i++)
-            (i == 10 || i == 30) ? 'line $i changed' : 'line $i',
-        ],
-      );
+      final DiffModel model = _model(_lines(40), <String>[
+        for (int i = 1; i <= 40; i++)
+          (i == 10 || i == 30) ? 'line $i changed' : 'line $i',
+      ]);
       final projections = buildDiffEditorSideProjections(
         model: model,
         theme: _theme,

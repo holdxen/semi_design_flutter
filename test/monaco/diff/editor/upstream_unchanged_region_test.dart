@@ -205,9 +205,7 @@ void main() {
       String contentAt(MonacoEditorView view, int viewRow) =>
           view.viewModel!.getLine(viewRow).content;
       expect(
-        <String>[
-          for (int row = 1; row <= 16; row++) contentAt(views[0], row),
-        ],
+        <String>[for (int row = 1; row <= 16; row++) contentAt(views[0], row)],
         <String>[
           'line 47',
           'line 48',

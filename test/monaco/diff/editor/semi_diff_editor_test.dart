@@ -598,7 +598,6 @@ void main() {
       );
       await tester.pump();
 
-
       await tester.tap(
         find.byKey(const ValueKey<String>('diff-reveal-above-original-1')),
       );

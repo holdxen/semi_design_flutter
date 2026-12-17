@@ -103,10 +103,7 @@ void main() {
   });
 
   group('splitViewDefaultRatio / enableSplitViewResizing', () {
-    Widget editor({
-      double ratio = 0.5,
-      bool resizing = true,
-    }) => Directionality(
+    Widget editor({double ratio = 0.5, bool resizing = true}) => Directionality(
       textDirection: TextDirection.ltr,
       child: SizedBox(
         width: 1200,
@@ -165,7 +162,9 @@ void main() {
         const Offset(120, 0),
       );
       await tester.pump();
-      final double after = tester.getSize(find.byType(DiffEditorPane).at(0)).width;
+      final double after = tester
+          .getSize(find.byType(DiffEditorPane).at(0))
+          .width;
       // The drag recognizer consumes the touch slop before reporting deltas.
       expect(after, greaterThan(before + 50));
       expect(after, lessThan(before + 130));

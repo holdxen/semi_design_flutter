@@ -117,8 +117,10 @@ void main() {
           computeMoves: false,
         ),
       );
-      final DiffComputationResult result =
-          DiffComputationResult.fromLinesDiff(diff, identical: false);
+      final DiffComputationResult result = DiffComputationResult.fromLinesDiff(
+        diff,
+        identical: false,
+      );
       expect(result.changes, hasLength(1));
       expect(result.changes2, same(diff.changes));
       expect(result.identical, isFalse);
@@ -181,7 +183,10 @@ void main() {
         true,
       );
       expect(
-        DiffComputationResult.fromLinesDiff(timedOut, identical: false).quitEarly,
+        DiffComputationResult.fromLinesDiff(
+          timedOut,
+          identical: false,
+        ).quitEarly,
         isTrue,
       );
     });

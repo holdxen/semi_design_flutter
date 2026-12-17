@@ -449,6 +449,7 @@ void main() {
             viewModel.getLine(row).modelLineNumber,
         ];
       }
+
       expect(modelLines('original'), <int>[1, 2, 3]);
       // The modified model has two lines; the removed line is padded by a
       // one-line alignment spacer view zone (`createFakeLinesDiv` upstream),
@@ -457,10 +458,14 @@ void main() {
       final List<MonacoEditorView> views = tester
           .widgetList<MonacoEditorView>(find.byType(MonacoEditorView))
           .toList();
-      expect(views[1].viewZoneController!.zones.single.kind,
-          ViewZoneKind.diffSpacer);
-      expect(views[1].viewZoneController!.zones.single.heightInPx,
-          views[1].metrics.lineHeight);
+      expect(
+        views[1].viewZoneController!.zones.single.kind,
+        ViewZoneKind.diffSpacer,
+      );
+      expect(
+        views[1].viewZoneController!.zones.single.heightInPx,
+        views[1].metrics.lineHeight,
+      );
       expect(tester.takeException(), isNull);
     });
   });

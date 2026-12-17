@@ -18,8 +18,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/monaco_editor.dart';
-import 'package:semi_design_flutter/src/monaco/diff/editor/diff_editor_api.dart'
-    show revertCommandId;
 import 'package:semi_design_flutter/src/monaco/editor_view/lib_text_metrics.dart'
     show clearFontMeasurementCache;
 

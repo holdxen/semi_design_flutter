@@ -20,7 +20,10 @@ int _projectedRows(WidgetTester tester, int pane) {
       .where((DiffBandZone zone) => zone.band.hiddenLineCount > 0)
       .length;
   final int spacerRows = widget.projection.spacers
-      .map((DiffSpacerZone zone) => (zone.heightPx / view.metrics.lineHeight).round())
+      .map(
+        (DiffSpacerZone zone) =>
+            (zone.heightPx / view.metrics.lineHeight).round(),
+      )
       .fold<int>(0, (int sum, int rows) => sum + rows);
   return (view.viewModel?.viewLineCount ?? view.document.getLineCount()) +
       bandRows +
@@ -699,9 +702,7 @@ void main() {
           .top;
       const int bandRowIndex = 33;
       final double bandTop = bandRowIndex * lineHeight;
-      await tester.pumpWidget(
-        build(paneTop + bandTop + lineHeight * 0.75),
-      );
+      await tester.pumpWidget(build(paneTop + bandTop + lineHeight * 0.75));
       await tester.pump();
 
       expect(scroll.scrollTop, 0);
@@ -799,40 +800,51 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('a per-widget source takes precedence over the global factory', (
-      WidgetTester tester,
-    ) async {
-      int calls = 0;
-      setBreadcrumbsSourceFactory((Document document, String languageId) {
-        calls++;
-        return DocumentSymbolBreadcrumbsSource(<DocumentSymbol>[
-          _symbol('method factory', startLine: 6, endLine: 28, kind: 'method'),
-        ]);
-      });
-      final DocumentSymbolBreadcrumbsSource explicit =
-          DocumentSymbolBreadcrumbsSource(<DocumentSymbol>[
-            _symbol('method explicit', startLine: 6, endLine: 28, kind: 'method'),
+    testWidgets(
+      'a per-widget source takes precedence over the global factory',
+      (WidgetTester tester) async {
+        int calls = 0;
+        setBreadcrumbsSourceFactory((Document document, String languageId) {
+          calls++;
+          return DocumentSymbolBreadcrumbsSource(<DocumentSymbol>[
+            _symbol(
+              'method factory',
+              startLine: 6,
+              endLine: 28,
+              kind: 'method',
+            ),
           ]);
+        });
+        final DocumentSymbolBreadcrumbsSource explicit =
+            DocumentSymbolBreadcrumbsSource(<DocumentSymbol>[
+              _symbol(
+                'method explicit',
+                startLine: 6,
+                endLine: 28,
+                kind: 'method',
+              ),
+            ]);
 
-      await tester.pumpWidget(
-        _host(
-          SemiDiffEditor(
-            originalText: _text(_original30()),
-            modifiedText: _text(_modified30()),
-            languageId: 'test',
-            hideUnchangedRegions: true,
-            breadcrumbsSource: explicit,
+        await tester.pumpWidget(
+          _host(
+            SemiDiffEditor(
+              originalText: _text(_original30()),
+              modifiedText: _text(_modified30()),
+              languageId: 'test',
+              hideUnchangedRegions: true,
+              breadcrumbsSource: explicit,
+            ),
           ),
-        ),
-      );
-      await tester.pump();
-      await tester.pump();
+        );
+        await tester.pump();
+        await tester.pump();
 
-      expect(calls, 0);
-      expect(find.text('method explicit'), findsNWidgets(2));
-      expect(find.text('method factory'), findsNothing);
-      expect(tester.takeException(), isNull);
-    });
+        expect(calls, 0);
+        expect(find.text('method explicit'), findsNWidgets(2));
+        expect(find.text('method factory'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets('registering the factory after mount refreshes the editor', (
       WidgetTester tester,
@@ -871,42 +883,52 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('a per-widget provider takes precedence over the global factory', (
-      WidgetTester tester,
-    ) async {
-      int factoryCalls = 0;
-      setBreadcrumbsSourceFactory((Document document, String languageId) {
-        factoryCalls++;
-        return DocumentSymbolBreadcrumbsSource(<DocumentSymbol>[
-          _symbol('method factory', startLine: 6, endLine: 28, kind: 'method'),
-        ]);
-      });
-      final _FakeSymbolProvider provider = _FakeSymbolProvider(
-        (Document document) => <DocumentSymbol>[
-          _symbol('method provider', startLine: 6, endLine: 28, kind: 'method'),
-        ],
-      );
+    testWidgets(
+      'a per-widget provider takes precedence over the global factory',
+      (WidgetTester tester) async {
+        int factoryCalls = 0;
+        setBreadcrumbsSourceFactory((Document document, String languageId) {
+          factoryCalls++;
+          return DocumentSymbolBreadcrumbsSource(<DocumentSymbol>[
+            _symbol(
+              'method factory',
+              startLine: 6,
+              endLine: 28,
+              kind: 'method',
+            ),
+          ]);
+        });
+        final _FakeSymbolProvider provider = _FakeSymbolProvider(
+          (Document document) => <DocumentSymbol>[
+            _symbol(
+              'method provider',
+              startLine: 6,
+              endLine: 28,
+              kind: 'method',
+            ),
+          ],
+        );
 
-      await tester.pumpWidget(
-        _host(
-          SemiDiffEditor(
-            originalText: _text(_original30()),
-            modifiedText: _text(_modified30()),
-            languageId: 'test',
-            hideUnchangedRegions: true,
-            symbolProvider: provider,
+        await tester.pumpWidget(
+          _host(
+            SemiDiffEditor(
+              originalText: _text(_original30()),
+              modifiedText: _text(_modified30()),
+              languageId: 'test',
+              hideUnchangedRegions: true,
+              symbolProvider: provider,
+            ),
           ),
-        ),
-      );
-      await tester.pump();
-      await tester.pump();
-      await tester.pump();
+        );
+        await tester.pump();
+        await tester.pump();
+        await tester.pump();
 
-      expect(factoryCalls, 0);
-      expect(find.text('method provider'), findsNWidgets(2));
-      expect(find.text('method factory'), findsNothing);
-      expect(tester.takeException(), isNull);
-    });
+        expect(factoryCalls, 0);
+        expect(find.text('method provider'), findsNWidgets(2));
+        expect(find.text('method factory'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
   });
-
 }

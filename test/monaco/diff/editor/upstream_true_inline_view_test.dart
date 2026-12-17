@@ -26,14 +26,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
-import 'package:semi_design_flutter/src/monaco/diff/editor/diff_editor_options.dart';
-import 'package:semi_design_flutter/src/monaco/diff/editor/diff_pane.dart';
 import 'package:semi_design_flutter/src/monaco/diff/editor/diff_true_inline.dart';
-import 'package:semi_design_flutter/src/monaco/diff/editor/diff_view_model.dart';
-import 'package:semi_design_flutter/src/monaco/diff/editor/semi_diff_editor.dart';
-import 'package:semi_design_flutter/src/monaco/diff/line_range.dart';
-import 'package:semi_design_flutter/src/monaco/diff/range_mapping.dart';
-import 'package:semi_design_flutter/src/monaco/editor_view/editor_decoration.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
 
 DetailedLineRangeMapping _mapping({
@@ -357,6 +350,41 @@ void main() {
         expect(secondRender.text, <String>['abc', 'deXf']);
       },
     );
+  });
+
+  group('inline deleted-code margin / copySelection', () {
+    test('deleted display rows carry the original text and line numbers', () {
+      // `inlineDiffDeletedCodeMargin.ts` shows the deleted lines' original line
+      // numbers and content in the inline view zone's margin; the port's inline
+      // display document renders the same deleted lines as ordinary rows whose
+      // text is the original line — so a copy handler would not have to remap
+      // DOM positions (upstream needs `copySelection.ts` only because its
+      // deleted code lives in a view-zone DOM node instead of the text model).
+      // The inline pane itself has no clipboard wired while it renders through
+      // `MonacoEditorView` without a controller; that belongs to the real
+      // inner-editor inline migration and is recorded as a remaining gap.
+      final DiffModel model = DiffModel.compute(
+        originalLines: <String>['a', 'b', 'c'],
+        modifiedLines: <String>['a', 'B', 'c'],
+      );
+      final UnifiedDiffRender render = model.renderUnified(
+        theme: SemiDiffTheme.light,
+      );
+      final int deletedRow = render.text.indexOf('b');
+      expect(deletedRow, 1);
+      // The deleted row's text is the original line and its gutter number is
+      // the original line number (2), like the inline deleted-code margin.
+      expect(render.text[deletedRow], 'b');
+      expect(render.lineNumbers[deletedRow], 2);
+      // `inlineViewHideOriginalLineNumbers` hides those numbers
+      // (`inlineViewHideOriginalLineNumbers = hideOriginalLineNumbers ||
+      // compactMode`).
+      final UnifiedDiffRender hidden = model.renderUnified(
+        theme: SemiDiffTheme.light,
+        hideOriginalLineNumbers: true,
+      );
+      expect(hidden.lineNumbers[deletedRow], 0);
+    });
   });
 
   group('SemiDiffEditor(useTrueInlineView)', () {

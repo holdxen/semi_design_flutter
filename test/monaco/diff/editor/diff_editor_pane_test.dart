@@ -84,9 +84,7 @@ void main() {
   ///
   /// Every call owns its controller/scroll state and disposes them at teardown,
   /// so a test can pump several panes and compare them.
-  Future<
-    ({MonacoEditorView view, EditorScrollState scroll, Finder band})
-  >
+  Future<({MonacoEditorView view, EditorScrollState scroll, Finder band})>
   pumpPane(
     WidgetTester tester, {
     required DiffModel model,
@@ -188,10 +186,7 @@ void main() {
   });
 
   testWidgets('applies model-space decorations', (WidgetTester tester) async {
-    final DiffModel model = _model(
-      <String>['x', 'y'],
-      <String>['x', 'n', 'y'],
-    );
+    final DiffModel model = _model(<String>['x', 'y'], <String>['x', 'n', 'y']);
     final p = _project(model);
     final modified = await pumpPane(
       tester,
