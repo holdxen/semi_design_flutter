@@ -180,6 +180,7 @@ class _SymbolCollector {
         kind: kind,
         range: range,
         selectionRange: selectionRange,
+        children: <CssDocumentSymbol>[],
       );
       while (parents.isNotEmpty &&
           !_rangeContains(parents.last.body, range)) {
