@@ -58,6 +58,7 @@ import 'dart:ui' show Color;
 import '../../editor_view/editor_decoration.dart';
 import '../../textbuffer/range.dart';
 import '../line_range.dart';
+import '../lines_diff_computer.dart' show MovedText;
 import '../range_mapping.dart';
 import 'diff_moved_blocks.dart';
 import 'diff_theme.dart';
@@ -206,6 +207,7 @@ class DiffEditorProjection {
     this.movedBlocks = const <MovedBlockPlaceholder>[],
     this.movedBlockZones = const <DiffMovedBlockZone>[],
     this.movedBlockDecorations = const <MovedBlockDecoration>[],
+    this.movedTextToCompare,
   });
 
   /// Alignment zones (`diagonal-fill` escape space) for the shorter side.
@@ -246,13 +248,23 @@ class DiffEditorProjection {
   /// `showMoves` is off.
   final List<MovedBlockDecoration> movedBlockDecorations;
 
+  /// The compare selection (`diffEditorViewModel.ts` `movedTextToCompare`) this
+  /// projection was built for, or `null`.
+  ///
+  /// When set, `diffEditorDecorations.ts` decorates **only** this move's
+  /// `changes` (see [buildDiffEditorSideProjections]); the pane also renders the
+  /// `Compare` action of every moved block as checked when it belongs to this
+  /// move.
+  final MovedText? movedTextToCompare;
+
   @override
   String toString() =>
       'DiffEditorProjection(spacers: ${spacers.length}, '
       'bands: ${bands.length}, hidden: ${hiddenRanges.length}, '
       'decorations: ${decorations.length}, signs: ${signLines.length}, '
       'moved: ${movedBlockZones.length}, '
-      'movedBlocks: ${movedBlockDecorations.length})';
+      'movedBlocks: ${movedBlockDecorations.length}, '
+      'compare: ${movedTextToCompare != null})';
 }
 
 /// Builds the side-by-side projections for both panes.
@@ -273,6 +285,7 @@ buildDiffEditorSideProjections({
   bool compactMode = false,
   bool showEmptyDecorations = true,
   List<MovedBlockPlaceholder> movedBlocks = const <MovedBlockPlaceholder>[],
+  MovedText? movedTextToCompare,
 }) {
   final List<DiffSpacerZone> originalSpacers = <DiffSpacerZone>[];
   final List<DiffSpacerZone> modifiedSpacers = <DiffSpacerZone>[];
@@ -309,64 +322,146 @@ buildDiffEditorSideProjections({
   final Set<int> originalSigns = <int>{};
   final Set<int> modifiedSigns = <int>{};
 
-  for (final DetailedLineRangeMapping change in model.changes) {
-    if (change.original.isEmpty == false) {
-      originalDecorations.add(
-        EditorDecoration.line(
-          range: _wholeLineRange(change.original),
-          color: theme.removedLine,
-        ),
-      );
-      _addLineOutlines(
-        model.originalSource,
-        change.original,
-        theme.removedTextBorder,
-        originalDecorations,
-      );
-      for (final int line in _linesOf(change.original)) {
-        originalSigns.add(line);
+  // 1:1: `diffEditorDecorations.ts` wraps the whole mapping loop in
+  // `if (!movedTextToCompare) { ... }` — while a moved block is selected for
+  // comparison the diff's own decorations disappear and only the compare move's
+  // changes are highlighted:
+  //
+  // ```ts
+  // if (movedTextToCompare) {
+  //   for (const m of movedTextToCompare.changes) {
+  //     const fullRangeOriginal = m.original.toInclusiveRange();
+  //     if (fullRangeOriginal) {
+  //       originalDecorations.push({ range: fullRangeOriginal,
+  //         options: renderIndicators ? diffLineDeleteDecorationBackgroundWithIndicator
+  //                                   : diffLineDeleteDecorationBackground });
+  //     }
+  //     const fullRangeModified = m.modified.toInclusiveRange();
+  //     if (fullRangeModified) {
+  //       modifiedDecorations.push({ range: fullRangeModified,
+  //         options: renderIndicators ? diffLineAddDecorationBackgroundWithIndicator
+  //                                   : diffLineAddDecorationBackground });
+  //     }
+  //     for (const i of m.innerChanges || []) {
+  //       originalDecorations.push({ range: i.originalRange, options: diffDeleteDecoration });
+  //       modifiedDecorations.push({ range: i.modifiedRange, options: diffAddDecoration });
+  //     }
+  //   }
+  // }
+  // ```
+  //
+  // (`diffLine*DecorationBackground[WithIndicator]` are the `line-delete` /
+  // `line-insert` whole-line backgrounds; the indicator variant also carries the
+  // `delete-sign` / `insert-sign` margin class, i.e. `renderIndicators`.
+  // `diffDeleteDecoration` / `diffAddDecoration` are the plain `char-delete` /
+  // `char-insert` classes — unlike the normal branch, the compare branch never
+  // uses the `diff-range-empty` variant, so an empty inner range paints
+  // nothing.)
+  if (movedTextToCompare == null) {
+    for (final DetailedLineRangeMapping change in model.changes) {
+      if (change.original.isEmpty == false) {
+        originalDecorations.add(
+          EditorDecoration.line(
+            range: _wholeLineRange(change.original),
+            color: theme.removedLine,
+          ),
+        );
+        _addLineOutlines(
+          model.originalSource,
+          change.original,
+          theme.removedTextBorder,
+          originalDecorations,
+        );
+        for (final int line in _linesOf(change.original)) {
+          originalSigns.add(line);
+        }
+      }
+      if (change.modified.isEmpty == false) {
+        modifiedDecorations.add(
+          EditorDecoration.line(
+            range: _wholeLineRange(change.modified),
+            color: theme.insertedLine,
+          ),
+        );
+        _addLineOutlines(
+          model.modifiedSource,
+          change.modified,
+          theme.insertedTextBorder,
+          modifiedDecorations,
+        );
+        for (final int line in _linesOf(change.modified)) {
+          modifiedSigns.add(line);
+        }
+      }
+      // 1:1: `diffEditorDecorations.ts` only decorates `innerChanges` in the
+      // replacement branch (`if (m.modified.isEmpty || m.original.isEmpty)` is
+      // the *whole-line* branch; pure insertions/deletions never reach the
+      // per-character decorations).
+      if (change.original.isEmpty || change.modified.isEmpty) continue;
+      for (final RangeMapping mapping
+          in change.innerChanges ?? const <RangeMapping>[]) {
+        _addInnerChangeDecoration(
+          mapping.originalRange,
+          model.originalSource,
+          theme.removedText,
+          theme.removedTextBorder,
+          showEmptyDecorations,
+          originalDecorations,
+        );
+        _addInnerChangeDecoration(
+          mapping.modifiedRange,
+          model.modifiedSource,
+          theme.insertedText,
+          theme.insertedTextBorder,
+          showEmptyDecorations,
+          modifiedDecorations,
+        );
       }
     }
-    if (change.modified.isEmpty == false) {
-      modifiedDecorations.add(
-        EditorDecoration.line(
-          range: _wholeLineRange(change.modified),
-          color: theme.insertedLine,
-        ),
-      );
-      _addLineOutlines(
-        model.modifiedSource,
-        change.modified,
-        theme.insertedTextBorder,
-        modifiedDecorations,
-      );
-      for (final int line in _linesOf(change.modified)) {
-        modifiedSigns.add(line);
+  } else {
+    for (final DetailedLineRangeMapping change in movedTextToCompare.changes) {
+      if (!change.original.isEmpty) {
+        originalDecorations.add(
+          EditorDecoration.line(
+            range: _wholeLineRange(change.original),
+            color: theme.removedLine,
+          ),
+        );
+        for (final int line in _linesOf(change.original)) {
+          originalSigns.add(line);
+        }
       }
-    }
-    // 1:1: `diffEditorDecorations.ts` only decorates `innerChanges` in the
-    // replacement branch (`if (m.modified.isEmpty || m.original.isEmpty)` is
-    // the *whole-line* branch; pure insertions/deletions never reach the
-    // per-character decorations).
-    if (change.original.isEmpty || change.modified.isEmpty) continue;
-    for (final RangeMapping mapping
-        in change.innerChanges ?? const <RangeMapping>[]) {
-      _addInnerChangeDecoration(
-        mapping.originalRange,
-        model.originalSource,
-        theme.removedText,
-        theme.removedTextBorder,
-        showEmptyDecorations,
-        originalDecorations,
-      );
-      _addInnerChangeDecoration(
-        mapping.modifiedRange,
-        model.modifiedSource,
-        theme.insertedText,
-        theme.insertedTextBorder,
-        showEmptyDecorations,
-        modifiedDecorations,
-      );
+      if (!change.modified.isEmpty) {
+        modifiedDecorations.add(
+          EditorDecoration.line(
+            range: _wholeLineRange(change.modified),
+            color: theme.insertedLine,
+          ),
+        );
+        for (final int line in _linesOf(change.modified)) {
+          modifiedSigns.add(line);
+        }
+      }
+      for (final RangeMapping mapping
+          in change.innerChanges ?? const <RangeMapping>[]) {
+        // `diffDeleteDecoration` / `diffAddDecoration` (no empty variant).
+        if (!mapping.originalRange.isEmptyRange()) {
+          originalDecorations.add(
+            EditorDecoration.inline(
+              range: mapping.originalRange,
+              color: theme.removedText,
+            ),
+          );
+        }
+        if (!mapping.modifiedRange.isEmptyRange()) {
+          modifiedDecorations.add(
+            EditorDecoration.inline(
+              range: mapping.modifiedRange,
+              color: theme.insertedText,
+            ),
+          );
+        }
+      }
     }
   }
 
@@ -525,6 +620,7 @@ buildDiffEditorSideProjections({
         for (final MovedBlockPlaceholder placeholder in movedBlocks)
           MovedBlockDecoration(move: placeholder.move, isOriginal: true),
       ],
+      movedTextToCompare: movedTextToCompare,
     ),
     modified: DiffEditorProjection(
       spacers: modifiedSpacers,
@@ -548,6 +644,7 @@ buildDiffEditorSideProjections({
         for (final MovedBlockPlaceholder placeholder in movedBlocks)
           MovedBlockDecoration(move: placeholder.move, isOriginal: false),
       ],
+      movedTextToCompare: movedTextToCompare,
     ),
   );
 }

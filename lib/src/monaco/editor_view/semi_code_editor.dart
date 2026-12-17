@@ -76,6 +76,8 @@ import '../language/inline_completion.dart';
 import '../language/linked_editing.dart';
 import '../language/marker_service.dart';
 import '../language/navigation.dart';
+import '../language/references_model.dart' show OneReference, ReferenceLocation, ReferencesModel;
+import 'reference_peek_widget.dart';
 import '../language/rename.dart';
 import '../language/new_symbol_name.dart';
 import '../language/workspace_symbol.dart';
@@ -929,6 +931,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   int _symbolIndex = 0;
   int _symbolRequest = 0;
   bool _locationPickerVisible = false;
+  /// `ReferencesController._widget`: the references peek session, or `null`
+  /// when no peek is open. `referenceSearchVisible` follows this.
+  ReferencePeekController? _referencePeek;
   List<MonacoLocation> _locations = const <MonacoLocation>[];
   String _locationEmptyMessage = '未找到结果';
   int _locationIndex = 0;
@@ -1464,6 +1469,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       ...MonacoViewCommands.allIds,
       ...MonacoQuickAccessCommands.uiActionIds,
       ...MonacoRenameCommands.allIds,
+      // `referencesController.ts` / `goToCommands.ts`: the references peek
+      // family is registered by the widget that owns the peek session (the
+      // `referencePeekIds` list is deliberately excluded from `allIds`, which
+      // is also consumed by hosts that have no peek).
+      ...MonacoViewCommands.referencePeekIds,
     };
     for (final String id in ids) {
       _registerViewCommand(
@@ -1609,11 +1619,28 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         unawaited(_openDefinitionPicker(forcePicker: true));
         return true;
       case MonacoViewCommands.goToReferences:
-        unawaited(_openReferencePicker());
+        unawaited(_openReferencesPeek());
         return true;
       case MonacoViewCommands.peekReferences:
         unawaited(_openReferencePicker(forcePicker: true));
         return true;
+      // `MonacoViewCommands.referencePeekIds` (upstream `references.ts` /
+      // `goToCommands.ts`). `findReferences`/`goToLocations`/`peekLocations`
+      // are command-registry commands with arguments upstream; without an
+      // argument the port resolves the position from the cursor.
+      case MonacoViewCommands.findReferences:
+        unawaited(_openReferencesPeek());
+        return true;
+      case MonacoViewCommands.closeReferenceSearch:
+        return _closeReferencesPeek();
+      case MonacoViewCommands.goToNextReference:
+        return _navigateReferencePeek(next: true);
+      case MonacoViewCommands.goToPreviousReference:
+        return _navigateReferencePeek(next: false);
+      case MonacoViewCommands.gotoNextSymbolFromResult:
+        return _navigateReferencePeek(next: true);
+      case MonacoViewCommands.gotoNextSymbolFromResultCancel:
+        return _closeReferencesPeek();
       case MonacoViewCommands.showContextMenu:
         _openContextMenuAtCaret();
         return true;
@@ -6026,6 +6053,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       'hasDefinitionProvider': hasDefinitionProvider,
       'editorHasReferenceProvider': hasReferenceProvider,
       'hasReferenceProvider': hasReferenceProvider,
+      // `contrib/gotoSymbol/browser/referencesController.ts`:
+      // `referenceSearchVisible` is true while the peek widget exists.
+      referenceSearchVisibleContextKey: _referencePeek?.isOpen ?? false,
       'editorHasHoverProvider': hasHoverProvider,
       'hasHoverProvider': hasHoverProvider,
       'editorHasCompletionItemProvider': hasCompletionItemProvider,
@@ -8248,6 +8278,87 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       _locationPickerVisible = true;
     });
   }
+
+  /// Opens the references peek (`referencesController.ts` `_openWidget`).
+  ///
+  /// Upstream asks `getReferencesAtPosition(..., compact = true)` and builds a
+  /// `ReferencesModel`; the port does the same and hands the model to a
+  /// [ReferencePeekController], which owns selection/navigation state.
+  Future<void> _openReferencesPeek({bool forcePeek = false}) async {
+    final ReferenceService? service = widget.referenceService;
+    if (service == null) return;
+    _suggestRequest++;
+    _hideSuggest();
+    _hideSignatureHelp();
+    final Position position = _controller.primarySelection.getPosition();
+    final int request = ++_referencePeekRequest;
+    final List<ReferenceLocation> links = await service.findReferenceLinks(
+      controller: _controller,
+      position: position,
+      compact: true,
+      sourceUri: _controller.documentBaseName,
+    );
+    if (!mounted || request != _referencePeekRequest) return;
+    if (links.isEmpty) return;
+    // `ReferencesController.toggleWidget`: a single location opens directly
+    // unless the caller forced the peek.
+    if (links.length == 1 && !forcePeek) {
+      _acceptReferenceLocation(links.first);
+      return;
+    }
+    final ReferencesModel model = ReferencesModel(
+      links,
+      _controller.documentBaseName,
+    );
+    final ReferencePeekController controller = ReferencePeekController(
+      model: model,
+      anchor: _controller.primarySelection.getRange(),
+      selected: model.nearestReference(
+        _controller.documentBaseName,
+        position,
+      ),
+    );
+    setState(() {
+      _referencePeek?.close();
+      _referencePeek = controller;
+    });
+    controller.addListener(_onReferencePeekChanged);
+  }
+
+  void _onReferencePeekChanged() {
+    if (!mounted) return;
+    setState(() {});
+  }
+
+  /// `ReferencesController.closeWidget`: drops the peek and republishes
+  /// `referenceSearchVisible`.
+  bool _closeReferencesPeek() {
+    final ReferencePeekController? controller = _referencePeek;
+    if (controller == null) return false;
+    controller.removeListener(_onReferencePeekChanged);
+    controller.close();
+    setState(() => _referencePeek = null);
+    _focus.requestFocus();
+    return true;
+  }
+
+  /// `ReferencesController.goToNextOrPreviousReference(fwd)`: selects the next
+  /// reference in the peek and reveals it.
+  bool _navigateReferencePeek({required bool next}) {
+    final ReferencePeekController? controller = _referencePeek;
+    if (controller == null) return false;
+    final OneReference? target = controller.nextOrPrevious(next: next);
+    if (target != null) _acceptReferenceLocation(target.link);
+    return true;
+  }
+
+  /// Opens the reference at [location] in this editor (or hands a foreign URI
+  /// to the host, exactly like `_acceptLocation`).
+  void _acceptReferenceLocation(ReferenceLocation location) {
+    _acceptLocation(MonacoLocation(range: location.selectionRange, uri: location.uri));
+  }
+
+  int _referencePeekRequest = 0;
 
   Future<void> _openReferencePicker({bool forcePicker = false}) async {
     final ReferenceService? service = widget.referenceService;
@@ -13671,6 +13782,38 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     };
   }
 
+  /// `ReferencesController` peek overlay (`referencesWidget.ts`): the peek is
+  /// anchored under the reference's line and spans the editor viewport.
+  Widget _buildReferencePeekOverlay() {
+    final ReferencePeekController? controller = _referencePeek;
+    if (controller == null || !controller.isOpen) return const SizedBox.shrink();
+    final Range? anchorRange = controller.anchor;
+    final int anchorLine = anchorRange?.startLineNumber ??
+        _controller.primarySelection.getPosition().lineNumber;
+    final int viewLine = _viewModel
+        .modelToViewLine(anchorLine, anchorRange?.startColumn ?? 1)
+        .clamp(1, math.max(1, _viewModel.viewLineCount));
+    final ViewLayout layout = _viewLayout();
+    return ReferencePeekOverlay(
+      controller: controller,
+      theme: _theme,
+      geometry: ReferencePeekGeometry(
+        anchorRowTop: layout.lineTop(viewLine) - _scroll.scrollTop,
+        anchorLineHeight: layout.lineHeightFor(viewLine),
+        viewportWidth: _scroll.viewportWidth,
+        viewportHeight: _scroll.viewportHeight,
+      ),
+      onClose: _closeReferencesPeek,
+      onOpenReference: (OneReference reference) {
+        _acceptReferenceLocation(reference.link);
+        _closeReferencesPeek();
+      },
+      onPreviewReference: (OneReference reference) {
+        controller.setAnchor(reference.range);
+      },
+    );
+  }
+
   Widget _buildMarkerNavigationOverlay() {
     final MarkerNavigationState? navigation = _controller.markerNavigation;
     if (navigation == null) return const SizedBox.shrink();
@@ -15069,6 +15212,24 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                                   Positioned.fill(
                                     child: Stack(
                                       children: <Widget>[_buildHoverOverlay()],
+                                    ),
+                                  ),
+                                if (_referencePeek != null)
+                                  Positioned.fill(
+                                    child: ListenableBuilder(
+                                      listenable: _scroll,
+                                      builder:
+                                          (
+                                            BuildContext context,
+                                            Widget? child,
+                                          ) {
+                                            return Stack(
+                                              clipBehavior: Clip.hardEdge,
+                                              children: <Widget>[
+                                                _buildReferencePeekOverlay(),
+                                              ],
+                                            );
+                                          },
                                     ),
                                   ),
                                 if (_controller.markersNavigationVisible)

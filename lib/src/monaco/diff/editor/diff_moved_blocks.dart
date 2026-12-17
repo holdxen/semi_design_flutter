@@ -24,15 +24,25 @@
 //  * upstream's `MovedBlockOverlayWidget` is a `ViewZoneOverlayWidget` inside an
 //    18px `PlaceholderViewZone`; the port declares the same 18px zone
 //    (`DiffMovedBlockZone` / `DiffEditorProjection.movedBlockZones`) and renders
-//    the caption from the zone's own builder (`_DiffMovedBlockCaption`), which
-//    needs no pointer input. The `Compare` action upstream pushes next to the
-//    caption is still a gap (`diffEditor.exitCompareMove`).
+//    the caption from the zone's own builder (`_DiffMovedBlockCaption`). The
+//    `Compare` action upstream pushes into the same action bar is rendered by
+//    the pane as an overlay next to the caption band
+//    (`DiffEditorPane._buildMovedBlockCompareActions`): the port's zone content
+//    sits inside the editor's own pointer surface, so hosting the button there
+//    would also move the caret, and the caret move would immediately clear the
+//    compare selection through the `setActiveMovedTextFromCursor` exclusion
+//    below. See [toggledMovedTextToCompare] and [shouldExitCompareMove].
 //  * upstream paints the moved range with a `blockClassName` block decoration
 //    (`BlockDecorations`); the port's decoration layer has no block primitive, so
 //    `MovedBlockDecoration` exposes the same geometry (`rect`) and outline colour
 //    (`movedBlockOutlineColor`) for the pane's overlay painter.
 //  * the upstream `mouseenter`/`mouseleave` hover hooks are commented out
 //    upstream too (`TODO@hediet`), so no hover state exists in either port.
+//  * upstream's `movedTextToCompare` / `activeMovedText` observables live on
+//    `DiffEditorViewModel`; the port keeps the value in the widget (it owns the
+//    mounted view) and mirrors it to the headless facade through
+//    [DiffMovedBlockCompareHandle], the same way `DiffEditorModelStateHandle`
+//    mirrors the unchanged-region state.
 
 import 'dart:math' as math;
 import 'dart:ui' show Color, Rect;
@@ -558,4 +568,176 @@ class MovedBlockPlaceholder {
   String toString() =>
       'MovedBlockPlaceholder(originalAfter: $originalAfterModelLine, '
       'modifiedAfter: $modifiedAfterModelLine)';
+}
+
+// ---------------------------------------------------------------------------
+// Compare (`diffEditorViewModel.ts` `movedTextToCompare` + the `Compare`
+// action of `movedBlocksLinesFeature.ts`).
+// ---------------------------------------------------------------------------
+
+/// `MovedBlockOverlayWidget`'s `Compare` action label
+/// (`movedBlocksLinesFeature.ts:365-375`):
+///
+/// ```ts
+/// const actionCompare = this._register(new Action(
+///   '',
+///   'Compare',
+///   ThemeIcon.asClassName(Codicon.compareChanges),
+///   true,
+///   () => {
+///     this._editor.focus();
+///     this._diffModel.movedTextToCompare.set(
+///       this._diffModel.movedTextToCompare.get() === _move ? undefined : this._move,
+///       undefined,
+///     );
+///   },
+/// ));
+/// this._register(autorun(reader => {
+///   const isActive = this._diffModel.movedTextToCompare.read(reader) === _move;
+///   actionCompare.checked = isActive;
+/// }));
+/// actionBar.push(actionCompare, { icon: false, label: true });
+/// ```
+///
+/// Pushed with `{ icon: false, label: true }`, so the action bar shows the label
+/// only (the codicon is not rendered).
+const String movedBlockCompareActionLabel = 'Compare';
+
+/// `Codicon.compareChanges` — carried by the action but **not** rendered
+/// because of `{ icon: false }`. Exposed for parity/tests.
+const String movedBlockCompareActionIcon = 'compare-changes';
+
+/// The `Compare` action's click handler as a pure function: clicking the action
+/// of [move] sets it, clicking it again clears it (upstream toggles on
+/// `movedTextToCompare.get() === _move`).
+MovedText? toggledMovedTextToCompare(MovedText? current, MovedText move) =>
+    identical(current, move) ? null : move;
+
+/// The `setActiveMovedTextFromCursor` exclusion
+/// (`movedBlocksLinesFeature.ts:246-250`):
+///
+/// ```ts
+/// if (movedText !== m.movedTextToCompare.read(undefined)) {
+///   m.movedTextToCompare.set(undefined, undefined);
+/// }
+/// m.setActiveMovedText(movedText);
+/// ```
+///
+/// Runs whenever the cursor of the last focused editor moves (the
+/// `movedTextToCompare` read is untracked, so *setting* the compare selection
+/// does not itself trigger it). Returns whether the compare selection must be
+/// cleared because the cursor now sits in a different move (or in none).
+bool shouldExitCompareMove({
+  required MovedText? movedTextToCompare,
+  required MovedText? cursorMovedText,
+}) => movedTextToCompare != null && !identical(movedTextToCompare, cursorMovedText);
+
+/// `DiffEditorViewModel.activeMovedText` (`diffEditorViewModel.ts:58`):
+///
+/// ```ts
+/// public readonly activeMovedText = derived(this, r =>
+///   this.movedTextToCompare.read(r) ?? this._hoveredMovedText.read(r) ?? this._activeMovedText.read(r));
+/// ```
+///
+/// The port has no hovered state (the upstream `mouseenter`/`mouseleave` hooks
+/// are commented out there too), so this is `compare ?? cursor`.
+MovedText? activeMovedTextFor({
+  required MovedText? movedTextToCompare,
+  required MovedText? cursorMovedText,
+}) => movedTextToCompare ?? cursorMovedText;
+
+/// `diffEditorViewModel.ts`'s re-mapping of the compare selection after the diff
+/// was recomputed (three identical blocks in `_diffProvider`, e.g. lines
+/// 235-236):
+///
+/// ```ts
+/// const currentSyncedMovedText = this.movedTextToCompare.get();
+/// this.movedTextToCompare.set(
+///   currentSyncedMovedText
+///     ? this._lastDiff!.moves.find(m =>
+///         m.lineRangeMapping.modified.intersect(currentSyncedMovedText.lineRangeMapping.modified))
+///     : undefined,
+///   tx,
+/// );
+/// ```
+///
+/// Returns the first recomputed move whose **modified** range intersects the old
+/// compare selection's modified range, or `null` when there is no compare
+/// selection or no move matches any more.
+MovedText? syncedMovedTextToCompare({
+  required MovedText? movedTextToCompare,
+  required List<MovedText> moves,
+}) {
+  if (movedTextToCompare == null) return null;
+  final LineRange range = movedTextToCompare.lineRangeMapping.modified;
+  for (final MovedText move in moves) {
+    if (move.lineRangeMapping.modified.intersect(range) != null) return move;
+  }
+  return null;
+}
+
+/// Bridge between a mounted `SemiDiffEditor` and the headless
+/// `MonacoDiffEditor` facade for the compare selection
+/// (`DiffEditorViewModel.movedTextToCompare`).
+///
+/// Upstream keeps `movedTextToCompare` on the view model; the port's view model
+/// is rebuilt from the two documents on every edit, so the selection lives in the
+/// mounted widget (which owns the cursor tracking that clears it) and is mirrored
+/// here — the same split `DiffEditorModelStateHandle` uses for the unchanged-
+/// region state. While no widget is attached the handle holds the value itself,
+/// so `MonacoDiffEditor.exitCompareMove()` and the `comparingMovedCode` context
+/// key still work headlessly.
+class DiffMovedBlockCompareHandle {
+  MovedText? _detachedValue;
+  MovedText? Function()? _read;
+  void Function(MovedText? value)? _write;
+
+  /// Whether a `SemiDiffEditor` is currently mounted with this handle.
+  bool get isAttached => _read != null;
+
+  /// `DiffEditorViewModel.movedTextToCompare.get()`.
+  MovedText? get movedTextToCompare => _read?.call() ?? _detachedValue;
+
+  /// `EditorContextKeys.comparingMovedCode`
+  /// (`!!this._diffModel.read(reader)?.movedTextToCompare.read(reader)`).
+  bool get comparingMovedCode => movedTextToCompare != null;
+
+  /// Called by the widget when it mounts.
+  void attach({
+    required MovedText? Function() read,
+    required void Function(MovedText? value) write,
+  }) {
+    _read = read;
+    _write = write;
+  }
+
+  /// Called by the widget when it unmounts (or receives another handle); the
+  /// widget's last value is kept so the facade keeps reporting it.
+  void detach() {
+    _detachedValue = _read?.call() ?? _detachedValue;
+    _read = null;
+    _write = null;
+  }
+
+  /// `movedTextToCompare.set(value, tx)`. Returns whether a mounted widget
+  /// consumed it (otherwise the value is stored on the handle).
+  bool setMovedTextToCompare(MovedText? value) {
+    final void Function(MovedText?)? write = _write;
+    if (write == null) {
+      _detachedValue = value;
+      return false;
+    }
+    write(value);
+    return true;
+  }
+
+  /// `DiffEditorWidget.exitCompareMove()`
+  /// (`model.movedTextToCompare.set(undefined, undefined)`).
+  ///
+  /// Returns whether a compare selection was active.
+  bool exitCompareMove() {
+    if (movedTextToCompare == null) return false;
+    setMovedTextToCompare(null);
+    return true;
+  }
 }

@@ -887,10 +887,50 @@ class TextModel implements SearchableModel {
   }
 
   /// 1:1: `applyEdits(operations, computeUndoEdits)`.
+  ///
+  /// Upstream runs every operation through `_validateEditOperations` first
+  /// (`textModel.ts:1494`), which applies [validateRange] (surrogate-pair
+  /// aware) and strips a trailing lone CR when the range ends right before a
+  /// CRLF. A `ValidAnnotatedEditOperation` is passed through unchanged
+  /// (`_validateEditOperation` early-returns for that type).
   List<IValidEditOperation> applyEdits(
-          List<ValidAnnotatedEditOperation> operations,
-          {bool computeUndoEdits = true}) =>
-      _document.applyEdits(operations, computeUndoEdits: computeUndoEdits);
+      List<ValidAnnotatedEditOperation> operations,
+      {bool computeUndoEdits = true}) {
+    final List<ValidAnnotatedEditOperation> validated =
+        <ValidAnnotatedEditOperation>[
+      for (final ValidAnnotatedEditOperation operation in operations)
+        _validateEditOperation(operation),
+    ];
+    return _document.applyEdits(validated, computeUndoEdits: computeUndoEdits);
+  }
+
+  /// 1:1: `_validateEditOperation` (`textModel.ts:1295`).
+  ValidAnnotatedEditOperation _validateEditOperation(
+      ValidAnnotatedEditOperation operation) {
+    final Range validatedRange = validateRange(operation.range);
+    String? text = operation.text;
+    if (text != null && text.isNotEmpty) {
+      final bool endsWithLoneCr = text.codeUnitAt(text.length - 1) == 0x0D;
+      final bool removeTrailingCr = getEOL() == '\r\n' &&
+          endsWithLoneCr &&
+          validatedRange.endColumn ==
+              getLineMaxColumn(validatedRange.endLineNumber);
+      if (removeTrailingCr) {
+        text = text.substring(0, text.length - 1);
+      }
+    }
+    if (identical(validatedRange, operation.range) && text == operation.text) {
+      return operation;
+    }
+    return ValidAnnotatedEditOperation(
+      operation.identifier,
+      validatedRange,
+      text,
+      operation.forceMoveMarkers,
+      operation.isAutoWhitespaceEdit,
+      operation.isTracked,
+    );
+  }
 
   /// 1:1: `undo()` / `redo()`.
   void undo() => _document.undo();

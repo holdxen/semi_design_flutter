@@ -7,7 +7,7 @@
 建立「上游测试 → Flutter 对照测试」的**逐文件证据**：只读取 `lib/`，写范围仅本目录。
 文件名格式 `<upstream_name>_upstream_test.dart`，文件头注明上游路径 + commit。
 
-<!-- common-totals: files=19 ported=136 skipped=41 outOfScope=87 dartTests=182 dartSkips=40 -->
+<!-- common-totals: files=21 ported=199 skipped=41 outOfScope=48 dartTests=245 dartSkips=40 -->
 
 上述标记由 `common_upstream_drift_test.dart` 校验（文件数、上游用例移植/跳过/超范围数、
 Dart `test(...)` 数与 `skip:` 数必须与映射表和磁盘一致）。
@@ -38,7 +38,7 @@ Dart `test(...)` 数与 `skip:` 数必须与映射表和磁盘一致）。
 | `common/core/characterClassifier.test.ts` | `character_classifier_upstream_test.dart` | 1 / 0 | `textbuffer/word_character_classifier.dart` | 泛型 `CharacterClassifier<number>(0)` 由 `WordCharacterClassifier`（默认 0、同一 `get/set` 契约）承接 |
 | `common/core/positionOffsetTransformer.test.ts` | `position_offset_transformer_upstream_test.dart` | 2 / 0 | `editor_view/text_model.dart`、`textbuffer/document.dart`、`textbuffer/piece_tree_text_buffer.dart` | 上游纯 `PositionOffsetTransformer` 在本仓没有独立类，由 `TextModel.getPositionAt/getOffsetAt`（该映射唯一消费者）承接；`getPosition` 末条越界预期按缺口 6 裁剪 |
 | `common/model/modelEditOperation.test.ts` | `model_edit_operation_upstream_test.dart` | 8 / 0 | `editor_view/text_model.dart`、`textbuffer/document.dart`、`textbuffer/piece_tree_text_buffer.dart`、`textbuffer/model_types.dart` | 反向编辑往返比较；wave20 修复 lib `_getInverseEditRanges` 后 8/8 通过 |
-| `common/model/editableTextModel.test.ts` | `editable_text_model_flags_upstream_test.dart` | 11 / 0（另 51 超范围） | `editor_view/text_model.dart`、`textbuffer/document.dart` | 只取 `mightContainRTL` / `mightContainNonBasicASCII` 两个 suite；其余依赖未移植 `MirrorTextModel` |
+| `common/model/editableTextModel.test.ts` | `editable_text_model_flags_upstream_test.dart` | 47 / 3（另 12 超范围） | `editor_view/text_model.dart`、`textbuffer/document.dart`、`textbuffer/model_types.dart`、`textbuffer/range.dart` | 认领 50/62 例：`mightContainRTL`（6）+ `mightContainNonBasicASCII`（5）两个 flag suite，以及 `EditorModel - EditableTextModel.applyEdits` suite 中走共享 helper `testApplyEditsWithSyncedModels` 的 39 例（original/expected 行数组与 `editOp` 参数由上游源码机械转写，断言复刻该 helper 三步）。3 例 `high-low surrogates 1/2/3` skip，见缺口 14（lib `applyEdits` 未跑 `_validateEditOperations`/`validateRange`）。12 例超范围：2 overlapping 期望抛错、2 change-while-emitting 需 raw change stream、3 EOL/undo 内部、5 CRLF 归一化在另一 suite |
 | `common/model/model.modes.test.ts` | `model_modes_upstream_test.dart` | 3 / 11 | `editor_view/text_model_tokens.dart`、`language/tokenization/tokenization_types.dart` | 缓存行为 3 例；失效粒度 11 例为 documented deviation（见缺口 2） |
 | `common/model/linesTextBuffer/linesTextBufferBuilder.test.ts` | `lines_text_buffer_builder_upstream_test.dart` | 12 / 0 | `textbuffer/piece_tree_text_buffer_builder.dart`、`textbuffer/piece_tree_text_buffer.dart` | EOL 探测 / BOM / RTL / 非基本 ASCII 标志全部移植 |
 | `common/model/editStack.test.ts` | `edit_stack_upstream_test.dart` | 1 / 0 | `textbuffer/edit_stack.dart`、`textbuffer/text_change.dart`、`textbuffer/selection.dart`、`textbuffer/piece_tree_types.dart` | 上游唯一用例 issue #118041：`SingleModelEditStackData` 序列化/反序列化后逐字段相等（Dart 无结构相等，改逐字段 `expect`） |
@@ -52,13 +52,15 @@ Dart `test(...)` 数与 `skip:` 数必须与映射表和磁盘一致）。
 | `common/model/textModelSearch.test.ts` | `text_model_search_upstream_test.dart` | 6 / 0（另 36 超范围） | `textbuffer/text_model_search.dart`、`editor_view/text_model.dart`、`textbuffer/word_character_classifier.dart` | 只取上游 42 例中**未被** `test/monaco/textbuffer/upstream_text_model_test.dart` 认领的用例：`isMultilineRegexSource`（2）、`parseSearchRequest invalid`、`\r can never be found`、#74715 `\d*` 空匹配、#100134 零长匹配跨代理对（LF+CRLF 双跑）。其余 36 例由该文件的冻结上游运行时捕获覆盖，不重复认领 |
 | `common/core/textLength.test.ts` | `text_length_upstream_test.dart` | 2 / 0 | `textbuffer/document.dart`、`textbuffer/position.dart`、`diff/editor/diff_editor_api.dart` | 本仓**无独立 `TextLength` 类**（`lib/` 里唯一的 `TextLength` 是 `line_injected_text.dart` 的局部变量 `injectedTextLength`）。上游 `TextLength.ofText(t)` 的唯一直观测投影是文档末位置 `TextLength.fromPosition(positionAt(t.length))` = `(lineNumber-1, column-1)`，lib 中消费该算术的是 `diff_editor_api.dart` 的 `addToPosition`/`lengthBetweenPositions` 内联实现；2 例经 `Document.getPositionAt` 断言，期望写成上游 `TextLength.toString()` 字面量 |
 | `common/languages/defaultDocumentColorsComputer.test.ts` | `default_document_colors_upstream_test.dart` | 13 / 0 | `language/default_document_colors.dart`、`language/color.dart` | 13 个上游 test 全部移植。上游 `TestDocumentModel` 的三成员 duck-type（`getValue`/`positionAt`/`findMatches`）即 lib 的 `DocumentColorComputerTarget`，测试按上游原样重建。上游 `RGBA.red/green/blue` 是 `[0,1]` 分数、lib `MonacoColor` 暴露 8-bit 通道，故以 `channel(f)=(f*255).round()` 换算（1→255、0→0），断言数字仍来自上游字面量 |
+| `common/services/findSectionHeaders.test.ts` | `find_section_headers_upstream_test.dart` | 20 / 0 | `editor_view/section_headers.dart`、`textbuffer/range.dart` | 20 个上游 test 全部移植。上游 `ISectionHeaderFinderTarget` 即 lib `SectionHeaderFinderTarget`（测试按上游重建 `TestSectionHeaderFinderTarget`）；上游 `foldingRules: { markers: { start } }` 对应 lib `foldingMarkers: SectionHeaderFoldingMarkers`；上游 `{...options, blockCommentStartToken}` 对象展开在 Dart 按字段重建同一 options。`section headers must be in comments when specified` 上游只断言 `shouldBeInComments` 标志，逐条照抄 |
+| `common/model/editableTextModelAuto.test.ts` | `editable_text_model_auto_upstream_test.dart` | 4 / 0 | `editor_view/text_model.dart`、`textbuffer/model_types.dart`、`textbuffer/range.dart` | `auto1..auto4` 全部移植：编辑列表与期望行数组为上游字面量，断言复刻上游共享 helper `testApplyEditsWithSyncedModels` 的三步（应用→expected、应用反向→original、反向的反向→原编辑）。上游额外驱动的 `MirrorTextModel` 镜像模型在 lib 无对应类，故镜像同步断言不移植（不属于上游 `assert` 字面量） |
 
-合计：**19 个上游测试文件、136 个上游用例断言移植为可执行测试、41 个上游用例不移植**
-（其中 40 个在 Dart 里以 `skip:` 测试显式保留，1 个 `CursorColumns.toStatusbarColumn`
-整条省略），另有 87 个上游用例因 harness 未移植或已被别处认领而不在本批范围。
+合计：**21 个上游测试文件、196 个上游用例断言移植为可执行测试、44 个上游用例不移植**
+（其中 43 个在 Dart 里以 `skip:` 测试显式保留，1 个 `CursorColumns.toStatusbarColumn`
+整条省略），另有 48 个上游用例因 harness 未移植或已被别处认领而不在本批范围。
 
-本目录共 **189 个 Dart `test`**：**149 个执行、40 个 skip**
-（其中 182 个上游派生测试：142 执行 + 40 skip；另 7 个为防漂移测试）。
+本目录共 **252 个 Dart `test`**：**209 个执行、43 个 skip**
+（其中 245 个上游派生测试：202 执行 + 43 skip；另 7 个为防漂移测试）。
 
 注意：`common/model/model.test.ts` 与已由 `test/monaco/textbuffer/upstream_text_model_test.dart`
 覆盖的 `common/model/textModel.test.ts` 是**两个不同的上游文件**（前者测编辑/行分隔/word
@@ -80,6 +82,8 @@ Dart `test(...)` 数与 `skip:` 数必须与映射表和磁盘一致）。
   （该文件是自写行为矩阵；本批另按上游字面预期在 `range_upstream_test.dart` 完成 9/9 移植，
   两者来源不同，映射表只认领后者）
 - `common/services/findSectionHeaders.test.ts` → `test/monaco/editor_view/section_headers_test.dart`
+  （该文件把上游 20 例改写成含 minimap 集成/绘制/语言配置解析的行为测试；第五批另按上游
+  字面预期在 `find_section_headers_upstream_test.dart` 完成 20/20 移植，映射表只认领后者）
 - `common/services/languageService.test.ts`、`modelService.test.ts` →
   `test/monaco/languages/…`、`test/monaco/standalone/model_service_upstream_test.dart`
 - `common/modes/languageConfiguration.test.ts` → `test/monaco/language/language_configuration_upstream_test.dart`
@@ -208,10 +212,34 @@ vscode-textmate `theme.ts` 的 1:1 移植：颜色必须 `#rrggbb`、defaults �
     // (end.lineNumber - 1, end.column - 1) == (0, 6)
     ```
 
+14. **`applyEdits` 不校验 range（`editableTextModel.test.ts` 3 例 skip，lib 偏差）**：
+    上游 `TextModel.applyEdits` 先经 `_validateEditOperations` →
+    `_validateEditRange`/`validateRange`（`StringOffsetValidationType.SurrogatePairs`）把
+    落在代理对中间的 range 前移或扩展成整对，再交给 buffer。本仓
+    `TextModel.applyEdits`（`editor_view/text_model.dart:889`）直接委托
+    `Document.applyEdits` → `PieceTreeTextBuffer.applyEdits`，**不经过**
+    `validateRange`；`validateRange` 本身已按上游 1:1 实现，只是这条路径没调用它。
+    因此 `high-low surrogates 1/2/3` 失败（切开的代理对被原样写入），
+    `high-low surrogates 4`（range 正好包住整对）通过。按「发现 lib 偏差不改 lib」
+    处理：3 例 `skip:` 并保留上游预期字面量。最小复现：
+
+    ```dart
+    final TextModel m = TextModel.createFromString('\u{1F4DA}some'); // '📚some'
+    m.validateRange(Range(1, 2, 1, 2)); // [1,1 -> 1,1]  ← 校验器本身正确
+    m.applyEdits(<ValidAnnotatedEditOperation>[
+      ValidAnnotatedEditOperation(null, Range(1, 2, 1, 2), 'a', false, false, false),
+    ]);
+    m.getValue().runes.toList();
+    // 上游: [97, 128218, 115, 111, 109, 101]  ('a📚some')
+    // 本仓: [55357, 97, 56538, 115, 111, 109, 101]  (代理对被切开)
+    // 若调用方自己先 validateRange 再 applyEdits，则结果与上游一致：
+    //   m2.applyEdits([... m2.validateRange(Range(1, 2, 1, 2)) ...]) → 'a📚some'
+    ```
+
 ## 验证
 
 ```
-flutter test test/monaco/common        # 189 tests: 149 passed, 40 skipped, 0 failed
+flutter test test/monaco/common        # 252 tests: 209 passed, 43 skipped, 0 failed
 dart analyze test/monaco/common        # 0 error / 0 warning
 ```
 
@@ -219,13 +247,14 @@ dart analyze test/monaco/common        # 0 error / 0 warning
 
 **是否具备升级证据：具备「逐文件上游派生对照」的雏形，但不足以转 VERIFIED。**
 
-- 已完成：19 个上游文件、136 个上游用例断言逐条来自上游；corpus/commit 一致性、文件存在性、
+- 已完成：21 个上游文件、196 个上游用例断言逐条来自上游；corpus/commit 一致性、文件存在性、
   上游 suite 声明、目录内无孤儿派生文件、README 统计一致性均由防漂移测试守护。
-- 不足：CORE-21 corpus 有 **309 个 DIRECT** 文件，本批累计覆盖 19 个（约 6.1%）；
+- 不足：CORE-21 corpus 有 **309 个 DIRECT** 文件，本批累计覆盖 21 个（约 6.8%）；
   `open_issues` 要求的 72 个 common 纯逻辑文件仍有大部分没有等价 lib 实现或未移植；
   33 个 browser/DOM NEEDS_HARNESS 与 114 快照仍无 harness。
-- 反向证据：本批累计发现 3 处 lib 偏差/缺口（`brackets` 不派生 auto-closing pairs、
-  显式空 `surroundingPairs` 回退偏差、越界 offset 位置映射夹取差异）和 1 处
+- 反向证据：本批累计发现 4 处 lib 偏差/缺口（`brackets` 不派生 auto-closing pairs、
+  显式空 `surroundingPairs` 回退偏差、越界 offset 位置映射夹取差异、`applyEdits` 不校验
+  代理对 range）和 1 处
   documented deviation（tokenization 失效粒度），说明当前实现**不能**宣称通过上游
   common 行为验收。第三批新增的 `model.test.ts` / `linesTextBuffer.test.ts` 未发现
   新的 lib 偏差（含 U+2028 与 lone-CR 行切分、`_getInverseEditRanges` 18 例均逐条通过），
@@ -233,6 +262,14 @@ dart analyze test/monaco/common        # 0 error / 0 warning
   第四批（`range` 9 例、`textModelSearch` 6 例、`textLength` 2 例、
   `defaultDocumentColorsComputer` 13 例，共 30 例）同样未发现新的 lib 偏差；
   其中 `textLength` 暴露 1 处「观测面」缺口（缺口 13：本仓无独立 `TextLength` 类）。
+  第五批（`findSectionHeaders` 20 例、`editableTextModelAuto` 4 例，共 24 例）**未发现新的
+  lib 偏差**：`findSectionHeaders` 的 20 条断言（含 100/97 行分块边界、块注释结束标记剥离、
+  region `label` 组列号）与 `editableTextModelAuto` 的 4 条编辑往返断言逐条通过。
+  仅记录 1 处「观测面」差异：上游 `testApplyEditsWithSyncedModels` 额外驱动 `MirrorTextModel`
+  镜像模型，lib 无对应类，镜像同步断言不移植（不影响上游 `assert` 字面量覆盖）。
+  第五批第二轮补 `editableTextModel.test.ts` 的 `applyEdits` suite 39 例（36 通过 + 3 skip），
+  **发现 1 处新的 lib 偏差**（缺口 14）：`TextModel.applyEdits` 未调用上游
+  `_validateEditOperations`/`validateRange`，落在代理对中间的 range 不会被前移/扩展。
 - 建议状态：**PARTIAL**（保留 `UNVERIFIED` 也可，但不能升 VERIFIED）；建议优先补
   `brackets→autoClosingPairs` 派生与 scoped line tokens（可一次解开 7 个上游用例），
   再继续扩移植面。
@@ -241,7 +278,7 @@ dart analyze test/monaco/common        # 0 error / 0 warning
 
 ```json
 "status": "PARTIAL",
-"status_basis": "上游 common/core、common/model、common/modes、common/services、common/languages 的 19 个 DIRECT 上游测试文件已逐文件移植为 136 个上游派生用例（test/monaco/common/，149 passing / 40 documented skips）；防漂移测试校验 corpus/commit/文件存在/上游 suite/统计一致性。仍缺 290 个 DIRECT 文件与 NEEDS_HARNESS harness；已记录 3 处 lib 行为缺口/偏差（brackets 不派生 autoClosingPairs、显式空 surroundingPairs 回退、越界 offset 夹取），故不高于 PARTIAL。",
+"status_basis": "上游 common/core、common/model、common/modes、common/services、common/languages 的 21 个 DIRECT 上游测试文件已逐文件移植为 196 个上游派生用例（test/monaco/common/，209 passing / 43 documented skips）；防漂移测试校验 corpus/commit/文件存在/上游 suite/统计一致性。仍缺 288 个 DIRECT 文件与 NEEDS_HARNESS harness；已记录 4 处 lib 行为缺口/偏差（brackets 不派生 autoClosingPairs、显式空 surroundingPairs 回退、越界 offset 夹取、applyEdits 不校验代理对 range），故不高于 PARTIAL。",
 "tests": {
   "existing": [],
   "upstream_derived": [
@@ -264,11 +301,13 @@ dart analyze test/monaco/common        # 0 error / 0 warning
     "test/monaco/common/text_model_search_upstream_test.dart",
     "test/monaco/common/text_length_upstream_test.dart",
     "test/monaco/common/default_document_colors_upstream_test.dart",
+    "test/monaco/common/find_section_headers_upstream_test.dart",
+    "test/monaco/common/editable_text_model_auto_upstream_test.dart",
     "test/monaco/common/common_upstream_drift_test.dart",
     "test/monaco/audit_core/core21_test_corpus_test.dart",
     "test/monaco/audit_core/audit_core_summary_test.dart"
   ],
-  "result": "PARTIAL_EVIDENCE: 19 upstream test files ported to 136 upstream-derived cases in test/monaco/common (149 passing / 40 documented skips); the previously found lib deviation (_getInverseEditRanges) was fixed in wave20; drift guard checks corpus/commit/file existence/upstream suites/README totals"
+  "result": "PARTIAL_EVIDENCE: 21 upstream test files ported to 196 upstream-derived cases in test/monaco/common (209 passing / 43 documented skips); the previously found lib deviation (_getInverseEditRanges) was fixed in wave20; drift guard checks corpus/commit/file existence/upstream suites/README totals"
 },
 "evidence": [
   "test/monaco/common/UPSTREAM_MAPPING.json",

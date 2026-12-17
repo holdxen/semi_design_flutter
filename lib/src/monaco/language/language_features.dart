@@ -112,6 +112,27 @@ class LanguageFeatureRegistry<T> {
 
   /// All providers matching [languageId], highest priority first. Ties keep
   /// registration order.
+  /// 1:1: `LanguageFeatureRegistry.orderedGroups(model)[0]` — the providers
+  /// sharing the highest priority. Upstream's semantic-token driver only asks
+  /// that group (`getSemanticTokens.ts:41-44`).
+  List<T> highestPriorityGroupFor(String languageId) {
+    final List<_RegisteredProvider<T>> matched = <_RegisteredProvider<T>>[
+      for (final _RegisteredProvider<T> entry in _entries)
+        if (entry.selector.matches(languageId)) entry,
+    ];
+    if (matched.isEmpty) return <T>[];
+    matched.sort((_RegisteredProvider<T> a, _RegisteredProvider<T> b) {
+      final int priority = b.priority.compareTo(a.priority);
+      if (priority != 0) return priority;
+      return a.order.compareTo(b.order);
+    });
+    final int highest = matched.first.priority;
+    return <T>[
+      for (final _RegisteredProvider<T> entry in matched)
+        if (entry.priority == highest) entry.provider,
+    ];
+  }
+
   List<T> providersFor(String languageId) {
     final List<_RegisteredProvider<T>> matched = <_RegisteredProvider<T>>[
       for (final _RegisteredProvider<T> entry in _entries)

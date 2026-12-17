@@ -42,6 +42,8 @@ import '../diff/editor/diff_editor_context_keys.dart'
     show DiffEditorContextKeyValues, applyDiffEditorContextKeys;
 import '../diff/editor/diff_editor_model_state.dart'
     show DiffEditorModelState, DiffEditorModelStateHandle;
+import '../diff/editor/diff_moved_blocks.dart'
+    show DiffMovedBlockCompareHandle;
 import '../diff/editor/diff_revert.dart'
     show
         DiffRevertEdit,
@@ -50,6 +52,7 @@ import '../diff/editor/diff_revert.dart'
         revertEditsForFocusedRangeMappings,
         revertEditsForRangeMappings;
 import '../diff/line_range.dart' show LineRange;
+import '../diff/lines_diff_computer.dart' show MovedText;
 import '../diff/lines_diff_computers.dart' show LinesDiffComputers;
 import '../diff/range_mapping.dart' show DetailedLineRangeMapping, RangeMapping;
 import '../editor_view/monaco_builtin_themes.dart'
@@ -443,6 +446,18 @@ class MonacoDiffEditor extends ChangeNotifier {
   final DiffEditorModelStateHandle modelStateHandle =
       DiffEditorModelStateHandle();
 
+  /// The compare-selection handle (`DiffEditorViewModel.movedTextToCompare`),
+  /// shared with a hosting `SemiDiffEditor`
+  /// (`movedBlockCompareHandle: diff.movedBlockCompareHandle`).
+  ///
+  /// 1:1 with `DiffEditorViewModel.movedTextToCompare` + `DiffEditorWidget
+  /// .exitCompareMove()`. While no widget is attached the handle stores the
+  /// selection itself, so [movedTextToCompare] / [exitCompareMove] /
+  /// [contextKeyValues]' `comparingMovedCode` still behave like upstream's view
+  /// model (which exists without a mounted DOM widget too).
+  final DiffMovedBlockCompareHandle movedBlockCompareHandle =
+      DiffMovedBlockCompareHandle();
+
   bool _disposed = false;
 
   // Cache for the compact-mode simple-diff check.
@@ -609,7 +624,9 @@ class MonacoDiffEditor extends ChangeNotifier {
       isInDiffEditor: isInDiffEditor,
       isInDiffLeftEditor: isInDiffLeftEditor,
       isInDiffRightEditor: isInDiffRightEditor,
-      comparingMovedCode: false,
+      // `diffEditorWidget.ts`: `bindContextKey(EditorContextKeys.comparingMovedCode,
+      // ..., reader => !!this._diffModel.read(reader)?.movedTextToCompare.read(reader))`.
+      comparingMovedCode: comparingMovedCode,
       accessibleDiffViewerVisible: accessibleDiffViewerVisible,
       originalUri: original.id,
       modifiedUri: modified.id,
@@ -691,6 +708,28 @@ class MonacoDiffEditor extends ChangeNotifier {
   /// `diffEditor.showAllUnchangedRegions`
   /// (`DiffEditorWidget.showAllUnchangedRegions()`).
   bool showAllUnchangedRegions() => modelStateHandle.showAllUnchangedRegions();
+
+  /// `DiffEditorViewModel.movedTextToCompare`: the moved block currently
+  /// selected for comparison (the moved-block `Compare` action's state), or
+  /// `null`.
+  ///
+  /// 1:1: `movedBlocksLinesFeature.ts` `actionCompare` sets
+  /// `model.movedTextToCompare` to the clicked move and back to `undefined` on a
+  /// second click; `diffEditorWidget.ts` binds the `comparingMovedCode` context
+  /// key to `!!movedTextToCompare` and `exitCompareMove()` clears it.
+  MovedText? get movedTextToCompare => movedBlockCompareHandle.movedTextToCompare;
+
+  /// `EditorContextKeys.comparingMovedCode`
+  /// (`!!this._diffModel.read(reader)?.movedTextToCompare.read(reader)`).
+  bool get comparingMovedCode => movedBlockCompareHandle.comparingMovedCode;
+
+  /// Upstream `DiffEditorWidget.exitCompareMove()`
+  /// (`model.movedTextToCompare.set(undefined, undefined)`), i.e. the
+  /// `diffEditor.exitCompareMove` command / Escape keybinding.
+  ///
+  /// Returns whether a compare selection was active (upstream's command has the
+  /// `comparingMovedCode` precondition, so it is a no-op otherwise).
+  bool exitCompareMove() => movedBlockCompareHandle.exitCompareMove();
 
   /// `diffEditor.toggleCollapseUnchangedRegions`
   /// (`ToggleCollapseUnchangedRegions` in `commands.ts`).

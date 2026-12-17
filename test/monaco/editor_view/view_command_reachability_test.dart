@@ -613,11 +613,12 @@ void main() {
       expect(controller.executeCommand('editor.action.goToReferences'), isTrue);
       await tester.pump();
       await tester.pump();
+      // `referencesController.ts`: `goToReferences` opens the references
+      // *peek* (`ReferencePeekWidget`), not the generic location picker.
       expect(
-        find.byKey(const ValueKey<String>('monaco-location-picker')),
+        find.byKey(const ValueKey<String>('monaco-reference-peek')),
         findsOneWidget,
       );
-      expect(find.text('引用'), findsOneWidget);
     });
 
     testWidgets('peek commands keep the picker open for a single location', (

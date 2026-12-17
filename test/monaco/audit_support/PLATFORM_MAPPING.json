@@ -1,0 +1,961 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-18",
+  "generatedBy": "platform-support-map",
+  "auditEntry": "MON-SUP-01",
+  "upstreamRepo": "microsoft/vscode",
+  "upstreamCommit": "bfbf12b35b9",
+  "upstreamVersion": "1.148.0",
+  "upstreamRoot": "src/vs/platform/",
+  "upstreamCheckoutDefault": "/Users/zhouguiqing/Documents/Code/Html/vscode",
+  "upstreamPathBase": "checkout root (vscode)",
+  "localRoot": "lib/src/monaco/",
+  "localTestRoot": "test/monaco/",
+  "description": "MON-SUP-01 evidence map: VS Code src/vs/platform services -> Dart capability entry points in lib/src/monaco/. Scope follows MON-SUP-01-D1: only platform behaviour that affects the editor is expected to be ported, so `partial` is the normal result for a service whose editor-facing half exists and whose workbench-only half does not.",
+  "statusVocabulary": {
+    "implemented": "Dart 侧存在覆盖上游该模块核心行为的实现，且有对应测试。",
+    "partial": "存在可识别实现，但已确认至少缺少一个上游行为、API 或分支（平台层的常态：仅移植影响编辑器的部分）。",
+    "not-ported": "未找到对应的 Dart 实现；已记录不移植的原因与替代路径。",
+    "not-applicable": "上游模块在 Dart 侧无对应物且不需要（如构建期 TS 代码生成）。"
+  },
+  "requiredModules": [
+    "commands",
+    "contextkey",
+    "keybinding",
+    "markers",
+    "actions",
+    "opener",
+    "notification",
+    "quickinput",
+    "instantiation",
+    "editor",
+    "webWorker",
+    "theme",
+    "storage",
+    "files",
+    "telemetry",
+    "configuration"
+  ],
+  "entries": [
+    {
+      "id": "SUP-01",
+      "upstreamModule": "commands",
+      "upstreamPath": "src/vs/platform/commands/common/commands.ts",
+      "upstreamSymbols": [
+        "ICommandService",
+        "ICommandRegistry",
+        "CommandsRegistry",
+        "ICommand",
+        "ICommandHandler",
+        "ICommandMetadata",
+        "ICommandEvent"
+      ],
+      "upstreamLines": 149,
+      "localFiles": [
+        "lib/src/monaco/commands/command_catalog.dart",
+        "lib/src/monaco/controller/monaco_editor_controller.dart",
+        "lib/src/monaco/standalone/monaco.dart"
+      ],
+      "localSymbols": [
+        "MonacoCommandCatalog",
+        "MonacoCommandMetadata",
+        "MonacoEditorController.registerCommand",
+        "MonacoEditorController.executeCommand",
+        "Monaco.registerCommand"
+      ],
+      "tests": [
+        "test/monaco/commands/command_catalog_test.dart",
+        "test/monaco/standalone/command_registry_lifecycle_test.dart",
+        "test/monaco/controller/monaco_editor_controller_test.dart"
+      ],
+      "status": "partial",
+      "evidence": [
+        "lib/src/monaco/commands/command_catalog.dart:310 class MonacoCommandMetadata",
+        "lib/src/monaco/commands/command_catalog.dart:403 class MonacoCommandCatalog",
+        "lib/src/monaco/controller/monaco_editor_controller.dart:701 registerCommand(id, handler, {allowReadOnly, metadata})",
+        "lib/src/monaco/controller/monaco_editor_controller.dart:671 executeCommand(String id, [Object? argument])",
+        "lib/src/monaco/controller/monaco_editor_controller.dart:716 unregisterCommand(String id)",
+        "lib/src/monaco/standalone/monaco.dart:1472 Monaco.registerCommand"
+      ],
+      "notes": "Dart 侧命令注册/执行/注销/元数据与上游 CommandsRegistry.registerCommand + ICommandService.executeCommand 行为等价，且把 ICommandMetadata.description 映射为 MonacoCommandMetadata.title/category/aliases/when。",
+      "gaps": [
+        "无 onWillExecuteCommand / onDidExecuteCommand 事件（ICommandEvent 未移植）。",
+        "无 registerCommandAlias（命令别名）。",
+        "无 getCommands()/getCommand(id) 的注册表快照 API；仅有 registeredCommandIds/isCommandRegistered。",
+        "无 ICommandMetadata.args 的 TypeConstraint 运行时校验。",
+        "无 ServicesAccessor / IInstantiationService 注入形态，handler 直接接收参数。"
+      ]
+    },
+    {
+      "id": "SUP-02",
+      "upstreamModule": "contextkey",
+      "upstreamPath": "src/vs/platform/contextkey/common/contextkey.ts",
+      "upstreamSymbols": [
+        "ContextKeyExpr",
+        "ContextKeyExpression",
+        "Parser",
+        "RawContextKey",
+        "IContextKeyService",
+        "ContextKeyExprType"
+      ],
+      "upstreamLines": 2199,
+      "upstreamRelatedPaths": [
+        "src/vs/platform/contextkey/common/scanner.ts",
+        "src/vs/platform/contextkey/common/contextkeys.ts"
+      ],
+      "localFiles": [
+        "lib/src/monaco/commands/context_key_service.dart",
+        "lib/src/monaco/diff/editor/diff_editor_context_keys.dart"
+      ],
+      "localSymbols": [
+        "ContextKeyService",
+        "ContextKeyService.evaluate",
+        "_WhenParser"
+      ],
+      "tests": [
+        "test/monaco/commands/context_key_service_test.dart",
+        "test/monaco/standalone/diff_editor_context_and_commands_test.dart"
+      ],
+      "status": "partial",
+      "evidence": [
+        "lib/src/monaco/commands/context_key_service.dart:22 class ContextKeyService",
+        "lib/src/monaco/commands/context_key_service.dart:50 bool evaluate(String? expression)",
+        "lib/src/monaco/commands/context_key_service.dart:62 class _WhenParser（&& || ! () == != =~ in / not in）",
+        "lib/src/monaco/diff/editor/diff_editor_context_keys.dart:113 上游 RawContextKey 字符串键集合"
+      ],
+      "notes": "Dart 侧是纯 Dart 的 when 表达式求值器 + 扁平键值表，覆盖编辑器与 diff 编辑器用到的全部表达式形态。",
+      "gaps": [
+        "不支持 < / <= / > / >= 比较（上游 Parser 支持）。",
+        "无 RawContextKey / ContextKeyExpr AST 与 serialize()；键以字符串常量表示。",
+        "无 IContextKeyService 的作用域（child/scoped）与 overrides 栈。",
+        "无 ContextKeyExprType 枚举与 ParserConfig 容错模式。"
+      ]
+    },
+    {
+      "id": "SUP-03",
+      "upstreamModule": "keybinding",
+      "upstreamPath": "src/vs/platform/keybinding/common/keybinding.ts",
+      "upstreamSymbols": [
+        "IKeybindingService",
+        "IKeyboardEvent",
+        "IUserFriendlyKeybinding",
+        "KeybindingsSchemaContribution"
+      ],
+      "upstreamLines": 123,
+      "upstreamRelatedPaths": [
+        "src/vs/platform/keybinding/common/keybindingsRegistry.ts",
+        "src/vs/platform/keybinding/common/keybindingResolver.ts",
+        "src/vs/platform/keybinding/common/usLayoutResolvedKeybinding.ts"
+      ],
+      "localFiles": [
+        "lib/src/monaco/commands/keybinding.dart",
+        "lib/src/monaco/commands/default_keybindings.dart",
+        "lib/src/monaco/commands/keybinding_label.dart",
+        "lib/src/monaco/input/flutter_keymap.dart"
+      ],
+      "localSymbols": [
+        "EditorKey",
+        "EditorKeyChord",
+        "KeybindingRule",
+        "KeybindingResolver",
+        "defaultMonacoKeybindings",
+        "formatMonacoKeybinding",
+        "currentMonacoOperatingSystem",
+        "editorKeyFor"
+      ],
+      "tests": [
+        "test/monaco/commands/keybinding_test.dart",
+        "test/monaco/commands/contrib_keybindings_test.dart",
+        "test/monaco/input/flutter_keymap_test.dart",
+        "test/monaco/input/marker_navigation_keymap_test.dart"
+      ],
+      "status": "partial",
+      "evidence": [
+        "lib/src/monaco/commands/keybinding.dart:119 class KeybindingRule（chord/commandId/when/weight/nextChord）",
+        "lib/src/monaco/commands/keybinding.dart:142 class KeybindingResolver",
+        "lib/src/monaco/commands/keybinding.dart:162 resolve / :174 startsSequence / :205 resolveSequence",
+        "lib/src/monaco/commands/default_keybindings.dart:28 defaultMonacoKeybindings()",
+        "lib/src/monaco/input/flutter_keymap.dart:11 currentMonacoOperatingSystem / :27 editorKeyFor",
+        "lib/src/monaco/commands/keybinding_label.dart:14 formatMonacoKeybinding"
+      ],
+      "notes": "Dart 侧覆盖 when 条件、weight 优先级、双段 chord 序列（startsSequence/resolveSequence）、三平台默认键位与标签格式化，等价于上游 KeybindingsRegistry + KeybindingResolver 的编辑器相关子集。",
+      "gaps": [
+        "无用户自定义键位（keybindings.json）覆盖/持久化与 onDidUpdateKeybindings 事件语义（仅有 keybindingRevision 计数器）。",
+        "无 IKeyboardEvent 驱动的 AbstractKeybindingService（chord 累积定时器、状态栏提示）。",
+        "无 KeybindingWeight 枚举常量与 KeybindingItem/ResolvedKeybindingItem 类型。",
+        "无 IUserFriendlyKeybinding 与 keybindings schema 贡献。"
+      ]
+    },
+    {
+      "id": "SUP-04",
+      "upstreamModule": "markers",
+      "upstreamPath": "src/vs/platform/markers/common/markerService.ts",
+      "upstreamSymbols": [
+        "MarkerService",
+        "IMarkerService",
+        "IMarkerData",
+        "MarkerSeverity",
+        "MarkerTag",
+        "IMarker",
+        "MarkerStatistics"
+      ],
+      "upstreamLines": 429,
+      "upstreamRelatedPaths": [
+        "src/vs/platform/markers/common/markers.ts"
+      ],
+      "localFiles": [
+        "lib/src/monaco/language/marker_service.dart",
+        "lib/src/monaco/controller/marker_navigation.dart"
+      ],
+      "localSymbols": [
+        "MarkerService",
+        "MarkerData",
+        "MarkerSeverity",
+        "MarkerTag",
+        "MarkerChange",
+        "MarkerList",
+        "MarkerNavigationController"
+      ],
+      "tests": [
+        "test/monaco/language/marker_service_upstream_test.dart",
+        "test/monaco/language/marker_service_events_test.dart",
+        "test/monaco/controller/marker_navigation_test.dart"
+      ],
+      "status": "partial",
+      "evidence": [
+        "lib/src/monaco/language/marker_service.dart:131 class MarkerService",
+        "lib/src/monaco/language/marker_service.dart:153 setMarkers（上游 changeOne）",
+        "lib/src/monaco/language/marker_service.dart:169 changeAll（上游 changeAll）",
+        "lib/src/monaco/language/marker_service.dart:198 remove（上游 remove）",
+        "lib/src/monaco/language/marker_service.dart:251 read({owner, resource, severities, take, ...})",
+        "lib/src/monaco/controller/marker_navigation.dart:445 class MarkerNavigationController"
+      ],
+      "notes": "owner/resource 分区、changeOne/changeAll/remove、标记清洗、onMarkerChanged 与 read 过滤（严重级/take/relatedInformation）均已移植；资源键接受任意宿主对象（Document/Uri/MonacoModel）。",
+      "gaps": [
+        "无 installResourceFilter（资源级过滤与过滤后 marker 生成）。",
+        "无 getStatistics() / isSourceTruncated()（MarkerStatistics）。",
+        "变更事件同步触发，上游用 MicrotaskEmitter 合并到微任务。",
+        "IMarkerData.makeKey 未移植。"
+      ]
+    },
+    {
+      "id": "SUP-05",
+      "upstreamModule": "actions",
+      "upstreamPath": "src/vs/platform/actions/common/actions.ts",
+      "upstreamSymbols": [
+        "MenuId",
+        "IMenuService",
+        "IMenu",
+        "IMenuItem",
+        "ISubmenuItem",
+        "IMenuActionOptions",
+        "IMenuGroup"
+      ],
+      "upstreamLines": 875,
+      "localFiles": [
+        "lib/src/monaco/commands/command_catalog.dart",
+        "lib/src/monaco/controller/floating_menu.dart"
+      ],
+      "localSymbols": [
+        "MonacoCommandMetadata",
+        "MonacoCommandCatalog",
+        "FloatingMenuAction",
+        "ResolvedFloatingMenu",
+        "FloatingMenuConfig"
+      ],
+      "tests": [
+        "test/monaco/commands/command_catalog_test.dart",
+        "test/monaco/editor_view/contextmenu_upstream_test.dart",
+        "test/monaco/controller/floating_menu_test.dart"
+      ],
+      "status": "partial",
+      "evidence": [
+        "lib/src/monaco/commands/command_catalog.dart:310 class MonacoCommandMetadata（id/title/category/aliases/when/keybindingLabel）",
+        "lib/src/monaco/commands/command_catalog.dart:442 availableCommands(descriptors, {availableIds, context, includeHidden})",
+        "lib/src/monaco/controller/floating_menu.dart:53 class FloatingMenuAction",
+        "lib/src/monaco/controller/floating_menu.dart:178 class FloatingMenuConfig"
+      ],
+      "notes": "上游 actions 的编辑器侧用途是「按 when 条件筛选可用动作 + 右键菜单分组排序」，Dart 侧由 MonacoCommandMetadata（含 when 可用性判定）与 FloatingMenuAction/Config 承担。",
+      "gaps": [
+        "无 MenuId / MenuRegistry / IMenuService 贡献注册表，菜单项不能由扩展贡献。",
+        "无 ISubmenuItem 子菜单与 IMenuGroup 分组定义；右键菜单分组在 floating_menu 内硬编码。",
+        "无 IMenuActionOptions（arg/toggled/shouldForwardArgs）与 IMenuChangeEvent。"
+      ]
+    },
+    {
+      "id": "SUP-06",
+      "upstreamModule": "opener",
+      "upstreamPath": "src/vs/platform/opener/common/opener.ts",
+      "upstreamSymbols": [
+        "IOpenerService",
+        "IOpener",
+        "IExternalOpener",
+        "IExternalUriResolver",
+        "IResolvedExternalUri",
+        "IExternalUriOpenContext"
+      ],
+      "upstreamLines": 174,
+      "localFiles": [
+        "lib/src/monaco/standalone/monaco.dart",
+        "lib/src/monaco/editor_view/semi_code_editor.dart",
+        "lib/src/monaco/language/navigation.dart"
+      ],
+      "localSymbols": [
+        "MonacoLinkOpener",
+        "MonacoCodeEditorOpener",
+        "Monaco.registerLinkOpener",
+        "Monaco.registerEditorOpener",
+        "Monaco.openLink",
+        "Monaco.openEditor",
+        "SemiCodeEditor.onOpenLink",
+        "SemiCodeEditor.onOpenLocation",
+        "MonacoLocation"
+      ],
+      "tests": [
+        "test/monaco/standalone/monaco_test.dart",
+        "test/monaco/editor_view/links_upstream_test.dart",
+        "test/monaco/editor_view/semi_code_editor_test.dart"
+      ],
+      "status": "implemented",
+      "evidence": [
+        "lib/src/monaco/standalone/monaco.dart:121 typedef MonacoLinkOpener = bool Function(String link)",
+        "lib/src/monaco/standalone/monaco.dart:124 typedef MonacoCodeEditorOpener",
+        "lib/src/monaco/standalone/monaco.dart:2035 registerLinkOpener",
+        "lib/src/monaco/standalone/monaco.dart:2039 registerEditorOpener",
+        "lib/src/monaco/standalone/monaco.dart:2043 bool openLink(String link)",
+        "lib/src/monaco/standalone/monaco.dart:2050 bool openEditor(source, target, {selection})",
+        "lib/src/monaco/editor_view/semi_code_editor.dart:666 final ValueChanged<MonacoLocation>? onOpenLocation",
+        "lib/src/monaco/editor_view/semi_code_editor.dart:678 final ValueChanged<String>? onOpenLink"
+      ],
+      "notes": "上游 opener 的编辑器侧职责是「把链接/位置交给宿主打开，并允许注册多个 opener 依次尝试」；Dart 侧以 Monaco.registerLinkOpener/registerEditorOpener 列表 + 返回 bool 表示已处理，并由 SemiCodeEditor.onOpenLink/onOpenLocation 回调宿主，语义一致（findWidget/openLink 命令均已接入）。",
+      "gaps": [
+        "无 IExternalUriResolver / IResolvedExternalUri（外部 URI 解析与 trustedDomains 校验）。",
+        "无 defaultExternalUriOpenerId 与 external URI opener 注册表（workbench 概念）。"
+      ]
+    },
+    {
+      "id": "SUP-07",
+      "upstreamModule": "notification",
+      "upstreamPath": "src/vs/platform/notification/common/notification.ts",
+      "upstreamSymbols": [
+        "INotificationService",
+        "INotification",
+        "NotificationPriority",
+        "NeverShowAgainScope",
+        "INotificationActions",
+        "INotificationProgress"
+      ],
+      "upstreamLines": 508,
+      "localFiles": [
+        "lib/src/monaco/editor_view/semi_code_editor.dart",
+        "lib/src/monaco/editor_view/monaco_editor_view.dart",
+        "lib/src/monaco/controller/read_only_message.dart",
+        "lib/src/monaco/controller/tab_focus_mode.dart",
+        "lib/src/monaco/controller/monaco_editor_controller.dart"
+      ],
+      "localSymbols": [
+        "SemiCodeEditor._announce",
+        "MonacoEditorView announce forwarding",
+        "MonacoMessageController",
+        "MonacoTabFocus 公告",
+        "MonacoEditorController._announce"
+      ],
+      "tests": [
+        "test/monaco/controller/read_only_message_test.dart",
+        "test/monaco/editor_view/unusual_line_terminators_widget_test.dart",
+        "test/monaco/editor_view/tab_focus_mode_widget_test.dart",
+        "test/monaco/editor_view/anchor_select_aria_model_test.dart"
+      ],
+      "status": "partial",
+      "evidence": [
+        "lib/src/monaco/editor_view/semi_code_editor.dart:3723 SemanticsService.sendAnnouncement",
+        "lib/src/monaco/editor_view/semi_code_editor.dart:4304 void _announce(String message)",
+        "lib/src/monaco/editor_view/monaco_editor_view.dart:1783 转发 SemanticsService 公告",
+        "lib/src/monaco/controller/monaco_editor_controller.dart:1045 void _announce(String message)",
+        "lib/src/monaco/controller/read_only_message.dart:33 class MonacoMessageController",
+        "lib/src/monaco/editor_view/semi_code_editor.dart:14625 标题/消息经 SemanticsService 公告（ARIA）"
+      ],
+      "notes": "编辑器侧需要的「通知用户」能力被拆成两条通道：读屏公告走 SemanticsService.sendAnnouncement，可见提示走内置 AlertDialog/提示条（unusualLineTerminators 的 Remove/Ignore 对话框、只读编辑提示、Tab 焦点模式提示）。headless 控制器把消息收集为可监听事件，由宿主决定呈现方式。",
+      "gaps": [
+        "无 INotificationService（notify/prompt/status/progress 四级通道与 notification center 队列）。",
+        "无 NotificationPriority / NeverShowAgainScope / INeverShowAgainOptions（不再提示持久化）。",
+        "无 INotificationActions 主/次按钮模型与 INotificationProgress 进度通知。",
+        "公告文本与宿主对话框为定制实现，非上游 NotificationService 语义。"
+      ]
+    },
+    {
+      "id": "SUP-08",
+      "upstreamModule": "quickinput",
+      "upstreamPath": "src/vs/platform/quickinput/common/quickInput.ts",
+      "upstreamSymbols": [
+        "IQuickInputService",
+        "IQuickPick",
+        "IQuickPickItem",
+        "IQuickItem",
+        "QuickInputHideReason",
+        "IPickOptions",
+        "IInputOptions"
+      ],
+      "upstreamLines": 1299,
+      "upstreamRelatedPaths": [
+        "src/vs/platform/quickinput/browser/quickInput.ts"
+      ],
+      "localFiles": [
+        "lib/src/monaco/commands/quick_access.dart",
+        "lib/src/monaco/commands/command_catalog.dart",
+        "lib/src/monaco/editor_view/semi_code_editor.dart"
+      ],
+      "localSymbols": [
+        "QuickAccessRegistry",
+        "QuickAccessProviderDescriptor",
+        "QuickAccessHelpPick",
+        "QuickAccessProviderHelp",
+        "MonacoCommandQuickPick",
+        "MonacoCommandCatalog.quickAccessEntries",
+        "MonacoQuickAccessCommands"
+      ],
+      "tests": [
+        "test/monaco/commands/quick_access_registry_test.dart",
+        "test/monaco/editor_view/quick_command_test.dart",
+        "test/monaco/editor_view/quick_help_test.dart",
+        "test/monaco/editor_view/quick_outline_upstream_test.dart"
+      ],
+      "status": "partial",
+      "evidence": [
+        "lib/src/monaco/commands/quick_access.dart:109 class QuickAccessRegistry",
+        "lib/src/monaco/commands/quick_access.dart:67 class QuickAccessProviderDescriptor",
+        "lib/src/monaco/commands/command_catalog.dart:376 class MonacoCommandQuickPick（separatorLabel/descriptor/highlights/detail/tfIdfScore）",
+        "lib/src/monaco/commands/command_catalog.dart:32 abstract final class MonacoQuickAccessCommands",
+        "lib/src/monaco/editor_view/semi_code_editor.dart:1550 _openQuickCommand / :1552 quickHelp 分发"
+      ],
+      "notes": "编辑器实际使用的 quick input 表面（quick command、quick help、quick outline、符号跳转）已移植：包括 provider 注册表、分组/分隔符、重复标题 detail、TF-IDF 相似命令排序与高亮区间。",
+      "gaps": [
+        "无通用 IQuickInputService / IQuickPick / IInputOptions 控件模型（quickPick/inputBox 无法被宿主复用）。",
+        "无 QuickInputHideReason 与 IQuickInputHideEvent。",
+        "无 IQuickNavigateConfiguration 与 NO_KEY_MODS 键盘修饰键回传。",
+        "无多步 quick input（QuickPick 的 busy/buttons/validationMessage 状态机）。"
+      ]
+    },
+    {
+      "id": "SUP-09",
+      "upstreamModule": "instantiation",
+      "upstreamPath": "src/vs/platform/instantiation/common/instantiation.ts",
+      "upstreamSymbols": [
+        "IInstantiationService",
+        "ServicesAccessor",
+        "serviceIds",
+        "createDecorator",
+        "DI_TARGET",
+        "DI_DEPENDENCIES"
+      ],
+      "upstreamLines": 130,
+      "localFiles": [
+        "lib/src/monaco/standalone/monaco.dart",
+        "lib/src/monaco/editor_view/monaco_editor_view.dart"
+      ],
+      "localSymbols": [
+        "Monaco",
+        "Monaco.instance",
+        "MonacoModelService",
+        "MarkerService",
+        "LanguageTokenizationRegistry"
+      ],
+      "tests": [
+        "test/monaco/standalone/monaco_test.dart",
+        "test/monaco/languages/monaco_tokenization_api_test.dart"
+      ],
+      "status": "not-ported",
+      "evidence": [
+        "lib/src/monaco/standalone/monaco.dart:1332 class Monaco",
+        "lib/src/monaco/standalone/monaco.dart:1334 static final Monaco instance = Monaco()",
+        "lib/src/monaco/standalone/monaco.dart:1336 final MonacoModelService models = MonacoModelService()",
+        "lib/src/monaco/standalone/monaco.dart:1337 final MarkerService markers = MarkerService()"
+      ],
+      "notes": "依赖注入容器本身未移植：Dart 侧以 Monaco 单例（models/markers/tokenizers/命令表/键位表）直接持有服务，宿主通过构造参数或回调注入能力，没有 createDecorator/serviceIds 的装饰器式解析。这是有意的架构差异（Monaco standalone 也不暴露 DI 容器），但按词表记为 not-ported 而非 implemented。",
+      "gaps": [
+        "无 IInstantiationService / createDecorator / serviceIds / ServicesAccessor。",
+        "无延迟服务解析（@IFoo 惰性注入）与 DI_TARGET/DI_DEPENDENCIES 元数据。",
+        "服务生命周期与依赖顺序由 Monaco 构造函数手工编排。"
+      ]
+    },
+    {
+      "id": "SUP-10",
+      "upstreamModule": "editor",
+      "upstreamPath": "src/vs/platform/editor/common/editor.ts",
+      "upstreamSymbols": [
+        "IEditorInput",
+        "ITextResourceEditorInput",
+        "IResourceEditorInput",
+        "EditorActivation",
+        "EditorResolution",
+        "EditorOpenSource"
+      ],
+      "upstreamLines": 586,
+      "localFiles": [
+        "lib/src/monaco/editor_view/semi_code_editor.dart",
+        "lib/src/monaco/editor_view/monaco_editor_view.dart",
+        "lib/src/monaco/standalone/monaco.dart",
+        "lib/src/monaco/controller/monaco_editor_controller.dart"
+      ],
+      "localSymbols": [
+        "SemiCodeEditor",
+        "MonacoEditorView",
+        "MonacoModel",
+        "MonacoModelService",
+        "MonacoEditorController",
+        "MonacoModel.uri"
+      ],
+      "tests": [
+        "test/monaco/editor_view/semi_code_editor_test.dart",
+        "test/monaco/editor_view/monaco_editor_view_test.dart",
+        "test/monaco/standalone/monaco_test.dart",
+        "test/monaco/standalone/model_service_upstream_test.dart"
+      ],
+      "status": "partial",
+      "evidence": [
+        "lib/src/monaco/editor_view/semi_code_editor.dart:433 class SemiCodeEditor",
+        "lib/src/monaco/editor_view/monaco_editor_view.dart:103 class MonacoEditorView",
+        "lib/src/monaco/standalone/monaco.dart:141 class MonacoModel（:175 uri => id）",
+        "lib/src/monaco/standalone/monaco.dart:209 class MonacoModelService",
+        "lib/src/monaco/controller/monaco_editor_controller.dart:140 abstract interface class MonacoEditorController"
+      ],
+      "notes": "编辑器输入与模型身份已移植：模型以 URI 字符串为 id（MonacoModel.uri），MonacoModelService 按上游 ModelService 语义拒绝重复 id，视图层 SemiCodeEditor/MonacoEditorView 承担 IEditorInput 的呈现职责。",
+      "gaps": [
+        "无 IEditorInput 抽象（editor input 与 model 未分离，模型直接承载内容与语言）。",
+        "无 EditorActivation / EditorResolution / EditorOpenSource 枚举（打开策略与预览/固定语义）。",
+        "无 IResourceEditorInput 系列（selection/options 的编辑器打开描述）。"
+      ]
+    },
+    {
+      "id": "SUP-11",
+      "upstreamModule": "webWorker",
+      "upstreamPath": "src/vs/platform/webWorker/browser/webWorkerService.ts",
+      "upstreamSymbols": [
+        "IWebWorkerService",
+        "WebWorkerService",
+        "WebWorker",
+        "WebWorkerDescriptor"
+      ],
+      "upstreamLines": 18,
+      "upstreamRelatedPaths": [
+        "src/vs/platform/webWorker/browser/webWorkerServiceImpl.ts",
+        "src/vs/platform/webWorker/browser/webWorkerDescriptor.ts"
+      ],
+      "localFiles": [
+        "lib/src/monaco/standalone/monaco.dart",
+        "lib/src/monaco/diff/lines_diff_computers.dart"
+      ],
+      "localSymbols": [
+        "Monaco.createWebWorker",
+        "resolveLinesDiffComputer"
+      ],
+      "tests": [
+        "test/monaco/standalone/monaco_test.dart"
+      ],
+      "status": "not-ported",
+      "evidence": [
+        "lib/src/monaco/standalone/monaco.dart:1797 Never createWebWorker() => throw UnsupportedError(...)",
+        "lib/src/monaco/diff/lines_diff_computers.dart:3 说明 diff 计算不走 editorWebWorker，直接在主 isolate 执行"
+      ],
+      "notes": "未移植，且是有意的能力裁剪：Dart 侧没有 Web Worker 等价物，Monaco 的 createWebWorker 在 standalone facade 上显式抛 UnsupportedError；行 diff 计算改为进程内同步执行（lines_diff_computers.dart），语义与 worker 路径一致但无并发隔离。上游该模块只服务 workbench 的 worker 生命周期管理。",
+      "gaps": [
+        "IWebWorkerService / WebWorkerService / WebWorker 类未移植。",
+        "无 WebWorkerDescriptor（worker 描述与创建参数）。",
+        "无 worker 侧代理（proxy/terminate/懒启动）与跨线程消息通道。"
+      ]
+    },
+    {
+      "id": "SUP-12",
+      "upstreamModule": "theme",
+      "upstreamPath": "src/vs/platform/theme/common/themeService.ts",
+      "upstreamSymbols": [
+        "IThemeService",
+        "IColorTheme",
+        "IThemingParticipant",
+        "IColorRegistry",
+        "ITokenStyle",
+        "ColorScheme"
+      ],
+      "upstreamLines": 289,
+      "upstreamRelatedPaths": [
+        "src/vs/platform/theme/common/colorRegistry.ts",
+        "src/vs/platform/theme/common/theme.ts"
+      ],
+      "localFiles": [
+        "lib/src/monaco/editor_view/upstream_theme_colors.dart",
+        "lib/src/monaco/editor_view/monaco_builtin_themes.dart",
+        "lib/src/monaco/editor_view/semi_code_view.dart",
+        "lib/src/monaco/editor_view/upstream_textmate_themes.dart"
+      ],
+      "localSymbols": [
+        "vsThemeColors",
+        "vsDarkThemeColors",
+        "hcBlackThemeColors",
+        "hcLightThemeColors",
+        "MonacoThemes",
+        "MonacoTheme",
+        "SemiCodeTheme"
+      ],
+      "tests": [
+        "test/monaco/editor_view/monaco_builtin_themes_test.dart",
+        "test/monaco/editor_view/semi_code_view_test.dart",
+        "test/monaco/diff/diff_theme_test.dart",
+        "test/monaco/standalone/high_contrast_facade_test.dart"
+      ],
+      "status": "partial",
+      "evidence": [
+        "lib/src/monaco/editor_view/upstream_theme_colors.dart:5 const Map<String, int> vsThemeColors",
+        "lib/src/monaco/editor_view/upstream_theme_colors.dart:361 vsDarkThemeColors / :716 hcBlackThemeColors / :1024 hcLightThemeColors",
+        "lib/src/monaco/editor_view/monaco_builtin_themes.dart:86 abstract final class MonacoThemes",
+        "lib/src/monaco/editor_view/monaco_builtin_themes.dart:34 class MonacoTheme",
+        "lib/src/monaco/editor_view/semi_code_view.dart:660 class SemiCodeTheme",
+        "lib/src/monaco/editor_view/semi_code_view.dart:261 MonacoThemes.current.addListener(_onGlobalThemeChanged)"
+      ],
+      "notes": "四个内置主题（vs / vs-dark / hc-black / hc-light）的完整颜色表按上游 colorRegistry 键名逐项移植，主题定义、切换与监听（MonacoThemes.current + ValueNotifier）齐备，SemiCodeTheme 提供宿主题覆盖。",
+      "gaps": [
+        "无 IThemeService / IColorRegistry 运行时注册（无法由扩展 registerColor 新颜色键）。",
+        "无 IThemingParticipant（主题参与者的颜色派生/改写）。",
+        "无 IFileIconTheme / IProductIconTheme（文件图标与产品图标主题）。",
+        "无 ColorScheme 枚举与 getThemeTypeSelector 的 CSS 类名映射（Flutter 侧用 ThemeData 而非 CSS）。"
+      ]
+    },
+    {
+      "id": "SUP-13",
+      "upstreamModule": "storage",
+      "upstreamPath": "src/vs/platform/storage/common/storage.ts",
+      "upstreamSymbols": [
+        "IStorageService",
+        "IStorageEntry",
+        "IStorageValueChangeEvent",
+        "IS_NEW_KEY",
+        "TARGET_KEY"
+      ],
+      "upstreamLines": 900,
+      "localFiles": [
+        "lib/src/monaco/commands/command_history.dart"
+      ],
+      "localSymbols": [
+        "CommandsHistoryStorage",
+        "CommandsHistory",
+        "CommandsHistoryEntry",
+        "InMemoryCommandsHistoryStorage"
+      ],
+      "tests": [
+        "test/monaco/commands/command_history_test.dart"
+      ],
+      "status": "not-ported",
+      "evidence": [
+        "lib/src/monaco/commands/command_history.dart:27 abstract interface class CommandsHistoryStorage",
+        "lib/src/monaco/commands/command_history.dart:35 class InMemoryCommandsHistoryStorage implements CommandsHistoryStorage",
+        "lib/src/monaco/commands/command_history.dart:66 class CommandsHistory"
+      ],
+      "notes": "IStorageService 未移植（无 storage scope、迁移标记、跨会话持久化、变更事件）。编辑器侧唯一需要的持久化是「最近使用命令」历史，Dart 侧以 CommandsHistoryStorage 接缝 + 内存实现提供，宿主可注入自己的实现。按词表记为 not-ported，替代路径为宿主注入。",
+      "gaps": [
+        "无 IStorageService / StorageScope（APPLICATION/PROFILE/WORKSPACE）分层与存储迁移。",
+        "无 IStorageValueChangeEvent / onDidChangeValue 与跨窗口同步。",
+        "无 IS_NEW_KEY / TARGET_KEY 标记与 flush 时机控制。",
+        "命令历史默认仅内存，跨会话持久化需宿主实现 CommandsHistoryStorage。"
+      ]
+    },
+    {
+      "id": "SUP-14",
+      "upstreamModule": "files",
+      "upstreamPath": "src/vs/platform/files/common/files.ts",
+      "upstreamSymbols": [
+        "IFileService",
+        "FileOperationResult",
+        "IFileOverwriteOptions",
+        "IFileStat",
+        "IFileSystemProvider"
+      ],
+      "upstreamLines": 1688,
+      "localFiles": [
+        "lib/src/monaco/standalone/monaco.dart",
+        "lib/src/monaco/editor_view/semi_code_editor.dart",
+        "lib/src/monaco/language/navigation.dart"
+      ],
+      "localSymbols": [
+        "MonacoModel.uri",
+        "MonacoModelService.createModel",
+        "MonacoCodeEditorOpener",
+        "SemiCodeEditor.onOpenLocation",
+        "MonacoLocation"
+      ],
+      "tests": [
+        "test/monaco/standalone/model_service_upstream_test.dart",
+        "test/monaco/editor_view/links_upstream_test.dart"
+      ],
+      "status": "not-ported",
+      "evidence": [
+        "lib/src/monaco/standalone/monaco.dart:175 String get uri => id（模型 URI 只是字符串标识，不解析协议/路径）",
+        "lib/src/monaco/standalone/monaco.dart:230 MonacoModelService.createModel({id, text, languageId, document})",
+        "lib/src/monaco/language/navigation.dart:16 class MonacoLocation（位置跳转交给宿主 opener）",
+        "lib/src/monaco/standalone/monaco.dart:2039 registerEditorOpener（宿主负责真正读写文件）"
+      ],
+      "notes": "未移植文件系统服务：Dart 侧不读写文件，模型 URI 仅作为身份字符串，内容由宿主以 text/Document 传入；需要跨文件跳转时通过 onOpenLocation / registerEditorOpener 回调宿主，由宿主自行访问文件系统。这与 Monaco standalone 的职责划分一致（standalone 不提供 IFileService）。",
+      "gaps": [
+        "无 IFileService / IFileSystemProvider 与 schema 到 provider 的路由。",
+        "无 IFileStat / FileOperationResult / 文件操作错误码。",
+        "无 URI 解析（协议/权限/路径规范化）与大小写不敏感比较。",
+        "无文件监视（onDidFilesChange）与只读/编码检测。"
+      ]
+    },
+    {
+      "id": "SUP-15",
+      "upstreamModule": "telemetry",
+      "upstreamPath": "src/vs/platform/telemetry/common/telemetry.ts",
+      "upstreamSymbols": [
+        "ITelemetryService",
+        "ITelemetryData",
+        "ITelemetryEndpoint",
+        "ICustomEndpointTelemetryService"
+      ],
+      "upstreamLines": 130,
+      "localFiles": [
+        "lib/src/monaco/diff/editor/diff_editor_api.dart"
+      ],
+      "localSymbols": [
+        "computeDiffTelemetryEventName"
+      ],
+      "tests": [
+        "test/monaco/standalone/diff_editor_api_test.dart"
+      ],
+      "status": "not-ported",
+      "evidence": [
+        "lib/src/monaco/diff/editor/diff_editor_api.dart:274 const String computeDiffTelemetryEventName = 'diffEditor.computeDiff'",
+        "lib/src/monaco/diff/editor/diff_editor_api.dart:250 注释说明上游该事件是 telemetry 埋点，Dart 侧只保留事件名常量"
+      ],
+      "notes": "未移植遥测服务（无上报、无 endpoint、无隐私分级）。Dart 侧仅保留上游 telemetry 事件名常量（diffEditor.computeDiff），供宿主自行埋点；编辑器不产生任何网络上报。这是有意的隐私/体积裁剪。",
+      "gaps": [
+        "无 ITelemetryService / ITelemetryData 与 publicLog/publicLog2 上报通道。",
+        "无 ITelemetryEndpoint / ICustomEndpointTelemetryService（自定义 endpoint 与批处理）。",
+        "无 telemetry 分级/脱敏（TelemetryLevel、PII 清理）。",
+        "除 diffEditor.computeDiff 事件名外，其余埋点未映射。"
+      ]
+    },
+    {
+      "id": "SUP-16",
+      "upstreamModule": "configuration",
+      "upstreamPath": "src/vs/platform/configuration/common/configuration.ts",
+      "upstreamSymbols": [
+        "IConfigurationService",
+        "ConfigurationTarget",
+        "IConfigurationChangeEvent",
+        "IConfigurationValue",
+        "IInspectValue"
+      ],
+      "upstreamLines": 362,
+      "localFiles": [
+        "lib/src/monaco/controller/editor_options.dart",
+        "lib/src/monaco/controller/options_registry.dart",
+        "lib/src/monaco/editor_view/semi_code_editor.dart"
+      ],
+      "localSymbols": [
+        "MonacoEditorOptions",
+        "MonacoOptionSpec",
+        "MonacoOptionStatus",
+        "MonacoEditorController.options",
+        "MonacoEditorOptions.defaults"
+      ],
+      "tests": [
+        "test/monaco/options_behavior_test.dart",
+        "test/monaco/behavior/options_behavior_test.dart",
+        "test/monaco/editor_view/imperative_capability_matrix_test.dart"
+      ],
+      "status": "partial",
+      "evidence": [
+        "lib/src/monaco/controller/editor_options.dart:637 class MonacoEditorOptions",
+        "lib/src/monaco/controller/options_registry.dart:5 enum MonacoOptionStatus { implemented, partial, explicitException }",
+        "lib/src/monaco/controller/options_registry.dart:7 class MonacoOptionSpec",
+        "lib/src/monaco/controller/monaco_editor_controller.dart:241 MonacoEditorOptions get options / :242 set options",
+        "lib/src/monaco/editor_view/semi_code_editor.dart 选项经构造函数与 updateOptions 下发"
+      ],
+      "notes": "编辑器选项子集已移植为强类型 MonacoEditorOptions（默认值/范围/枚举校验），options_registry.dart 逐项记录每个上游选项的移植状态（implemented/partial/explicitException），等价于上游 IConfigurationService 在编辑器命名空间下的读写语义。",
+      "gaps": [
+        "无 IConfigurationService / ConfigurationTarget（USER/WORKSPACE/FOLDER）分层与 override 栈。",
+        "无 IConfigurationChangeEvent / IConfigurationValue / IInspectValue（default/user/workspace 三段查看）。",
+        "无配置 schema 贡献与 JSON 校验（选项键硬编码在 Dart 常量表中）。",
+        "无跨窗口/远程配置同步。"
+      ]
+    },
+    {
+      "id": "SUP-17",
+      "upstreamModule": "accessibility",
+      "upstreamPath": "src/vs/platform/accessibility/common/accessibility.ts",
+      "upstreamSymbols": [
+        "IAccessibilityService",
+        "AccessibilitySupport",
+        "IAccessibilityInformation",
+        "CONTEXT_ACCESSIBILITY_MODE_ENABLED"
+      ],
+      "upstreamLines": 57,
+      "upstreamRelatedPaths": [
+        "src/vs/platform/accessibility/browser/accessibilityService.ts",
+        "src/vs/platform/accessibility/browser/accessibleView.ts"
+      ],
+      "localFiles": [
+        "lib/src/monaco/editor_view/semi_code_editor.dart",
+        "lib/src/monaco/editor_view/monaco_editor_view.dart",
+        "lib/src/monaco/controller/monaco_editor_controller.dart",
+        "lib/src/monaco/controller/options_registry.dart"
+      ],
+      "localSymbols": [
+        "SemanticsService 公告",
+        "Semantics 语义节点",
+        "MonacoEditorController 公告事件（onAnnounce 转发）",
+        "accessibilitySupport / accessibilityPageSize 选项"
+      ],
+      "tests": [
+        "test/monaco/editor_view/anchor_select_aria_model_test.dart",
+        "test/monaco/editor_view/tab_focus_mode_widget_test.dart",
+        "test/monaco/options_behavior_test.dart"
+      ],
+      "status": "partial",
+      "evidence": [
+        "lib/src/monaco/editor_view/semi_code_editor.dart:33 import package:flutter/semantics.dart show SemanticsService",
+        "lib/src/monaco/editor_view/semi_code_editor.dart:3723 SemanticsService.sendAnnouncement",
+        "lib/src/monaco/editor_view/semi_code_editor.dart:4304 _announce -> onAnnounce 宿主钩子或 SemanticsService",
+        "lib/src/monaco/editor_view/monaco_editor_view.dart:1783 公告转发",
+        "lib/src/monaco/controller/monaco_editor_controller.dart:1045 void _announce(String message)",
+        "lib/src/monaco/controller/options_registry.dart:32 accessibilitySupport（explicitException：仅存值）",
+        "lib/src/monaco/controller/options_registry.dart:33 accessibilityPageSize（explicitException：读屏分页未实现）"
+      ],
+      "notes": "读屏支持走 Flutter 原生 Semantics 树 + SemanticsService 公告（ARIA 等价），关键交互（Tab 焦点模式、锚点选择、只读提示、unusualLineTerminators 对话框）均有公告。但上游 IAccessibilityService 的 AccessibilitySupport 探测与读屏分页未实现，相关选项为 explicitException。",
+      "gaps": [
+        "无 IAccessibilityService / AccessibilitySupport 运行时探测（options_registry 里 accessibilitySupport 仅存值）。",
+        "无 accessibilityPageSize 读屏分页。",
+        "无 AccessibleView（accessibleView.ts）与 CONTEXT_ACCESSIBILITY_MODE_ENABLED 上下文键。",
+        "无 IAccessibilityInformation（role/ariaLabel/ariaRoleDescription）的统一模型。"
+      ]
+    },
+    {
+      "id": "SUP-18",
+      "upstreamModule": "clipboard",
+      "upstreamPath": "src/vs/platform/clipboard/common/clipboardService.ts",
+      "upstreamSymbols": [
+        "IClipboardService"
+      ],
+      "upstreamLines": 75,
+      "localFiles": [
+        "lib/src/monaco/controller/clipboard.dart",
+        "lib/src/monaco/input/flutter_clipboard.dart"
+      ],
+      "localSymbols": [
+        "MonacoClipboard",
+        "MemoryMonacoClipboard",
+        "FlutterMonacoClipboard"
+      ],
+      "tests": [
+        "test/monaco/controller/clipboard_commands_test.dart",
+        "test/monaco/controller/upstream_input_parity_test.dart"
+      ],
+      "status": "partial",
+      "evidence": [
+        "lib/src/monaco/controller/clipboard.dart:8 abstract interface class MonacoClipboard（readText/writeText）",
+        "lib/src/monaco/controller/clipboard.dart:14 class MemoryMonacoClipboard",
+        "lib/src/monaco/input/flutter_clipboard.dart:6 class FlutterMonacoClipboard"
+      ],
+      "notes": "编辑器实际用到的纯文本读写已移植为可注入接缝（控制器保持纯 Dart，Flutter 适配器走 Clipboard API），等价于上游 IClipboardService 的 readText/writeText 子集。",
+      "gaps": [
+        "无 readFindText / writeFindText（查找粘贴板）。",
+        "无 readResources / writeResources / hasResources（资源剪贴板）。",
+        "无 readImage / writeImage（图片剪贴板）。",
+        "无 triggerPaste（主动触发粘贴）与 clearInternalState。"
+      ]
+    },
+    {
+      "id": "SUP-19",
+      "upstreamModule": "progress",
+      "upstreamPath": "src/vs/platform/progress/common/progress.ts",
+      "upstreamSymbols": [
+        "IProgressService",
+        "IProgressIndicator",
+        "ProgressLocation",
+        "IProgressOptions",
+        "IProgressStep"
+      ],
+      "upstreamLines": 236,
+      "localFiles": [
+        "lib/src/monaco/controller/inline_progress.dart"
+      ],
+      "localSymbols": [
+        "InlineProgressManager",
+        "InlineProgressOperation",
+        "InlineProgressDecoration"
+      ],
+      "tests": [
+        "test/monaco/controller/inline_progress_test.dart"
+      ],
+      "status": "partial",
+      "evidence": [
+        "lib/src/monaco/controller/inline_progress.dart:103 class InlineProgressManager",
+        "lib/src/monaco/controller/inline_progress.dart:47 class InlineProgressOperation",
+        "lib/src/monaco/controller/inline_progress.dart:33 class InlineProgressDecoration"
+      ],
+      "notes": "编辑器内联进度（行内 loading 装饰，对应上游 ProgressLocation 在编辑器内的呈现）已移植，支持多操作并发、message/increment 更新与取消。",
+      "gaps": [
+        "无 IProgressService / ProgressLocation（WINDOW/NOTIFICATION/SCM/EXPLORER 等全局位置）。",
+        "无 IProgressIndicator（total/increment/worked 与 dispose 语义）通用模型。",
+        "无 IProgressOptions（title/cancellable/location）与延迟显示（delay）策略。"
+      ]
+    },
+    {
+      "id": "SUP-20",
+      "upstreamModule": "dnd",
+      "upstreamPath": "src/vs/platform/dnd/browser/dnd.ts",
+      "upstreamSymbols": [
+        "CodeDataTransfers",
+        "LocalSelectionTransfer",
+        "IDragAndDropContributionRegistry",
+        "IResourceDropHandler",
+        "DocumentSymbolTransferData"
+      ],
+      "upstreamLines": 585,
+      "localFiles": [
+        "lib/src/monaco/editor_view/drop_into_editor.dart"
+      ],
+      "localSymbols": [
+        "EditorMimeTypes",
+        "HierarchicalKind",
+        "EditorDataTransfer",
+        "EditorDataTransferEntry",
+        "DropYieldTo",
+        "DocumentDropEdit"
+      ],
+      "tests": [
+        "test/monaco/editor_view/drop_into_editor_widget_test.dart",
+        "test/monaco/editor_view/drop_into_editor_controller_test.dart",
+        "test/monaco/editor_view/drop_into_editor_providers_test.dart"
+      ],
+      "status": "partial",
+      "evidence": [
+        "lib/src/monaco/editor_view/drop_into_editor.dart:66 class EditorMimeTypes",
+        "lib/src/monaco/editor_view/drop_into_editor.dart:83 class HierarchicalKind",
+        "lib/src/monaco/editor_view/drop_into_editor.dart:151 class EditorDataTransfer",
+        "lib/src/monaco/editor_view/drop_into_editor.dart:296 class DropYieldTo",
+        "lib/src/monaco/editor_view/drop_into_editor.dart:307 class DocumentDropEdit"
+      ],
+      "notes": "编辑器拖放（drop into editor）的 MIME 协商、HierarchicalKind 匹配、drop edit provider 与 yieldTo 语义已移植，对应上游 dnd 中与编辑器相关的那一半。",
+      "gaps": [
+        "无 CodeDataTransfers 全局 MIME 常量表（编辑器内另有 EditorMimeTypes）。",
+        "无 LocalSelectionTransfer 与 IDragAndDropContributionRegistry（workbench 拖放贡献）。",
+        "无 IResourceDropHandler / IResourceStat（资源拖放）。"
+      ]
+    }
+  ],
+  "stats": {
+    "total": 20,
+    "byStatus": {
+      "implemented": 1,
+      "partial": 14,
+      "not-ported": 5,
+      "not-applicable": 0
+    },
+    "requiredModuleCount": 16,
+    "requiredModulesCovered": 16,
+    "requiredModulesMissing": [],
+    "distinctLocalFiles": 31,
+    "distinctTestFiles": 43,
+    "upstreamPlatformTopLevelDirs": 112
+  }
+}

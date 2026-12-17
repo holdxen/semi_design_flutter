@@ -135,6 +135,7 @@ class DiffEditorPane extends StatefulWidget {
     this.onRevertSelection,
     this.onFocusChanged,
     this.resolveActiveMovedMove,
+    this.onToggleCompareMove,
   });
 
   /// The inner editor's controller — the source of truth for selections, edits
@@ -247,6 +248,27 @@ class DiffEditorPane extends StatefulWidget {
   /// reason.
   final MovedText? Function()? resolveActiveMovedMove;
 
+  /// The `Compare` action of a moved block's `MovedBlockOverlayWidget`
+  /// (`movedBlocksLinesFeature.ts:365-375`):
+  ///
+  /// ```ts
+  /// () => {
+  ///   this._editor.focus();
+  ///   this._diffModel.movedTextToCompare.set(
+  ///     this._diffModel.movedTextToCompare.get() === _move ? undefined : this._move,
+  ///     undefined,
+  ///   );
+  /// }
+  /// ```
+  ///
+  /// The pane only reports the click; the diff widget owns the
+  /// `movedTextToCompare` state (`DiffEditorViewModel.movedTextToCompare`).
+  ///
+  /// `null` disables the action (used by tests / hosts that do not want it); the
+  /// widget always provides it, and it is additionally gated on `showMoves` by
+  /// the projection (no moved-block zone → no action).
+  final void Function(MovedText move)? onToggleCompareMove;
+
   @override
   State<DiffEditorPane> createState() => _DiffEditorPaneState();
 }
@@ -342,9 +364,10 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
       // `with changes` when the move also changed lines).
       //
       // The zone reserves the 18 px and its builder renders the caption; unlike
-      // the collapsed band it needs no pointer input (the port has no moved-block
-      // `Compare` action yet — `diffEditor.exitCompareMove` is still a declared
-      // gap), so the caption lives in the zone instead of a pane overlay.
+      // the collapsed band it needs no pointer input, so the caption lives in the
+      // zone instead of a pane overlay. The `Compare` action upstream pushes into
+      // the same action bar *does* need pointer input, so it is rendered as a pane
+      // overlay above the zone (see [_buildMovedBlockCompareActions]).
       for (final DiffMovedBlockZone zone in projection.movedBlockZones)
         ViewZoneSpec(
           id: zone.zoneId,
@@ -361,6 +384,11 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
             text: zone.text,
             textStyle: widget.textStyle,
             foreground: widget.colors.foreground,
+            // The `Compare` action sits to the right of the caption in the same
+            // action bar upstream, so the caption has to stop before it.
+            trailingWidth: widget.onToggleCompareMove == null
+                ? 0
+                : _movedBlockCompareActionWidth(widget.textStyle),
           ),
         ),
     ]);
@@ -432,6 +460,96 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
     breadcrumbsSource: widget.breadcrumbsSource,
     onBreadcrumbTap: widget.onBreadcrumbTap,
   );
+
+  /// The `Compare` action of every moved block's `MovedBlockOverlayWidget`
+  /// (`movedBlocksLinesFeature.ts:360-378`).
+  ///
+  /// Upstream builds one overlay widget per moved block and per side:
+  ///
+  /// ```ts
+  /// const root = h('div.diff-hidden-lines-widget');
+  /// root.root.appendChild(h('div.diff-moved-code-block', { style: { marginRight: '4px' } }, [
+  ///   h('div.text-content@textContent'),
+  ///   h('div.action-bar@actionBar'),
+  /// ]));
+  /// ...
+  /// const actionBar = new ActionBar(this._nodes.actionBar, { highlightToggledItems: true });
+  /// actionBar.push(caption, { icon: false, label: true });       // the "Code moved ..." label
+  /// actionBar.push(actionCompare, { icon: false, label: true }); // this button
+  /// ```
+  ///
+  /// The caption is rendered by the zone's own builder; this overlay renders the
+  /// action, right-aligned in the same 18 px band, because the action needs
+  /// pointer input and the port's zone content sits inside the editor's own
+  /// pointer surface (a click there would also move the caret, which the
+  /// `setActiveMovedTextFromCursor` exclusion would then use to clear the compare
+  /// selection).
+  ///
+  /// 1:1 click handler: `this._editor.focus()` then
+  /// `movedTextToCompare.set(get() === _move ? undefined : _move)`, i.e. a
+  /// toggle; the checked state is `movedTextToCompare === _move`.
+  Widget _buildMovedBlockCompareActions() {
+    final void Function(MovedText move)? onToggle = widget.onToggleCompareMove;
+    final List<DiffMovedBlockZone> zones = widget.projection.movedBlockZones;
+    if (onToggle == null || zones.isEmpty) return const SizedBox.shrink();
+    final MovedText? comparing = widget.projection.movedTextToCompare;
+    return Positioned.fill(
+      child: ListenableBuilder(
+        listenable: Listenable.merge(<Listenable>[
+          _zoneController,
+          widget.scroll,
+        ]),
+        builder: (BuildContext context, Widget? child) {
+          return LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final ViewLayout layout = ViewLayout.compute(
+                metrics: widget.metrics,
+                viewModel: _viewModel,
+                scrollTop: widget.scroll.scrollTop,
+                viewportHeight: constraints.maxHeight,
+                viewZoneController: _zoneController,
+              );
+              final double scrollTop = widget.scroll.scrollTop;
+              final Map<String, DiffMovedBlockZone> byZoneId =
+                  <String, DiffMovedBlockZone>{
+                    for (final DiffMovedBlockZone zone in zones) zone.zoneId: zone,
+                  };
+              return Stack(
+                children: <Widget>[
+                  for (final ResolvedViewZone zone in layout.resolvedZones)
+                    if (zone.isVisible &&
+                        byZoneId.containsKey(zone.spec.id) &&
+                        zone.top - scrollTop > -zone.height &&
+                        zone.top - scrollTop < constraints.maxHeight)
+                      Positioned(
+                        right: _DiffPaneScrollbars.thickness,
+                        top: zone.top - scrollTop,
+                        height: zone.height,
+                        child: _DiffMovedBlockCompareAction(
+                          key: ValueKey<String>(
+                            'diff-moved-block-compare-${zone.spec.id}',
+                          ),
+                          move: byZoneId[zone.spec.id]!.placeholder.move,
+                          checked:
+                              comparing != null &&
+                              identical(
+                                comparing,
+                                byZoneId[zone.spec.id]!.placeholder.move,
+                              ),
+                          textStyle: widget.textStyle,
+                          foreground: widget.colors.foreground,
+                          checkedBackground: widget.theme.toggledActionBackground,
+                          onPressed: onToggle,
+                        ),
+                      ),
+                ],
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
 
   /// The moved-block **block decorations** (`diffEditorDecorations.ts` moved
   /// branch), painted as a pane overlay.
@@ -982,6 +1100,10 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
               ),
             ),
             Positioned.fill(child: _buildBands()),
+            // `MovedBlockOverlayWidget`'s `Compare` action
+            // (`movedBlocksLinesFeature.ts:360-378`): above the bands and the
+            // outlines so it is always hit-testable, below the scrollbars.
+            _buildMovedBlockCompareActions(),
             // `diffEditorDecorations.ts` moved branch: the `movedOriginal` /
             // `movedModified` block decorations, painted as the upstream
             // `BlockDecorations` rectangle (below the bands so a collapsed band
@@ -1192,6 +1314,114 @@ class _DiffSpacerPlaceholder extends StatelessWidget {
   }
 }
 
+/// Width of the `Compare` action label, used to keep the caption from running
+/// into it (upstream's action bar lays the two labels out side by side).
+///
+/// The action label uses the same `font-size: 11px; padding: 3px` rule as the
+/// caption (`.monaco-action-bar .action-label`), so the width is measured with
+/// the caption's own style.
+double _movedBlockCompareActionWidth(TextStyle textStyle) {
+  final TextPainter painter = TextPainter(
+    text: TextSpan(
+      text: movedBlockCompareActionLabel,
+      style: textStyle.copyWith(
+        fontSize: _DiffMovedBlockCaption.fontSize,
+      ),
+    ),
+    textDirection: TextDirection.ltr,
+    maxLines: 1,
+  )..layout();
+  final double width = painter.width + _DiffMovedBlockCaption.labelPadding * 2;
+  painter.dispose();
+  return width;
+}
+
+/// The `Compare` action of a `MovedBlockOverlayWidget`
+/// (`movedBlocksLinesFeature.ts:360-378`), rendered as an action-bar label.
+///
+/// ```ts
+/// const actionCompare = this._register(new Action(
+///   '',
+///   'Compare',
+///   ThemeIcon.asClassName(Codicon.compareChanges),
+///   true,                       // checked-capable
+///   () => {
+///     this._editor.focus();
+///     this._diffModel.movedTextToCompare.set(
+///       this._diffModel.movedTextToCompare.get() === _move ? undefined : this._move,
+///       undefined,
+///     );
+///   },
+/// ));
+/// this._register(autorun(reader => {
+///   const isActive = this._diffModel.movedTextToCompare.read(reader) === _move;
+///   actionCompare.checked = isActive;
+/// }));
+/// actionBar.push(actionCompare, { icon: false, label: true });
+/// ```
+///
+/// `{ icon: false, label: true }` means the codicon is **not** rendered — the
+/// action bar shows the bare `Compare` label — and `highlightToggledItems: true`
+/// on the action bar makes a checked action paint
+/// `actionBar.toggledBackground` behind the label (`actionWidget.css`).
+class _DiffMovedBlockCompareAction extends StatelessWidget {
+  const _DiffMovedBlockCompareAction({
+    super.key,
+    required this.move,
+    required this.checked,
+    required this.textStyle,
+    required this.foreground,
+    required this.checkedBackground,
+    required this.onPressed,
+  });
+
+  /// The moved block this action belongs to (`MovedBlockOverlayWidget._move`).
+  final MovedText move;
+
+  /// `actionCompare.checked = movedTextToCompare === _move`.
+  final bool checked;
+
+  final TextStyle textStyle;
+  final Color foreground;
+
+  /// `actionBar.toggledBackground`.
+  final Color checkedBackground;
+
+  /// The action's `run()`; the diff widget owns the state and applies the
+  /// upstream toggle.
+  final void Function(MovedText move) onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final TextStyle style = textStyle.copyWith(
+      fontSize: _DiffMovedBlockCaption.fontSize,
+      color: foreground,
+    );
+    return Center(
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          // `.actions-container.highlight-toggled .action-label.checked {
+          //    background: var(--vscode-actionBar-toggledBackground) !important; }`
+          onTap: () => onPressed(move),
+          child: Container(
+            padding: const EdgeInsets.all(_DiffMovedBlockCaption.labelPadding),
+            color: checked ? checkedBackground : null,
+            child: Text(
+              movedBlockCompareActionLabel,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: style,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// The `MovedBlockOverlayWidget` caption inside an 18 px moved-block zone.
 ///
 /// 1:1: `movedBlocksLinesFeature.ts:297-330` builds
@@ -1239,11 +1469,16 @@ class _DiffMovedBlockCaption extends StatelessWidget {
     required this.text,
     required this.textStyle,
     required this.foreground,
+    this.trailingWidth = 0,
   });
 
   final String text;
   final TextStyle textStyle;
   final Color foreground;
+
+  /// Width reserved on the right for the `Compare` action that upstream pushes
+  /// into the same action bar after the caption.
+  final double trailingWidth;
 
   /// `.monaco-action-bar .action-label { font-size: 11px; padding: 3px; }`.
   static const double fontSize = 11;
@@ -1257,7 +1492,9 @@ class _DiffMovedBlockCaption extends StatelessWidget {
     return IgnorePointer(
       child: Padding(
         // `applyStyle(this._nodes.root, { paddingRight: verticalScrollbarWidth })`.
-        padding: const EdgeInsets.only(right: _DiffPaneScrollbars.thickness),
+        padding: EdgeInsets.only(
+          right: _DiffPaneScrollbars.thickness + trailingWidth,
+        ),
         child: Align(
           alignment: Alignment.centerRight,
           child: Padding(

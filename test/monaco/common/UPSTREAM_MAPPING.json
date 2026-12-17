@@ -84,16 +84,19 @@
       "dartFile": "test/monaco/common/editable_text_model_flags_upstream_test.dart",
       "libTargets": [
         "lib/src/monaco/editor_view/text_model.dart",
-        "lib/src/monaco/textbuffer/document.dart"
+        "lib/src/monaco/textbuffer/document.dart",
+        "lib/src/monaco/textbuffer/model_types.dart",
+        "lib/src/monaco/textbuffer/range.dart"
       ],
       "upstreamSuites": [
         "EditorModel - EditableTextModel.applyEdits updates mightContainRTL",
-        "EditorModel - EditableTextModel.applyEdits updates mightContainNonBasicASCII"
+        "EditorModel - EditableTextModel.applyEdits updates mightContainNonBasicASCII",
+        "EditorModel - EditableTextModel.applyEdits"
       ],
-      "upstreamCasesPorted": 11,
+      "upstreamCasesPorted": 50,
       "upstreamCasesSkipped": 0,
-      "outOfScopeCases": 51,
-      "notes": "文件内 62 个 test 中的 11 个（两个 flag suite）移植；其余 51 个依赖未移植的 MirrorTextModel（testApplyEditsWithSyncedModels），不在本批范围。"
+      "outOfScopeCases": 12,
+      "notes": "文件内 62 个 test 中的 50 个认领：两个 flag suite 共 11 例（RTL 6 + NonBasicASCII 5）逐条移植；`EditorModel - EditableTextModel.applyEdits` suite 46 例中走共享 helper `testApplyEditsWithSyncedModels` 的 39 例也移植（original/expected 行数组与 editOp 参数由上游源码机械转写，断言复刻该 helper 三步：应用→expected、反向→original、反向的反向→原编辑；上游 `inputEditsAreInvalid` 的 4 例跳过第 3 步）。47 例通过；3 例 skip 为 lib 偏差（README 缺口 14）：lib `TextModel.applyEdits` 未跑上游 `_validateEditOperations`/`validateRange`，落在代理对中间的 range 不会像上游那样被前移/扩展，故 `high-low surrogates 1/2/3` 失败（`high-low surrogates 4` 落在整对边界故通过）。12 例超范围：2 overlapping 期望抛错、2 change-while-emitting 需 raw change stream、3 EOL/undo 内部（issue #1580/#47733/#48741）、5 CRLF 归一化在另一 suite。上游 `testApplyEditsWithSyncedModels` 额外驱动的 `MirrorTextModel` 镜像模型在 lib 无对应类，镜像同步断言不移植（不属于上游 `assert` 字面量）；反向编辑 re-apply 时 Dart 需把 `IValidEditOperation` 转回 `ValidAnnotatedEditOperation`（上游直接接受），转换不改 range/text。 wave26: lib 修复 `TextModel.applyEdits` 未走 `_validateEditOperations`/`validateRange` 的偏差后，high-low surrogates 1/2/3 已启用并通过。"
     },
     {
       "upstreamFile": "common/model/model.modes.test.ts",
@@ -286,6 +289,35 @@
       "upstreamCasesPorted": 13,
       "upstreamCasesSkipped": 0,
       "notes": "13 个上游 test 全部移植。上游 TestDocumentModel 的三成员 duck-type（getValue/positionAt/findMatches）即 lib 的 DocumentColorComputerTarget，测试里按上游原样重建。上游 RGBA.red/green/blue 是 [0,1] 分数，lib MonacoColor 暴露 8-bit 通道，故用 channel(fraction)=(fraction*255).round() 换算（1→255、0→0），断言仍来自上游字面量；alpha 用 alphaFraction 直接比 1。"
+    },
+    {
+      "upstreamFile": "common/services/findSectionHeaders.test.ts",
+      "dartFile": "test/monaco/common/find_section_headers_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/editor_view/section_headers.dart",
+        "lib/src/monaco/textbuffer/range.dart"
+      ],
+      "upstreamSuites": [
+        "FindSectionHeaders"
+      ],
+      "upstreamCasesPorted": 20,
+      "upstreamCasesSkipped": 0,
+      "notes": "20 个上游 test 全部移植。上游 ISectionHeaderFinderTarget 即 lib 的 SectionHeaderFinderTarget（测试里按上游原样重建 TestSectionHeaderFinderTarget）；上游 `foldingRules: { markers: { start, end } }` 对应 lib `foldingMarkers: SectionHeaderFoldingMarkers`；上游 options 对象用 `{...options, blockCommentStartToken}` 展开，Dart 无对象展开故按字段重建同一 options。上游 'section headers must be in comments when specified' 只断言 shouldBeInComments 标志（真正的注释过滤由调用方 filterSectionHeadersInComments 完成），逐条照抄。"
+    },
+    {
+      "upstreamFile": "common/model/editableTextModelAuto.test.ts",
+      "dartFile": "test/monaco/common/editable_text_model_auto_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/editor_view/text_model.dart",
+        "lib/src/monaco/textbuffer/model_types.dart",
+        "lib/src/monaco/textbuffer/range.dart"
+      ],
+      "upstreamSuites": [
+        "EditorModel Auto Tests"
+      ],
+      "upstreamCasesPorted": 4,
+      "upstreamCasesSkipped": 0,
+      "notes": "4 个上游 auto 用例（auto1..auto4）全部移植：编辑列表与期望行数组都是上游字面量，断言复刻上游共享 helper testApplyEditsWithSyncedModels 的三步（应用编辑得到 expected、应用返回的反向编辑还原 original、反向的反向等于原编辑）。上游额外驱动的 MirrorTextModel 镜像模型在 lib 无对应类，故镜像同步断言不移植（不属于上游 assert 字面量）；反向编辑 re-apply 时 Dart 需把 IValidEditOperation 转回 ValidAnnotatedEditOperation（上游直接接受），转换不改 range/text。"
     }
   ]
 }

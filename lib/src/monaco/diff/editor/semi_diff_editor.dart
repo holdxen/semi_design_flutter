@@ -104,7 +104,7 @@ import '../../language/language_features.dart';
 import '../../textbuffer/document.dart';
 import '../range_mapping.dart' show DetailedLineRangeMapping, RangeMapping;
 import 'diff_accessible_viewer.dart';
-import 'diff_editor_api.dart' show revertCommandId;
+import 'diff_editor_api.dart' show exitCompareMoveCommandId, revertCommandId;
 import 'diff_breadcrumbs.dart';
 import 'diff_editor_options.dart';
 import 'diff_editor_model_state.dart';
@@ -186,6 +186,7 @@ class SemiDiffEditor extends StatefulWidget {
     this.splitViewDefaultRatio = 0.5,
     this.layoutController,
     this.modelStateHandle,
+    this.movedBlockCompareHandle,
     this.originalController,
     this.modifiedController,
     this.readOnly = true,
@@ -415,6 +416,18 @@ class SemiDiffEditor extends StatefulWidget {
   /// reveal state of this mounted widget and `restoreViewState()` restores it.
   final DiffEditorModelStateHandle? modelStateHandle;
 
+  /// The compare-selection handle shared with a `MonacoDiffEditor`.
+  ///
+  /// 1:1 with `DiffEditorViewModel.movedTextToCompare` (the moved block selected
+  /// by the `Compare` action) and with the `diffEditor.exitCompareMove` widget
+  /// method. Pass `diff.movedBlockCompareHandle` so `MonacoDiffEditor
+  /// .movedTextToCompare` / `exitCompareMove()` / the `comparingMovedCode`
+  /// context key observe this widget's state.
+  ///
+  /// When `null` the widget keeps a private handle, so the `Compare` action and
+  /// `diffEditor.exitCompareMove` work without a facade.
+  final DiffMovedBlockCompareHandle? movedBlockCompareHandle;
+
   /// Optional inner editor controller for the original pane.
   ///
   /// 1:1: upstream `DiffEditorWidget` composes two inner `CodeEditorWidget`s
@@ -588,6 +601,16 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   /// only authoritative once it actually reported focus.
   bool _originalPaneFocused = false;
 
+  /// `DiffEditorViewModel.movedTextToCompare`: the moved block selected through
+  /// the `Compare` action, or `null`.
+  ///
+  /// Upstream keeps it on the view model next to `activeMovedText`; the port's
+  /// [DiffModel] is rebuilt from the two documents on every edit, so the
+  /// selection lives here (it has to survive a recompute, which
+  /// [syncedMovedTextToCompare] handles) and is mirrored to the headless facade
+  /// through [SemiDiffEditor.movedBlockCompareHandle].
+  MovedText? _movedTextToCompare;
+
   /// Symbol-derived breadcrumbs loaded from [SemiDiffEditor.symbolProvider] /
   /// [SemiDiffEditor.symbolService], or from the global
   /// [diffBreadcrumbsSourceFactory] when neither per-widget provider is set.
@@ -723,6 +746,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     _measure();
     _rebuild();
     _attachModelStateHandle(widget.modelStateHandle);
+    _attachMovedBlockCompareHandle(widget.movedBlockCompareHandle);
     diffBreadcrumbsSourceFactoryListenable.addListener(
       _onBreadcrumbsFactoryChanged,
     );
@@ -777,10 +801,27 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       _handleRevertCommand,
       allowReadOnly: true,
     );
+    // `commands.ts` `ExitCompareMove` (`diffEditor.exitCompareMove`): the action
+    // runs in the focused diff editor's context, so the port registers it on both
+    // inner editors (whichever one has focus can dispatch it). Its precondition
+    // is `EditorContextKeys.comparingMovedCode`, which this handler enforces
+    // itself (`exitCompareMove` is a no-op without a compare selection).
+    _originalController!.registerCommand(
+      exitCompareMoveCommandId,
+      _handleExitCompareMoveCommand,
+      allowReadOnly: true,
+    );
+    _modifiedController!.registerCommand(
+      exitCompareMoveCommandId,
+      _handleExitCompareMoveCommand,
+      allowReadOnly: true,
+    );
   }
 
   void _detachControllers() {
     _modifiedController?.unregisterCommand(revertCommandId);
+    _originalController?.unregisterCommand(exitCompareMoveCommandId);
+    _modifiedController?.unregisterCommand(exitCompareMoveCommandId);
     _originalController?.removeListener(_onControllerChanged);
     _modifiedController?.removeListener(_onControllerChanged);
     if (_ownsControllers) {
@@ -806,6 +847,12 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       return;
     }
     _revertFocusedRangeMappings();
+  }
+
+  /// `commands.ts` `ExitCompareMove.runEditorCommand` →
+  /// `DiffEditorWidget.exitCompareMove()`.
+  void _handleExitCompareMoveCommand(Object? argument) {
+    _exitCompareMove();
   }
 
   /// `diffEditorWidget.ts` `revert(diff)`: 1:1 edit of the modified document
@@ -847,6 +894,15 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   /// Content edits inside an inner editor (upstream `onDidChangeModelContent`
   /// → recompute the diff). Coalesced to one rebuild per frame.
   void _onControllerChanged(MonacoEditorChange change) {
+    // `setActiveMovedTextFromCursor` (`movedBlocksLinesFeature.ts:215-250`) runs
+    // whenever the cursor of the last focused editor moves; it clears the compare
+    // selection when the cursor no longer sits in that move. A pure selection
+    // change therefore has to reach the compare state even though it does not
+    // recompute the diff.
+    if (change.selection && !change.content && !change.model) {
+      _scheduleMovedTextFromCursor();
+      return;
+    }
     if (!change.content && !change.model) return;
     if (!mounted || _rebuildScheduled) return;
     _rebuildScheduled = true;
@@ -854,6 +910,39 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       _rebuildScheduled = false;
       if (mounted) setState(_rebuild);
     });
+  }
+
+  bool _cursorSyncScheduled = false;
+
+  /// Coalesced `setActiveMovedTextFromCursor` (one run per frame).
+  void _scheduleMovedTextFromCursor() {
+    if (!mounted || _cursorSyncScheduled) return;
+    _cursorSyncScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _cursorSyncScheduled = false;
+      if (!mounted) return;
+      _applyMovedTextFromCursor();
+    });
+  }
+
+  /// 1:1: `movedBlocksLinesFeature.ts:246-250`
+  ///
+  /// ```ts
+  /// if (movedText !== m.movedTextToCompare.read(undefined)) {
+  ///   m.movedTextToCompare.set(undefined, undefined);
+  /// }
+  /// m.setActiveMovedText(movedText);
+  /// ```
+  ///
+  /// The port's `activeMovedText` is derived on demand
+  /// ([_activeMovedText]), so only the clearing half has to be applied here.
+  void _applyMovedTextFromCursor() {
+    if (shouldExitCompareMove(
+      movedTextToCompare: _movedTextToCompare,
+      cursorMovedText: _cursorMovedText(),
+    )) {
+      _setMovedTextToCompare(null);
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -1007,6 +1096,92 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     handle?.detach();
   }
 
+  /// The compare handle this widget registered with (if any); see
+  /// [_attachModelStateHandle] for the same ownership rule.
+  DiffMovedBlockCompareHandle? _attachedCompareHandle;
+
+  /// The handle the widget reads/writes; a private one when the host passed
+  /// none, so the `Compare` action and `diffEditor.exitCompareMove` always work.
+  DiffMovedBlockCompareHandle? _ownedCompareHandle;
+
+  void _attachMovedBlockCompareHandle(DiffMovedBlockCompareHandle? handle) {
+    _detachMovedBlockCompareHandle();
+    final DiffMovedBlockCompareHandle target =
+        handle ?? (_ownedCompareHandle ??= DiffMovedBlockCompareHandle());
+    target.attach(read: () => _movedTextToCompare, write: _setMovedTextToCompare);
+    _attachedCompareHandle = target;
+  }
+
+  void _detachMovedBlockCompareHandle() {
+    _attachedCompareHandle?.detach();
+    _attachedCompareHandle = null;
+  }
+
+  /// `DiffEditorViewModel.movedTextToCompare.set(value, tx)`, followed by the
+  /// re-render that consumes it (`diffEditorDecorations.ts` compare branch, the
+  /// `Compare` action's checked state and `comparingMovedCode`).
+  void _setMovedTextToCompare(MovedText? value) {
+    if (identical(value, _movedTextToCompare)) return;
+    if (!mounted) {
+      _movedTextToCompare = value;
+      return;
+    }
+    setState(() {
+      _movedTextToCompare = value;
+      _applyRender();
+    });
+  }
+
+  /// The `Compare` action's `run()`
+  /// (`movedBlocksLinesFeature.ts:365-375`):
+  ///
+  /// ```ts
+  /// () => {
+  ///   this._editor.focus();
+  ///   this._diffModel.movedTextToCompare.set(
+  ///     this._diffModel.movedTextToCompare.get() === _move ? undefined : this._move,
+  ///     undefined,
+  ///   );
+  /// }
+  /// ```
+  ///
+  /// `this._editor.focus()` is the overlay's own inner editor (the pane the
+  /// action belongs to); the port's equivalent is handing keyboard focus to the
+  /// diff widget, which then routes it to that pane's editor.
+  void _toggleCompareMove(MovedText move) {
+    _focusNode.requestFocus();
+    _setMovedTextToCompare(toggledMovedTextToCompare(_movedTextToCompare, move));
+  }
+
+  /// `DiffEditorWidget.exitCompareMove()`
+  /// (`model.movedTextToCompare.set(undefined, undefined)`).
+  void _exitCompareMove() {
+    if (_movedTextToCompare == null) return;
+    _setMovedTextToCompare(null);
+  }
+
+  /// Drops the compare selection once the layout became inline.
+  ///
+  /// `diffEditorOptions.ts` derives `showMoves = experimental.showMoves &&
+  /// renderSideBySide`, so a width-driven switch to the inline layout makes the
+  /// diff computer return no moves at all; `diffEditorViewModel.ts` then sets
+  /// `movedTextToCompare` to `undefined` when the selection can no longer be
+  /// found in the new move list. The port computes moves from the *option* only
+  /// (so a resize does not recompute the diff), which is why this runs from the
+  /// build callback: it is scheduled for after the frame because the build
+  /// itself must not call `setState`.
+  void _scheduleExitCompareMoveForInlineLayout() {
+    if (_inlineExitScheduled) return;
+    _inlineExitScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _inlineExitScheduled = false;
+      if (!mounted) return;
+      if (!_layout.renderSideBySide) _exitCompareMove();
+    });
+  }
+
+  bool _inlineExitScheduled = false;
+
   @override
   void didUpdateWidget(SemiDiffEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -1017,7 +1192,12 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     final bool algorithmChanged =
         oldWidget.ignoreTrimWhitespace != widget.ignoreTrimWhitespace ||
         oldWidget.maxComputationTimeMs != widget.maxComputationTimeMs ||
-        oldWidget.diffAlgorithm != widget.diffAlgorithm;
+        oldWidget.diffAlgorithm != widget.diffAlgorithm ||
+        // `diffEditorOptions.ts` `showMoves` feeds the diff computer
+        // (`diffEditorViewModel.ts` `computeMoves`), so flipping it recomputes
+        // the diff — and with no moves left the compare selection is dropped by
+        // the `movedTextToCompare` re-mapping in [_applyRender].
+        oldWidget.showMoves != widget.showMoves;
     // `diffEditor.experimental.showEmptyDecorations` only changes the emitted
     // decorations, so it re-renders without recomputing the diff.
     final bool decorationsChanged =
@@ -1089,6 +1269,13 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
 
     if (!identical(oldWidget.modelStateHandle, widget.modelStateHandle)) {
       _attachModelStateHandle(widget.modelStateHandle);
+    }
+
+    if (!identical(
+      oldWidget.movedBlockCompareHandle,
+      widget.movedBlockCompareHandle,
+    )) {
+      _attachMovedBlockCompareHandle(widget.movedBlockCompareHandle);
     }
 
     // Inner editor lifecycle: a host may swap the controllers (upstream
@@ -1169,6 +1356,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       _onGlobalPointerEvent,
     );
     _detachModelStateHandle();
+    _detachMovedBlockCompareHandle();
     _detachLayout();
     _detachControllers();
     _focusNode.dispose();
@@ -1267,6 +1455,23 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     _unifiedDocument?.dispose();
     _unifiedDocument = null;
 
+    // `diffEditorViewModel.ts` re-maps the compare selection onto the recomputed
+    // diff (three identical blocks in `_diffProvider`, e.g. lines 235-236):
+    //
+    // ```ts
+    // const currentSyncedMovedText = this.movedTextToCompare.get();
+    // this.movedTextToCompare.set(currentSyncedMovedText
+    //   ? this._lastDiff!.moves.find(m =>
+    //       m.lineRangeMapping.modified.intersect(currentSyncedMovedText.lineRangeMapping.modified))
+    //   : undefined, tx);
+    // ```
+    if (_movedTextToCompare != null) {
+      _movedTextToCompare = syncedMovedTextToCompare(
+        movedTextToCompare: _movedTextToCompare,
+        moves: _model.moves,
+      );
+    }
+
     // The side-by-side layout is an **editor-space projection**: alignment
     // spacer view zones, hidden unchanged regions and band placeholder zones
     // (upstream `diffEditorViewZones.ts` / `hideUnchangedRegionsFeature.ts`).
@@ -1285,6 +1490,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       persistentCollapseControl: widget.persistentCollapseControl,
       compactMode: widget.compactMode,
       movedBlocks: _movedBlockPlaceholders(),
+      movedTextToCompare: _movedTextToCompare,
     );
     _originalProjection = projections.original;
     _modifiedProjection = projections.modified;
@@ -1872,6 +2078,18 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       _stepChange(shift ? -1 : 1);
       return KeyEventResult.handled;
     }
+    // `commands.ts` `ExitCompareMove`: `keybinding: { weight: 10000, primary:
+    // KeyCode.Escape }` with `precondition: EditorContextKeys.comparingMovedCode`.
+    // The accessible diff viewer owns Escape while it is visible (its own
+    // keydown handler runs before the keybinding service upstream too), so the
+    // compare move is the fallback.
+    if (key == LogicalKeyboardKey.escape && !_viewerVisible) {
+      if (_movedTextToCompare != null) {
+        _exitCompareMove();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
     if (!_viewerVisible) return KeyEventResult.ignored;
     if (key == LogicalKeyboardKey.escape) {
       _closeAccessibleDiffViewer();
@@ -2100,6 +2318,28 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     final bool isOriginal = _originalPaneFocused && !_modifiedPaneFocused;
     final MonacoEditorController controller =
         isOriginal ? _originalController! : _modifiedController!;
+    // `diffEditorViewModel.ts` `activeMovedText = movedTextToCompare ??
+    // _hoveredMovedText ?? _activeMovedText`: the compare selection wins over the
+    // cursor's move (and the port has no hovered state).
+    return activeMovedTextFor(
+      movedTextToCompare: _movedTextToCompare,
+      cursorMovedText: activeMovedTextAt(
+        moves: moves,
+        lineNumber: controller.primarySelection.getPosition().lineNumber,
+        isOriginal: isOriginal,
+      ),
+    );
+  }
+
+  /// The move the cursor of the last focused pane sits in, ignoring the compare
+  /// selection (`setActiveMovedTextFromCursor`'s own lookup).
+  MovedText? _cursorMovedText() {
+    if (!widget.showMoves) return null;
+    final List<MovedText> moves = _model.moves;
+    if (moves.isEmpty) return null;
+    final bool isOriginal = _originalPaneFocused && !_modifiedPaneFocused;
+    final MonacoEditorController controller =
+        isOriginal ? _originalController! : _modifiedController!;
     return activeMovedTextAt(
       moves: moves,
       lineNumber: controller.primarySelection.getPosition().lineNumber,
@@ -2182,10 +2422,21 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         // 35 px narrower. The gutter still sits between the panes and the
         // toolbars use the modified pane's real `ViewLayout` for their rows.
         final bool modifiedWritable = !modifiedController.readOnly;
+        // 1:1: `features/revertButtonsFeature.ts` bails out while a moved block
+        // is selected for comparison:
+        //
+        // ```ts
+        // if (!this._options.shouldRenderOldRevertArrows.read(reader)) { return; }
+        // const model = this._diffModel.read(reader);
+        // const diff = model?.diff.read(reader);
+        // if (!model || !diff) { return; }
+        // if (model.movedTextToCompare.read(reader)) { return; }
+        // ```
         final bool showOldRevertArrows =
             widget.renderMarginRevertIcon &&
             modifiedWritable &&
-            !widget.renderGutterMenu;
+            !widget.renderGutterMenu &&
+            _movedTextToCompare == null;
         final bool showRevertGutterMenu =
             widget.renderGutterMenu && modifiedWritable;
         // `setActiveMovedTextFromCursor` (`movedBlocksLinesFeature.ts:215-245`):
@@ -2243,6 +2494,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
               ? (bool hasFocus) => _originalPaneFocused = hasFocus
               : (bool hasFocus) => _modifiedPaneFocused = hasFocus,
           resolveActiveMovedMove: () => _activeMovedText(),
+          onToggleCompareMove: _toggleCompareMove,
         );
         final MovedBlocksGeometry? movedGeometry = _movedBlocksGeometry();
         return Stack(
@@ -2473,6 +2725,19 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
                               _recordWidth(c.maxWidth);
                               final bool sideBySide = _layout.renderSideBySide;
                               _lastSideBySide = sideBySide;
+                              // `diffEditorOptions.ts` derives
+                              // `showMoves = experimental.showMoves &&
+                              // renderSideBySide`, and `diffEditorViewModel.ts`
+                              // feeds it to the diff computer's `computeMoves`;
+                              // with no moves the compare selection is re-mapped
+                              // to `undefined` (`movedTextToCompare.set(...)`).
+                              // The port computes moves whenever the option is on
+                              // (see `_rebuild`) so a resize does not recompute
+                              // the diff, which means the inline layout has to
+                              // drop the selection itself.
+                              if (!sideBySide && _movedTextToCompare != null) {
+                                _scheduleExitCompareMoveForInlineLayout();
+                              }
                               return sideBySide
                                   ? _buildSideBySide(
                                       diffTheme,

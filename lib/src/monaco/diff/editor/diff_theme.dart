@@ -32,6 +32,17 @@
 // `.currentMove` for the active move). No `diffEditorOverview.*` or
 // `diffEditor.unchangedRegion*` key participates in either feature.
 //
+// `actionBar.toggledBackground` is resolved as
+// [SemiDiffTheme.toggledActionBackground]: an `ActionBar` created with
+// `highlightToggledItems` paints `.actions-container.highlight-toggled
+// .action-label.checked { background: var(--vscode-actionBar-toggledBackground) }`
+// (`actionWidget.css`), which is how the moved-block `Compare` action shows its
+// checked state (`movedBlocksLinesFeature.ts` `actionCompare.checked`). The
+// editor-side registration (`actionWidget.ts`) defaults the key to
+// `inputActiveOptionBackground` = `transparent(focusBorder, 0.4)` (dark) /
+// `transparent(focusBorder, 0.2)` (light), i.e. `#66007FD4` / `#330090F1` for
+// the built-in themes — not the workbench-level `#383a49` / `#dddddd` defaults.
+//
 // The line/text colours keep their alpha so the glyphs stay readable.
 
 import 'dart:ui' show Color;
@@ -57,6 +68,7 @@ class SemiDiffTheme {
     this.removedTextBorder,
     this.moveBorder = const Color(0x8B8B8B9C),
     this.moveActiveBorder = const Color(0xFFFFA500),
+    this.toggledActionBackground = const Color(0x330090F1),
   });
 
   /// `diffEditor.insertedLineBackground`.
@@ -123,6 +135,22 @@ class SemiDiffTheme {
   /// cursor is currently inside (`MovedBlocksLinesFeature` `.currentMove`).
   final Color moveActiveBorder;
 
+  /// `actionBar.toggledBackground`: the background of a **checked** action in an
+  /// action bar created with `highlightToggledItems: true`.
+  ///
+  /// 1:1: `movedBlocksLinesFeature.ts` pushes the moved block's `Compare` action
+  /// into an `ActionBar` created with `{ highlightToggledItems: true }` and sets
+  /// `actionCompare.checked = isActive`; `actionWidget.css` then paints
+  /// `.monaco-action-bar .actions-container.highlight-toggled
+  /// .action-label.checked { background:
+  /// var(--vscode-actionBar-toggledBackground) !important; }`.
+  ///
+  /// `actionWidget.ts` registers the key as `inputActiveOptionBackground`
+  /// (`transparent(focusBorder, 0.4)` dark / `transparent(focusBorder, 0.2)`
+  /// light), so the built-in `vs` / `vs-dark` values are `#330090F1` /
+  /// `#66007FD4`.
+  final Color toggledActionBackground;
+
   /// `diffEditor.removedTextBorder`: outline around removed text and lines.
   ///
   /// Upstream registers it as `null` in `vs` / `vs-dark` and only paints an
@@ -146,6 +174,7 @@ class SemiDiffTheme {
     overviewInserted: Color(0x809CCC2C),
     overviewRemoved: Color(0x66FF0000),
     border: Color(0xFFE0E0E0),
+    toggledActionBackground: Color(0x330090F1),
   );
 
   /// 1:1: the dark `vs-dark` diff palette.
@@ -163,6 +192,7 @@ class SemiDiffTheme {
     overviewInserted: Color(0x669CCC2C),
     overviewRemoved: Color(0x66FF0000),
     border: Color(0xFF2A2A2A),
+    toggledActionBackground: Color(0x66007FD4),
   );
 
   /// Resolves the palette from [theme]'s `diffEditor.*` color ids, falling
@@ -230,6 +260,10 @@ class SemiDiffTheme {
       removedTextBorder: _optionalColor(theme, 'diffEditor.removedTextBorder'),
       moveBorder: c('diffEditor.move.border', base.moveBorder),
       moveActiveBorder: c('diffEditor.moveActive.border', base.moveActiveBorder),
+      toggledActionBackground: c(
+        'actionBar.toggledBackground',
+        base.toggledActionBackground,
+      ),
     );
   }
 

@@ -240,7 +240,7 @@ const String revealFirstDiffCommandId = 'diffEditor.revealFirstDiff';
 /// | `diffEditor.toggleShowMovedCodeBlocks` | `ToggleShowMovedCodeBlocks` | `MonacoDiffEditor.toggleShowMovedCodeBlocks()` |
 /// | `diffEditor.toggleUseInlineViewWhenSpaceIsLimited` | `ToggleUseInlineViewWhenSpaceIsLimited` | `MonacoDiffEditor.toggleUseInlineViewWhenSpaceIsLimited()` |
 /// | `diffEditor.switchSide` | `SwitchSide` | not implemented: upstream swaps the two inner editors' models; the port's facade binds its models for the editor's lifetime |
-/// | `diffEditor.exitCompareMove` | `ExitCompareMove` | not implemented: moved-block compare is not rendered (audit D2-02) |
+/// | `diffEditor.exitCompareMove` | `ExitCompareMove` | `MonacoDiffEditor.exitCompareMove()`; a mounted `SemiDiffEditor` registers the command on both inner editors (its `comparingMovedCode` precondition becomes a no-op when no move is selected) and binds Escape |
 /// | `diffEditor.collapseAllUnchangedRegions` | `CollapseAllUnchangedRegions` | `MonacoDiffEditor.collapseAllUnchangedRegions()` |
 /// | `diffEditor.showAllUnchangedRegions` | `ShowAllUnchangedRegions` | `MonacoDiffEditor.showAllUnchangedRegions()` |
 /// | `diffEditor.revert` | `RevertHunkOrSelection` | `MonacoDiffEditor.revert()` / `revertRangeMappings()` / `revertFocusedRangeMappings()`; a mounted `SemiDiffEditor` registers the command on the modified editor |

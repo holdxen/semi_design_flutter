@@ -94,8 +94,11 @@ class DiffEditorContextKeyValues {
 
   /// A moved code block is selected for comparison (`comparingMovedCode`).
   ///
-  /// The port does not render moved blocks / compare-move yet (audit D2-02), so
-  /// this is always `false` unless a caller sets it explicitly.
+  /// 1:1: `diffEditorWidget.ts` binds it to
+  /// `!!this._diffModel.read(reader)?.movedTextToCompare.read(reader)`, so it is
+  /// `true` while the moved-block `Compare` action has a move selected.
+  /// `MonacoDiffEditor.contextKeyValues` fills it from
+  /// `MonacoDiffEditor.comparingMovedCode` (the `movedBlockCompareHandle`).
   final bool comparingMovedCode;
 
   /// The accessible diff viewer is visible (`accessibleDiffViewerVisible`).
