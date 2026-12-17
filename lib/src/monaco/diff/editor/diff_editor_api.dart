@@ -1,0 +1,226 @@
+// The diff editor's data API, split out of the Flutter widgets so it can be
+// tested without a `WidgetTester` and reused by the standalone facade.
+//
+// Upstream references (VS Code `src/vs/editor/browser/widget/diffEditor/`):
+//   * `diffEditorWidget.ts` `getLineChanges()` / `getDiffComputationResult()`
+//     and `toLineChanges(state)`;
+//   * `diffEditorViewModel.ts` `DiffState` (`mappings`, `movedTexts`,
+//     `identical`, `quitEarly`);
+//   * `diffEditorWidget.ts` `saveViewState()` / `restoreViewState()`
+//     returning `IDiffEditorViewState` (`editorCommon.ts`), which stores each
+//     inner editor's `ICodeEditorViewState` (cursor state + view state) plus
+//     the diff model's serialized state (the Dart type lives next to
+//     `MonacoDiffEditor`, because it composes the editor view state type);
+//   * `diffEditorViewModel.ts` `UnchangedRegion` / `serializeState`.
+//
+// The port keeps the same shapes with these Dart differences:
+//   * the legacy `ILineChange` is a class instead of a structural interface
+//     (Dart has no structural object typing);
+//   * the modern `changes2` field points at the same
+//     `DetailedLineRangeMapping` list the diff algorithm produced;
+//   * view states are plain serializable value objects (`Position` /
+//     `Selection` are the port's own core types).
+import '../diff_computer.dart' show IChange, ICharChange, ILineChange;
+import '../line_range.dart';
+import '../lines_diff_computer.dart' show LinesDiff, MovedText;
+import '../range_mapping.dart';
+
+/// A line change, 1:1 with upstream `ILineChange` (legacy shape).
+///
+/// `originalEndLineNumber == 0` marks an insertion and
+/// `modifiedEndLineNumber == 0` a deletion, exactly like
+/// `legacyLinesDiffComputer.ts`; `charChanges` is null for insertions/deletions
+/// (`toLineChanges` drops the inner changes there) and only present for
+/// replacements.
+class LineChange implements ILineChange {
+  const LineChange({
+    required this.originalStartLineNumber,
+    required this.originalEndLineNumber,
+    required this.modifiedStartLineNumber,
+    required this.modifiedEndLineNumber,
+    this.charChanges,
+  });
+
+  @override
+  final int originalStartLineNumber;
+  @override
+  final int originalEndLineNumber;
+  @override
+  final int modifiedStartLineNumber;
+  @override
+  final int modifiedEndLineNumber;
+  @override
+  final List<ICharChange>? charChanges;
+
+  /// `true` for a pure insertion (`originalEndLineNumber == 0`).
+  bool get isInsertion => originalEndLineNumber == 0 && modifiedEndLineNumber != 0;
+
+  /// `true` for a pure deletion (`modifiedEndLineNumber == 0`).
+  bool get isDeletion => modifiedEndLineNumber == 0 && originalEndLineNumber != 0;
+
+  @override
+  String toString() =>
+      'LineChange(original: $originalStartLineNumber-$originalEndLineNumber, '
+      'modified: $modifiedStartLineNumber-$modifiedEndLineNumber, '
+      'chars: ${charChanges?.length ?? 0})';
+}
+
+/// One character-level change, 1:1 with upstream `ICharChange`.
+class CharChange implements ICharChange {
+  const CharChange({
+    required this.originalStartLineNumber,
+    required this.originalStartColumn,
+    required this.originalEndLineNumber,
+    required this.originalEndColumn,
+    required this.modifiedStartLineNumber,
+    required this.modifiedStartColumn,
+    required this.modifiedEndLineNumber,
+    required this.modifiedEndColumn,
+  });
+
+  @override
+  final int originalStartLineNumber;
+  @override
+  final int originalEndLineNumber;
+  @override
+  final int modifiedStartLineNumber;
+  @override
+  final int modifiedEndLineNumber;
+  @override
+  final int originalStartColumn;
+  @override
+  final int originalEndColumn;
+  @override
+  final int modifiedStartColumn;
+  @override
+  final int modifiedEndColumn;
+}
+
+/// 1:1 port of `toLineChanges` from `diffEditorWidget.ts`.
+///
+/// Insertions and deletions use the legacy zero-line convention:
+///   * insertion: `originalStartLineNumber = original.startLineNumber - 1`,
+///     `originalEndLineNumber = 0`;
+///   * deletion: `modifiedStartLineNumber = modified.startLineNumber - 1`,
+///     `modifiedEndLineNumber = 0`;
+///   * inner changes are dropped for both (upstream sets
+///     `innerChanges = undefined`).
+/// Everything else maps the exclusive line range to the inclusive legacy range
+/// (`endLineNumberExclusive - 1`).
+List<ILineChange> toLineChanges(List<DetailedLineRangeMapping> mappings) {
+  final List<ILineChange> result = <ILineChange>[];
+  for (final DetailedLineRangeMapping mapping in mappings) {
+    final LineRange original = mapping.original;
+    final LineRange modified = mapping.modified;
+    final int originalStartLineNumber;
+    final int originalEndLineNumber;
+    final int modifiedStartLineNumber;
+    final int modifiedEndLineNumber;
+    List<ICharChange>? charChanges = mapping.innerChanges == null
+        ? null
+        : <ICharChange>[
+            for (final RangeMapping m in mapping.innerChanges!)
+              CharChange(
+                originalStartLineNumber: m.originalRange.startLineNumber,
+                originalStartColumn: m.originalRange.startColumn,
+                originalEndLineNumber: m.originalRange.endLineNumber,
+                originalEndColumn: m.originalRange.endColumn,
+                modifiedStartLineNumber: m.modifiedRange.startLineNumber,
+                modifiedStartColumn: m.modifiedRange.startColumn,
+                modifiedEndLineNumber: m.modifiedRange.endLineNumber,
+                modifiedEndColumn: m.modifiedRange.endColumn,
+              ),
+          ];
+
+    if (original.isEmpty) {
+      // Insertion.
+      originalStartLineNumber = original.startLineNumber - 1;
+      originalEndLineNumber = 0;
+      charChanges = null;
+    } else {
+      originalStartLineNumber = original.startLineNumber;
+      originalEndLineNumber = original.endLineNumberExclusive - 1;
+    }
+
+    if (modified.isEmpty) {
+      // Deletion.
+      modifiedStartLineNumber = modified.startLineNumber - 1;
+      modifiedEndLineNumber = 0;
+      charChanges = null;
+    } else {
+      modifiedStartLineNumber = modified.startLineNumber;
+      modifiedEndLineNumber = modified.endLineNumberExclusive - 1;
+    }
+
+    result.add(
+      LineChange(
+        originalStartLineNumber: originalStartLineNumber,
+        originalEndLineNumber: originalEndLineNumber,
+        modifiedStartLineNumber: modifiedStartLineNumber,
+        modifiedEndLineNumber: modifiedEndLineNumber,
+        charChanges: charChanges,
+      ),
+    );
+  }
+  return result;
+}
+
+/// The result of `diffEditorWidget.getDiffComputationResult()`.
+///
+/// `changes` / `changes2` mirror upstream's deprecated legacy vs. modern
+/// representations of exactly the same diff. `identical` is upstream's
+/// byte-wise equality (not "no computed changes": ignoring trailing whitespace
+/// can produce an empty change list for non-identical documents). `quitEarly`
+/// is the diff computer's `hitTimeout`.
+///
+/// [moves] mirrors the underlying `DiffState.movedTexts`, which upstream
+/// computes when `experimental.showMoves && renderSideBySide`
+/// (`diffEditorOptions.ts` `showMoves`, consumed by
+/// `diffEditorViewModel.ts` as `computeMoves`). Upstream's widget-level
+/// `getDiffComputationResult()` does not expose moves (only the internal
+/// state does), so this field is documented as the port's exposure of that
+/// same data rather than as part of upstream's public result type.
+class DiffComputationResult {
+  const DiffComputationResult({
+    required this.changes,
+    required this.changes2,
+    required this.identical,
+    required this.quitEarly,
+    this.moves = const <MovedText>[],
+  });
+
+  /// Deprecated legacy line changes (`ILineChange[]` upstream).
+  final List<ILineChange> changes;
+
+  /// Modern line range mappings (`DetailedLineRangeMapping[]` upstream).
+  final List<DetailedLineRangeMapping> changes2;
+
+  /// Both documents are byte-wise identical.
+  final bool identical;
+
+  /// The diff computation timed out at `maxComputationTime`.
+  final bool quitEarly;
+
+  /// Moved text blocks (`DiffState.movedTexts` upstream).
+  final List<MovedText> moves;
+
+  /// Builds the result from a `LinesDiff` plus the identity check.
+  factory DiffComputationResult.fromLinesDiff(
+    LinesDiff diff, {
+    required bool identical,
+  }) => DiffComputationResult(
+    changes: toLineChanges(diff.changes),
+    changes2: diff.changes,
+    identical: identical && diff.changes.isEmpty,
+    quitEarly: diff.hitTimeout,
+    moves: diff.moves,
+  );
+}
+
+/// Port-internal command id dispatched by `MonacoDiffEditor.revealFirstDiff`.
+///
+/// Upstream `revealFirstDiff` is a widget method (`diffEditorWidget.ts`
+/// `_goTo(diffs[0])`) with no command id; the Flutter port's viewport lives in
+/// `EditableDiffEditor`, so the widget registers this command to center the
+/// first change while the facade sets the modified cursor.
+const String revealFirstDiffCommandId = 'diffEditor.revealFirstDiff';

@@ -24,12 +24,34 @@ import '../textbuffer/selection.dart';
 import '../textbuffer/word_character_classifier.dart';
 
 /// 1:1: `WordNavigationType` (only the variants word-part operations use).
+///
+/// Upstream `common/cursor/cursorWordOperations.ts`:
+///
+///     enum WordNavigationType {
+///         WordStart = 0,
+///         WordStartFast = 1,
+///         WordEnd = 2,
+///         WordAccessibility = 3
+///     }
+///
+/// `WordStartFast` (bound to `cursorWordLeft`/`cursorWordLeftSelect`) skips a
+/// single separator that is followed by a regular character, so `foo.bar`
+/// from after the `.` lands before `foo`. `WordAccessibility` (bound to the
+/// `cursorWordAccessibility*` commands) also skips runs made only of
+/// separators, matching what NVDA expects.
 enum WordNavigationType {
   /// Stop at the start of a word.
   wordStart,
 
+  /// Stop at the start of a word, skipping one single separator followed by a
+  /// regular character (only when there is a single cursor).
+  wordStartFast,
+
   /// Stop at the end of a word.
   wordEnd,
+
+  /// Stop at the start/end of a word while skipping separator-only runs.
+  wordAccessibility,
 }
 
 /// 1:1: `DeleteWordContext` — the inputs a word delete reads.
@@ -174,8 +196,14 @@ _FindWordResult? _findNextWordOnLine(
   final int len = lineContent.length;
   int wordType = _wordTypeNone;
   for (int chIndex = position.column - 1; chIndex < len; chIndex++) {
-    final int chCode = lineContent.codeUnitAt(chIndex);
-    final int chClass = wordSeparators.get(chCode);
+    // Upstream reads `lineContent.charCodeAt(-1)`, which is `NaN` -> class
+    // `Regular`. That only happens for the accessibility-right "pretend the
+    // cursor is right before the first character" case (`column = 0`), and it
+    // makes the scan start with `wordType = Regular`; reproduce it instead of
+    // throwing on a negative index.
+    final int chClass = chIndex < 0
+        ? WordCharacterClass.regular
+        : wordSeparators.get(lineContent.codeUnitAt(chIndex));
     if (chClass == WordCharacterClass.regular) {
       if (wordType == _wordTypeSeparator) {
         return _FindWordResult(
@@ -276,6 +304,42 @@ Position moveWordLeft(
     );
   }
 
+  if (wordNavigationType == WordNavigationType.wordStartFast) {
+    if (!hasMulticursor &&
+        prevWordOnLine != null &&
+        prevWordOnLine.wordType == _wordTypeSeparator &&
+        prevWordOnLine.end - prevWordOnLine.start == 1 &&
+        prevWordOnLine.nextCharClass == WordCharacterClass.regular) {
+      // Skip over a word made up of one single separator and followed by a
+      // regular character.
+      prevWordOnLine = _findPreviousWordOnLine(
+        wordSeparators,
+        model,
+        Position(lineNumber, prevWordOnLine.start + 1),
+      );
+    }
+    return Position(
+      lineNumber,
+      prevWordOnLine != null ? prevWordOnLine.start + 1 : 1,
+    );
+  }
+
+  if (wordNavigationType == WordNavigationType.wordAccessibility) {
+    while (prevWordOnLine != null &&
+        prevWordOnLine.wordType == _wordTypeSeparator) {
+      // Skip over words made up of only separators.
+      prevWordOnLine = _findPreviousWordOnLine(
+        wordSeparators,
+        model,
+        Position(lineNumber, prevWordOnLine.start + 1),
+      );
+    }
+    return Position(
+      lineNumber,
+      prevWordOnLine != null ? prevWordOnLine.start + 1 : 1,
+    );
+  }
+
   // WordEnd: stop at the end of the previous word.
   if (prevWordOnLine != null && column <= prevWordOnLine.end + 1) {
     prevWordOnLine = _findPreviousWordOnLine(
@@ -331,6 +395,31 @@ Position moveWordRight(
     }
     column = nextWordOnLine != null
         ? nextWordOnLine.end + 1
+        : model.getLineMaxColumn(lineNumber);
+  } else if (wordNavigationType == WordNavigationType.wordAccessibility) {
+    if (movedDown) {
+      // If we move to the next line, pretend that the cursor is right before
+      // the first character. This is needed when the first word starts right
+      // at the first character - and in order not to miss it, we need to
+      // start before.
+      column = 0;
+    }
+
+    while (nextWordOnLine != null &&
+        (nextWordOnLine.wordType == _wordTypeSeparator ||
+            nextWordOnLine.start + 1 <= column)) {
+      // Skip over a word made up of one single separator.
+      // Also skip over word if it begins before current cursor position to
+      // ascertain we're moving forward at least 1 character.
+      nextWordOnLine = _findNextWordOnLine(
+        wordSeparators,
+        model,
+        Position(lineNumber, nextWordOnLine.end + 1),
+      );
+    }
+
+    column = nextWordOnLine != null
+        ? nextWordOnLine.start + 1
         : model.getLineMaxColumn(lineNumber);
   } else {
     if (nextWordOnLine != null &&
@@ -723,6 +812,185 @@ Range? deleteWordRight(
   }
 
   return Range(lineNumber, column, position.lineNumber, position.column);
+}
+
+// ---------------------------------------------------------------------------
+// `deleteInsideWord` (`contrib/wordOperations`
+// `DeleteInsideWord`)
+// ---------------------------------------------------------------------------
+
+/// 1:1: `WordOperations._charAtIsWhitespace`.
+///
+/// Out-of-range indices are not whitespace, matching `charCodeAt` returning
+/// `NaN` for an index outside the string.
+bool _charAtIsWhitespace(String str, int index) {
+  if (index < 0 || index >= str.length) return false;
+  final int charCode = str.codeUnitAt(index);
+  return charCode == 0x20 || charCode == 0x09;
+}
+
+/// 1:1: `WordOperations._deleteInsideWordWhitespace`.
+Range? _deleteInsideWordWhitespace(Document model, Position position) {
+  final String lineContent = model.getLineContent(position.lineNumber);
+  final int lineContentLength = lineContent.length;
+
+  if (lineContentLength == 0) {
+    // empty line
+    return null;
+  }
+
+  int leftIndex = position.column - 2 < 0 ? 0 : position.column - 2;
+  if (!_charAtIsWhitespace(lineContent, leftIndex)) {
+    // touches a non-whitespace character to the left
+    return null;
+  }
+
+  int rightIndex = position.column - 1;
+  if (rightIndex > lineContentLength - 1) rightIndex = lineContentLength - 1;
+  if (!_charAtIsWhitespace(lineContent, rightIndex)) {
+    // touches a non-whitespace character to the right
+    return null;
+  }
+
+  // walk over whitespace to the left
+  while (leftIndex > 0 && _charAtIsWhitespace(lineContent, leftIndex - 1)) {
+    leftIndex--;
+  }
+
+  // walk over whitespace to the right
+  while (rightIndex + 1 < lineContentLength &&
+      _charAtIsWhitespace(lineContent, rightIndex + 1)) {
+    rightIndex++;
+  }
+
+  return Range(
+    position.lineNumber,
+    leftIndex + 1,
+    position.lineNumber,
+    rightIndex + 2,
+  );
+}
+
+/// 1:1: `WordOperations._deleteInsideWordDetermineDeleteRange`.
+Range _deleteInsideWordDetermineDeleteRange(
+  WordCharacterClassifier wordSeparators,
+  Document model,
+  Position position,
+  bool onlyWord,
+) {
+  final String lineContent = model.getLineContent(position.lineNumber);
+  final int lineLength = lineContent.length;
+
+  if (lineLength == 0) {
+    // empty line
+    if (position.lineNumber > 1) {
+      return Range(
+        position.lineNumber - 1,
+        model.getLineMaxColumn(position.lineNumber - 1),
+        position.lineNumber,
+        1,
+      );
+    }
+    if (position.lineNumber < model.getLineCount()) {
+      return Range(position.lineNumber, 1, position.lineNumber + 1, 1);
+    }
+    // empty model
+    return Range(position.lineNumber, 1, position.lineNumber, 1);
+  }
+
+  bool touchesWord(_FindWordResult word) =>
+      word.start + 1 <= position.column && position.column <= word.end + 1;
+
+  Range createRangeWithPosition(int startColumn, int endColumn) {
+    if (startColumn > position.column) startColumn = position.column;
+    if (endColumn < position.column) endColumn = position.column;
+    return Range(position.lineNumber, startColumn, position.lineNumber, endColumn);
+  }
+
+  Range deleteWordAndAdjacentWhitespace(_FindWordResult word) {
+    int startColumn = word.start + 1;
+    int endColumn = word.end + 1;
+    if (onlyWord) {
+      return createRangeWithPosition(startColumn, endColumn);
+    }
+    bool expandedToTheRight = false;
+    while (endColumn - 1 < lineLength &&
+        _charAtIsWhitespace(lineContent, endColumn - 1)) {
+      expandedToTheRight = true;
+      endColumn++;
+    }
+    if (!expandedToTheRight) {
+      while (startColumn > 1 &&
+          _charAtIsWhitespace(lineContent, startColumn - 2)) {
+        startColumn--;
+      }
+    }
+    return createRangeWithPosition(startColumn, endColumn);
+  }
+
+  final _FindWordResult? prevWordOnLine = _findPreviousWordOnLine(
+    wordSeparators,
+    model,
+    position,
+  );
+  if (prevWordOnLine != null && touchesWord(prevWordOnLine)) {
+    return deleteWordAndAdjacentWhitespace(prevWordOnLine);
+  }
+  final _FindWordResult? nextWordOnLine = _findNextWordOnLine(
+    wordSeparators,
+    model,
+    position,
+  );
+  if (nextWordOnLine != null && touchesWord(nextWordOnLine)) {
+    return deleteWordAndAdjacentWhitespace(nextWordOnLine);
+  }
+  if (prevWordOnLine != null && nextWordOnLine != null) {
+    return createRangeWithPosition(
+      prevWordOnLine.end + 1,
+      nextWordOnLine.start + 1,
+    );
+  }
+  if (prevWordOnLine != null) {
+    return createRangeWithPosition(
+      prevWordOnLine.start + 1,
+      prevWordOnLine.end + 1,
+    );
+  }
+  if (nextWordOnLine != null) {
+    return createRangeWithPosition(
+      nextWordOnLine.start + 1,
+      nextWordOnLine.end + 1,
+    );
+  }
+
+  return createRangeWithPosition(1, lineLength + 1);
+}
+
+/// 1:1: `WordOperations.deleteInsideWord` (`DeleteInsideWord` in
+/// `contrib/wordOperations/browser/wordOperations.ts`).
+///
+/// For a non-empty selection the selection itself is deleted; otherwise the
+/// word (and, unless [onlyWord], its adjacent whitespace) around the caret is.
+Range deleteInsideWord(
+  WordCharacterClassifier wordSeparators,
+  Document model,
+  Selection selection, {
+  bool onlyWord = false,
+}) {
+  if (!selection.getRange().isEmptyRange()) {
+    return selection.getRange();
+  }
+
+  final Position position = selection.getPosition();
+  final Range? r = _deleteInsideWordWhitespace(model, position);
+  if (r != null) return r;
+
+  return _deleteInsideWordDetermineDeleteRange(
+    wordSeparators,
+    model,
+    position,
+    onlyWord,
+  );
 }
 
 /// 1:1: `WordOperations._deleteWordPartLeft`.

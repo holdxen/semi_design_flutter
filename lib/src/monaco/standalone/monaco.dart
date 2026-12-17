@@ -24,6 +24,7 @@ import '../controller/editor_options.dart';
 import '../controller/monaco_editor_controller.dart';
 import '../diff/diff.dart'
     show DefaultLinesDiffComputer, ILinesDiffComputerOptions, LinesDiff;
+import '../diff/diff_computer.dart' show ILineChange;
 import '../diff/editor/diff_editor_options.dart'
     show
         DiffEditorLayoutController,
@@ -31,19 +32,32 @@ import '../diff/editor/diff_editor_options.dart'
         DiffWordWrap,
         diffAccessibilityNavigationTip,
         isSimpleLineDiff;
+import '../diff/editor/diff_editor_api.dart'
+    show
+        DiffComputationResult,
+        revealFirstDiffCommandId,
+        toLineChanges;
+import '../diff/lines_diff_computer.dart' show LinesDiff;
+import '../diff/line_range.dart' show LineRange;
 import '../editor_view/monaco_builtin_themes.dart'
     show MonacoTheme, MonacoThemes;
+import '../editor_view/editor_scroll_state.dart' show EditorScrollState;
+import '../editor_view/semi_code_editor.dart'
+    show MonacoEditorViewState, SemiCodeEditorHandle;
 import '../language/formatting.dart';
 import '../language/language_configuration.dart';
 import '../language/marker_service.dart';
 import '../language/tokenization/tokenization.dart';
 import '../languages/builtin_tokenizers.dart';
 import '../textbuffer/document.dart';
+import '../textbuffer/position.dart' show Position;
 import '../textbuffer/range.dart';
+import '../textbuffer/selection.dart' show Selection;
 import '../textmate/textmate.dart' show RawTheme;
 
 export '../language/tokenization/tokenization.dart';
 export '../languages/languages.dart';
+export '../diff/editor/diff_editor_api.dart';
 
 /// A disposable returned by event subscriptions and command registration.
 class MonacoSubscription {
@@ -318,8 +332,14 @@ class MonacoDiffEditor extends ChangeNotifier {
     MonacoEditorOptions? options,
     DiffEditorOptions? diffOptions,
     DiffEditorLayoutController? layoutController,
+    EditorScrollState? scrollState,
   }) : _editorOptions = options ?? MonacoEditorOptions.defaults,
-       _diffOptions = diffOptions ?? DiffEditorOptions() {
+       _diffOptions = diffOptions ?? DiffEditorOptions(),
+       _ownsScrollState = scrollState == null {
+    // Both panes are row-aligned and share one scroll model (upstream's
+    // synchronized scrolling); a host can pass its own state so the widget and
+    // the API observe the same offsets (`saveViewState` / `restoreViewState`).
+    this.scrollState = scrollState ?? EditorScrollState();
     final DiffEditorLayoutController layout =
         layoutController ?? DiffEditorLayoutController();
     _ownsLayout = layoutController == null;
@@ -346,6 +366,14 @@ class MonacoDiffEditor extends ChangeNotifier {
   /// Width-based layout state, shareable with `SemiDiffEditor`.
   late final DiffEditorLayoutController layoutController;
   late final bool _ownsLayout;
+
+  /// Shared vertical/horizontal scroll state of both panes.
+  ///
+  /// Pass it to the hosting `SemiDiffEditor` / `EditableDiffEditor`
+  /// (`scrollState:`), otherwise the widget owns a private one and
+  /// [saveViewState] can only report selection state.
+  late final EditorScrollState scrollState;
+  late final bool _ownsScrollState;
 
   bool _disposed = false;
 
@@ -429,6 +457,94 @@ class MonacoDiffEditor extends ChangeNotifier {
     'editor.action.accessibleDiffViewer.prev',
   );
 
+  /// Upstream `IDiffEditor.getLineChanges()` (`diffEditorWidget.ts`).
+  ///
+  /// Deprecated upstream in favour of `getDiffComputationResult().changes2`;
+  /// returns the legacy `ILineChange` list (insertions/deletions use the
+  /// zero-line convention, see `toLineChanges`). Upstream returns `null`
+  /// while no diff model is available; the port always has a model, so it
+  /// returns `null` only after [dispose].
+  List<ILineChange>? getLineChanges() {
+    if (_disposed) return null;
+    return toLineChanges(_computeLinesDiff().changes);
+  }
+
+  /// Upstream `IDiffEditor.getDiffComputationResult()` (`diffEditorWidget.ts`).
+  ///
+  /// The legacy and modern change lists, byte-wise `identical` and the
+  /// `quitEarly` timeout flag. See [DiffComputationResult] for the `moves`
+  /// field, which upstream exposes on the internal diff state only.
+  DiffComputationResult? getDiffComputationResult() {
+    if (_disposed) return null;
+    final List<String> originalLines = _currentOriginalLines();
+    final List<String> modifiedLines = _currentModifiedLines();
+    final LinesDiff diff = _computeLinesDiff(
+      originalLines: originalLines,
+      modifiedLines: modifiedLines,
+    );
+    return DiffComputationResult.fromLinesDiff(
+      diff,
+      identical: _linesIdentical(originalLines, modifiedLines),
+    );
+  }
+
+  /// Upstream `IDiffEditor.saveViewState()` (`diffEditorWidget.ts`).
+  ///
+  /// Captures both inner editors' cursor state and the shared scroll offset;
+  /// `modelState` (the collapsed unchanged regions) is not published by the
+  /// widget yet and stays `null`.
+  DiffEditorViewState saveViewState() {
+    if (_disposed) {
+      return const DiffEditorViewState(original: null, modified: null);
+    }
+    return DiffEditorViewState(
+      original: _savePaneViewState(originalController),
+      modified: _savePaneViewState(modifiedController),
+    );
+  }
+
+  /// Upstream `IDiffEditor.restoreViewState(state)`.
+  ///
+  /// Requires both pane states (upstream guards on `s.original && s.modified`);
+  /// restores selections first, then the shared scroll offset, like upstream's
+  /// `restoreViewState` where the scroll restore happens inside the inner
+  /// editors after their cursor state lands.
+  void restoreViewState(DiffEditorViewState state) {
+    if (_disposed) return;
+    final DiffEditorPaneViewState? originalState = state.original;
+    final DiffEditorPaneViewState? modifiedState = state.modified;
+    if (originalState == null || modifiedState == null) return;
+    _restorePaneViewState(originalController, originalState);
+    _restorePaneViewState(modifiedController, modifiedState);
+    final double scrollTop = originalState.scrollTop != 0
+        ? originalState.scrollTop
+        : modifiedState.scrollTop;
+    final double scrollLeft = originalState.scrollLeft != 0
+        ? originalState.scrollLeft
+        : modifiedState.scrollLeft;
+    scrollState.setScrollPosition(top: scrollTop, left: scrollLeft);
+  }
+
+  /// Upstream `IDiffEditor.revealFirstDiff()` (`diffEditorWidget.ts`).
+  ///
+  /// Upstream waits for the diff, then `_goTo(diffs[0])`: it moves the modified
+  /// editor's cursor to the first change's start and reveals the change
+  /// centered. The port computes the diff synchronously, sets the modified
+  /// cursor the same way, and dispatches the port-internal
+  /// [revealFirstDiffCommandId] command so a mounted `EditableDiffEditor`
+  /// (which owns the viewport) scrolls both panes; without a mounted widget the
+  /// cursor move still happens.
+  void revealFirstDiff() {
+    if (_disposed) return;
+    final LinesDiff diff = _computeLinesDiff();
+    if (diff.changes.isEmpty) return;
+    final LineRange modified = diff.changes.first.modified;
+    modifiedController.setSelections(<Selection>[
+      Selection.collapsed(Position(modified.startLineNumber, 1)),
+    ]);
+    modifiedController.executeCommand(revealFirstDiffCommandId);
+  }
+
   /// Replaces the editor / diff options and re-applies them to the inner
   /// controllers and the layout state.
   ///
@@ -505,12 +621,99 @@ class MonacoDiffEditor extends ChangeNotifier {
     return _cachedSimpleDiff;
   }
 
+  List<String> _currentOriginalLines() =>
+      _splitDiffLines(originalController.value);
+
+  List<String> _currentModifiedLines() =>
+      _splitDiffLines(modifiedController.value);
+
+  /// Computes the current diff with the effective `IDiffEditorOptions`
+  /// (`ignoreTrimWhitespace`, `maxComputationTime`) like
+  /// `DiffEditorViewModel` does.
+  ///
+  /// Moves are requested only when `experimental.showMoves` is on **and** the
+  /// effective layout is side by side (`diffEditorOptions.ts` `showMoves`),
+  /// which is also the flag fed to `computeMoves`.
+  LinesDiff _computeLinesDiff({
+    List<String>? originalLines,
+    List<String>? modifiedLines,
+  }) {
+    final bool showMoves =
+        _diffOptions.experimental.showMoves && renderSideBySide;
+    return DefaultLinesDiffComputer().computeDiff(
+      originalLines ?? _currentOriginalLines(),
+      modifiedLines ?? _currentModifiedLines(),
+      ILinesDiffComputerOptions(
+        ignoreTrimWhitespace: _diffOptions.ignoreTrimWhitespace,
+        maxComputationTimeMs: _diffOptions.maxComputationTime,
+        computeMoves: showMoves,
+        extendToSubwords: false,
+      ),
+    );
+  }
+
+  /// Byte-wise identity of the two documents, matching upstream's
+  /// `_modelsAreIdentical` used for `IDiffComputationResult.identical`
+  /// (`editorWebWorker.ts`): the computed diff alone is not enough because
+  /// `ignoreTrimWhitespace` can hide whitespace-only differences.
+  bool _linesIdentical(List<String> a, List<String> b) {
+    if (a.length != b.length) return false;
+    for (int i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  DiffEditorPaneViewState _savePaneViewState(
+    MonacoEditorController controller,
+  ) {
+    final List<DiffEditorCursorState> cursors = <DiffEditorCursorState>[
+      for (final Selection selection in controller.selections)
+        DiffEditorCursorState(
+          inSelectionMode:
+              selection.selectionStartLineNumber !=
+                  selection.positionLineNumber ||
+              selection.selectionStartColumn != selection.positionColumn,
+          selectionStart: Position(
+            selection.selectionStartLineNumber,
+            selection.selectionStartColumn,
+          ),
+          position: Position(
+            selection.positionLineNumber,
+            selection.positionColumn,
+          ),
+        ),
+    ];
+    return DiffEditorPaneViewState(
+      cursorState: cursors,
+      scrollTop: scrollState.scrollTop,
+      scrollLeft: scrollState.scrollLeft,
+    );
+  }
+
+  void _restorePaneViewState(
+    MonacoEditorController controller,
+    DiffEditorPaneViewState state,
+  ) {
+    if (state.cursorState.isEmpty) return;
+    controller.setSelections(<Selection>[
+      for (final DiffEditorCursorState cursor in state.cursorState)
+        Selection(
+          cursor.selectionStart.lineNumber,
+          cursor.selectionStart.column,
+          cursor.position.lineNumber,
+          cursor.position.column,
+        ),
+    ]);
+  }
+
   @override
   void dispose() {
     if (_disposed) return;
     _disposed = true;
     layoutController.removeListener(_onLayoutChanged);
     if (_ownsLayout) layoutController.dispose();
+    if (_ownsScrollState) scrollState.dispose();
     originalController.dispose();
     modifiedController.dispose();
     super.dispose();
@@ -1174,6 +1377,7 @@ class Monaco {
     MonacoEditorOptions? options,
     DiffEditorOptions? diffOptions,
     DiffEditorLayoutController? layoutController,
+    EditorScrollState? scrollState,
   }) {
     final MonacoEditorOptions editorOptions =
         options ?? MonacoEditorOptions.defaults;
@@ -1196,6 +1400,7 @@ class Monaco {
       options: editorOptions,
       diffOptions: diff,
       layoutController: layoutController,
+      scrollState: scrollState,
     );
     _diffEditors.add(editor);
     onDidCreateDiffEditor.emit(editor);

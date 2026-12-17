@@ -2579,8 +2579,93 @@ class _MonacoEditorController implements MonacoEditorController {
     _moveCommand('cursorLineEndSelect', CursorMove.lineEnd, extend: true);
     _moveCommand('cursorWordLeft', CursorMove.wordLeft);
     _moveCommand('cursorWordLeftSelect', CursorMove.wordLeft, extend: true);
-    _moveCommand('cursorWordRight', CursorMove.wordRight);
-    _moveCommand('cursorWordRightSelect', CursorMove.wordRight, extend: true);
+    // `cursorWordRight` is upstream `CursorWordRight`, i.e. `WordEnd`
+    // navigation: it stops at the *end* of the next word (Ctrl/Cmd+Right).
+    _register(
+      'cursorWordRight',
+      (Object? _) => _moveWordNavigation(
+        left: false,
+        navigation: WordNavigationType.wordEnd,
+        extend: false,
+      ),
+      allowReadOnly: true,
+    );
+    _register(
+      'cursorWordRightSelect',
+      (Object? _) => _moveWordNavigation(
+        left: false,
+        navigation: WordNavigationType.wordEnd,
+        extend: true,
+      ),
+      allowReadOnly: true,
+    );
+    // `contrib/wordOperations`: the remaining `MoveWordCommand` ids.
+    // `cursorWordStart*`/`cursorWordEnd*` are the Visual-Studio-compatible
+    // stops; the `cursorWordAccessibility*` family ignores the configured
+    // `wordSeparators` and uses the default ones, matching upstream
+    // `CursorWordAccessibilityLeft._move`.
+    for (final bool extend in const <bool>[false, true]) {
+      _register(
+        extend ? 'cursorWordStartLeftSelect' : 'cursorWordStartLeft',
+        (Object? _) => _moveWordNavigation(
+          left: true,
+          navigation: WordNavigationType.wordStart,
+          extend: extend,
+        ),
+        allowReadOnly: true,
+      );
+      _register(
+        extend ? 'cursorWordEndLeftSelect' : 'cursorWordEndLeft',
+        (Object? _) => _moveWordNavigation(
+          left: true,
+          navigation: WordNavigationType.wordEnd,
+          extend: extend,
+        ),
+        allowReadOnly: true,
+      );
+      _register(
+        extend ? 'cursorWordStartRightSelect' : 'cursorWordStartRight',
+        (Object? _) => _moveWordNavigation(
+          left: false,
+          navigation: WordNavigationType.wordStart,
+          extend: extend,
+        ),
+        allowReadOnly: true,
+      );
+      _register(
+        extend ? 'cursorWordEndRightSelect' : 'cursorWordEndRight',
+        (Object? _) => _moveWordNavigation(
+          left: false,
+          navigation: WordNavigationType.wordEnd,
+          extend: extend,
+        ),
+        allowReadOnly: true,
+      );
+      _register(
+        extend
+            ? 'cursorWordAccessibilityLeftSelect'
+            : 'cursorWordAccessibilityLeft',
+        (Object? _) => _moveWordNavigation(
+          left: true,
+          navigation: WordNavigationType.wordAccessibility,
+          extend: extend,
+          useDefaultWordSeparators: true,
+        ),
+        allowReadOnly: true,
+      );
+      _register(
+        extend
+            ? 'cursorWordAccessibilityRightSelect'
+            : 'cursorWordAccessibilityRight',
+        (Object? _) => _moveWordNavigation(
+          left: false,
+          navigation: WordNavigationType.wordAccessibility,
+          extend: extend,
+          useDefaultWordSeparators: true,
+        ),
+        allowReadOnly: true,
+      );
+    }
     // Word-part movement (`contrib/wordPartOperations`). Unlike the plain
     // word moves, these stop at camel/snake/kebab boundaries too and, when
     // extending, keep the original anchor.

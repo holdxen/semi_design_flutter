@@ -1,0 +1,20 @@
+{
+  "oracle": {
+    "package": "vscode-textmate",
+    "version": "9.4.0",
+    "entry": "vscode-textmate/wasm (release/wasm/vscode-textmate.wasm)",
+    "upstreamRepo": "https://github.com/microsoft/vscode-textmate",
+    "upstreamCommit": "faa1ee7be53fde034b8154f3f4269da2af3bc06a",
+    "upstreamVersion": "9.4.0"
+  },
+  "corpus": {
+    "suites": [
+      "test-cases/first-mate/tests.json",
+      "test-cases/suite1/tests.json"
+    ],
+    "cases": 86,
+    "fixturesHash": "27919b418155eab94ac0c90070e112a54eba4495759062f9890c81972f1c6678",
+    "fixtures": 64
+  },
+  "capturedAt": "2026-12-17T07:43:09.246Z"
+}

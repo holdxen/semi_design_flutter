@@ -799,6 +799,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   bool _hoverPointerOver = false;
   int _hoverRequest = 0;
   int _hoveredLinkIndex = -1;
+
   /// Whether the link trigger modifier (Ctrl/Cmd) was held during the last
   /// hover sample. Upstream `LinkDetector._onEditorMouseMove` only activates
   /// `detected-link-active` while the trigger modifier (or a relevant key
@@ -948,6 +949,13 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   bool _hadFocus = false;
   bool _mediaQueryHighContrast = false;
   List<FoldingRegion> _foldingRegions = const <FoldingRegion>[];
+
+  /// Model line of the sticky-scroll row under the pointer.
+  ///
+  /// Upstream highlights only the sticky line content
+  /// (`editorStickyScrollHover.background` on `.sticky-line-content:hover`);
+  /// this view paints the whole row so the hit target and the highlight agree.
+  int? _stickyHoveredLine;
 
   /// View-level commands this widget registered on [_controller]. They are
   /// removed on dispose or controller swap (the handler closes over this state
@@ -1153,8 +1161,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   }) {
     _applyReveal(range.startLineNumber, range.endLineNumber, revealType);
     if (revealHorizontal) {
-      final double x =
-          (range.startColumn - 1) * _metrics.charWidth;
+      final double x = (range.startColumn - 1) * _metrics.charWidth;
       final double viewportWidth = _scroll.viewportWidth;
       final double scrollLeft = _scroll.scrollLeft;
       double target = scrollLeft;
@@ -1212,10 +1219,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     // against the fresh layout.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _scroll.setScrollPosition(
-        top: state.scrollTop,
-        left: state.scrollLeft,
-      );
+      _scroll.setScrollPosition(top: state.scrollTop, left: state.scrollLeft);
     });
   }
 
@@ -1249,12 +1253,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   }
 
   Range _lineRange(Document document, int startLine, int endLine) {
-    return Range(
-      startLine,
-      1,
-      endLine,
-      document.getLineMaxColumn(endLine),
-    );
+    return Range(startLine, 1, endLine, document.getLineMaxColumn(endLine));
   }
 
   double? getTopForLineNumber(int lineNumber) {
@@ -2347,8 +2346,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     }
     final Map<String, MonacoContentWidget> merged =
         <String, MonacoContentWidget>{
-          for (final MonacoContentWidget contentWidget
-              in widget.contentWidgets)
+          for (final MonacoContentWidget contentWidget in widget.contentWidgets)
             contentWidget.id: contentWidget,
           ...?widget.handle?._contentWidgets,
         };
@@ -2363,8 +2361,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     }
     final Map<String, MonacoOverlayWidget> merged =
         <String, MonacoOverlayWidget>{
-          for (final MonacoOverlayWidget overlayWidget
-              in widget.overlayWidgets)
+          for (final MonacoOverlayWidget overlayWidget in widget.overlayWidgets)
             overlayWidget.id: overlayWidget,
           ...?widget.handle?._overlayWidgets,
         };
@@ -2527,8 +2524,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _monaco.detachEditor(_controller);
     _monaco.keybindingRevision.removeListener(_onGlobalKeybindingsChanged);
     MonacoThemes.current.removeListener(_onGlobalThemeChanged);
-    EditorZoom.instance.onDidChangeZoomLevel
-        .removeListener(_onEditorZoomChanged);
+    EditorZoom.instance.onDidChangeZoomLevel.removeListener(
+      _onEditorZoomChanged,
+    );
     _focus.removeListener(_onFocusChanged);
     _controller.attachViewModel(null);
     _controller.attachCursorHistoryScroll();
@@ -2585,8 +2583,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
 
   void _measureMetrics() {
     final MonacoEditorOptions options = _options;
-    final double zoomMultiplier =
-        EditorZoom.effectiveZoomMultiplier(options.zoomLevel);
+    final double zoomMultiplier = EditorZoom.effectiveZoomMultiplier(
+      options.zoomLevel,
+    );
     final double effectiveFontSize = options.fontSize * zoomMultiplier;
     final ({String family, List<String> fallback}) resolved =
         resolveMonacoFontFamily(options.fontFamily);
@@ -3479,10 +3478,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     // highlights the enclosing pair (upstream `BracketMatchingController`).
     final ({Position open, Position close})? bracket =
         matchingBracketsForHighlight(
-      _controller.model,
-      _controller.primarySelection.getPosition(),
-      _options.matchBrackets,
-    );
+          _controller.model,
+          _controller.primarySelection.getPosition(),
+          _options.matchBrackets,
+        );
     if (bracket != null) {
       final Color matchBackground = _theme.color(
         'editorBracketMatch.background',
@@ -3878,10 +3877,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _findController?.setSearchScopes(ranges);
   }
 
-  void _openFind({
-    bool focusReplace = false,
-    bool forceSelectionSeed = false,
-  }) {
+  void _openFind({bool focusReplace = false, bool forceSelectionSeed = false}) {
     final bool wasVisible = _findVisible;
     String seed = '';
     final Selection selection = _controller.primarySelection;
@@ -4281,15 +4277,13 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     final bool readOnly = _controller.readOnly;
     final String languageId = _controller.languageId;
     final bool hasDefinitionProvider =
-        widget.definitionService?.registry.hasProvidersFor(languageId) ??
-        false;
+        widget.definitionService?.registry.hasProvidersFor(languageId) ?? false;
     final bool hasReferenceProvider =
         widget.referenceService?.registry.hasProvidersFor(languageId) ?? false;
     final bool hasRenameProvider =
         widget.renameService != null && _controller.hasRenameProvider;
     final bool hasCodeActionProvider =
-        widget.codeActionService?.registry.hasProvidersFor(languageId) ??
-        false;
+        widget.codeActionService?.registry.hasProvidersFor(languageId) ?? false;
     final bool hasFormatting =
         _controller.isCommandRegistered('editor.action.formatDocument') &&
         _controller.hasDocumentFormattingProvider;
@@ -4347,9 +4341,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         label: '复制为纯文本',
         shortcut: null,
         enabled: true,
-        onTap: () => _controller.executeCommand(
-          'editor.action.clipboardCopyAction',
-        ),
+        onTap: () =>
+            _controller.executeCommand('editor.action.clipboardCopyAction'),
       ),
       if (widget.onCopyAsHtml != null)
         (
@@ -4431,14 +4424,14 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
           enabled: true,
           onTap: () => unawaited(_organizeImports()),
         ),
-      if (!readOnly && _controller.isCommandRegistered('editor.action.selectHighlights'))
+      if (!readOnly &&
+          _controller.isCommandRegistered('editor.action.selectHighlights'))
         (
           label: '更改所有匹配项',
           shortcut: 'Ctrl+F2',
           enabled: true,
-          onTap: () => _controller.executeCommand(
-            'editor.action.selectHighlights',
-          ),
+          onTap: () =>
+              _controller.executeCommand('editor.action.selectHighlights'),
         ),
       if (widget.onShare != null)
         (
@@ -4448,10 +4441,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
           onTap: () => widget.onShare!(selectedOrAll),
         ),
       (
-        label: _commandTitle(
-          MonacoQuickAccessCommands.quickCommand,
-          '显示并运行命令',
-        ),
+        label: _commandTitle(MonacoQuickAccessCommands.quickCommand, '显示并运行命令'),
         shortcut: 'F1',
         enabled: true,
         onTap: _openQuickCommand,
@@ -5225,10 +5215,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         return true;
       case MonacoQuickAccessCommands.sourceAction:
         unawaited(
-          _openCodeActionPicker(
-            onlyKind: 'source',
-            includeSourceActions: true,
-          ),
+          _openCodeActionPicker(onlyKind: 'source', includeSourceActions: true),
         );
         return true;
       case MonacoQuickAccessCommands.organizeImports:
@@ -5621,9 +5608,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     // Upstream's accept handler returns early for an invalid item: Enter does
     // nothing and the picker stays open.
     if (target == null) return;
-    _controller.setSelections(<Selection>[
-      Selection.collapsed(target),
-    ]);
+    _controller.setSelections(<Selection>[Selection.collapsed(target)]);
     final int viewLine = _viewModel.modelToViewLine(
       target.lineNumber,
       target.column,
@@ -5684,10 +5669,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                           ),
                         ),
                         focusedBorder: UnderlineInputBorder(
-                          borderSide: BorderSide(
-                            color: focusColor,
-                            width: 1.5,
-                          ),
+                          borderSide: BorderSide(color: focusColor, width: 1.5),
                         ),
                         hintText: '行号[:列]',
                         hintStyle: TextStyle(
@@ -6360,18 +6342,13 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(10, 5, 10, 7),
       decoration: BoxDecoration(
-        border: Border(
-          top: BorderSide(color: fg.withValues(alpha: 0.12)),
-        ),
+        border: Border(top: BorderSide(color: fg.withValues(alpha: 0.12))),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
-          Text(
-            '预览：${action.title}',
-            style: TextStyle(color: fg, fontSize: 11),
-          ),
+          Text('预览：${action.title}', style: TextStyle(color: fg, fontSize: 11)),
           if (action.edit.isEmpty)
             Padding(
               padding: const EdgeInsets.only(top: 2),
@@ -6499,53 +6476,57 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                                       ? null
                                       : () => _runCodeAction(action),
                                   child: Container(
-                                  color: !disabled && i == _codeActionIndex
-                                      ? _selectedWidgetBackground
-                                      : null,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 5,
-                                  ),
-                                  child: Row(
-                                    children: <Widget>[
-                                      if (action.isPreferred)
-                                        Padding(
-                                          padding: const EdgeInsets.only(
-                                            right: 4,
-                                          ),
-                                          child: Text(
-                                            '★',
-                                            style: TextStyle(
-                                              color: fg.withValues(alpha: 0.6),
-                                              fontSize: 11,
+                                    color: !disabled && i == _codeActionIndex
+                                        ? _selectedWidgetBackground
+                                        : null,
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 10,
+                                      vertical: 5,
+                                    ),
+                                    child: Row(
+                                      children: <Widget>[
+                                        if (action.isPreferred)
+                                          Padding(
+                                            padding: const EdgeInsets.only(
+                                              right: 4,
+                                            ),
+                                            child: Text(
+                                              '★',
+                                              style: TextStyle(
+                                                color: fg.withValues(
+                                                  alpha: 0.6,
+                                                ),
+                                                fontSize: 11,
+                                              ),
                                             ),
                                           ),
-                                        ),
-                                      Expanded(
-                                        child: Text(
-                                          action.title,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: TextStyle(
-                                            color: fg.withValues(
-                                              alpha: disabled ? 0.35 : 1,
-                                            ),
-                                            fontSize: 12,
-                                          ),
-                                        ),
-                                      ),
-                                      if (action.disabled != null)
-                                        Flexible(
+                                        Expanded(
                                           child: Text(
-                                            action.disabled!,
+                                            action.title,
                                             overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
-                                              color: fg.withValues(alpha: 0.4),
-                                              fontSize: 11,
+                                              color: fg.withValues(
+                                                alpha: disabled ? 0.35 : 1,
+                                              ),
+                                              fontSize: 12,
                                             ),
                                           ),
                                         ),
-                                    ],
-                                  ),
+                                        if (action.disabled != null)
+                                          Flexible(
+                                            child: Text(
+                                              action.disabled!,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                color: fg.withValues(
+                                                  alpha: 0.4,
+                                                ),
+                                                fontSize: 11,
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),
@@ -7067,8 +7048,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     final bool kindFilter = raw.startsWith(':');
     final String query = kindFilter ? raw.substring(1).trim() : raw;
     if (query.isEmpty) return _symbolEntries;
-    final List<({int index, int score})> scored =
-        <({int index, int score})>[];
+    final List<({int index, int score})> scored = <({int index, int score})>[];
     if (kindFilter) {
       for (int i = 0; i < _symbolEntries.length; i++) {
         final ({DocumentSymbol symbol, String? container}) entry =
@@ -7140,7 +7120,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
             (visible[j].symbol.kind ?? '') == (kind ?? '')) {
           j++;
         }
-        rows.add((header: symbolKindGroupTitle(kind, j - i), symbolIndex: null));
+        rows.add((
+          header: symbolKindGroupTitle(kind, j - i),
+          symbolIndex: null,
+        ));
         for (int k = i; k < j; k++) {
           rows.add((header: null, symbolIndex: k));
         }
@@ -7219,8 +7202,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     final Color fg = _theme.colors.foreground;
     final List<({DocumentSymbol symbol, String? container})> visible =
         _visibleSymbols();
-    final List<({String? header, int? symbolIndex})> rows =
-        _symbolPickerRows(visible);
+    final List<({String? header, int? symbolIndex})> rows = _symbolPickerRows(
+      visible,
+    );
     return Positioned(
       top: 8,
       left: 0,
@@ -7318,11 +7302,14 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                       shrinkWrap: true,
                       itemCount: rows.length,
                       itemBuilder: (BuildContext context, int i) {
-                        final ({String? header, int? symbolIndex}) row = rows[i];
+                        final ({String? header, int? symbolIndex}) row =
+                            rows[i];
                         final String? header = row.header;
                         if (header != null) {
                           return Container(
-                            key: ValueKey<String>('monaco-symbol-group-$header'),
+                            key: ValueKey<String>(
+                              'monaco-symbol-group-$header',
+                            ),
                             width: double.infinity,
                             padding: const EdgeInsets.fromLTRB(10, 5, 10, 2),
                             child: Text(
@@ -7489,8 +7476,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     final Set<String> retriggerCharacters = service.retriggerCharactersFor(
       languageId,
     );
-    final bool strict = triggerCharacters.isNotEmpty ||
-        retriggerCharacters.isNotEmpty;
+    final bool strict =
+        triggerCharacters.isNotEmpty || retriggerCharacters.isNotEmpty;
     final bool active = _signatureTriggered;
     if (inserted == null || inserted.isEmpty) {
       if (active) {
@@ -7691,97 +7678,89 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       left: left < 0 ? 0 : left,
       top: top < 0 ? 0 : top,
       child: Material(
-          color: _widgetBackground,
-          elevation: 3,
-          child: Container(
-            key: const ValueKey<String>('monaco-signature-help'),
-            constraints: const BoxConstraints(maxWidth: 340),
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-            decoration: BoxDecoration(
-              border: Border.all(color: _widgetBorder),
-              borderRadius: BorderRadius.circular(4),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Flexible(
-                      child: Text.rich(
-                        _signatureLabelSpan(
-                          signature,
-                          activeParameterIndex,
-                          fg,
+        color: _widgetBackground,
+        elevation: 3,
+        child: Container(
+          key: const ValueKey<String>('monaco-signature-help'),
+          constraints: const BoxConstraints(maxWidth: 340),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          decoration: BoxDecoration(
+            border: Border.all(color: _widgetBorder),
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Flexible(
+                    child: Text.rich(
+                      _signatureLabelSpan(signature, activeParameterIndex, fg),
+                      style: TextStyle(color: fg, fontSize: 12),
+                    ),
+                  ),
+                  if (help.signatures.length > 1)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: Text(
+                        '${help.activeSignature + 1}/${help.signatures.length}',
+                        style: TextStyle(
+                          color: fg.withValues(alpha: 0.55),
+                          fontSize: 11,
                         ),
-                        style: TextStyle(color: fg, fontSize: 12),
                       ),
                     ),
-                    if (help.signatures.length > 1)
-                      Padding(
-                        padding: const EdgeInsets.only(left: 8),
-                        child: Text(
-                          '${help.activeSignature + 1}/${help.signatures.length}',
-                          style: TextStyle(
-                            color: fg.withValues(alpha: 0.55),
-                            fontSize: 11,
-                          ),
-                        ),
-                      ),
-                    if (help.signatures.length > 1) ...<Widget>[
-                      const SizedBox(width: 6),
-                      _signatureHintButton(
-                        key: const ValueKey<String>(
-                          'monaco-signature-help-prev',
-                        ),
-                        icon: Icons.keyboard_arrow_up,
-                        tooltip: 'Previous signature (Up)',
-                        onTap: () => _cycleSignature(-1),
-                      ),
-                      _signatureHintButton(
-                        key: const ValueKey<String>(
-                          'monaco-signature-help-next',
-                        ),
-                        icon: Icons.keyboard_arrow_down,
-                        tooltip: 'Next signature (Down)',
-                        onTap: () => _cycleSignature(1),
-                      ),
-                    ],
+                  if (help.signatures.length > 1) ...<Widget>[
+                    const SizedBox(width: 6),
+                    _signatureHintButton(
+                      key: const ValueKey<String>('monaco-signature-help-prev'),
+                      icon: Icons.keyboard_arrow_up,
+                      tooltip: 'Previous signature (Up)',
+                      onTap: () => _cycleSignature(-1),
+                    ),
+                    _signatureHintButton(
+                      key: const ValueKey<String>('monaco-signature-help-next'),
+                      icon: Icons.keyboard_arrow_down,
+                      tooltip: 'Next signature (Down)',
+                      onTap: () => _cycleSignature(1),
+                    ),
                   ],
+                ],
+              ),
+              if (signature.documentation != null &&
+                  signature.documentation!.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text.rich(
+                    parseMonacoMarkdown(
+                      signature.documentation!,
+                      baseStyle: TextStyle(
+                        color: fg.withValues(alpha: 0.7),
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
                 ),
-                if (signature.documentation != null &&
-                    signature.documentation!.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text.rich(
-                      parseMonacoMarkdown(
-                        signature.documentation!,
-                        baseStyle: TextStyle(
-                          color: fg.withValues(alpha: 0.7),
-                          fontSize: 11,
-                        ),
+              if (activeParameter?.documentation != null &&
+                  activeParameter!.documentation!.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text.rich(
+                    parseMonacoMarkdown(
+                      activeParameter.documentation!,
+                      baseStyle: TextStyle(
+                        color: fg.withValues(alpha: 0.75),
+                        fontSize: 11,
                       ),
                     ),
                   ),
-                if (activeParameter?.documentation != null &&
-                    activeParameter!.documentation!.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text.rich(
-                      parseMonacoMarkdown(
-                        activeParameter.documentation!,
-                        baseStyle: TextStyle(
-                          color: fg.withValues(alpha: 0.75),
-                          fontSize: 11,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+                ),
+            ],
           ),
         ),
+      ),
     );
   }
 
@@ -8957,8 +8936,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                     child: GestureDetector(
                       key: ValueKey<String>('monaco-code-lens-picker-item-$i'),
                       behavior: HitTestBehavior.opaque,
-                      onTap: () =>
-                          _runCodeLens(_codeLensPickerItems[i].lens),
+                      onTap: () => _runCodeLens(_codeLensPickerItems[i].lens),
                       child: Container(
                         color: i == _codeLensPickerIndex
                             ? _selectedWidgetBackground
@@ -11680,16 +11658,132 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     return width;
   }
 
-  List<({int line, String content})> _stickyLines() {
+  /// A `editor.stickyScroll` sub-option, read from the upstream-shaped options
+  /// map.
+  ///
+  /// `MonacoEditorOptions` exposes only `enabled` as a typed field; reading the
+  /// map keeps `maxLineCount` / `defaultModel` / `scrollWithEditor` wired. A
+  /// host can override the nested values through
+  /// `MonacoEditorOptions.extraOptions['stickyScroll']` (the same shape
+  /// upstream accepts for `editor.stickyScroll`).
+  Object? _stickyScrollOption(String key) {
+    final Object? overrides = _options.extraOptions['stickyScroll'];
+    if (overrides is Map && overrides.containsKey(key)) {
+      return overrides[key];
+    }
+    final Object? value = _options.optionValue('stickyScroll');
+    return value is Map ? value[key] : null;
+  }
+
+  /// `editor.stickyScroll.maxLineCount`, clamped 1..20 exactly like upstream
+  /// `EditorIntOption.clampedInt(input.maxLineCount, 5, 1, 20)`.
+  int get _stickyScrollMaxLineCount {
+    final Object? raw = _stickyScrollOption('maxLineCount');
+    final int configured = raw is num ? raw.toInt() : 5;
+    return configured.clamp(1, 20);
+  }
+
+  /// `editor.stickyScroll.scrollWithEditor` (enabled by default upstream).
+  bool get _stickyScrollScrollWithEditor =>
+      _stickyScrollOption('scrollWithEditor') != false;
+
+  /// `editor.stickyScroll.defaultModel` (`outlineModel` by default upstream).
+  String get _stickyScrollDefaultModel {
+    final Object? raw = _stickyScrollOption('defaultModel');
+    return raw is String ? raw : 'outlineModel';
+  }
+
+  /// Whether [line] is hidden behind a collapsed fold region.
+  ///
+  /// Upstream `StickyLineCandidateProvider.filterHiddenRanges` removes sticky
+  /// candidates that live inside `getHiddenAreas()`; this view projects hidden
+  /// lines through collapsed [FoldingRegion]s.
+  bool _isStickyLineHidden(int line) {
+    for (final FoldingRegion region in _foldingRegions) {
+      if (region.isCollapsed &&
+          line > region.startLine &&
+          line <= region.endLine) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// The foldable region whose header is [line], for the sticky folding icon.
+  FoldingRegion? _stickyFoldRegionAt(int line) {
+    for (final FoldingRegion region in _sortedFoldRegions) {
+      if (region.startLine == line) return region;
+    }
+    return null;
+  }
+
+  /// Upstream `findScrollWidgetState`: the scope headers that scrolled past the
+  /// viewport top, capped by `maxLineCount` and by 25% of the editor height.
+  ///
+  /// Model selection mirrors `StickyModelProvider`'s fallback order as far as
+  /// this view can support it: outline model first, then the folding model,
+  /// then the indentation model. A document-symbol-backed outline model is not
+  /// available here (the quick-outline service is asynchronous and per-query),
+  /// so `outlineModel` falls back to the host-supplied folding regions and only
+  /// then to the indentation heuristic; `defaultModel: 'indentationModel'`
+  /// skips the folding fallback exactly as upstream does.
+  List<({int line, String content, FoldingRegion? fold})> _stickyLines() {
     final Document doc = _controller.model;
     final int lineCount = doc.getLineCount();
-    if (lineCount <= 1) return const <({int line, String content})>[];
-    int viewRow = _viewLayout().lineNumberAtContentY(_scroll.scrollTop);
+    if (lineCount <= 1) {
+      return const <({int line, String content, FoldingRegion? fold})>[];
+    }
+    final ViewLayout layout = _viewLayout();
     final int viewCount = _viewModel.viewLineCount;
-    if (viewCount <= 0) return const <({int line, String content})>[];
+    if (viewCount <= 0) {
+      return const <({int line, String content, FoldingRegion? fold})>[];
+    }
+    int viewRow = layout.lineNumberAtContentY(_scroll.scrollTop);
     if (viewRow < 1) viewRow = 1;
     if (viewRow > viewCount) viewRow = viewCount;
     final int topLine = _viewModel.getLine(viewRow).modelLineNumber;
+
+    // Upstream `_onDidResize`: sticky scroll takes at most 25% of the editor
+    // height, then `findScrollWidgetState` takes the option cap on top.
+    final int maxLineCount = math.max(
+      0,
+      math.min(
+        _stickyScrollMaxLineCount,
+        ((_scroll.viewportHeight / layout.defaultLineHeight) * 0.25).round(),
+      ),
+    );
+    if (maxLineCount <= 0) {
+      return const <({int line, String content, FoldingRegion? fold})>[];
+    }
+
+    final bool useFoldingModel =
+        _stickyScrollDefaultModel != 'indentationModel' &&
+        _sortedFoldRegions.isNotEmpty;
+    final List<int> candidates = useFoldingModel
+        ? _stickyFoldingAncestors(topLine, layout, maxLineCount)
+        : _stickyIndentationAncestors(doc, topLine, maxLineCount);
+    if (candidates.isEmpty) {
+      return const <({int line, String content, FoldingRegion? fold})>[];
+    }
+    final Set<int> seen = <int>{};
+    return <({int line, String content, FoldingRegion? fold})>[
+      for (final int line in candidates)
+        if (seen.add(line) && !_isStickyLineHidden(line))
+          (
+            line: line,
+            content: doc.getLineContent(line),
+            fold: _stickyFoldRegionAt(line),
+          ),
+    ];
+  }
+
+  /// Indentation-model fallback (`StickyModelFromCandidateIndentationFoldingProvider`):
+  /// the enclosing lines whose indentation is strictly lower than the line below.
+  List<int> _stickyIndentationAncestors(
+    Document doc,
+    int topLine,
+    int maxLineCount,
+  ) {
     final int tabSize = _controller.tabSize;
     int targetIndent = _lineIndent(doc.getLineContent(topLine), tabSize);
     final List<int> ancestors = <int>[];
@@ -11697,31 +11791,50 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       final String content = doc.getLineContent(line);
       if (content.trim().isEmpty) continue;
       final int indent = _lineIndent(content, tabSize);
-      if (indent < targetIndent) {
-        ancestors.add(line);
-        targetIndent = indent;
-        if (ancestors.length >= 5 || targetIndent == 0) break;
-      }
+      if (indent >= targetIndent) continue;
+      ancestors.add(line);
+      targetIndent = indent;
+      if (ancestors.length >= maxLineCount || targetIndent == 0) break;
     }
-    if (ancestors.isEmpty) return const <({int line, String content})>[];
     ancestors.sort();
-    return <({int line, String content})>[
-      for (final int line in ancestors)
-        (line: line, content: doc.getLineContent(line)),
-    ];
+    return ancestors;
+  }
+
+  /// Folding-model fallback (`StickyModelFromCandidateSyntaxFoldingProvider`):
+  /// the host-supplied fold regions containing the top visible line.
+  ///
+  /// Upstream sticks a header only once it has scrolled past the viewport top
+  /// (`topOfElement > topOfBeginningLine`), hence the strict `lineTop` compare.
+  List<int> _stickyFoldingAncestors(
+    int topLine,
+    ViewLayout layout,
+    int maxLineCount,
+  ) {
+    final List<int> ancestors = <int>[];
+    for (final FoldingRegion region in _sortedFoldRegions) {
+      if (region.startLine > topLine || region.endLine < topLine) continue;
+      final int viewLine = _viewModel.modelToViewLine(region.startLine, 1);
+      if (viewLine < 1 || viewLine > _viewModel.viewLineCount) continue;
+      if (layout.lineTop(viewLine) >= _scroll.scrollTop) continue;
+      ancestors.add(region.startLine);
+      if (ancestors.length >= maxLineCount) break;
+    }
+    return ancestors;
   }
 
   Widget _buildStickyScroll({
     required double gutterWidth,
     required double glyphWidth,
   }) {
-    final List<({int line, String content})> lines = _stickyLines();
+    final List<({int line, String content, FoldingRegion? fold})> lines =
+        _stickyLines();
     if (lines.isEmpty) return const SizedBox.shrink();
     final Color fg = _theme.colors.foreground;
     final Color lineNumberColor = _theme.color(
       'editorLineNumber.foreground',
       fallback: fg.withValues(alpha: 0.55),
     );
+    final Color? border = _theme.colorOrNull('editorStickyScroll.border');
     final Document doc = _controller.model;
     final int totalLines = doc.getLineCount();
     final ViewLayout layout = _viewLayout();
@@ -11732,52 +11845,208 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
           'editorStickyScroll.background',
           fallback: _theme.colors.background,
         ),
+        // Upstream CSS: `border-bottom: 1px solid
+        // var(--vscode-editorStickyScroll-border)`; built-in light/dark themes
+        // do not define it, high-contrast themes do.
+        border: border == null
+            ? null
+            : Border(bottom: BorderSide(color: border)),
       ),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          for (final ({int line, String content}) entry in lines)
-            GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: () {
-                final int viewLine = _viewModel.modelToViewLine(entry.line, 1);
-                _scroll.setScrollPosition(
-                  top: layout.lineTop(viewLine) - layout.paddingTop,
-                );
-              },
-              child: SizedBox(
-                height: layout.defaultLineHeight,
-                child: Row(
-                  children: <Widget>[
-                    if (glyphWidth > 0) SizedBox(width: glyphWidth),
-                    SizedBox(
-                      width: gutterWidth - _lineNumberPadding,
-                      child: Align(
+          for (final ({int line, String content, FoldingRegion? fold}) entry
+              in lines)
+            _buildStickyLine(
+              entry: entry,
+              doc: doc,
+              totalLines: totalLines,
+              layout: layout,
+              gutterWidth: gutterWidth,
+              glyphWidth: glyphWidth,
+              lineNumberColor: lineNumberColor,
+              foreground: fg,
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStickyLine({
+    required ({int line, String content, FoldingRegion? fold}) entry,
+    required Document doc,
+    required int totalLines,
+    required ViewLayout layout,
+    required double gutterWidth,
+    required double glyphWidth,
+    required Color lineNumberColor,
+    required Color foreground,
+  }) {
+    final bool hovered = _stickyHoveredLine == entry.line;
+    final FoldingRegion? fold = entry.fold;
+    // Upstream `.sticky-line-content:hover` uses
+    // `editorStickyScrollHover.background`.
+    final Color hoverBackground = _theme.color(
+      'editorStickyScrollHover.background',
+      fallback: foreground.withValues(alpha: 0.08),
+    );
+    return MouseRegion(
+      onEnter: (_) {
+        if (_stickyHoveredLine != entry.line) {
+          setState(() => _stickyHoveredLine = entry.line);
+        }
+      },
+      onExit: (_) {
+        if (_stickyHoveredLine == entry.line) {
+          setState(() => _stickyHoveredLine = null);
+        }
+      },
+      child: GestureDetector(
+        key: ValueKey<String>('monaco-sticky-line-${entry.line}'),
+        behavior: HitTestBehavior.opaque,
+        onTapUp: (TapUpDetails details) => _jumpToStickyLine(
+          entry.line,
+          details.localPosition.dx,
+          gutterWidth: gutterWidth,
+          glyphWidth: glyphWidth,
+        ),
+        child: Container(
+          key: ValueKey<String>('monaco-sticky-line-bg-${entry.line}'),
+          height: layout.defaultLineHeight,
+          color: hovered ? hoverBackground : null,
+          child: Row(
+            children: <Widget>[
+              if (glyphWidth > 0) SizedBox(width: glyphWidth),
+              SizedBox(
+                width: gutterWidth - _lineNumberPadding,
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    '${entry.line}',
+                    maxLines: 1,
+                    style: _textStyle.copyWith(color: lineNumberColor),
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: _lineNumberPadding,
+                child: fold == null
+                    ? null
+                    : Align(
                         alignment: Alignment.centerRight,
-                        child: Text(
-                          '${entry.line}',
-                          maxLines: 1,
-                          style: _textStyle.copyWith(color: lineNumberColor),
+                        child: MouseRegion(
+                          cursor: _stickyFoldingIconVisible(fold)
+                              ? SystemMouseCursors.click
+                              : SystemMouseCursors.basic,
+                          child: Opacity(
+                            opacity: _stickyFoldingIconVisible(fold) ? 1 : 0,
+                            child: GestureDetector(
+                              key: ValueKey<String>(
+                                'monaco-sticky-fold-${entry.line}',
+                              ),
+                              behavior: HitTestBehavior.opaque,
+                              onTap: () => _toggleFold(fold),
+                              child: SizedBox(
+                                width: 16,
+                                height: layout.defaultLineHeight,
+                                child: Center(
+                                  child: Text(
+                                    fold.isCollapsed ? '▸' : '▾',
+                                    maxLines: 1,
+                                    style: _textStyle.copyWith(
+                                      color: lineNumberColor,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
                         ),
                       ),
+              ),
+              Expanded(
+                child: ClipRect(
+                  child: Transform.translate(
+                    key: ValueKey<String>(
+                      'monaco-sticky-line-text-${entry.line}',
                     ),
-                    SizedBox(width: _lineNumberPadding),
-                    Expanded(
+                    // `stickyScrollWidget._updateScrollLeftPosition`: the
+                    // line text follows the editor's horizontal scroll unless
+                    // `scrollWithEditor` is disabled; gutter stays fixed.
+                    offset: Offset(
+                      _stickyScrollScrollWithEditor ? -_scroll.scrollLeft : 0,
+                      0,
+                    ),
+                    child: OverflowBox(
+                      alignment: Alignment.centerLeft,
+                      maxWidth: double.infinity,
                       child: _stickyLineText(
                         entry.line,
                         entry.content,
                         doc,
                         totalLines,
-                        fg,
+                        foreground,
                       ),
                     ),
-                  ],
+                  ),
                 ),
               ),
-            ),
-        ],
+            ],
+          ),
+        ),
       ),
     );
+  }
+
+  /// Upstream shows the folding icon for collapsed regions unconditionally,
+  /// and for expanded regions only with `showFoldingControls: 'always'` or
+  /// while the pointer is over the line's gutter.
+  bool _stickyFoldingIconVisible(FoldingRegion fold) {
+    if (!_options.folding) return false;
+    switch (_options.showFoldingControls) {
+      case MonacoShowFoldingControls.never:
+        return false;
+      case MonacoShowFoldingControls.always:
+        return true;
+      case MonacoShowFoldingControls.mouseover:
+        return fold.isCollapsed || _stickyHoveredLine == fold.startLine;
+    }
+  }
+
+  /// Sticky line click: select the clicked position and reveal the scope head,
+  /// matching upstream `StickyScrollController._revealPosition` (set selection,
+  /// reveal, focus the editor).
+  void _jumpToStickyLine(
+    int line,
+    double localX, {
+    required double gutterWidth,
+    required double glyphWidth,
+  }) {
+    final Document doc = _controller.model;
+    final int maxColumn = doc.getLineMaxColumn(line);
+    int column = 1;
+    final double textLeft = glyphWidth + gutterWidth;
+    if (localX > textLeft) {
+      // The sticky text follows horizontal scroll, so the pointer must be
+      // mapped back into document columns.
+      final double contentX =
+          localX -
+          textLeft +
+          (_stickyScrollScrollWithEditor ? _scroll.scrollLeft : 0);
+      column = (contentX / _metrics.charWidth).floor() + 1;
+    }
+    column = column.clamp(1, maxColumn);
+    _controller.setSelections(<Selection>[
+      Selection.collapsed(Position(line, column)),
+    ]);
+    _focus.requestFocus();
+    final int viewLine = _viewModel.modelToViewLine(line, 1);
+    if (viewLine >= 1 && viewLine <= _viewModel.viewLineCount) {
+      final ViewLayout layout = _viewLayout();
+      _scroll.setScrollPosition(
+        top: math.max(0, layout.lineTop(viewLine) - layout.paddingTop),
+      );
+    }
   }
 
   Widget _stickyLineText(
