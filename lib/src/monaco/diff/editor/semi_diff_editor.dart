@@ -17,19 +17,32 @@
 // whose top/bottom strips reveal lines from the top/bottom of the hidden run
 // while the middle stays collapsed (`DiffCollapseReveal`, mirroring upstream
 // `UnchangedRegion.showMoreAbove` / `showMoreBelow`); tapping the band itself
-// unfolds the whole run.
+// unfolds the whole run, double-clicking it does the same, and dragging a
+// strip reveals/hides lines continuously.
+//
+// Navigation (read-only): F7 / Shift+F7 open the accessible diff viewer and
+// step between change groups, Alt+F5 / Alt+Shift+F5 (`workbench.action.
+// compareEditor.nextChange` / `previousChange`) jump directly to the next /
+// previous change in the panes. The viewer mirrors upstream
+// `components/accessibleDiffViewer.ts` (simplified): grouped changes, a
+// `i/N: @@ -a,len +b,len @@` header, removed/added/context rows and
+// Previous / Next / Close buttons; Up/Down select rows, Enter/Space or a tap
+// reveals the row and closes it, Escape closes it.
 //
 // 1:1 reference: `DiffEditorWidget` + `DiffEditorViewModel` in
 // `src/vs/editor/browser/widget/diffEditor/`.
 
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart'
+    show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 
 import '../../controller/monaco_editor_controller.dart';
 import '../../language/document_symbol.dart';
 import '../../language/language_features.dart';
 import '../../textbuffer/document.dart';
+import 'diff_accessible_viewer.dart';
 import 'diff_breadcrumbs.dart';
 import 'diff_overview_ruler.dart';
 import 'diff_pane.dart';
@@ -43,6 +56,7 @@ import '../../editor_view/syntax_highlighter.dart';
 
 export 'diff_breadcrumbs.dart';
 export 'diff_breadcrumb_icons.dart';
+export 'diff_accessible_viewer.dart';
 
 /// A side-by-side diff editor.
 class SemiDiffEditor extends StatefulWidget {
@@ -67,6 +81,8 @@ class SemiDiffEditor extends StatefulWidget {
     this.showScrollbars = true,
     this.showOverviewRuler = true,
     this.renderSideBySide = true,
+    this.renderSideBySideInlineBreakpoint = 900,
+    this.useInlineViewWhenSpaceIsLimited = true,
     this.scrollState,
     this.originalHighlighter,
     this.modifiedHighlighter,
@@ -74,6 +90,7 @@ class SemiDiffEditor extends StatefulWidget {
     this.breadcrumbsSource,
     this.symbolProvider,
     this.symbolService,
+    this.persistentCollapseControl = false,
   });
 
   final String originalText;
@@ -113,6 +130,30 @@ class SemiDiffEditor extends StatefulWidget {
   ///
   /// `false` renders the inline / unified single-column variant.
   final bool renderSideBySide;
+
+  /// 1:1: `diffEditor.renderSideBySideInlineBreakpoint` (Monaco default `900`).
+  ///
+  /// A side-by-side diff whose width is at most this value falls back to the
+  /// inline / unified layout when [useInlineViewWhenSpaceIsLimited] is on.
+  final int renderSideBySideInlineBreakpoint;
+
+  /// 1:1: `diffEditor.useInlineViewWhenSpaceIsLimited` (Monaco default `true`).
+  ///
+  /// When on, a side-by-side diff automatically switches to the inline layout
+  /// while its width is `<=` [renderSideBySideInlineBreakpoint]. This mirrors
+  /// `DiffEditorOptions.couldShowInlineViewBecauseOfSize` /
+  /// `renderSideBySide`; the smooth-resize `temporaryInlineMode` memory is not
+  /// ported.
+  final bool useInlineViewWhenSpaceIsLimited;
+
+  /// Keeps a "Collapse unchanged lines" control visible after a collapsed run
+  /// was fully revealed.
+  ///
+  /// Upstream's `variant: 'compact'` renders a disclosure toggle in place of
+  /// the hidden-lines overlay even when `isFullyRevealed` (the default variant
+  /// removes the band once a run is fully revealed). Off by default so the
+  /// default layout matches `variant: 'default'`.
+  final bool persistentCollapseControl;
 
   final EditorScrollState? scrollState;
   final SyntaxHighlighter? originalHighlighter;
@@ -165,6 +206,21 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
   /// [DiffCollapsedBand.expandId]. A run fully revealed moves to [_expanded].
   final Map<int, DiffCollapseReveal> _revealed = <int, DiffCollapseReveal>{};
 
+  /// Current change for read-only navigation (`_changeIndex` cycles over
+  /// [_model.changes]).
+  int _changeIndex = 0;
+
+  /// Accessible diff viewer state (`editor.action.accessibleDiffViewer.next` /
+  /// `prev`, F7 / Shift+F7).
+  bool _viewerVisible = false;
+  List<DiffAccessibleGroup> _accessibleGroups = const <DiffAccessibleGroup>[];
+  int _viewerGroupIndex = 0;
+  int _viewerElementIndex = 0;
+
+  /// Whether the last build laid the panes out side by side (or inline). The
+  /// accessible viewer's reveal targets and navigation rows depend on it.
+  bool _lastSideBySide = true;
+
   /// Symbol-derived breadcrumbs loaded from [SemiDiffEditor.symbolProvider] /
   /// [SemiDiffEditor.symbolService]. Replaced asynchronously; `null` until the
   /// symbols arrive (or forever when no provider is configured).
@@ -209,12 +265,17 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
     final bool collapseChanged =
         oldWidget.hideUnchangedRegions != widget.hideUnchangedRegions ||
         oldWidget.contextLineCount != widget.contextLineCount ||
-        oldWidget.minimumLineCount != widget.minimumLineCount;
+        oldWidget.minimumLineCount != widget.minimumLineCount ||
+        oldWidget.persistentCollapseControl != widget.persistentCollapseControl;
     final bool themeChanged =
         oldWidget.theme != widget.theme ||
         oldWidget.diffTheme != widget.diffTheme;
     final bool modeChanged =
-        oldWidget.renderSideBySide != widget.renderSideBySide;
+        oldWidget.renderSideBySide != widget.renderSideBySide ||
+        oldWidget.renderSideBySideInlineBreakpoint !=
+            widget.renderSideBySideInlineBreakpoint ||
+        oldWidget.useInlineViewWhenSpaceIsLimited !=
+            widget.useInlineViewWhenSpaceIsLimited;
     final bool breadcrumbInputChanged =
         oldWidget.symbolProvider != widget.symbolProvider ||
         oldWidget.symbolService != widget.symbolService ||
@@ -291,6 +352,9 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
       ignoreTrimWhitespace: widget.ignoreTrimWhitespace,
       maxComputationTimeMs: widget.maxComputationTimeMs,
     );
+    _changeIndex = 0;
+    _viewerVisible = false;
+    _accessibleGroups = const <DiffAccessibleGroup>[];
     _clearCollapseState();
     _applyRender();
   }
@@ -308,32 +372,34 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
     _modifiedDocument = null;
     _unifiedDocument = null;
 
-    if (widget.renderSideBySide) {
-      final DiffRender render = _model.render(
-        theme: _diffTheme,
-        hideUnchangedRegions: widget.hideUnchangedRegions,
-        contextLineCount: widget.contextLineCount,
-        minimumLineCount: widget.minimumLineCount,
-        expanded: _expanded,
-        revealed: _revealed,
-      );
-      _sideRender = render;
-      _unifiedRender = null;
-      _originalDocument = Document.create(render.originalText.join('\n'));
-      _modifiedDocument = Document.create(render.modifiedText.join('\n'));
-    } else {
-      final UnifiedDiffRender render = _model.renderUnified(
-        theme: _diffTheme,
-        hideUnchangedRegions: widget.hideUnchangedRegions,
-        contextLineCount: widget.contextLineCount,
-        minimumLineCount: widget.minimumLineCount,
-        expanded: _expanded,
-        revealed: _revealed,
-      );
-      _unifiedRender = render;
-      _sideRender = null;
-      _unifiedDocument = Document.create(render.text.join('\n'));
-    }
+    // Both layouts are built up front: the width-based inline switch below
+    // happens inside `LayoutBuilder`, where the effective mode is only known
+    // from the constraints. Rebuilding the documents on every width change
+    // would be both slower and able to drop fold state.
+    final DiffRender side = _model.render(
+      theme: _diffTheme,
+      hideUnchangedRegions: widget.hideUnchangedRegions,
+      contextLineCount: widget.contextLineCount,
+      minimumLineCount: widget.minimumLineCount,
+      expanded: _expanded,
+      revealed: _revealed,
+      persistentCollapseControl: widget.persistentCollapseControl,
+    );
+    _sideRender = side;
+    _originalDocument = Document.create(side.originalText.join('\n'));
+    _modifiedDocument = Document.create(side.modifiedText.join('\n'));
+
+    final UnifiedDiffRender unified = _model.renderUnified(
+      theme: _diffTheme,
+      hideUnchangedRegions: widget.hideUnchangedRegions,
+      contextLineCount: widget.contextLineCount,
+      minimumLineCount: widget.minimumLineCount,
+      expanded: _expanded,
+      revealed: _revealed,
+      persistentCollapseControl: widget.persistentCollapseControl,
+    );
+    _unifiedRender = unified;
+    _unifiedDocument = Document.create(unified.text.join('\n'));
   }
 
   /// 1:1: the model normalises every line ending to `\n`.
@@ -513,12 +579,10 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
         originalHidden != null && originalHidden.length == modifiedHidden.length
         ? originalHidden.startLineNumber + k
         : modifiedHidden.startLineNumber + k;
-    final List<DiffRow> rows = widget.renderSideBySide
-        ? (_sideRender?.rows ?? const <DiffRow>[])
-        : (_unifiedRender?.rows ?? const <DiffRow>[]);
+    final List<DiffRow> rows = _currentRows;
     int targetRow = -1;
     for (int i = 0; i < rows.length; i++) {
-      final bool matches = originalPane && widget.renderSideBySide
+      final bool matches = originalPane && _lastSideBySide
           ? rows[i].originalLine == targetOriginalLine
           : rows[i].modifiedLine == item.startLineNumber;
       if (matches) {
@@ -536,149 +600,493 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
     });
   }
 
+  // ---------------------------------------------------------------------------
+  // Read-only navigation + accessible diff viewer
+  // ---------------------------------------------------------------------------
+
+  /// 1:1 with `DiffEditorOptions.renderSideBySide` /
+  /// `couldShowInlineViewBecauseOfSize`: the side-by-side layout is used only
+  /// when [SemiDiffEditor.renderSideBySide] is on and either width-based inline
+  /// is off or the width is above the breakpoint.
+  bool _isSideBySideForWidth(double width) {
+    if (!widget.renderSideBySide) return false;
+    if (widget.useInlineViewWhenSpaceIsLimited &&
+        width <= widget.renderSideBySideInlineBreakpoint) {
+      return false;
+    }
+    return true;
+  }
+
+  List<DiffRow> get _currentRows => _lastSideBySide
+      ? (_sideRender?.rows ?? const <DiffRow>[])
+      : (_unifiedRender?.rows ?? const <DiffRow>[]);
+
+  List<DiffCollapsedBand> get _currentBands => _lastSideBySide
+      ? (_sideRender?.collapsedBands ?? const <DiffCollapsedBand>[])
+      : (_unifiedRender?.collapsedBands ?? const <DiffCollapsedBand>[]);
+
+  int _groupForChange(List<DiffAccessibleGroup> groups, int changeIndex) {
+    for (int i = 0; i < groups.length; i++) {
+      if (groups[i].changeIndexes.contains(changeIndex)) return i;
+    }
+    return 0;
+  }
+
+  /// Opens the accessible diff viewer, optionally moving [delta] groups.
+  ///
+  /// Mirrors upstream `AccessibleDiffViewer.next` / `prev`: F7 opens the viewer
+  /// without advancing when it is hidden (and advances one group when it is
+  /// already visible); Shift+F7 opens it and moves to the previous group.
+  void _openAccessibleDiffViewer({required int delta}) {
+    final List<DiffAccessibleGroup> groups = computeAccessibleDiffViewerGroups(
+      _model.changes,
+      originalLineCount: _model.originalSource.length,
+      modifiedLineCount: _model.modifiedSource.length,
+    );
+    if (groups.isEmpty) return;
+    if (_viewerVisible) {
+      _applyViewerGroupDelta(groups, delta);
+      return;
+    }
+    final int groupIndex = _groupForChange(groups, _changeIndex);
+    setState(() {
+      _accessibleGroups = groups;
+      _viewerVisible = true;
+      _viewerGroupIndex = groupIndex;
+      _viewerElementIndex = 0;
+    });
+    if (delta != 0) _applyViewerGroupDelta(groups, delta);
+  }
+
+  void _applyViewerGroupDelta(List<DiffAccessibleGroup> groups, int delta) {
+    if (groups.isEmpty) return;
+    setState(() {
+      _viewerGroupIndex = (_viewerGroupIndex + delta) % groups.length;
+      _viewerElementIndex = 0;
+      _changeIndex = groups[_viewerGroupIndex].changeIndexes.first;
+    });
+  }
+
+  void _closeAccessibleDiffViewer() {
+    if (!_viewerVisible) return;
+    setState(() => _viewerVisible = false);
+  }
+
+  void _moveViewerElement(int delta) {
+    if (_accessibleGroups.isEmpty) return;
+    final DiffAccessibleGroup group =
+        _accessibleGroups[_viewerGroupIndex.clamp(
+          0,
+          _accessibleGroups.length - 1,
+        )];
+    final int next = (_viewerElementIndex + delta).clamp(
+      0,
+      group.lines.length - 1,
+    );
+    if (next != _viewerElementIndex) {
+      setState(() => _viewerElementIndex = next);
+    }
+  }
+
+  void _activateViewerElement() {
+    if (_accessibleGroups.isEmpty) {
+      _closeAccessibleDiffViewer();
+      return;
+    }
+    final DiffAccessibleGroup group =
+        _accessibleGroups[_viewerGroupIndex.clamp(
+          0,
+          _accessibleGroups.length - 1,
+        )];
+    final DiffAccessibleElement element =
+        group.lines[_viewerElementIndex.clamp(0, group.lines.length - 1)];
+    _revealViewerElement(element);
+  }
+
+  /// Closes the viewer and reveals the activated row in the panes.
+  ///
+  /// Header rows only close (upstream passes `undefined` to
+  /// `modifiedReveal`); removed lines reveal the original line; added and
+  /// unchanged lines reveal the modified line. The reveal is centred like
+  /// upstream `revealRangeInCenter`.
+  void _revealViewerElement(DiffAccessibleElement element) {
+    final List<DiffRow> rows = _currentRows;
+    int targetRow = -1;
+    if (element.kind == DiffAccessibleElementKind.deleted) {
+      for (int i = 0; i < rows.length; i++) {
+        if (rows[i].originalLine == element.originalLineNumber) {
+          targetRow = i;
+          break;
+        }
+      }
+    } else if (element.modifiedLineNumber != null) {
+      for (int i = 0; i < rows.length; i++) {
+        if (rows[i].modifiedLine == element.modifiedLineNumber) {
+          targetRow = i;
+          break;
+        }
+      }
+    }
+    final int? changeIndex = element.changeIndex;
+    final int newChangeIndex =
+        changeIndex ??
+        (_accessibleGroups.isEmpty
+            ? _changeIndex
+            : _accessibleGroups[_viewerGroupIndex.clamp(
+                0,
+                _accessibleGroups.length - 1,
+              )].changeIndexes.first);
+    setState(() {
+      _viewerVisible = false;
+      if (_model.changes.isNotEmpty) {
+        _changeIndex = newChangeIndex.clamp(0, _model.changes.length - 1);
+      }
+    });
+    if (targetRow < 0) return;
+    final int displayLine = targetRow + 1;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _scrollToLineCentered(displayLine);
+    });
+  }
+
+  void _scrollToLineCentered(int displayLine) {
+    final double top = (displayLine - 1) * _metrics.lineHeight;
+    final double target =
+        top - (_scroll.viewportHeight - _metrics.lineHeight) / 2;
+    _scroll.setScrollPosition(top: math.max(0, target));
+  }
+
+  /// `workbench.action.compareEditor.nextChange` / `previousChange`
+  /// (Alt+F5 / Alt+Shift+F5): cycles over [_model.changes] and scrolls the
+  /// target change to the centre of the viewport (upstream `goToDiff`).
+  void _stepChange(int delta) {
+    if (_model.changes.isEmpty || !mounted) return;
+    final int next = (_changeIndex + delta) % _model.changes.length;
+    setState(() {
+      _changeIndex = next;
+      if (_viewerVisible) {
+        _viewerGroupIndex = _groupForChange(_accessibleGroups, next);
+        _viewerElementIndex = 0;
+      }
+    });
+    if (!_viewerVisible) _revealChange(next);
+  }
+
+  void _revealChange(int index) {
+    if (index < 0 || index >= _model.changes.length) return;
+    final DetailedLineRangeMapping change = _model.changes[index];
+    final List<DiffRow> rows = _currentRows;
+    int targetRow = -1;
+    for (int i = 0; i < rows.length; i++) {
+      if (rows[i].modifiedLine == change.modified.startLineNumber) {
+        targetRow = i;
+        break;
+      }
+    }
+    // A pure deletion has no modified row; reveal the row pair holding the
+    // first removed original line instead.
+    if (targetRow < 0 && change.modified.isEmpty) {
+      for (int i = 0; i < rows.length; i++) {
+        if (rows[i].originalLine == change.original.startLineNumber) {
+          targetRow = i;
+          break;
+        }
+      }
+    }
+    if (targetRow < 0) {
+      final int start = change.modified.isEmpty
+          ? change.original.startLineNumber
+          : change.modified.startLineNumber;
+      for (int i = 0; i < rows.length; i++) {
+        final int? line = rows[i].modifiedLine ?? rows[i].originalLine;
+        if (line != null && line >= start) {
+          targetRow = i;
+          break;
+        }
+      }
+    }
+    if (targetRow < 0) return;
+    final int displayLine = targetRow + 1;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _scrollToLineCentered(displayLine);
+    });
+  }
+
+  KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final HardwareKeyboard keyboard = HardwareKeyboard.instance;
+    final bool shift = keyboard.isShiftPressed;
+    final bool alt = keyboard.isAltPressed;
+    final LogicalKeyboardKey key = event.logicalKey;
+
+    if (key == LogicalKeyboardKey.f7) {
+      _openAccessibleDiffViewer(delta: _viewerVisible ? (shift ? -1 : 1) : (shift ? -1 : 0));
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.f5 && alt) {
+      _stepChange(shift ? -1 : 1);
+      return KeyEventResult.handled;
+    }
+    if (!_viewerVisible) return KeyEventResult.ignored;
+    if (key == LogicalKeyboardKey.escape) {
+      _closeAccessibleDiffViewer();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowDown) {
+      _moveViewerElement(1);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowUp) {
+      _moveViewerElement(-1);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.enter || key == LogicalKeyboardKey.space) {
+      _activateViewerElement();
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  /// Continuous strip reveal: adjusts the reveal window by [deltaLines] lines
+  /// relative to the band's current revealed top/bottom.
+  ///
+  /// Dragging the top strip down reveals more at the top; dragging the bottom
+  /// strip up reveals more at the bottom (`UnchangedRegion.visibleLineCountTop`
+  /// / `visibleLineCountBottom` in upstream's `mousemove` handlers). Revealing
+  /// from the bottom keeps the content below the region steady by moving the
+  /// scroll offset with the inserted rows (`_runWithLowerScrollAnchor`).
+  void _revealByLines(int expandId, {required bool above, required int deltaLines}) {
+    if (deltaLines == 0) return;
+    DiffCollapsedBand? current;
+    for (final DiffCollapsedBand band in _currentBands) {
+      if (band.expandId == expandId) {
+        current = band;
+        break;
+      }
+    }
+    if (current == null || current.hiddenLineCount <= 0) return;
+    final int baseCount =
+        current.revealedTop + current.hiddenLineCount + current.revealedBottom;
+    int top = current.revealedTop;
+    int bottom = current.revealedBottom;
+    final int oldBottom = bottom;
+    if (above) {
+      top = (top + deltaLines).clamp(0, baseCount - bottom);
+    } else {
+      bottom = (bottom - deltaLines).clamp(0, baseCount - top);
+    }
+    final bool fullyRevealed = top + bottom >= baseCount;
+    setState(() {
+      if (fullyRevealed) {
+        _expanded.add(expandId);
+        _revealed.remove(expandId);
+      } else {
+        _revealed[expandId] = DiffCollapseReveal(top: top, bottom: bottom);
+      }
+      _applyRender();
+    });
+    final int addedBottom = bottom - oldBottom;
+    if (addedBottom != 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _scroll.setScrollPosition(
+          top: _scroll.scrollTop + addedBottom * _metrics.lineHeight,
+        );
+      });
+    }
+  }
+
+  /// Collapses a run that was fully revealed while
+  /// [SemiDiffEditor.persistentCollapseControl] kept its control visible.
+  void _collapseRun(int expandId) {
+    setState(() {
+      _expanded.remove(expandId);
+      _revealed.remove(expandId);
+      _applyRender();
+    });
+  }
+
+  Widget _buildViewer(SemiDiffTheme diffTheme) {
+    return Focus(
+      autofocus: true,
+      child: DiffAccessibleViewer(
+        groups: _accessibleGroups,
+        groupIndex: _viewerGroupIndex,
+        originalLines: _model.originalSource,
+        modifiedLines: _model.modifiedSource,
+        theme: widget.theme,
+        diffTheme: diffTheme,
+        selectedElementIndex: _viewerElementIndex,
+        onPreviousGroup: () => _applyViewerGroupDelta(_accessibleGroups, -1),
+        onNextGroup: () => _applyViewerGroupDelta(_accessibleGroups, 1),
+        onClose: _closeAccessibleDiffViewer,
+        onRevealElement: _revealViewerElement,
+        onSelectElement: (int index) =>
+            setState(() => _viewerElementIndex = index),
+      ),
+    );
+  }
+
+  Widget _buildSideBySide(
+    SemiDiffTheme diffTheme,
+    double gutterWidth,
+    double rulerWidth,
+  ) {
+    final DiffRender? render = _sideRender;
+    final Document? original = _originalDocument;
+    final Document? modified = _modifiedDocument;
+    if (render == null || original == null || modified == null) {
+      return const SizedBox.shrink();
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Expanded(
+          child: DiffPane(
+            document: original,
+            metrics: _metrics,
+            textStyle: _textStyle,
+            colors: widget.theme.colors,
+            scroll: _scroll,
+            gutterWidth: gutterWidth,
+            decorations: render.originalDecorations,
+            lineNumbers: render.originalLineNumbers,
+            rows: render.rows,
+            collapsedBands: render.collapsedBands,
+            onExpand: _expand,
+            onCollapse: _collapseRun,
+            onRevealAbove: (DiffCollapsedBand band) =>
+                _revealMore(band, above: true),
+            onRevealBelow: (DiffCollapsedBand band) =>
+                _revealMore(band, above: false),
+            onRevealByLines: _revealByLines,
+            breadcrumbsSource: _breadcrumbs,
+            onBreadcrumbTap: (DiffCollapsedBand band, DiffBreadcrumbItem item) =>
+                _revealBreadcrumb(band, item, originalPane: true),
+            isOriginal: true,
+            theme: diffTheme,
+            showLineNumbers: widget.showLineNumbers,
+            showIndentGuides: widget.showIndentGuides,
+            showScrollbars: widget.showScrollbars,
+            highlighter: widget.originalHighlighter,
+          ),
+        ),
+        Container(width: 1, color: diffTheme.border),
+        Expanded(
+          child: DiffPane(
+            document: modified,
+            metrics: _metrics,
+            textStyle: _textStyle,
+            colors: widget.theme.colors,
+            scroll: _scroll,
+            gutterWidth: gutterWidth,
+            decorations: render.modifiedDecorations,
+            lineNumbers: render.modifiedLineNumbers,
+            rows: render.rows,
+            collapsedBands: render.collapsedBands,
+            onExpand: _expand,
+            onCollapse: _collapseRun,
+            onRevealAbove: (DiffCollapsedBand band) =>
+                _revealMore(band, above: true),
+            onRevealBelow: (DiffCollapsedBand band) =>
+                _revealMore(band, above: false),
+            onRevealByLines: _revealByLines,
+            breadcrumbsSource: _breadcrumbs,
+            onBreadcrumbTap: (DiffCollapsedBand band, DiffBreadcrumbItem item) =>
+                _revealBreadcrumb(band, item, originalPane: false),
+            isOriginal: false,
+            theme: diffTheme,
+            showLineNumbers: widget.showLineNumbers,
+            showIndentGuides: widget.showIndentGuides,
+            showScrollbars: widget.showScrollbars,
+            highlighter: widget.modifiedHighlighter,
+          ),
+        ),
+        if (rulerWidth > 0)
+          SizedBox(
+            width: rulerWidth,
+            child: DiffOverviewRuler(
+              rows: render.rows,
+              metrics: _metrics,
+              scroll: _scroll,
+              theme: diffTheme,
+              background: widget.theme.colors.background,
+              foreground: widget.theme.colors.foreground,
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildUnified(
+    SemiDiffTheme diffTheme,
+    double gutterWidth,
+    double rulerWidth,
+  ) {
+    final UnifiedDiffRender? render = _unifiedRender;
+    final Document? document = _unifiedDocument;
+    if (render == null || document == null) {
+      return const SizedBox.shrink();
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Expanded(
+          child: DiffPane(
+            document: document,
+            metrics: _metrics,
+            textStyle: _textStyle,
+            colors: widget.theme.colors,
+            scroll: _scroll,
+            gutterWidth: gutterWidth,
+            decorations: render.decorations,
+            lineNumbers: render.lineNumbers,
+            rows: render.rows,
+            collapsedBands: render.collapsedBands,
+            onExpand: _expand,
+            onCollapse: _collapseRun,
+            onRevealAbove: (DiffCollapsedBand band) =>
+                _revealMore(band, above: true),
+            onRevealBelow: (DiffCollapsedBand band) =>
+                _revealMore(band, above: false),
+            onRevealByLines: _revealByLines,
+            breadcrumbsSource: _breadcrumbs,
+            onBreadcrumbTap: (DiffCollapsedBand band, DiffBreadcrumbItem item) =>
+                _revealBreadcrumb(band, item, originalPane: false),
+            isOriginal: true,
+            unified: true,
+            sideLabel: 'unified',
+            theme: diffTheme,
+            showLineNumbers: widget.showLineNumbers,
+            showIndentGuides: widget.showIndentGuides,
+            showScrollbars: widget.showScrollbars,
+            highlighter:
+                widget.modifiedHighlighter ?? widget.originalHighlighter,
+          ),
+        ),
+        if (rulerWidth > 0)
+          SizedBox(
+            width: rulerWidth,
+            child: DiffOverviewRuler(
+              rows: render.rows,
+              metrics: _metrics,
+              scroll: _scroll,
+              theme: diffTheme,
+              background: widget.theme.colors.background,
+              foreground: widget.theme.colors.foreground,
+            ),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final SemiDiffTheme diffTheme = _diffTheme;
     final double gutterWidth = _gutterWidth();
     final double rulerWidth = widget.showOverviewRuler ? _overviewWidth : 0;
-
-    final Widget body;
-    if (widget.renderSideBySide) {
-      final DiffRender? render = _sideRender;
-      final Document? original = _originalDocument;
-      final Document? modified = _modifiedDocument;
-      if (render == null || original == null || modified == null) {
-        return const SizedBox.shrink();
-      }
-      body = Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Expanded(
-            child: DiffPane(
-              document: original,
-              metrics: _metrics,
-              textStyle: _textStyle,
-              colors: widget.theme.colors,
-              scroll: _scroll,
-              gutterWidth: gutterWidth,
-              decorations: render.originalDecorations,
-              lineNumbers: render.originalLineNumbers,
-              rows: render.rows,
-              collapsedBands: render.collapsedBands,
-              onExpand: _expand,
-              onRevealAbove: (DiffCollapsedBand band) =>
-                  _revealMore(band, above: true),
-              onRevealBelow: (DiffCollapsedBand band) =>
-                  _revealMore(band, above: false),
-              breadcrumbsSource: _breadcrumbs,
-              onBreadcrumbTap: (DiffCollapsedBand band, DiffBreadcrumbItem item) =>
-                  _revealBreadcrumb(band, item, originalPane: true),
-              isOriginal: true,
-              theme: diffTheme,
-              showLineNumbers: widget.showLineNumbers,
-              showIndentGuides: widget.showIndentGuides,
-              showScrollbars: widget.showScrollbars,
-              highlighter: widget.originalHighlighter,
-            ),
-          ),
-          Container(width: 1, color: diffTheme.border),
-          Expanded(
-            child: DiffPane(
-              document: modified,
-              metrics: _metrics,
-              textStyle: _textStyle,
-              colors: widget.theme.colors,
-              scroll: _scroll,
-              gutterWidth: gutterWidth,
-              decorations: render.modifiedDecorations,
-              lineNumbers: render.modifiedLineNumbers,
-              rows: render.rows,
-              collapsedBands: render.collapsedBands,
-              onExpand: _expand,
-              onRevealAbove: (DiffCollapsedBand band) =>
-                  _revealMore(band, above: true),
-              onRevealBelow: (DiffCollapsedBand band) =>
-                  _revealMore(band, above: false),
-              breadcrumbsSource: _breadcrumbs,
-              onBreadcrumbTap: (DiffCollapsedBand band, DiffBreadcrumbItem item) =>
-                  _revealBreadcrumb(band, item, originalPane: false),
-              isOriginal: false,
-              theme: diffTheme,
-              showLineNumbers: widget.showLineNumbers,
-              showIndentGuides: widget.showIndentGuides,
-              showScrollbars: widget.showScrollbars,
-              highlighter: widget.modifiedHighlighter,
-            ),
-          ),
-          if (rulerWidth > 0)
-            SizedBox(
-              width: rulerWidth,
-              child: DiffOverviewRuler(
-                rows: render.rows,
-                metrics: _metrics,
-                scroll: _scroll,
-                theme: diffTheme,
-                background: widget.theme.colors.background,
-                foreground: widget.theme.colors.foreground,
-              ),
-            ),
-        ],
-      );
-    } else {
-      final UnifiedDiffRender? render = _unifiedRender;
-      final Document? document = _unifiedDocument;
-      if (render == null || document == null) {
-        return const SizedBox.shrink();
-      }
-      body = Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Expanded(
-            child: DiffPane(
-              document: document,
-              metrics: _metrics,
-              textStyle: _textStyle,
-              colors: widget.theme.colors,
-              scroll: _scroll,
-              gutterWidth: gutterWidth,
-              decorations: render.decorations,
-              lineNumbers: render.lineNumbers,
-              rows: render.rows,
-              collapsedBands: render.collapsedBands,
-              onExpand: _expand,
-              onRevealAbove: (DiffCollapsedBand band) =>
-                  _revealMore(band, above: true),
-              onRevealBelow: (DiffCollapsedBand band) =>
-                  _revealMore(band, above: false),
-              breadcrumbsSource: _breadcrumbs,
-              onBreadcrumbTap: (DiffCollapsedBand band, DiffBreadcrumbItem item) =>
-                  _revealBreadcrumb(band, item, originalPane: false),
-              isOriginal: true,
-              unified: true,
-              sideLabel: 'unified',
-              theme: diffTheme,
-              showLineNumbers: widget.showLineNumbers,
-              showIndentGuides: widget.showIndentGuides,
-              showScrollbars: widget.showScrollbars,
-              highlighter:
-                  widget.modifiedHighlighter ?? widget.originalHighlighter,
-            ),
-          ),
-          if (rulerWidth > 0)
-            SizedBox(
-              width: rulerWidth,
-              child: DiffOverviewRuler(
-                rows: render.rows,
-                metrics: _metrics,
-                scroll: _scroll,
-                theme: diffTheme,
-                background: widget.theme.colors.background,
-                foreground: widget.theme.colors.foreground,
-              ),
-            ),
-        ],
-      );
-    }
 
     return Semantics(
       label:
@@ -686,17 +1094,43 @@ class _SemiDiffEditorState extends State<SemiDiffEditor> {
           'Diff, ${widget.languageId}, '
               '${_model.originalSource.length} lines to '
               '${_model.modifiedSource.length} lines',
-      child: MouseRegion(
-        // The whole diff surface behaves like a text input: the I-beam cursor,
-        // including over the gutters and the unchanged-region band. The panes'
-        // own `MouseRegion` already uses the same cursor; this makes the
-        // non-text parts match instead of falling back to the arrow.
-        cursor: SystemMouseCursors.text,
-        child: ColoredBox(
-          color: widget.theme.colors.background,
-          // Last-resort clip: a scroll thumb must never paint outside the
-          // diff editor's box, whatever the surrounding layout does.
-          child: ClipRect(child: body),
+      child: Focus(
+        onKeyEvent: _handleKeyEvent,
+        child: MouseRegion(
+          // The whole diff surface behaves like a text input: the I-beam
+          // cursor, including over the gutters and the unchanged-region band.
+          // The panes' own `MouseRegion` already uses the same cursor; this
+          // makes the non-text parts match instead of falling back to the
+          // arrow.
+          cursor: SystemMouseCursors.text,
+          child: ColoredBox(
+            color: widget.theme.colors.background,
+            // Last-resort clip: a scroll thumb must never paint outside the
+            // diff editor's box, whatever the surrounding layout does.
+            child: ClipRect(
+              child: _viewerVisible
+                  ? _buildViewer(diffTheme)
+                  : LayoutBuilder(
+                      builder: (BuildContext context, BoxConstraints c) {
+                        final bool sideBySide = _isSideBySideForWidth(
+                          c.maxWidth,
+                        );
+                        _lastSideBySide = sideBySide;
+                        return sideBySide
+                            ? _buildSideBySide(
+                                diffTheme,
+                                gutterWidth,
+                                rulerWidth,
+                              )
+                            : _buildUnified(
+                                diffTheme,
+                                gutterWidth,
+                                rulerWidth,
+                              );
+                      },
+                    ),
+            ),
+          ),
         ),
       ),
     );

@@ -17,9 +17,8 @@
 // model-level API that is *not* buffer-level (e.g. `getValueLengthInRange`,
 // `pushEditOperations`) without widening `Document` further.
 //
-// What is intentionally absent: tokenization (`textModelTokens.ts`), the
-// alternative-version tracking that feeds the view's line cache, and the
-// `ModelService` registry. Those are later layers.
+// What is intentionally absent: tokenization (`textModelTokens.ts`), language
+// switching, and the `ModelService` registry. Those are later layers.
 //
 // Model-level capabilities that are not buffer reads live here, 1:1 with
 // `textModel.ts`: `validatePosition` / `validateRange` / `isValidRange` /
@@ -27,19 +26,41 @@
 // event, decorations/history reset), `createSnapshot` (chunk-coalescing
 // `TextModelSnapshot`), `normalizeIndentation`, `mightContainRTL`,
 // `getLinesContent`, `getCharacterCountInRange`, `findMatches` /
-// `findNextMatch` / `findPreviousMatch`, and `getValue` / `getValueLength`
-// with EOL and BOM options. Their expectations are frozen from the real
-// Upstream runtime in `test/monaco/textbuffer/reference/`.
+// `findNextMatch` / `findPreviousMatch`, `getValue` / `getValueLength` with EOL
+// and BOM options, `getAlternativeVersionId`, `getOptions` / `updateOptions` /
+// `detectIndentation` / `getFormattingOptions`, `setEOL` / `pushEOL` /
+// `getEndOfLineSequence` with EOL-change events, and the model-level decoration
+// queries and `changeDecorations` accessor. Their expectations are frozen from
+// the real Upstream runtime in `test/monaco/textbuffer/reference/`.
 
 
-import '../textbuffer/decorations.dart' show DecorationSpec;
+import '../textbuffer/decorations.dart'
+    show
+        DecorationChangeAccessor,
+        DecorationSpec,
+        ModelDecoration,
+        ModelDecorationsChangedEvent;
 import '../textbuffer/document.dart'
     show Document, DocumentContentChange, DocumentContentChangedEvent;
 import '../textbuffer/indentation.dart' as indentation;
+import '../textbuffer/indentation_guesser.dart'
+    show GuessedIndentation, guessIndentation;
+import '../textbuffer/interval_tree.dart'
+    show DecorationOptionsLike, IntervalNode;
 import '../textbuffer/model_types.dart'
     show IValidEditOperation, ValidAnnotatedEditOperation;
+import '../textbuffer/model_options.dart'
+    show
+        FormattingOptions,
+        ModelOptionsChangedEvent,
+        TextModelResolvedOptions,
+        TextModelUpdateOptions;
 import '../textbuffer/piece_tree_types.dart'
-    show DefaultEndOfLine, EndOfLinePreference, FindMatch, ITextSnapshot;
+    show
+        DefaultEndOfLine,
+        EndOfLinePreference,
+        FindMatch,
+        ITextSnapshot;
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
 import '../textbuffer/selection.dart';
@@ -49,6 +70,20 @@ import '../textbuffer/text_model_search.dart'
 
 export '../textbuffer/document.dart'
     show DocumentContentChange, DocumentContentChangedEvent;
+export '../textbuffer/model_options.dart'
+    show
+        FormattingOptions,
+        ModelOptionsChangedEvent,
+        TextModelResolvedOptions,
+        TextModelUpdateOptions;
+export '../textbuffer/decorations.dart'
+    show
+        DecorationChangeAccessor,
+        DecorationSpec,
+        ModelDecoration,
+        ModelDecorationsChangedEvent;
+export '../textbuffer/interval_tree.dart' show DecorationOptionsLike;
+export '../textbuffer/piece_tree_types.dart' show EndOfLineSequence;
 
 /// 1:1: `TextModel` — document state plus `onDidChangeContent`.
 ///
@@ -57,52 +92,112 @@ export '../textbuffer/document.dart'
 /// `Document`: `Document` is the storage contract, `TextModel` is the state
 /// contract shared by every view.
 class TextModel implements SearchableModel {
-  TextModel._(this._document, this._indentSize, this._insertSpaces);
+  TextModel._(this._document, this._options);
 
   /// Creates a model over [text].
   ///
   /// 1:1: `TextModel.createFromString` (the common standalone path).
   ///
-  /// [indentSize] and [insertSpaces] are the model options
-  /// `TextModel.normalizeIndentation` reads. Upstream's defaults are
-  /// `indentSize: 4, insertSpaces: true` (see `EDITOR_MODEL_DEFAULTS`); the
-  /// current port does not model the full option set or indentation detection.
+  /// The model options follow `TextModel.DEFAULT_CREATION_OPTIONS` /
+  /// `EDITOR_MODEL_DEFAULTS`: `tabSize: 4, indentSize: 4, insertSpaces: true,
+  /// detectIndentation: false, trimAutoWhitespace: true, defaultEOL: LF`. When
+  /// [detectIndentation] is true the options are guessed from [text] with the
+  /// same `guessIndentation` algorithm Upstream's `resolveOptions` uses, and
+  /// `indentSize` resolves to `'tabSize'`.
+  ///
+  /// [indentSize] accepts an `int` or the literal `'tabSize'` (1:1 with
+  /// Upstream's `number | 'tabSize'`).
   factory TextModel.createFromString(
     String text, {
     int defaultEOL = DefaultEndOfLine.lf,
-    int indentSize = 4,
+    int tabSize = 4,
+    Object indentSize = 4,
     bool insertSpaces = true,
-  }) =>
-      TextModel._(
-        Document.create(text, defaultEOL: defaultEOL),
-        indentSize,
-        insertSpaces,
-      );
+    bool detectIndentation = false,
+    bool trimAutoWhitespace = true,
+  }) {
+    final Document document = Document.create(text, defaultEOL: defaultEOL);
+    return TextModel._(
+      document,
+      _resolveOptions(
+        document,
+        tabSize: tabSize,
+        indentSize: indentSize,
+        insertSpaces: insertSpaces,
+        detectIndentation: detectIndentation,
+        trimAutoWhitespace: trimAutoWhitespace,
+        defaultEOL: defaultEOL,
+      ),
+    );
+  }
 
   /// Wraps an existing document (used by tests and by the view layers).
+  ///
+  /// [defaultEOL] defaults to the document's creation default so `setValue`
+  /// keeps using the same fallback EOL as the wrapped document.
   factory TextModel.wrap(
     Document document, {
-    int indentSize = 4,
+    int tabSize = 4,
+    Object indentSize = 4,
     bool insertSpaces = true,
+    bool detectIndentation = false,
+    bool trimAutoWhitespace = true,
+    int? defaultEOL,
   }) =>
       TextModel._(
         document,
-        indentSize,
-        insertSpaces,
+        _resolveOptions(
+          document,
+          tabSize: tabSize,
+          indentSize: indentSize,
+          insertSpaces: insertSpaces,
+          detectIndentation: detectIndentation,
+          trimAutoWhitespace: trimAutoWhitespace,
+          defaultEOL: defaultEOL ?? document.defaultEOL,
+        ),
       );
 
+  /// 1:1: `TextModel.resolveOptions(textBuffer, options)`.
+  static TextModelResolvedOptions _resolveOptions(
+    Document document, {
+    required int tabSize,
+    required Object indentSize,
+    required bool insertSpaces,
+    required bool detectIndentation,
+    required bool trimAutoWhitespace,
+    required int defaultEOL,
+  }) {
+    if (detectIndentation) {
+      final GuessedIndentation guessed =
+          guessIndentation(document, tabSize, insertSpaces);
+      return TextModelResolvedOptions(
+        tabSize: guessed.tabSize,
+        indentSize: 'tabSize',
+        insertSpaces: guessed.insertSpaces,
+        defaultEOL: defaultEOL,
+        trimAutoWhitespace: trimAutoWhitespace,
+      );
+    }
+    return TextModelResolvedOptions(
+      tabSize: tabSize,
+      indentSize: indentSize,
+      insertSpaces: insertSpaces,
+      defaultEOL: defaultEOL,
+      trimAutoWhitespace: trimAutoWhitespace,
+    );
+  }
+
   final Document _document;
-  final int _indentSize;
-  final bool _insertSpaces;
+  TextModelResolvedOptions _options;
 
   /// The underlying storage. View models read lines from here.
   Document get document => _document;
 
   /// Effective `indentSize` option used by [normalizeIndentation].
-  int get indentSize => _indentSize;
+  int get indentSize => _options.indentSize;
 
   /// Effective `insertSpaces` option used by [normalizeIndentation].
-  bool get insertSpaces => _insertSpaces;
+  bool get insertSpaces => _options.insertSpaces;
 
   // ---------------------------------------------------------------------------
   // Identity and version
@@ -116,8 +211,92 @@ class TextModel implements SearchableModel {
   /// versions the same way.
   int getVersionId() => _document.getVersionId() + 1;
 
+  /// 1:1: `getAlternativeVersionId()`.
+  ///
+  /// Unlike [getVersionId] this can go down on undo and forward again on redo:
+  /// it tracks "the same visual state" so view caches can be reused. `Document`
+  /// tracks it 0-based, so the wrapper presents +1 (a fresh model is at 1).
+  int getAlternativeVersionId() => _document.getAlternativeVersionId() + 1;
+
   /// 1:1: `getLanguageId()`; the port stores it on the view side for now.
   String get languageId => 'plaintext';
+
+  // ---------------------------------------------------------------------------
+  // Options
+  // ---------------------------------------------------------------------------
+
+  /// 1:1: `getOptions()` — the resolved model options.
+  TextModelResolvedOptions getOptions() => _options;
+
+  /// 1:1: `getFormattingOptions()`.
+  ///
+  /// Reports `indentSize` as `tabSize` (1:1 with Upstream:
+  /// `{ tabSize: this._options.indentSize, insertSpaces: this._options.insertSpaces }`).
+  FormattingOptions getFormattingOptions() => FormattingOptions(
+        tabSize: _options.indentSize,
+        insertSpaces: _options.insertSpaces,
+      );
+
+  /// 1:1: `updateOptions(newOpts)`.
+  ///
+  /// Unspecified fields keep their current value. When `indentSize` is
+  /// currently `'tabSize'` and the update only moves `tabSize`, `indentSize`
+  /// follows it. A no-op update (resolved options equal) emits no event.
+  void updateOptions(TextModelUpdateOptions newOpts) {
+    final int tabSize = newOpts.tabSize ?? _options.tabSize;
+    final Object indentSize = newOpts.indentSize ?? _options.originalIndentSize;
+    final bool insertSpaces = newOpts.insertSpaces ?? _options.insertSpaces;
+    final bool trimAutoWhitespace =
+        newOpts.trimAutoWhitespace ?? _options.trimAutoWhitespace;
+
+    final TextModelResolvedOptions next = TextModelResolvedOptions(
+      tabSize: tabSize,
+      indentSize: indentSize,
+      insertSpaces: insertSpaces,
+      defaultEOL: _options.defaultEOL,
+      trimAutoWhitespace: trimAutoWhitespace,
+    );
+
+    if (_options.equals(next)) return;
+
+    final ModelOptionsChangedEvent event = _options.createChangeEvent(next);
+    _options = next;
+    for (final void Function(ModelOptionsChangedEvent) listener
+        in List<void Function(ModelOptionsChangedEvent)>.of(
+            _optionsListeners)) {
+      listener(event);
+    }
+  }
+
+  /// 1:1: `detectIndentation(defaultInsertSpaces, defaultTabSize)`.
+  ///
+  /// Guesses the document's indentation and applies it via [updateOptions]
+  /// (`insertSpaces`, `tabSize`, and `indentSize = tabSize`). Emits
+  /// `onDidChangeOptions` only when the resolved options actually changed.
+  void detectIndentation(bool defaultInsertSpaces, int defaultTabSize) {
+    final GuessedIndentation guessed =
+        guessIndentation(_document, defaultTabSize, defaultInsertSpaces);
+    updateOptions(TextModelUpdateOptions(
+      insertSpaces: guessed.insertSpaces,
+      tabSize: guessed.tabSize,
+      indentSize: guessed.tabSize,
+    ));
+  }
+
+  final List<void Function(ModelOptionsChangedEvent)> _optionsListeners =
+      <void Function(ModelOptionsChangedEvent)>[];
+
+  /// 1:1: `onDidChangeOptions`.
+  void onDidChangeOptions(
+      void Function(ModelOptionsChangedEvent event) listener) {
+    _optionsListeners.add(listener);
+  }
+
+  /// Removes a listener added with [onDidChangeOptions].
+  void removeOnDidChangeOptions(
+      void Function(ModelOptionsChangedEvent event) listener) {
+    _optionsListeners.remove(listener);
+  }
 
   // ---------------------------------------------------------------------------
   // Reads
@@ -156,6 +335,26 @@ class TextModel implements SearchableModel {
   /// 1:1: `getEOL()`.
   @override
   String getEOL() => _document.getEOL();
+
+  /// 1:1: `getEndOfLineSequence()` — `EndOfLineSequence.lf` (0) or `.crlf` (1).
+  int getEndOfLineSequence() => _document.getEndOfLineSequence();
+
+  /// 1:1: `setEOL(eol)` — changes the EOL without recording it on the undo
+  /// stack.
+  ///
+  /// A switch emits one content-change event with `isEolChange: true`, the new
+  /// [TextModelContentChangedEvent.eol], and a single full-model replacement
+  /// change; version and alternative version advance. Decorations keep their
+  /// line/column ranges and their offsets are recomputed. Setting the current
+  /// EOL again is a no-op (no event, no version bump).
+  void setEOL(int eol) => _document.setEOL(eol);
+
+  /// 1:1: `pushEOL(eol)` — preferred EOL switch: records the change on the undo
+  /// stack (appending to the current edit group when one is open).
+  ///
+  /// [eol] must be [EndOfLineSequence.lf] or [EndOfLineSequence.crlf]; setting
+  /// the current EOL is a no-op.
+  void pushEOL(int eol) => _document.pushEOL(eol);
 
   /// 1:1: `getOffsetAt(lineNumber, column)`.
   @override
@@ -326,7 +525,8 @@ class TextModel implements SearchableModel {
   /// Re-emits the leading whitespace run according to the model's
   /// `indentSize`/`insertSpaces` options; the rest of the string is untouched.
   String normalizeIndentation(String str) =>
-      indentation.normalizeIndentation(str, _indentSize, _insertSpaces);
+      indentation.normalizeIndentation(
+          str, _options.indentSize, _options.insertSpaces);
 
   bool _isValidPosition(int lineNumber, int column,
       {required bool surrogatePairs}) {
@@ -571,16 +771,137 @@ class TextModel implements SearchableModel {
   }
 
   // ---------------------------------------------------------------------------
-  // Decorations (the model-level subset the view needs)
+  // Decorations
   // ---------------------------------------------------------------------------
 
-  /// 1:1: `deltaDecorations(oldDecorations, newDecorations)`.
+  /// 1:1: `deltaDecorations(oldDecorations, newDecorations, ownerId)`.
+  ///
+  /// Positions are paired one-to-one: a reused id keeps its node and range (so
+  /// swapping options does not create a new decoration); leftover old ids are
+  /// deleted and leftover new decorations get fresh ids.
   List<String> deltaDecorations(
-          List<String> oldDecorations, List<DecorationSpec> newDecorations) =>
-      _document.deltaDecorations(oldDecorations, newDecorations);
+          List<String> oldDecorations,
+          List<DecorationSpec> newDecorations,
+          [int ownerId = 0]) =>
+      _document.deltaDecorations(oldDecorations, newDecorations, ownerId);
 
   /// 1:1: `getDecorationRange(id)`.
   Range? getDecorationRange(String id) => _document.getDecorationRange(id);
+
+  /// 1:1: `getDecorationOptions(id)`.
+  DecorationOptionsLike? getDecorationOptions(String id) =>
+      _document.getDecorationOptions(id);
+
+  /// 1:1: `changeDecorations(callback, ownerId)`.
+  ///
+  /// Runs [callback] with a [DecorationChangeAccessor] that can add, change,
+  /// move, remove, or delta-replace decorations. All mutations inside the
+  /// callback coalesce into one `onDidChangeDecorations` event. Matching
+  /// Upstream, a throwing callback is logged and yields `null`; the accessor is
+  /// invalid after the callback returns.
+  T? changeDecorations<T>(
+          T Function(DecorationChangeAccessor changeAccessor) callback,
+          [int ownerId = 0]) =>
+      _document.changeDecorations(callback, ownerId);
+
+  /// 1:1: `getAllDecorations(ownerId, filterOutValidation, filterFontDecorations)`.
+  List<ModelDecoration> getAllDecorations([
+    int ownerId = 0,
+    bool filterOutValidation = false,
+    bool filterFontDecorations = false,
+  ]) =>
+      _document.getAllDecorations(
+          ownerId, filterOutValidation, filterFontDecorations);
+
+  /// 1:1: `getLineDecorations(lineNumber, ownerId, filterOutValidation,
+  /// filterFontDecorations)`.
+  ///
+  /// Out-of-document line numbers yield an empty list (Upstream behavior) rather
+  /// than throwing.
+  List<ModelDecoration> getLineDecorations(
+    int lineNumber, [
+    int ownerId = 0,
+    bool filterOutValidation = false,
+    bool filterFontDecorations = false,
+  ]) =>
+      _document.getLineDecorations(
+          lineNumber, ownerId, filterOutValidation, filterFontDecorations);
+
+  /// 1:1: `getLinesDecorations(startLineNumber, endLineNumber, ownerId,
+  /// filterOutValidation, filterFontDecorations, onlyMarginDecorations)`.
+  List<ModelDecoration> getLinesDecorations(
+    int startLineNumber,
+    int endLineNumber, [
+    int ownerId = 0,
+    bool filterOutValidation = false,
+    bool filterFontDecorations = false,
+    bool onlyMarginDecorations = false,
+  ]) =>
+      _document.getLinesDecorations(startLineNumber, endLineNumber, ownerId,
+          filterOutValidation, filterFontDecorations, onlyMarginDecorations);
+
+  /// 1:1: `getDecorationsInRange(range, ownerId, filterOutValidation,
+  /// filterFontDecorations, onlyMinimapDecorations, onlyMarginDecorations)`.
+  ///
+  /// The range is validated first, matching `TextModel.getDecorationsInRange`.
+  List<ModelDecoration> getDecorationsInRange(
+    IRange range, [
+    int ownerId = 0,
+    bool filterOutValidation = false,
+    bool filterFontDecorations = false,
+    bool onlyMinimapDecorations = false,
+    bool onlyMarginDecorations = false,
+  ]) {
+    final Range validatedRange = validateRange(range);
+    return _document
+        .getDecorationsInRange(validatedRange, ownerId, filterOutValidation,
+            filterFontDecorations, onlyMarginDecorations)
+        .whereType<IntervalNode>()
+        .map(ModelDecoration.fromNode)
+        .toList();
+  }
+
+  /// 1:1: `getOverviewRulerDecorations(ownerId, filterOutValidation,
+  /// filterFontDecorations)`.
+  List<ModelDecoration> getOverviewRulerDecorations([
+    int ownerId = 0,
+    bool filterOutValidation = false,
+    bool filterFontDecorations = false,
+  ]) =>
+      _document.getOverviewRulerDecorations(
+          ownerId, filterOutValidation, filterFontDecorations);
+
+  /// 1:1: `getAllMarginDecorations(ownerId)`.
+  List<ModelDecoration> getAllMarginDecorations([int ownerId = 0]) =>
+      _document.getAllMarginDecorations(ownerId);
+
+  /// 1:1: `getInjectedTextDecorations(ownerId)`.
+  List<ModelDecoration> getInjectedTextDecorations([int ownerId = 0]) =>
+      _document.getInjectedTextDecorations(ownerId);
+
+  /// 1:1: `removeAllDecorationsWithOwnerId(ownerId)`.
+  void removeAllDecorationsWithOwnerId(int ownerId) =>
+      _document.removeAllDecorationsWithOwnerId(ownerId);
+
+  final List<void Function(ModelDecorationsChangedEvent)>
+      _decorationListeners = <void Function(ModelDecorationsChangedEvent)>[];
+
+  /// 1:1: `onDidChangeDecorations`.
+  ///
+  /// Fires once per decoration batch (including the `changeDecorations`
+  /// callback as a whole) and once when a text edit shifts decorations. The
+  /// event's four flags report which visual surfaces were affected. As with
+  /// [onDidChangeContent], listeners only fire once [attach] wired the document.
+  void onDidChangeDecorations(
+      void Function(ModelDecorationsChangedEvent event) listener) {
+    _decorationListeners.add(listener);
+  }
+
+  /// Removes a listener added with [onDidChangeDecorations].
+  void removeOnDidChangeDecorations(
+      void Function(ModelDecorationsChangedEvent event) listener) {
+    _decorationListeners.remove(listener);
+  }
 
   // ---------------------------------------------------------------------------
   // Change notification
@@ -615,11 +936,22 @@ class TextModel implements SearchableModel {
       isUndoing: e.isUndoing,
       isRedoing: e.isRedoing,
       isFlush: e.isFlush,
+      isEolChange: e.isEolChange,
+      eol: e.eol,
       resultingSelection: e.resultingSelection,
     );
     for (final void Function(TextModelContentChangedEvent) listener
         in List<void Function(TextModelContentChangedEvent)>.of(_listeners)) {
       listener(event);
+    }
+  }
+
+  /// Bridges `Document`'s decoration event to the model-level event.
+  void _forwardDecorations(ModelDecorationsChangedEvent e) {
+    for (final void Function(ModelDecorationsChangedEvent) listener
+        in List<void Function(ModelDecorationsChangedEvent)>.of(
+            _decorationListeners)) {
+      listener(e);
     }
   }
 
@@ -631,6 +963,7 @@ class TextModel implements SearchableModel {
   void attach() {
     if (_attached) return;
     _document.addContentListener(_forward);
+    _document.addDecorationsChangedListener(_forwardDecorations);
     _attached = true;
   }
 
@@ -640,9 +973,12 @@ class TextModel implements SearchableModel {
   void dispose() {
     if (_attached) {
       _document.removeContentListener(_forward);
+      _document.removeDecorationsChangedListener(_forwardDecorations);
       _attached = false;
     }
     _listeners.clear();
+    _optionsListeners.clear();
+    _decorationListeners.clear();
     _document.dispose();
   }
 }
@@ -655,6 +991,8 @@ class TextModelContentChangedEvent {
     required this.isUndoing,
     required this.isRedoing,
     this.isFlush = false,
+    this.isEolChange = false,
+    this.eol = '',
     this.resultingSelection,
   });
 
@@ -670,6 +1008,15 @@ class TextModelContentChangedEvent {
   /// 1:1: `IModelContentChangedEvent.isFlush` — true when the whole model was
   /// replaced by [TextModel.setValue] rather than edited incrementally.
   final bool isFlush;
+
+  /// 1:1: `IModelContentChangedEvent.isEolChange` — true when the event
+  /// describes an EOL switch ([TextModel.setEOL] / [TextModel.pushEOL] or the
+  /// EOL restoration step of undo/redo).
+  final bool isEolChange;
+
+  /// 1:1: `IModelContentChangedEvent.eol` — the (new) EOL string after the
+  /// change (`'\n'` or `'\r\n'`).
+  final String eol;
 
   /// Cursor state to apply after the change, when the edit computed one.
   final List<Selection>? resultingSelection;

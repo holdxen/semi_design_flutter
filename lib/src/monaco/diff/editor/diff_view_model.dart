@@ -67,6 +67,7 @@ class DiffCollapsedBand {
     this.hiddenModifiedRange,
     this.revealedTop = 0,
     this.revealedBottom = 0,
+    this.fullyRevealed = false,
   });
 
   /// 0-based display row covered by the band.
@@ -104,6 +105,12 @@ class DiffCollapsedBand {
   ///
   /// Mirrors upstream `UnchangedRegion.visibleLineCountBottom`.
   final int revealedBottom;
+
+  /// Whether this band is the persistent "Collapse unchanged lines" control
+  /// rendered after the run was fully revealed (upstream `variant: 'compact'`
+  /// disclosure control). When true [hiddenLineCount] is `0` and the band sits
+  /// where the hidden window was.
+  final bool fullyRevealed;
 }
 
 /// Partial reveal state for one collapsed unchanged run.
@@ -292,6 +299,7 @@ class DiffModel {
     int minimumLineCount = 3,
     Set<int> expanded = const <int>{},
     Map<int, DiffCollapseReveal> revealed = const <int, DiffCollapseReveal>{},
+    bool persistentCollapseControl = false,
   }) {
     final List<_UnchangedRun> runs = hideUnchangedRegions
         ? _unchangedRuns(rows, contextLineCount, minimumLineCount)
@@ -302,6 +310,7 @@ class DiffModel {
       runs,
       expanded,
       revealed,
+      persistentCollapseControl: persistentCollapseControl,
     );
     final List<DiffRow> display = collapsed.rows;
     final List<DiffCollapsedBand> bands = collapsed.bands;
@@ -444,6 +453,7 @@ class DiffModel {
     int minimumLineCount = 3,
     Set<int> expanded = const <int>{},
     Map<int, DiffCollapseReveal> revealed = const <int, DiffCollapseReveal>{},
+    bool persistentCollapseControl = false,
   }) {
     final List<DiffRow> base = <DiffRow>[];
     for (final DiffRow row in rows) {
@@ -468,6 +478,7 @@ class DiffModel {
       runs,
       expanded,
       revealed,
+      persistentCollapseControl: persistentCollapseControl,
     );
     final List<DiffRow> display = collapsed.rows;
     final List<DiffCollapsedBand> bands = collapsed.bands;
@@ -698,9 +709,35 @@ class DiffModel {
     int? hiddenEnd,
     int revealedTop = 0,
     int revealedBottom = 0,
+    bool fullyRevealed = false,
   }) {
     final int middleStart = hiddenStart ?? run.hiddenStart;
     final int middleEnd = hiddenEnd ?? run.hiddenEnd;
+    if (fullyRevealed) {
+      // Persistent "Collapse unchanged lines" control (upstream compact
+      // variant): no lines are hidden; the empty ranges are anchored at the
+      // first previously-hidden row so breadcrumbs query nothing.
+      int? originalLine;
+      int? modifiedLine;
+      if (middleStart < rows.length) {
+        originalLine = rows[middleStart].originalLine;
+        modifiedLine = rows[middleStart].modifiedLine;
+      }
+      return DiffCollapsedBand(
+        displayRowIndex: displayRowIndex,
+        hiddenLineCount: 0,
+        expandId: run.id,
+        hiddenOriginalRange: originalLine == null
+            ? null
+            : LineRange(originalLine, originalLine),
+        hiddenModifiedRange: modifiedLine == null
+            ? null
+            : LineRange(modifiedLine, modifiedLine),
+        revealedTop: revealedTop,
+        revealedBottom: revealedBottom,
+        fullyRevealed: true,
+      );
+    }
     int? originalStart;
     int? originalEnd;
     int? modifiedStart;
@@ -744,19 +781,33 @@ class DiffModel {
     List<DiffRow> rows,
     List<_UnchangedRun> runs,
     Set<int> expanded,
-    Map<int, DiffCollapseReveal> revealed,
-  ) {
+    Map<int, DiffCollapseReveal> revealed, {
+    bool persistentCollapseControl = false,
+  }) {
     final Map<int, _UnchangedRun> collapseAt = <int, _UnchangedRun>{};
     final Map<int, DiffCollapseReveal> windowAt = <int, DiffCollapseReveal>{};
+    // Fully revealed runs that keep a "Collapse unchanged lines" control at
+    // the start of where the hidden window was.
+    final Map<int, _UnchangedRun> persistentAt = <int, _UnchangedRun>{};
     for (final _UnchangedRun run in runs) {
-      if (expanded.contains(run.id)) continue;
       final int hiddenCount = run.hiddenEnd - run.hiddenStart;
+      if (expanded.contains(run.id)) {
+        if (persistentCollapseControl) {
+          persistentAt[run.hiddenStart] = run;
+        }
+        continue;
+      }
       final DiffCollapseReveal? request = revealed[run.id];
       final int top = request == null ? 0 : request.top.clamp(0, hiddenCount);
       final int bottom = request == null
           ? 0
           : request.bottom.clamp(0, hiddenCount - top);
-      if (top + bottom >= hiddenCount) continue;
+      if (top + bottom >= hiddenCount) {
+        if (persistentCollapseControl) {
+          persistentAt[run.hiddenStart] = run;
+        }
+        continue;
+      }
       collapseAt[run.hiddenStart] = run;
       windowAt[run.hiddenStart] = DiffCollapseReveal(top: top, bottom: bottom);
     }
@@ -765,6 +816,22 @@ class DiffModel {
     final List<DiffCollapsedBand> bands = <DiffCollapsedBand>[];
     int i = 0;
     while (i < rows.length) {
+      final _UnchangedRun? expandedRun = persistentAt[i];
+      if (expandedRun != null) {
+        bands.add(
+          _bandForRun(
+            rows,
+            expandedRun,
+            display.length,
+            hiddenStart: expandedRun.hiddenStart,
+            hiddenEnd: expandedRun.hiddenStart,
+            fullyRevealed: true,
+          ),
+        );
+        display.add(rows[i]);
+        i++;
+        continue;
+      }
       final _UnchangedRun? run = collapseAt[i];
       final DiffCollapseReveal? window = windowAt[i];
       if (run != null && window != null) {

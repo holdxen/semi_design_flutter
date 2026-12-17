@@ -87,6 +87,7 @@ class EditableDiffEditor extends StatefulWidget {
     this.breadcrumbsSource,
     this.symbolProvider,
     this.symbolService,
+    this.persistentCollapseControl = false,
   });
 
   final MonacoEditorController originalController;
@@ -124,6 +125,14 @@ class EditableDiffEditor extends StatefulWidget {
   /// precedence over [symbolProvider] when both are given.
   final DocumentSymbolService? symbolService;
 
+  /// Keeps a "Collapse unchanged lines" control visible after a collapsed run
+  /// was fully revealed.
+  ///
+  /// Mirrors `SemiDiffEditor.persistentCollapseControl` / upstream's
+  /// `variant: 'compact'` disclosure toggle. Off by default: the default
+  /// variant removes the band once a run is fully revealed.
+  final bool persistentCollapseControl;
+
   @override
   State<EditableDiffEditor> createState() => _EditableDiffEditorState();
 }
@@ -149,6 +158,9 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
   /// run's first row). A run fully revealed moves to [_expandedRegions].
   final Map<int, DiffCollapseReveal> _revealedRegions =
       <int, DiffCollapseReveal>{};
+
+  /// Fractional vertical drag distance accumulated on a reveal strip.
+  double _dragLineAccum = 0;
 
   /// Controller that received the most recent accept/revert edit, so the
   /// toolbar undo/redo acts on the side the user just changed.
@@ -556,7 +568,6 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
     }
     final List<_EditableUnchangedRegion> result = <_EditableUnchangedRegion>[];
     for (final DiffUnchangedRun run in _runs()) {
-      if (_expandedRegions.contains(run.id)) continue;
       int hs = run.hiddenStartRow;
       final int he = run.hiddenEndRowExclusive;
       // `FoldingRegion(startLine, endLine)` always keeps `startLine` visible,
@@ -574,11 +585,18 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
           _revealedRegions[run.id] ?? DiffCollapseReveal.none;
       final int top = reveal.top.clamp(0, baseCount);
       final int bottom = reveal.bottom.clamp(0, baseCount - top);
-      if (top + bottom >= baseCount) continue;
-      final int rowStart = hs + top;
-      final int rowEnd = he - bottom;
+      final bool fullyRevealed =
+          _expandedRegions.contains(run.id) || top + bottom >= baseCount;
+      // The default presentation removes the band once the run is fully
+      // revealed; `persistentCollapseControl` (upstream compact disclosure)
+      // keeps a "Collapse unchanged lines" row at the former hidden window.
+      if (fullyRevealed && !widget.persistentCollapseControl) continue;
+      final int rowStart = fullyRevealed ? hs : hs + top;
+      final int rowEnd = fullyRevealed ? hs : he - bottom;
       final DiffRow firstHidden = _rows[rowStart];
-      final DiffRow lastHidden = _rows[rowEnd - 1];
+      final DiffRow lastHidden = fullyRevealed
+          ? firstHidden
+          : _rows[rowEnd - 1];
       final int? firstOriginal = firstHidden.originalLine;
       final int? lastOriginal = lastHidden.originalLine;
       final int? firstModified = firstHidden.modifiedLine;
@@ -594,10 +612,18 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
           run: run,
           hiddenStartRow: hs,
           hiddenEndRowExclusive: he,
-          originalHiddenRange: LineRange(firstOriginal, lastOriginal + 1),
-          modifiedHiddenRange: LineRange(firstModified, lastModified + 1),
-          revealedTop: top,
-          revealedBottom: bottom,
+          // For the persistent control the ranges are empty and anchored at
+          // the first previously-hidden row: the band anchors before it and
+          // breadcrumbs query nothing.
+          originalHiddenRange: fullyRevealed
+              ? LineRange(firstOriginal, firstOriginal)
+              : LineRange(firstOriginal, lastOriginal + 1),
+          modifiedHiddenRange: fullyRevealed
+              ? LineRange(firstModified, firstModified)
+              : LineRange(firstModified, lastModified + 1),
+          revealedTop: fullyRevealed ? 0 : top,
+          revealedBottom: fullyRevealed ? 0 : bottom,
+          fullyRevealed: fullyRevealed,
           keyOriginalLine: _rows[run.startRow].originalLine ?? firstOriginal,
           keyModifiedLine: _rows[run.startRow].modifiedLine ?? firstModified,
         ),
@@ -657,7 +683,7 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
     final int step = widget.revealLineCount;
     if (step <= 0) return;
     final _EditableUnchangedRegion? region = _regionById(id);
-    if (region == null) return;
+    if (region == null || region.fullyRevealed) return;
     final int baseCount = region.baseHiddenCount;
     int top = region.revealedTop;
     int bottom = region.revealedBottom;
@@ -686,6 +712,56 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
         );
       });
     }
+  }
+
+  /// Continuous strip reveal: adjusts the reveal window by [deltaLines] lines
+  /// relative to the region's current revealed top/bottom.
+  ///
+  /// Dragging the top strip down reveals more at the top; dragging the bottom
+  /// strip up reveals more at the bottom. Revealing from the bottom anchors the
+  /// scroll so content below stays put (`_runWithLowerScrollAnchor`).
+  void _revealByLines(int id, {required bool above, required int deltaLines}) {
+    if (deltaLines == 0) return;
+    final _EditableUnchangedRegion? region = _regionById(id);
+    if (region == null || region.fullyRevealed) return;
+    final int baseCount = region.baseHiddenCount;
+    int top = region.revealedTop;
+    int bottom = region.revealedBottom;
+    final int oldBottom = bottom;
+    if (above) {
+      top = (top + deltaLines).clamp(0, baseCount - bottom);
+    } else {
+      bottom = (bottom - deltaLines).clamp(0, baseCount - top);
+    }
+    final bool fullyRevealed = top + bottom >= baseCount;
+    setState(() {
+      if (fullyRevealed) {
+        _expandedRegions.add(id);
+        _revealedRegions.remove(id);
+      } else {
+        _revealedRegions[id] = DiffCollapseReveal(top: top, bottom: bottom);
+      }
+      _applyViewZones();
+    });
+    final int addedBottom = bottom - oldBottom;
+    if (addedBottom != 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _scroll.setScrollPosition(
+          top: _scroll.scrollTop + addedBottom * _lineHeight(),
+        );
+      });
+    }
+  }
+
+  /// Collapses a fully revealed run while
+  /// [EditableDiffEditor.persistentCollapseControl] keeps its control visible.
+  void _collapseRegion(int id) {
+    setState(() {
+      _expandedRegions.remove(id);
+      _revealedRegions.remove(id);
+      _applyViewZones();
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -785,7 +861,8 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
   }) {
     return <FoldingRegion>[
       for (final _EditableUnchangedRegion region in regions)
-        if (originalSide)
+        if (!region.fullyRevealed)
+          if (originalSide)
           FoldingRegion(
             startLine: region.originalHiddenRange.startLineNumber - 1,
             endLine: region.originalHiddenRange.endLineNumberExclusive - 1,

@@ -54,6 +54,8 @@ class DiffPane extends StatefulWidget {
     required this.isOriginal,
     this.onRevealAbove,
     this.onRevealBelow,
+    this.onCollapse,
+    this.onRevealByLines,
     this.unified = false,
     this.sideLabel,
     required this.theme,
@@ -86,6 +88,24 @@ class DiffPane extends StatefulWidget {
   /// Reveals more lines at the bottom of a partially collapsed run. Mirrors
   /// upstream `UnchangedRegion.showMoreBelow`; `null` hides the bottom strip.
   final void Function(DiffCollapsedBand band)? onRevealBelow;
+
+  /// Collapses a run that was fully revealed while the persistent
+  /// "Collapse unchanged lines" control is shown. `null` falls back to
+  /// [onExpand].
+  final ValueChanged<int>? onCollapse;
+
+  /// Continuous reveal while dragging a top/bottom strip.
+  ///
+  /// [deltaLines] is relative to the band's current revealed lines: positive
+  /// means "more revealed" for the dragged edge (dragging the top strip down /
+  /// the bottom strip up). Mirrors upstream's `mousemove` handlers that set
+  /// `visibleLineCountTop` / `visibleLineCountBottom`.
+  final void Function(
+    int expandId, {
+    required bool above,
+    required int deltaLines,
+  })?
+  onRevealByLines;
 
   /// Inline / unified pane: markers come from the row kind (deleted/inserted)
   /// instead of which side the pane represents.
@@ -120,6 +140,9 @@ class _DiffPaneState extends State<DiffPane> {
   /// Height of the invisible top/bottom reveal strips; the centre third stays
   /// the "unfold everything" target.
   double get _revealStripHeight => math.max(4, widget.metrics.lineHeight / 3);
+
+  /// Fractional vertical drag distance accumulated on a reveal strip.
+  double _dragLineAccum = 0;
 
   void _handlePointerSignal(PointerSignalEvent event) {
     final Set<LogicalKeyboardKey> pressed =
@@ -279,6 +302,7 @@ class _DiffPaneState extends State<DiffPane> {
       color: widget.theme.unchangedRegionForeground,
       fontSize: labelFontSize,
     );
+    final bool persistent = band.fullyRevealed;
 
     // Upstream's `CollapsedCodeOverlayWidget` queries the **modified** hidden
     // range against the modified outline for every overlay, including the one
@@ -288,23 +312,42 @@ class _DiffPaneState extends State<DiffPane> {
     final LineRange? hiddenRange = band.hiddenModifiedRange;
     final DiffEditorBreadcrumbsSource? source = widget.breadcrumbsSource;
     final List<DiffBreadcrumbItem> breadcrumbs =
-        source == null || hiddenRange == null
+        persistent || source == null || hiddenRange == null
         ? const <DiffBreadcrumbItem>[]
         : source.getBreadcrumbItems(hiddenRange);
+
+    void activate() {
+      if (persistent) {
+        final ValueChanged<int>? onCollapse = widget.onCollapse;
+        if (onCollapse != null) {
+          onCollapse(band.expandId);
+        } else {
+          widget.onExpand(band.expandId);
+        }
+      } else {
+        widget.onExpand(band.expandId);
+      }
+    }
 
     return Positioned(
       left: 0,
       right: 0,
       top: top,
       height: widget.metrics.lineHeight,
-      // The band is a click target ("N hidden lines" + chevron): hovering
-      // it shows the pointing-hand cursor instead of the text cursor the
-      // editor surface sets for the rest of the pane.
+      // The band is a click target ("N hidden lines" + chevron, or "Collapse
+      // unchanged lines" for the persistent control): hovering it shows the
+      // pointing-hand cursor instead of the text cursor the editor surface
+      // sets for the rest of the pane.
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () => widget.onExpand(band.expandId),
+          // Single tap unfolds (or collapses the persistent control); double
+          // click is the upstream `diff.hiddenLines.expandAll` binding ("Double
+          // click to unfold"). Flutter's tap recognizer waits for the
+          // double-tap timeout when both callbacks are set.
+          onTap: activate,
+          onDoubleTap: activate,
           child: Container(
             key: ValueKey<String>('diff-unchanged-band-$side'),
             decoration: BoxDecoration(
@@ -334,7 +377,9 @@ class _DiffPaneState extends State<DiffPane> {
                         // more items than fit.
                         Flexible(
                           child: Text(
-                            '${band.hiddenLineCount} hidden lines',
+                            persistent
+                                ? 'Collapse unchanged lines'
+                                : '${band.hiddenLineCount} hidden lines',
                             style: labelStyle,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -354,6 +399,7 @@ class _DiffPaneState extends State<DiffPane> {
                             ),
                             painter: _ChevronPainter(
                               widget.theme.unchangedRegionForeground,
+                              up: persistent,
                             ),
                           ),
                         ),
@@ -408,14 +454,14 @@ class _DiffPaneState extends State<DiffPane> {
                 // only the top/bottom of the run (`showMoreAbove` /
                 // `showMoreBelow`). The centre keeps this port's existing
                 // "unfold the whole run" tap target.
-                if (widget.onRevealAbove != null)
+                if (!persistent && widget.onRevealAbove != null)
                   _buildRevealStrip(
                     band: band,
                     side: side,
                     above: true,
                     onTap: widget.onRevealAbove!,
                   ),
-                if (widget.onRevealBelow != null)
+                if (!persistent && widget.onRevealBelow != null)
                   _buildRevealStrip(
                     band: band,
                     side: side,
@@ -436,6 +482,12 @@ class _DiffPaneState extends State<DiffPane> {
     required bool above,
     required void Function(DiffCollapsedBand band) onTap,
   }) {
+    final void Function(
+      int expandId, {
+      required bool above,
+      required int deltaLines,
+    })?
+    onRevealByLines = widget.onRevealByLines;
     return Positioned(
       left: 0,
       right: 0,
@@ -451,6 +503,23 @@ class _DiffPaneState extends State<DiffPane> {
           ),
           behavior: HitTestBehavior.opaque,
           onTap: () => onTap(band),
+          onVerticalDragStart: (_) => _dragLineAccum = 0,
+          onVerticalDragUpdate: (DragUpdateDetails details) {
+            if (onRevealByLines == null) return;
+            _dragLineAccum += details.delta.dy;
+            final double lineHeight = widget.metrics.lineHeight;
+            if (lineHeight <= 0) return;
+            final int lines = (_dragLineAccum / lineHeight).truncate();
+            if (lines == 0) return;
+            _dragLineAccum -= lines * lineHeight;
+            onRevealByLines(
+              band.expandId,
+              above: above,
+              deltaLines: lines,
+            );
+          },
+          onVerticalDragEnd: (_) => _dragLineAccum = 0,
+          onVerticalDragCancel: () => _dragLineAccum = 0,
           child: const SizedBox.expand(),
         ),
       ),
@@ -708,9 +777,12 @@ class DiffGutterPainter extends CustomPainter {
 
 /// A down chevron centred in its box, used by the unchanged-region band.
 class _ChevronPainter extends CustomPainter {
-  const _ChevronPainter(this.color);
+  const _ChevronPainter(this.color, {this.up = false});
 
   final Color color;
+
+  /// Persistent collapse controls show an upward ("fold") chevron.
+  final bool up;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -721,13 +793,16 @@ class _ChevronPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 
+    final double from = up ? 0.62 : 0.38;
+    final double to = up ? 0.38 : 0.62;
     final Path path = Path()
-      ..moveTo(size.width * 0.2, size.height * 0.38)
-      ..lineTo(size.width * 0.5, size.height * 0.62)
-      ..lineTo(size.width * 0.8, size.height * 0.38);
+      ..moveTo(size.width * 0.2, size.height * from)
+      ..lineTo(size.width * 0.5, size.height * to)
+      ..lineTo(size.width * 0.8, size.height * from);
     canvas.drawPath(path, paint);
   }
 
   @override
-  bool shouldRepaint(_ChevronPainter oldDelegate) => oldDelegate.color != color;
+  bool shouldRepaint(_ChevronPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.up != up;
 }

@@ -13,7 +13,7 @@ import 'package:semi_design_flutter/src/monaco/textbuffer/piece_tree_types.dart'
 import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
 
 /// A decoration host over a real buffer.
-class _Host implements DecorationHost {
+class _Host extends DecorationHost {
   _Host(this.buffer);
 
   final PieceTreeTextBuffer buffer;
@@ -26,6 +26,9 @@ class _Host implements DecorationHost {
 
   @override
   int getLineCount() => buffer.getLineCount();
+
+  @override
+  int getLineMaxColumn(int lineNumber) => buffer.getLineMaxColumn(lineNumber);
 
   @override
   int getOffsetAt(int lineNumber, int column) =>

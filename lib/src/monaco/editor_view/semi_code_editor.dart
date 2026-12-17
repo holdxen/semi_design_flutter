@@ -10,6 +10,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show FlutterView;
 
+import 'package:flutter/gestures.dart' show PointerSignalEvent;
 import 'package:flutter/material.dart'
     show
         CircularProgressIndicator,
@@ -33,6 +34,7 @@ import '../commands/keybinding_label.dart';
 import '../controller/cursor_movement.dart';
 import '../controller/editor_options.dart';
 import '../controller/floating_menu.dart';
+import '../controller/goto_line.dart';
 import '../controller/inline_progress.dart';
 import '../controller/inspect_tokens.dart';
 import '../controller/marker_navigation.dart';
@@ -575,6 +577,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       Set<InlineProgressManager>.identity();
 
   bool _gotoLineVisible = false;
+  String? _gotoLinePreview;
   final TextEditingController _gotoLineController = TextEditingController();
   final FocusNode _gotoLineFocus = FocusNode();
   bool _quickAccessVisible = false;
@@ -878,6 +881,15 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       return KeyEventResult.ignored;
     };
     _colorPickerFocus.addListener(_onColorPickerFocusChanged);
+    _gotoLineController.addListener(_updateGotoLinePreview);
+    _gotoLineFocus.onKeyEvent = (FocusNode node, KeyEvent event) {
+      if (event is KeyDownEvent &&
+          event.logicalKey == LogicalKeyboardKey.escape) {
+        _closeGotoLine();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    };
     widget.colorPickerHost?.attach(
       openAt: _openColorPickerAtPosition,
       openRange: _openColorPickerForRange,
@@ -2934,7 +2946,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         widget.codeActionService?.registry.hasProvidersFor(languageId) ??
         false;
     final bool hasFormatting =
-        _controller.isCommandRegistered('editor.action.formatDocument');
+        _controller.isCommandRegistered('editor.action.formatDocument') &&
+        _controller.hasDocumentFormattingProvider;
     // Upstream `ContextMenuController._getMenuActions` reads `MenuId.EditorContext`
     // and drops items whose `when` clause fails. The relevant predicates are:
     // `hasDefinitionProvider`, `writable && hasRenameProvider`,
@@ -3974,14 +3987,16 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   }
 
   void _openGotoLine() {
+    final int line = _controller.primarySelection.getPosition().lineNumber;
+    _gotoLineController.value = TextEditingValue(
+      text: '$line',
+      selection: TextSelection(baseOffset: 0, extentOffset: '$line'.length),
+    );
     setState(() {
       _gotoLineVisible = true;
-      final int line = _controller.primarySelection.getPosition().lineNumber;
-      _gotoLineController.value = TextEditingValue(
-        text: '$line',
-        selection: TextSelection(baseOffset: 0, extentOffset: '$line'.length),
-      );
+      _gotoLinePreview = null;
     });
+    _updateGotoLinePreview();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       _gotoLineFocus.requestFocus();
@@ -3994,22 +4009,62 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
 
   void _closeGotoLine() {
     if (!_gotoLineVisible) return;
-    setState(() => _gotoLineVisible = false);
+    setState(() {
+      _gotoLineVisible = false;
+      _gotoLinePreview = null;
+    });
     _gotoLineFocus.unfocus();
     _focus.requestFocus();
   }
 
-  void _submitGotoLine(String text) {
-    final int? requested = int.tryParse(text.trim());
-    if (requested == null) {
-      _closeGotoLine();
-      return;
+  /// Parses the bar's text exactly like upstream `parsePosition` after the
+  /// quick-access prefix was consumed: one leading `:` is the goto-line prefix
+  /// (`:line:col`), so `::offset` selects offset mode.
+  GotoLineResult _parseGotoLineText(String text) {
+    final String trimmed = text.trim();
+    final String value = trimmed.startsWith(':')
+        ? trimmed.substring(1)
+        : trimmed;
+    return GotoLineParser.parse(
+      _controller.model,
+      value,
+      tabSize: _controller.tabSize,
+    );
+  }
+
+  /// Upstream reveals the target range and decorates it while typing. The
+  /// viewport reveal is the observable preview here; the picker item prompt
+  /// (target line/column or the invalid-input prompt) is rendered below the
+  /// input.
+  void _updateGotoLinePreview() {
+    if (!_gotoLineVisible) return;
+    final GotoLineResult result = _parseGotoLineText(_gotoLineController.text);
+    if (mounted) {
+      setState(() => _gotoLinePreview = result.label);
     }
-    final int line = requested.clamp(1, _controller.model.getLineCount());
+    final Position? target = result.position;
+    if (target != null) {
+      final int viewLine = _viewModel.modelToViewLine(
+        target.lineNumber,
+        target.column,
+      );
+      _revealViewLine(viewLine);
+    }
+  }
+
+  void _submitGotoLine(String text) {
+    final GotoLineResult result = _parseGotoLineText(text);
+    final Position? target = result.position;
+    // Upstream's accept handler returns early for an invalid item: Enter does
+    // nothing and the picker stays open.
+    if (target == null) return;
     _controller.setSelections(<Selection>[
-      Selection.collapsed(Position(line, 1)),
+      Selection.collapsed(target),
     ]);
-    final int viewLine = _viewModel.modelToViewLine(line, 1);
+    final int viewLine = _viewModel.modelToViewLine(
+      target.lineNumber,
+      target.column,
+    );
     _revealViewLine(viewLine);
     _closeGotoLine();
   }
@@ -4028,50 +4083,73 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         color: _widgetBackground,
         elevation: 3,
         child: Container(
-          width: 240,
+          width: 280,
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
           decoration: BoxDecoration(
             border: Border.all(color: _widgetBorder),
             borderRadius: BorderRadius.circular(4),
           ),
-          child: Row(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              Text(
-                '转到行',
-                style: TextStyle(
-                  color: fg.withValues(alpha: 0.65),
-                  fontSize: 12,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  key: const ValueKey<String>('monaco-goto-line'),
-                  controller: _gotoLineController,
-                  focusNode: _gotoLineFocus,
-                  style: TextStyle(color: fg, fontSize: 12),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    border: InputBorder.none,
-                    enabledBorder: UnderlineInputBorder(
-                      borderSide: BorderSide(color: fg.withValues(alpha: 0.15)),
-                    ),
-                    focusedBorder: UnderlineInputBorder(
-                      borderSide: BorderSide(color: focusColor, width: 1.5),
-                    ),
-                    hintText: '行号',
-                    hintStyle: TextStyle(
-                      color: fg.withValues(alpha: 0.4),
+              Row(
+                children: <Widget>[
+                  Text(
+                    '转到行',
+                    style: TextStyle(
+                      color: fg.withValues(alpha: 0.65),
                       fontSize: 12,
                     ),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 5,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      key: const ValueKey<String>('monaco-goto-line'),
+                      controller: _gotoLineController,
+                      focusNode: _gotoLineFocus,
+                      style: TextStyle(color: fg, fontSize: 12),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        border: InputBorder.none,
+                        enabledBorder: UnderlineInputBorder(
+                          borderSide: BorderSide(
+                            color: fg.withValues(alpha: 0.15),
+                          ),
+                        ),
+                        focusedBorder: UnderlineInputBorder(
+                          borderSide: BorderSide(
+                            color: focusColor,
+                            width: 1.5,
+                          ),
+                        ),
+                        hintText: '行号[:列]',
+                        hintStyle: TextStyle(
+                          color: fg.withValues(alpha: 0.4),
+                          fontSize: 12,
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 5,
+                        ),
+                      ),
+                      onSubmitted: _submitGotoLine,
                     ),
                   ),
-                  onSubmitted: _submitGotoLine,
-                ),
+                ],
               ),
+              if (_gotoLinePreview != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Text(
+                    _gotoLinePreview!,
+                    key: const ValueKey<String>('monaco-goto-line-preview'),
+                    style: TextStyle(
+                      color: fg.withValues(alpha: 0.6),
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
             ],
           ),
         ),

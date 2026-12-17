@@ -22,7 +22,6 @@
 
 import 'dart:typed_data';
 
-import 'piece_tree_types.dart' show EndOfLinePreference;
 import 'selection.dart';
 import 'text_change.dart';
 
@@ -304,6 +303,11 @@ class EditStack {
   /// The version the stack expects; used to detect external edits.
   int? _lastVersionId;
 
+  /// The EOL sequence the stack expects for a new element (see
+  /// [SingleModelEditStackData.create]); updated by [setEOL] or passed
+  /// explicitly to [getOrCreateEditStackElement].
+  int _lastEOL = 0;
+
   /// Undo elements, oldest first.
   List<SingleModelEditStackElement> get past => List.unmodifiable(_past);
 
@@ -348,8 +352,15 @@ class EditStack {
   ///
   /// Returns the open element, or creates one. This is the check that makes
   /// "type a, type b" one undo step.
+  ///
+  /// [alternativeVersionId] and [eol] are the model's *current* alternative
+  /// version and `EndOfLineSequence`; they become the new element's
+  /// `beforeVersionId`/`beforeEOL` (1:1 with Upstream
+  /// `SingleModelEditStackData.create(model, beforeCursorState)`). Omitting them
+  /// falls back to the last values tracked via [setVersionId] / [setEOL].
   SingleModelEditStackElement getOrCreateEditStackElement(
-      List<Selection>? beforeCursorState) {
+      List<Selection>? beforeCursorState,
+      {int? alternativeVersionId, int? eol}) {
     final SingleModelEditStackElement? last = getLastElement();
     if (last != null && last.canAppend()) {
       return last;
@@ -359,15 +370,19 @@ class EditStack {
       'Typing',
       'undoredo.textBufferEdit',
       beforeCursorState,
-      alternativeVersionId: _lastVersionId ?? 0,
-      eol: EndOfLinePreference.textDefined,
+      alternativeVersionId: alternativeVersionId ?? _lastVersionId ?? 0,
+      eol: eol ?? _lastEOL,
     );
     pushElement(newElement);
     return newElement;
   }
 
-  /// Records the model version the stack is tracking.
-  void setVersionId(int versionId) => _lastVersionId = versionId;
+  /// Records the alternative version the stack is tracking.
+  void setVersionId(int alternativeVersionId) =>
+      _lastVersionId = alternativeVersionId;
+
+  /// Records the EOL sequence the stack is tracking.
+  void setEOL(int eol) => _lastEOL = eol;
 
   /// 1:1: `undo()` — applies the top of the past stack, moving it to future.
   void undo() {

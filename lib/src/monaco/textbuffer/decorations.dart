@@ -5,7 +5,13 @@
 //     text), chosen per node by its options.
 //   * `deltaDecorations(old, new)` — the two-pointer merge that reuses nodes,
 //     deletes leftovers, and creates new ones.
-//   * Range reads (`getDecorationRange`, `getLineDecorations`, …).
+//   * `changeDecorations(callback, ownerId)` — the batched accessor whose
+//     mutations emit one deferred `onDidChangeDecorations` event.
+//   * `getAllDecorations` / `getLineDecorations` / `getDecorationsInRange` /
+//     `getDecorationOptions` / `getOverviewRulerDecorations` /
+//     `getInjectedTextDecorations` / `getAllMarginDecorations` — the model
+//     decoration reads, returning [ModelDecoration] values (`id`, `ownerId`,
+//     `range`, `options`).
 //
 // Kept out of the buffer: decorations need `versionId` and line/offset
 // conversion, both of which belong to the model layer assembled in
@@ -13,22 +19,150 @@
 //
 // Dart differences:
 //  * `{[id: string]: IntervalNode}` → `Map<String, IntervalNode>`.
-//  * The `_onDidChangeDecorations` recording machinery (injected text, line
-//    height, font) is dropped: those feed view-layer invalidation that does not
-//    exist yet. [onDidChangeDecorations] is a plain listener list.
-//  * `_normalizeOptions` is provided by the caller, since options normalisation
-//    lives with the options class.
+//  * The `_onDidChangeDecorations` affected-line bookkeeping (injected text,
+//    line height, font invalidation) is not modelled; [ModelDecorationsChangedEvent]
+//    carries the four booleans Upstream's public event exposes
+//    (`affectsMinimap`, `affectsOverviewRuler`, `affectsGlyphMargin`,
+//    `affectsLineNumber`).
+//  * `invalidFunc` after a `changeDecorations` callback returns becomes a
+//    `StateError` on the accessor.
+//  * `_normalizeOptions` is the caller's [DecorationOptionsLike] (the carrier
+//    already applies Upstream's defaults).
 
+import '../../logging/semi_logger.dart';
 import 'interval_tree.dart';
 import 'range.dart';
+
+/// 1:1: `export enum OverviewRulerLane`.
+abstract final class OverviewRulerLane {
+  static const int left = 1;
+  static const int center = 2;
+  static const int right = 4;
+  static const int full = 7;
+}
+
+/// 1:1: `export enum MinimapPosition`.
+abstract final class MinimapPosition {
+  static const int inline = 1;
+  static const int gutter = 2;
+}
+
+/// 1:1: `IModelDecorationOverviewRulerOptions` (colour fields kept opaque-safe).
+class ModelDecorationOverviewRulerOptions {
+  const ModelDecorationOverviewRulerOptions({
+    this.color = '',
+    this.darkColor = '',
+    this.position = OverviewRulerLane.center,
+  });
+
+  final String color;
+  final String darkColor;
+  final int position;
+}
+
+/// 1:1: `IModelDecorationMinimapOptions`.
+class ModelDecorationMinimapOptions {
+  const ModelDecorationMinimapOptions({
+    required this.position,
+    this.sectionHeaderStyle,
+    this.sectionHeaderText,
+  });
+
+  final int position;
+  final int? sectionHeaderStyle;
+  final String? sectionHeaderText;
+}
+
+/// 1:1: `IModelDecoration` — one decoration as the model exposes it.
+///
+/// [range] is resolved against the current model; [options] is the normalized
+/// [DecorationOptionsLike] the decoration was created or updated with.
+class ModelDecoration {
+  const ModelDecoration({
+    required this.id,
+    required this.ownerId,
+    required this.range,
+    required this.options,
+  });
+
+  /// Resolves a tree node (whose range must already be resolved).
+  factory ModelDecoration.fromNode(IntervalNode node) => ModelDecoration(
+        id: node.id,
+        ownerId: node.ownerId,
+        range: node.range!,
+        options: node.options,
+      );
+
+  final String id;
+  final int ownerId;
+  final Range range;
+  final DecorationOptionsLike options;
+
+  @override
+  String toString() =>
+      'ModelDecoration($id, owner $ownerId, $range, ${options.description})';
+}
+
+/// 1:1: `IModelDecorationsChangedEvent`.
+class ModelDecorationsChangedEvent {
+  const ModelDecorationsChangedEvent({
+    this.affectsMinimap = false,
+    this.affectsOverviewRuler = false,
+    this.affectsGlyphMargin = false,
+    this.affectsLineNumber = false,
+  });
+
+  final bool affectsMinimap;
+  final bool affectsOverviewRuler;
+  final bool affectsGlyphMargin;
+  final bool affectsLineNumber;
+
+  @override
+  String toString() => 'ModelDecorationsChangedEvent('
+      'minimap: $affectsMinimap, overviewRuler: $affectsOverviewRuler, '
+      'glyphMargin: $affectsGlyphMargin, lineNumber: $affectsLineNumber)';
+}
 
 /// The model surface decorations need.
 abstract class DecorationHost {
   int getVersionId();
   int getLineCount();
+  int getLineMaxColumn(int lineNumber);
   int getOffsetAt(int lineNumber, int column);
   Range? getRangeAt(int startOffset, int endOffset);
+
+  /// 1:1: `_validateRangeRelaxedNoAllocations` — clamps a decoration range to
+  /// the document without surrogate-pair expansion. Hosts that only see
+  /// in-bounds ranges can rely on this default.
+  Range validateRangeRelaxed(IRange range) => range is Range
+      ? range
+      : Range(range.startLineNumber, range.startColumn,
+          range.endLineNumber, range.endColumn);
 }
+
+Range _toRange(IRange range) => range is Range
+    ? range
+    : Range(range.startLineNumber, range.startColumn, range.endLineNumber,
+        range.endColumn);
+
+bool _hasOverviewRulerColor(Object? overviewRuler) {
+  if (overviewRuler == null) return false;
+  if (overviewRuler is ModelDecorationOverviewRulerOptions) {
+    return overviewRuler.color.isNotEmpty || overviewRuler.darkColor.isNotEmpty;
+  }
+  // Keep the `DecorationOptionsLike(overviewRuler: 'marker')` test shape
+  // working: any non-null opaque value counts as "has a colour".
+  return true;
+}
+
+bool _hasMinimapPosition(Object? minimap) {
+  if (minimap == null) return false;
+  if (minimap is ModelDecorationMinimapOptions) return minimap.position != 0;
+  return true;
+}
+
+IntervalTree _treeForOptions(DecorationsTrees trees, DecorationOptionsLike options) =>
+    trees.treeFor(options, hasInjectedText: options.hasInjectedText);
 
 /// 1:1: `class DecorationsTrees`.
 ///
@@ -55,21 +189,27 @@ class DecorationsTrees {
     getAll(host);
   }
 
-  /// 1:1: `getAll(host, ownerId, filterOutValidation, ...)`.
+  /// 1:1: `getAll(host, ownerId, filterOutValidation, filterFontDecorations,
+  /// overviewRulerOnly, onlyMarginDecorations)`.
   List<IntervalNode> getAll(
     DecorationHost host, [
     int ownerId = 0,
     bool filterOutValidation = false,
     bool filterFontDecorations = false,
-    bool onlyMarginDecorations = false,
     bool filterInjectedTextDecorations = false,
+    bool onlyMarginDecorations = false,
+    bool overviewRulerOnly = false,
   ]) {
     final int versionId = host.getVersionId();
     final List<IntervalNode> result = <IntervalNode>[];
     for (final IntervalTree tree in <IntervalTree>[
-      tree0,
-      tree1,
-      if (!filterInjectedTextDecorations) injectedTextTree,
+      if (overviewRulerOnly)
+        tree1
+      else ...<IntervalTree>[
+        tree0,
+        tree1,
+        if (!filterInjectedTextDecorations) injectedTextTree,
+      ],
     ]) {
       final List<IntervalNode> nodes = tree.search(
           ownerId, filterOutValidation, filterFontDecorations, versionId,
@@ -108,6 +248,38 @@ class DecorationsTrees {
       result.addAll(nodes);
     }
     return result;
+  }
+
+  /// 1:1: `getAllInjectedText(host, ownerId)` — injected-text decorations whose
+  /// range is non-empty or which opt in to showing when collapsed.
+  List<IntervalNode> getAllInjectedText(DecorationHost host,
+      [int ownerId = 0]) {
+    final int versionId = host.getVersionId();
+    final List<IntervalNode> nodes =
+        injectedTextTree.search(ownerId, false, false, versionId, false);
+    for (final IntervalNode node in nodes) {
+      _resolveNodeRange(host, node, versionId);
+    }
+    return nodes
+        .where((IntervalNode node) =>
+            node.options.showIfCollapsed || !node.range!.isEmptyRange())
+        .toList();
+  }
+
+  /// 1:1: `getInjectedTextInInterval(host, start, end, ownerId)`.
+  List<IntervalNode> getInjectedTextInInterval(
+      DecorationHost host, int startOffset, int endOffset,
+      [int ownerId = 0]) {
+    final int versionId = host.getVersionId();
+    final List<IntervalNode> nodes = injectedTextTree.intervalSearch(
+        startOffset, endOffset, ownerId, false, false, versionId, false);
+    for (final IntervalNode node in nodes) {
+      _resolveNodeRange(host, node, versionId);
+    }
+    return nodes
+        .where((IntervalNode node) =>
+            node.options.showIfCollapsed || !node.range!.isEmptyRange())
+        .toList();
   }
 
   /// 1:1: `getNodeRange(host, node)` — resolves the node and caches its Range.
@@ -150,6 +322,49 @@ class DecorationsTrees {
     }
     return false;
   }
+
+  /// All nodes in every tree, in post-order (children before parents), with
+  /// their absolute offsets resolved.
+  ///
+  /// Used by [applyEOLChange] and by [DecorationManager.getAllDecorations]
+  /// callers that want a stable traversal.
+  List<IntervalNode> collectNodesPostOrder() => <IntervalNode>[
+        ...tree0.collectNodesPostOrder(),
+        ...tree1.collectNodesPostOrder(),
+        ...injectedTextTree.collectNodesPostOrder(),
+      ];
+
+  /// 1:1: `_onAfterEOLChange` — the line/column range of every decoration stays
+  /// valid across an EOL change, but its absolute offsets do not: recompute
+  /// them against the buffer's new EOL and refresh the version cache.
+  ///
+  /// Callers must call [ensureAllNodesHaveRanges] *before* changing the
+  /// buffer's EOL so every node has a resolved range to map back from.
+  void applyEOLChange(DecorationHost host, int versionId) {
+    final List<IntervalNode> allNodes = collectNodesPostOrder();
+    for (final IntervalNode node in allNodes) {
+      Range? range = node.range;
+      if (range == null) {
+        _resolveNodeRange(host, node, host.getVersionId());
+        range = node.range;
+      }
+      if (range == null) continue;
+      final int delta = node.cachedAbsoluteStart - node.start;
+      final int startOffset =
+          host.getOffsetAt(range.startLineNumber, range.startColumn);
+      final int endOffset =
+          host.getOffsetAt(range.endLineNumber, range.endColumn);
+
+      node.cachedAbsoluteStart = startOffset;
+      node.cachedAbsoluteEnd = endOffset;
+      node.cachedVersionId = versionId;
+
+      node.start = startOffset - delta;
+      node.end = endOffset - delta;
+
+      recomputeMaxEnd(node);
+    }
+  }
 }
 
 /// The decoration bookkeeping for one document.
@@ -167,17 +382,102 @@ class DecorationManager {
   final DecorationsTrees trees = DecorationsTrees();
 
   int _lastDecorationId = 0;
-  String _instanceId = '0';
+  final String _instanceId = '0';
 
-  /// Listener for "decorations changed".
+  /// Legacy "decorations changed" listeners (no event payload).
   final List<void Function()> _changeListeners = <void Function()>[];
+
+  /// Event-shaped listeners, 1:1 with `onDidChangeDecorations`.
+  final List<void Function(ModelDecorationsChangedEvent)> _eventListeners =
+      <void Function(ModelDecorationsChangedEvent)>[];
+
+  // Deferred emission state (1:1 with `DidChangeDecorationsEmitter`).
+  int _deferredCnt = 0;
+  bool _shouldFireDeferred = false;
+  bool _affectsMinimap = false;
+  bool _affectsOverviewRuler = false;
+  bool _affectsGlyphMargin = false;
+  bool _affectsLineNumber = false;
 
   void addChangeListener(void Function() listener) =>
       _changeListeners.add(listener);
 
-  void _fireChanged() {
-    for (final void Function() listener in _changeListeners) {
-      listener();
+  void removeChangeListener(void Function() listener) =>
+      _changeListeners.remove(listener);
+
+  void addDecorationsChangedListener(
+          void Function(ModelDecorationsChangedEvent) listener) =>
+      _eventListeners.add(listener);
+
+  void removeDecorationsChangedListener(
+          void Function(ModelDecorationsChangedEvent) listener) =>
+      _eventListeners.remove(listener);
+
+  /// 1:1: `beginDeferredEmit()`.
+  void beginDeferredEmit() => _deferredCnt++;
+
+  /// 1:1: `endDeferredEmit()`.
+  void endDeferredEmit() {
+    _deferredCnt--;
+    if (_deferredCnt == 0 && _shouldFireDeferred) {
+      _doFire();
+    }
+  }
+
+  /// 1:1: `checkAffectedAndFire(options)`.
+  void _checkAffectedAndFire(DecorationOptionsLike options) {
+    _affectsMinimap = _affectsMinimap || _hasMinimapPosition(options.minimap);
+    _affectsOverviewRuler = _affectsOverviewRuler ||
+        _hasOverviewRulerColor(options.overviewRuler);
+    _affectsGlyphMargin =
+        _affectsGlyphMargin || options.glyphMarginClassName != null;
+    _affectsLineNumber =
+        _affectsLineNumber || options.lineNumberClassName != null;
+    _tryFire();
+  }
+
+  /// 1:1: `DidChangeDecorationsEmitter.fire()` — used when text edits shift
+  /// decorations; every affected flag is set.
+  void fireAllChanged() {
+    _affectsMinimap = true;
+    _affectsOverviewRuler = true;
+    _affectsGlyphMargin = true;
+    _affectsLineNumber = true;
+    _tryFire();
+  }
+
+  void _tryFire() {
+    if (_deferredCnt == 0) {
+      _doFire();
+    } else {
+      _shouldFireDeferred = true;
+    }
+  }
+
+  void _doFire() {
+    final ModelDecorationsChangedEvent event = ModelDecorationsChangedEvent(
+      affectsMinimap: _affectsMinimap,
+      affectsOverviewRuler: _affectsOverviewRuler,
+      affectsGlyphMargin: _affectsGlyphMargin,
+      affectsLineNumber: _affectsLineNumber,
+    );
+    _shouldFireDeferred = false;
+    _affectsMinimap = false;
+    _affectsOverviewRuler = false;
+    _affectsGlyphMargin = false;
+    _affectsLineNumber = false;
+    if (_changeListeners.isNotEmpty) {
+      for (final void Function() listener
+          in List<void Function()>.of(_changeListeners)) {
+        listener();
+      }
+    }
+    if (_eventListeners.isNotEmpty) {
+      for (final void Function(ModelDecorationsChangedEvent) listener
+          in List<void Function(ModelDecorationsChangedEvent)>.of(
+              _eventListeners)) {
+        listener(event);
+      }
     }
   }
 
@@ -191,7 +491,16 @@ class DecorationManager {
     if (oldDecorationsIds.isEmpty && newDecorations.isEmpty) {
       return const <String>[];
     }
+    beginDeferredEmit();
+    try {
+      return _deltaDecorationsImpl(ownerId, oldDecorationsIds, newDecorations);
+    } finally {
+      endDeferredEmit();
+    }
+  }
 
+  List<String> _deltaDecorationsImpl(int ownerId,
+      List<String> oldDecorationsIds, List<DecorationSpec> newDecorations) {
     final int versionId = _host.getVersionId();
     final int oldLen = oldDecorationsIds.length;
     final int newLen = newDecorations.length;
@@ -213,7 +522,8 @@ class DecorationManager {
         // (2) remove it from the tree
         final IntervalNode? existing = node;
         if (existing != null) {
-          trees.treeFor(existing.options).delete(existing);
+          _treeForOptions(trees, existing.options).delete(existing);
+          _checkAffectedAndFire(existing.options);
         }
       }
 
@@ -228,7 +538,7 @@ class DecorationManager {
 
         // (4) initialise it
         final DecorationSpec spec = newDecorations[newIndex];
-        final Range range = spec.range;
+        final Range range = _host.validateRangeRelaxed(spec.range);
         final int startOffset =
             _host.getOffsetAt(range.startLineNumber, range.startColumn);
         final int endOffset =
@@ -238,11 +548,15 @@ class DecorationManager {
         node.reset(versionId, startOffset, endOffset, range);
         node.setOptions(spec.options);
 
-        trees.treeFor(spec.options, hasInjectedText: spec.hasInjectedText)
+        trees
+            .treeFor(spec.options,
+                hasInjectedText:
+                    spec.hasInjectedText || spec.options.hasInjectedText)
             .insert(node);
 
         result[newIndex] = node.id;
         newIndex++;
+        _checkAffectedAndFire(spec.options);
       } else {
         // No new decoration left: the old node is simply dropped.
         final IntervalNode? existing = node;
@@ -252,9 +566,12 @@ class DecorationManager {
       }
     }
 
-    _fireChanged();
     return result;
   }
+
+  /// 1:1: `getDecorationOptions(decorationId)`.
+  DecorationOptionsLike? getDecorationOptions(String decorationId) =>
+      decorations[decorationId]?.options;
 
   /// 1:1: `getDecorationRange(id)`.
   Range? getDecorationRange(String decorationId) {
@@ -264,20 +581,182 @@ class DecorationManager {
   }
 
   /// 1:1: `getDecorationsInRange(range, ownerId, filterOutValidation)`.
-  List<IntervalNode> getDecorationsInRange(
-      Range range, [int ownerId = 0, bool filterOutValidation = false]) {
+  ///
+  /// Returns nodes so the legacy [Document.getDecorationsInRange] shape stays
+  /// source-compatible; [getModelDecorationsInRange] wraps them as
+  /// [ModelDecoration].
+  List<IntervalNode> getDecorationsInRange(Range range,
+      [int ownerId = 0,
+      bool filterOutValidation = false,
+      bool filterFontDecorations = false,
+      bool onlyMarginDecorations = false]) {
     final int startOffset =
         _host.getOffsetAt(range.startLineNumber, range.startColumn);
     final int endOffset =
         _host.getOffsetAt(range.endLineNumber, range.endColumn);
-    return trees.getDecorationsInInterval(
-        _host, startOffset, endOffset, ownerId, filterOutValidation);
+    return trees.getDecorationsInInterval(_host, startOffset, endOffset,
+        ownerId, filterOutValidation, filterFontDecorations, onlyMarginDecorations);
+  }
+
+  /// 1:1: `getDecorationsInRange(range, ownerId, filterOutValidation, ...)`.
+  List<ModelDecoration> getModelDecorationsInRange(Range range,
+      [int ownerId = 0,
+      bool filterOutValidation = false,
+      bool filterFontDecorations = false,
+      bool onlyMarginDecorations = false]) {
+    return getDecorationsInRange(range, ownerId, filterOutValidation,
+            filterFontDecorations, onlyMarginDecorations)
+        .map(ModelDecoration.fromNode)
+        .toList();
   }
 
   /// 1:1: `getAllDecorations(ownerId, filterOutValidation)`.
   List<IntervalNode> getAllDecorations(
           [int ownerId = 0, bool filterOutValidation = false]) =>
       trees.getAll(_host, ownerId, filterOutValidation);
+
+  /// 1:1: `getAllDecorations(ownerId, filterOutValidation, filterFontDecorations)`.
+  List<ModelDecoration> getAllModelDecorations(
+      [int ownerId = 0,
+      bool filterOutValidation = false,
+      bool filterFontDecorations = false]) {
+    return trees
+        .getAll(_host, ownerId, filterOutValidation, filterFontDecorations)
+        .map(ModelDecoration.fromNode)
+        .toList();
+  }
+
+  /// 1:1: `getOverviewRulerDecorations(ownerId, filterOutValidation,
+  /// filterFontDecorations)`.
+  List<ModelDecoration> getOverviewRulerDecorations(
+      [int ownerId = 0,
+      bool filterOutValidation = false,
+      bool filterFontDecorations = false]) {
+    return trees
+        .getAll(_host, ownerId, filterOutValidation, filterFontDecorations,
+            false, true)
+        .map(ModelDecoration.fromNode)
+        .toList();
+  }
+
+  /// 1:1: `getAllMarginDecorations(ownerId)`.
+  List<ModelDecoration> getAllMarginDecorations([int ownerId = 0]) {
+    return trees
+        .getAll(_host, ownerId, false, false, false, true)
+        .map(ModelDecoration.fromNode)
+        .toList();
+  }
+
+  /// 1:1: `getInjectedTextDecorations(ownerId)`.
+  List<ModelDecoration> getInjectedTextDecorations([int ownerId = 0]) {
+    return trees
+        .getAllInjectedText(_host, ownerId)
+        .map(ModelDecoration.fromNode)
+        .toList();
+  }
+
+  /// 1:1: `getLineDecorations(lineNumber, ownerId, filterOutValidation,
+  /// filterFontDecorations)`.
+  List<ModelDecoration> getLineDecorations(
+      int lineNumber,
+      [int ownerId = 0,
+      bool filterOutValidation = false,
+      bool filterFontDecorations = false]) {
+    if (lineNumber < 1 || lineNumber > _host.getLineCount()) {
+      return const <ModelDecoration>[];
+    }
+    return getLinesDecorations(lineNumber, lineNumber, ownerId,
+        filterOutValidation, filterFontDecorations);
+  }
+
+  /// 1:1: `getLinesDecorations(_startLineNumber, _endLineNumber, ownerId,
+  /// filterOutValidation, filterFontDecorations, onlyMarginDecorations)`.
+  List<ModelDecoration> getLinesDecorations(
+      int startLineNumber,
+      int endLineNumber,
+      [int ownerId = 0,
+      bool filterOutValidation = false,
+      bool filterFontDecorations = false,
+      bool onlyMarginDecorations = false]) {
+    final int lineCount = _host.getLineCount();
+    final int start = startLineNumber < lineCount ? startLineNumber : lineCount;
+    final int end = endLineNumber < lineCount ? endLineNumber : lineCount;
+    final int clampedStart = start < 1 ? 1 : start;
+    final int clampedEnd = end < 1 ? 1 : end;
+    final Range range = Range(clampedStart, 1, clampedEnd,
+        _host.getLineMaxColumn(clampedEnd));
+    return getModelDecorationsInRange(
+        range, ownerId, filterOutValidation, filterFontDecorations,
+        onlyMarginDecorations);
+  }
+
+  /// 1:1: `_changeDecorationImpl` — moves an existing decoration.
+  void changeDecoration(String decorationId, IRange newRange) {
+    final IntervalNode? node = decorations[decorationId];
+    if (node == null) return;
+
+    final Range range = _host.validateRangeRelaxed(newRange);
+    final int startOffset =
+        _host.getOffsetAt(range.startLineNumber, range.startColumn);
+    final int endOffset =
+        _host.getOffsetAt(range.endLineNumber, range.endColumn);
+
+    final IntervalTree tree = _treeForOptions(trees, node.options);
+    tree.delete(node);
+    node.reset(_host.getVersionId(), startOffset, endOffset, range);
+    tree.insert(node);
+    _checkAffectedAndFire(node.options);
+  }
+
+  /// 1:1: `_changeDecorationOptionsImpl` — swaps options, moving the node to a
+  /// different tree when injected-text/overview-ruler membership changed.
+  void changeDecorationOptions(
+      String decorationId, DecorationOptionsLike options) {
+    final IntervalNode? node = decorations[decorationId];
+    if (node == null) return;
+
+    final DecorationOptionsLike oldOptions = node.options;
+    final bool oldInjected = oldOptions.hasInjectedText;
+    final bool newInjected = options.hasInjectedText;
+    final bool oldOverview = oldOptions.overviewRuler != null;
+    final bool newOverview = options.overviewRuler != null;
+
+    _checkAffectedAndFire(oldOptions);
+    _checkAffectedAndFire(options);
+
+    if (oldInjected != newInjected ||
+        (!newInjected && oldOverview != newOverview)) {
+      _treeForOptions(trees, oldOptions).delete(node);
+      node.setOptions(options);
+      _treeForOptions(trees, options).insert(node);
+    } else {
+      node.setOptions(options);
+    }
+  }
+
+  /// 1:1: `changeDecorations(callback, ownerId)`.
+  ///
+  /// Runs [callback] with a [DecorationChangeAccessor]; the event is deferred
+  /// until the callback returns. Matching Upstream, a throwing callback is
+  /// reported through `SemiLogger` and yields `null`, and the accessor is
+  /// invalidated afterwards.
+  T? changeDecorations<T>(
+      T Function(DecorationChangeAccessor changeAccessor) callback,
+      [int ownerId = 0]) {
+    beginDeferredEmit();
+    final DecorationChangeAccessor accessor =
+        DecorationChangeAccessor(this, ownerId);
+    try {
+      return callback(accessor);
+    } catch (error, stackTrace) {
+      SemiLogger.e('changeDecorations callback failed',
+          error: error, stackTrace: stackTrace);
+      return null;
+    } finally {
+      accessor._invalidate();
+      endDeferredEmit();
+    }
+  }
 
   /// 1:1: `_getTrackedRange` / `_setTrackedRange(id, range, stickiness)`.
   ///
@@ -312,6 +791,8 @@ class DecorationManager {
   }
 
   /// 1:1: `removeAllDecorationsWithOwnerId(ownerId)`.
+  ///
+  /// Upstream drops the nodes without firing a decoration-change event.
   void removeAllDecorationsWithOwnerId(int ownerId) {
     final List<IntervalNode> nodes = <IntervalNode>[
       ...trees.tree0.collectNodesFromOwner(ownerId),
@@ -321,10 +802,8 @@ class DecorationManager {
 
     for (final IntervalNode node in nodes) {
       decorations.remove(node.id);
-      trees.treeFor(node.options).delete(node);
+      _treeForOptions(trees, node.options).delete(node);
     }
-
-    if (nodes.isNotEmpty) _fireChanged();
   }
 
   /// Applies a text edit to every decoration.
@@ -339,8 +818,76 @@ class DecorationManager {
         .acceptReplace(offset, length, textLength, forceMoveMarkers);
   }
 
+  /// 1:1: `_onBeforeEOLChange` — make sure every node has a line/column range
+  /// before the buffer's EOL changes, so offsets can be recomputed after.
+  void ensureAllNodesHaveRanges() => trees.ensureAllNodesHaveRanges(_host);
+
+  /// 1:1: `_onAfterEOLChange` — recompute cached offsets from the preserved
+  /// line/column ranges.
+  void applyEOLChange(int versionId) => trees.applyEOLChange(_host, versionId);
+
   /// Releases listener registrations.
-  void dispose() => _changeListeners.clear();
+  void dispose() {
+    _changeListeners.clear();
+    _eventListeners.clear();
+  }
+}
+
+/// 1:1: `IModelDecorationsChangeAccessor`.
+///
+/// Only valid for the duration of the [DecorationManager.changeDecorations]
+/// callback; using it afterwards throws a [StateError] (Upstream installs
+/// `invalidFunc`).
+class DecorationChangeAccessor {
+  DecorationChangeAccessor(this._manager, this.ownerId);
+
+  final DecorationManager _manager;
+  final int ownerId;
+  bool _invalidated = false;
+
+  void _checkValid() {
+    if (_invalidated) {
+      throw StateError('Invalid change accessor');
+    }
+  }
+
+  void _invalidate() => _invalidated = true;
+
+  /// 1:1: `addDecoration(range, options)`.
+  String addDecoration(IRange range, DecorationOptionsLike options) {
+    _checkValid();
+    return _manager._deltaDecorationsImpl(ownerId, const <String>[], <DecorationSpec>[
+      DecorationSpec(range: _toRange(range), options: options),
+    ]).single;
+  }
+
+  /// 1:1: `changeDecoration(id, newRange)`.
+  void changeDecoration(String id, IRange newRange) {
+    _checkValid();
+    _manager.changeDecoration(id, newRange);
+  }
+
+  /// 1:1: `changeDecorationOptions(id, newOptions)`.
+  void changeDecorationOptions(String id, DecorationOptionsLike newOptions) {
+    _checkValid();
+    _manager.changeDecorationOptions(id, newOptions);
+  }
+
+  /// 1:1: `removeDecoration(id)`.
+  void removeDecoration(String id) {
+    _checkValid();
+    _manager._deltaDecorationsImpl(ownerId, <String>[id], const <DecorationSpec>[]);
+  }
+
+  /// 1:1: `deltaDecorations(oldDecorations, newDecorations)`.
+  List<String> deltaDecorations(
+      List<String> oldDecorations, List<DecorationSpec> newDecorations) {
+    _checkValid();
+    if (oldDecorations.isEmpty && newDecorations.isEmpty) {
+      return const <String>[];
+    }
+    return _manager._deltaDecorationsImpl(ownerId, oldDecorations, newDecorations);
+  }
 }
 
 /// One decoration in a `deltaDecorations` call.
@@ -357,6 +904,7 @@ class DecorationSpec {
   final DecorationOptionsLike options;
 
   /// Whether the decoration contributes injected text (routes it to the third
-  /// tree). The options class does not model injection yet.
+  /// tree). Also derived from `options.after`/`options.before` when the options
+  /// carry them.
   final bool hasInjectedText;
 }

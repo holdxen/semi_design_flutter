@@ -90,19 +90,40 @@ typedef MonacoCodeEditorOpener = bool Function(
   Range? selection,
 );
 
+typedef _ModelDisposeCallback = void Function(MonacoModel model);
+typedef _ModelLanguageCallback =
+    void Function(MonacoModel model, String oldLanguageId, String newLanguageId);
+
 /// One model owned by [MonacoModelService].
+///
+/// Mirrors the lifecycle of an upstream `ITextModel`:
+///   * [id] is the model URI and identity (`getModel(id)`);
+///   * [languageId] behaves like `ITextModel.setLanguage`: writing the same id
+///     is a no-op, a change notifies the owning service and therefore
+///     `Monaco.onDidChangeModelLanguage`;
+///   * [dispose] removes the model from its service, fires
+///     `onWillDisposeModel` once and releases an owned [Document]. This works
+///     even when the model was not destroyed through the service, like
+///     upstream `model.dispose()`.
 class MonacoModel {
   MonacoModel({
     required this.id,
     required this.document,
-    required this.languageId,
+    required String languageId,
     bool ownsDocument = false,
-  }) : _ownsDocument = ownsDocument;
+    _ModelDisposeCallback? onDispose,
+    _ModelLanguageCallback? onLanguageChanged,
+  }) : _ownsDocument = ownsDocument,
+       _onDispose = onDispose,
+       _onLanguageChanged = onLanguageChanged,
+       _languageId = languageId;
 
   final String id;
   final Document document;
-  String languageId;
   final bool _ownsDocument;
+  final _ModelDisposeCallback? _onDispose;
+  final _ModelLanguageCallback? _onLanguageChanged;
+  String _languageId;
   bool _disposed = false;
 
   bool get isDisposed => _disposed;
@@ -110,9 +131,34 @@ class MonacoModel {
   /// User-facing URI; Monaco uses the model URI as its identity.
   String get uri => id;
 
+  /// Upstream `ITextModel.getLanguageId` / `setLanguage`.
+  String get languageId => _languageId;
+
+  set languageId(String value) {
+    if (_languageId == value) return;
+    final String oldLanguageId = _languageId;
+    _languageId = value;
+    _onLanguageChanged?.call(this, oldLanguageId, value);
+  }
+
   void dispose() {
     if (_disposed) return;
+    final _ModelDisposeCallback? onDispose = _onDispose;
+    if (onDispose != null) {
+      // Route through the owning service so the model is removed from the
+      // service and `onWillDisposeModel` fires exactly once.
+      onDispose(this);
+      return;
+    }
+    _markDisposed();
+    _disposeOwnedDocument();
+  }
+
+  void _markDisposed() {
     _disposed = true;
+  }
+
+  void _disposeOwnedDocument() {
     if (_ownsDocument) document.dispose();
   }
 }
@@ -133,20 +179,33 @@ class MonacoModelService {
   void addLanguageListener(void Function(MonacoModel, String) listener) =>
       _onLanguage.add(listener);
 
+  /// Creates a model and registers it under [id] (the model URI).
+  ///
+  /// Upstream `ModelService.createModel` throws when a model with the same URI
+  /// already exists (`ModelService: Cannot add model because it already
+  /// exists!`); [StateError] is the Dart equivalent.
   MonacoModel createModel({
     required String id,
     String text = '',
     String languageId = 'plaintext',
     Document? document,
   }) {
+    if (_models.containsKey(id)) {
+      throw StateError(
+        'ModelService: Cannot add model because it already exists! ($id)',
+      );
+    }
     final MonacoModel model = MonacoModel(
       id: id,
       document: document ?? Document.create(text),
       languageId: languageId,
       ownsDocument: document == null,
+      onDispose: _handleModelDisposed,
+      onLanguageChanged: _handleLanguageChanged,
     );
     _models[id] = model;
-    for (final listener in _onCreate) {
+    for (final void Function(MonacoModel) listener
+        in List<void Function(MonacoModel)>.of(_onCreate)) {
       listener(model);
     }
     return model;
@@ -155,18 +214,48 @@ class MonacoModelService {
   MonacoModel? getModel(String id) => _models[id];
   Iterable<MonacoModel> get models => _models.values;
 
+  /// Upstream `setModelLanguage` / `ITextModel.setLanguage`: a same-language
+  /// write is a no-op and does not fire a language-change event.
   void setModelLanguage(MonacoModel model, String languageId) {
     model.languageId = languageId;
-    for (final listener in _onLanguage) {
-      listener(model, languageId);
+  }
+
+  /// Destroys the model registered under [id] (upstream `destroyModel`):
+  /// removes it, disposes it and fires `onWillDisposeModel` once.
+  void removeModel(String id) {
+    final MonacoModel? model = _models[id];
+    if (model == null) return;
+    model.dispose();
+  }
+
+  void _handleModelDisposed(MonacoModel model) {
+    final bool registered = identical(_models[model.id], model);
+    if (registered) _models.remove(model.id);
+    model._markDisposed();
+    try {
+      if (registered) {
+        for (final void Function(MonacoModel) listener
+            in List<void Function(MonacoModel)>.of(_onWillDispose)) {
+          listener(model);
+        }
+      }
+    } finally {
+      model._disposeOwnedDocument();
     }
   }
 
-  void removeModel(String id) {
-    final MonacoModel? model = _models.remove(id);
-    if (model == null) return;
-    for (final listener in _onWillDispose) {
-      listener(model);
+  void _handleLanguageChanged(
+    MonacoModel model,
+    String oldLanguageId,
+    String newLanguageId,
+  ) {
+    // A model that was already removed/disposed keeps its own language value
+    // but no longer emits service-level events (upstream removes the model's
+    // listeners when it is disposed).
+    if (!identical(_models[model.id], model)) return;
+    for (final void Function(MonacoModel, String) listener
+        in List<void Function(MonacoModel, String)>.of(_onLanguage)) {
+      listener(model, newLanguageId);
     }
   }
 
@@ -175,6 +264,9 @@ class MonacoModelService {
       removeModel(id);
     }
     _models.clear();
+    _onCreate.clear();
+    _onWillDispose.clear();
+    _onLanguage.clear();
   }
 }
 
@@ -317,9 +409,46 @@ class MonacoEditorAPI {
     document: document,
   );
 
+  MonacoModel? getModel(String id) => _monaco.getModel(id);
+  Iterable<MonacoModel> getModels() => _monaco.getModels();
+  void setModelLanguage(MonacoModel model, String languageId) =>
+      _monaco.setModelLanguage(model, languageId);
+
+  void setModelMarkers(
+    MonacoModel model,
+    String owner,
+    List<MarkerData> markers,
+  ) => _monaco.setModelMarkers(model, owner, markers);
+
+  void removeAllMarkers({MonacoModel? model, String? owner}) =>
+      _monaco.removeAllMarkers(model: model, owner: owner);
+
+  List<MarkerData> getModelMarkers(
+    MonacoModel model, {
+    String? owner,
+    MarkerSeverity? severity,
+    Set<MarkerSeverity>? severities,
+    int? take,
+  }) => _monaco.getModelMarkers(
+    model,
+    owner: owner,
+    severity: severity,
+    severities: severities,
+    take: take,
+  );
+
+  /// Model/marker events, matching the upstream `monaco.editor` namespace.
+  MonacoEvent<MonacoModel> get onDidCreateModel => _monaco.onDidCreateModel;
+  MonacoEvent<MonacoModel> get onWillDisposeModel =>
+      _monaco.onWillDisposeModel;
+  MonacoEvent<(MonacoModel, String)> get onDidChangeModelLanguage =>
+      _monaco.onDidChangeModelLanguage;
+  MonacoEvent<MonacoModel?> get onDidChangeMarkers =>
+      _monaco.onDidChangeMarkers;
+
   MonacoEditorController create({
     String? text,
-    String languageId = 'plaintext',
+    String? languageId,
     MonacoEditorOptions? options,
     Document? model,
   }) => _monaco.createEditor(
@@ -394,6 +523,7 @@ class Monaco {
   final List<MonacoLinkOpener> _linkOpeners = <MonacoLinkOpener>[];
   final List<MonacoCodeEditorOpener> _editorOpeners =
       <MonacoCodeEditorOpener>[];
+  MonacoModel? _disposingModel;
 
   final MonacoEvent<MonacoEditorController> onDidCreateEditor =
       MonacoEvent<MonacoEditorController>();
@@ -422,7 +552,34 @@ class Monaco {
       }
       onDidChangeModelLanguage.emit((model, language));
     });
-    markers.addListener(() => onDidChangeMarkers.emit(null));
+    markers.addChangeListener(_handleMarkerChange);
+  }
+
+  /// Maps a marker resource key back to its model. Markers published through
+  /// this facade are keyed by [MonacoModel.document] (the accepted
+  /// `Document`-key shape), so resources are matched by document identity.
+  /// Other keys (a bare URI string, a `Uri`, or a non-model `Document`) are
+  /// still valid resources, but their change events report null.
+  MonacoModel? _modelForResource(Object resource) {
+    if (_disposingModel != null &&
+        identical(_disposingModel!.document, resource)) {
+      return _disposingModel;
+    }
+    for (final MonacoModel model in models.models) {
+      if (identical(model.document, resource)) return model;
+    }
+    return null;
+  }
+
+  /// Forwards marker changes to [onDidChangeMarkers], one event per affected
+  /// resource. The payload is the owning [MonacoModel], or null when the
+  /// resource is not one of this facade's models. Unlike upstream's
+  /// `readonly URI[]` payload (an accepted API-shape difference), the event
+  /// still fires only for actual changes and never twice for one operation.
+  void _handleMarkerChange(MarkerChange change) {
+    for (final Object resource in change.resources) {
+      onDidChangeMarkers.emit(_modelForResource(resource));
+    }
   }
 
   MonacoTheme defineTheme({
@@ -596,32 +753,58 @@ class Monaco {
     List<MarkerData> markers,
   ) {
     this.markers.setMarkers(model.document, owner, markers);
-    onDidChangeMarkers.emit(model);
   }
 
+  /// Upstream `removeAllMarkers(owner)` clears that owner across every
+  /// resource. With a [model] it only clears that model (all owners unless
+  /// [owner] is given); with neither it clears every marker. No event fires
+  /// when nothing changed.
   void removeAllMarkers({MonacoModel? model, String? owner}) {
     if (model != null) {
       markers.removeAll(model.document, owner: owner);
+    } else if (owner != null) {
+      markers.removeOwner(owner);
     } else {
-      for (final MonacoModel entry in models.models) {
-        markers.removeAll(entry.document, owner: owner);
-      }
+      markers.clear();
     }
-    onDidChangeMarkers.emit(model);
   }
 
-  List<MarkerData> getModelMarkers(MonacoModel model, {String? owner}) =>
-      markers.markersFor(model.document, owner: owner);
+  /// Upstream `getModelMarkers(filter)`: markers for [model], optionally
+  /// filtered by [owner], a single [severity], a set of [severities] or a
+  /// [take] limit.
+  List<MarkerData> getModelMarkers(
+    MonacoModel model, {
+    String? owner,
+    MarkerSeverity? severity,
+    Set<MarkerSeverity>? severities,
+    int? take,
+  }) => markers.markersFor(
+    model.document,
+    owner: owner,
+    severity: severity,
+    severities: severities,
+    take: take,
+  );
 
+  /// Upstream `destroyModel(uri)` + standalone cleanup: disposes the model
+  /// (firing `onWillDisposeModel` once, after it left the service) and clears
+  /// its markers. The marker change event still identifies the disposed model
+  /// while the cleanup runs.
   void disposeModel(MonacoModel model) {
     models.removeModel(model.id);
-    markers.removeAll(model.document);
-    model.dispose();
+    final MonacoModel? previous = _disposingModel;
+    _disposingModel = model;
+    try {
+      markers.removeAll(model.document);
+    } finally {
+      _disposingModel = previous;
+    }
+    if (!model.isDisposed) model.dispose();
   }
 
   MonacoEditorController createEditor({
     String? text,
-    String languageId = 'plaintext',
+    String? languageId,
     MonacoEditorOptions? options,
     Document? model,
     MonacoClipboard? clipboard,
@@ -629,9 +812,15 @@ class Monaco {
     DocumentFormattingService? formattingService,
     DocumentRangeFormattingService? rangeFormattingService,
   }) {
+    // Upstream editor creation with an existing model keeps the model's
+    // language; an explicit `languageId` still wins.
+    final String resolvedLanguageId =
+        languageId ??
+        (model == null ? null : _modelForResource(model)?.languageId) ??
+        'plaintext';
     final MonacoEditorController controller = MonacoEditorController(
       text: text,
-      languageId: languageId,
+      languageId: resolvedLanguageId,
       options: options ?? MonacoEditorOptions.defaults,
       model: model,
       clipboard: clipboard,

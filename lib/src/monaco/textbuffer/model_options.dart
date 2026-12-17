@@ -20,6 +20,8 @@
 //    yet (the bracket-pair colorizer is not wired to the model; see
 //    `interval_tree.dart`'s option carrier for what decorations read).
 
+import 'piece_tree_types.dart' show DefaultEndOfLine;
+
 /// 1:1: `export class TextModelResolvedOptions`.
 class TextModelResolvedOptions {
   TextModelResolvedOptions._(
@@ -46,9 +48,13 @@ class TextModelResolvedOptions {
   }) {
     final int normalizedTabSize = tabSize < 1 ? 1 : tabSize;
     final bool indentSizeIsTabSize = indentSize == 'tabSize';
-    final int normalizedIndentSize = indentSizeIsTabSize
-        ? normalizedTabSize
-        : ((indentSize as int) < 1 ? 1 : indentSize as int);
+    final int normalizedIndentSize;
+    if (indentSizeIsTabSize) {
+      normalizedIndentSize = normalizedTabSize;
+    } else {
+      final int requested = indentSize as int;
+      normalizedIndentSize = requested < 1 ? 1 : requested;
+    }
     return TextModelResolvedOptions._(
       normalizedTabSize,
       normalizedIndentSize,

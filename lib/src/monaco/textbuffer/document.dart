@@ -16,11 +16,17 @@
 //    fires events, in that order.
 //  * `computeUndoEdits` is always on for user edits ([pushEditOperations]);
 //    [applyEdits] takes an explicit flag so a caller can bypass history.
-//  * Version ids are plain increasing ints; `alternativeVersionId` (which in TS
-//    tracks "the same visual state") is not modelled.
+//  * Version ids are plain increasing ints (`versionId`), plus
+//    `alternativeVersionId` (which in TS tracks "the same visual state" and can
+//    go backwards on undo); both are 0-based here and shifted +1 by the
+//    `TextModel` wrapper.
+//  * EOL changes go through [setEOL] / [pushEOL]; the buffer keeps line/column
+//    ranges valid, so decoration offsets are recomputed after the EOL switch.
 
 import 'decorations.dart';
 import 'edit_stack.dart';
+import 'indentation_guesser.dart' show IndentationSource;
+import 'interval_tree.dart' show DecorationOptionsLike;
 import 'model_types.dart';
 import 'piece_tree_text_buffer.dart';
 import 'piece_tree_text_buffer_builder.dart';
@@ -30,7 +36,6 @@ import 'range.dart';
 import 'selection.dart';
 import 'text_change.dart';
 import 'text_model_search.dart' show SearchableModel;
-import '../../logging/semi_logger.dart';
 
 /// One content change, as reported to listeners.
 class DocumentContentChange {
@@ -58,6 +63,8 @@ class DocumentContentChangedEvent {
     required this.isUndoing,
     required this.isRedoing,
     this.isFlush = false,
+    this.isEolChange = false,
+    this.eol = '',
     this.resultingSelection,
   });
 
@@ -70,11 +77,24 @@ class DocumentContentChangedEvent {
   /// replaced (e.g. by [Document.setValue]).
   final bool isFlush;
 
+  /// 1:1: `IModelContentChangedEvent.isEolChange` — true when the event
+  /// describes an EOL switch ([Document.setEOL] / [Document.pushEOL]).
+  final bool isEolChange;
+
+  /// 1:1: `IModelContentChangedEvent.eol` — the (new) EOL string after the
+  /// change (`'\n'` or `'\r\n'`).
+  final String eol;
+
   final List<Selection>? resultingSelection;
 }
 
 /// A mutable text document with history and decorations.
-class Document implements DecorationHost, UndoRedoModelHost, SearchableModel {
+class Document
+    implements
+        DecorationHost,
+        UndoRedoModelHost,
+        SearchableModel,
+        IndentationSource {
   Document._(this._buffer, this._defaultEOL);
 
   /// 1:1: build from a builder so the EOL/BOM flags come from the content.
@@ -94,20 +114,37 @@ class Document implements DecorationHost, UndoRedoModelHost, SearchableModel {
   /// `_options.defaultEOL`).
   final int _defaultEOL;
 
+  /// The `DefaultEndOfLine` used as the fallback for [setValue] replacements.
+  int get defaultEOL => _defaultEOL;
+
   late DecorationManager _decorations = _newDecorationManager();
   late EditStack _undoStack = EditStack(this);
 
   DecorationManager _newDecorationManager() {
     final DecorationManager manager = DecorationManager(this);
     manager.addChangeListener(() {
-      for (final void Function() listener in _decorationListeners) {
+      for (final void Function() listener
+          in List<void Function()>.of(_decorationListeners)) {
         listener();
+      }
+    });
+    manager.addDecorationsChangedListener(
+        (ModelDecorationsChangedEvent event) {
+      for (final void Function(ModelDecorationsChangedEvent) listener
+          in List<void Function(ModelDecorationsChangedEvent)>.of(
+              _decorationChangedListeners)) {
+        listener(event);
       }
     });
     return manager;
   }
 
   int _versionId = 0;
+
+  /// 1:1: `_alternativeVersionId` — the version a view can cache against; undo
+  /// moves it back to the element's `beforeVersionId`, redo forward again.
+  /// Exposed as +1 by [TextModel.getAlternativeVersionId].
+  int _alternativeVersionId = 0;
 
   /// 1:1: `_isUndoing` / `_isRedoing` — so listeners can distinguish the source.
   bool _isUndoing = false;
@@ -118,8 +155,13 @@ class Document implements DecorationHost, UndoRedoModelHost, SearchableModel {
 
   final List<void Function()> _decorationListeners = <void Function()>[];
 
+  final List<void Function(ModelDecorationsChangedEvent)>
+      _decorationChangedListeners =
+      <void Function(ModelDecorationsChangedEvent)>[];
+
   void _resetForBuffer() {
     _versionId = 0;
+    _alternativeVersionId = 0;
   }
 
   // ---------------------------------------------------------------------------
@@ -129,6 +171,9 @@ class Document implements DecorationHost, UndoRedoModelHost, SearchableModel {
   /// 1:1: `getVersionId()`.
   @override
   int getVersionId() => _versionId;
+
+  /// 1:1: `getAlternativeVersionId()`.
+  int getAlternativeVersionId() => _alternativeVersionId;
 
   /// The number of lines.
   @override
@@ -159,6 +204,7 @@ class Document implements DecorationHost, UndoRedoModelHost, SearchableModel {
   String getLineContent(int lineNumber) => _buffer.getLineContent(lineNumber);
 
   /// Line length without the terminator.
+  @override
   int getLineLength(int lineNumber) => _buffer.getLineLength(lineNumber);
 
   /// 1:1: `getLinesContent()`.
@@ -180,6 +226,11 @@ class Document implements DecorationHost, UndoRedoModelHost, SearchableModel {
   /// The document's EOL (`'\n'` or `'\r\n'`).
   @override
   String getEOL() => _buffer.getEOL();
+
+  /// 1:1: `getEndOfLineSequence()` — `EndOfLineSequence.lf` (0) or `.crlf` (1).
+  int getEndOfLineSequence() => getEOL() == '\n'
+      ? EndOfLineSequence.lf
+      : EndOfLineSequence.crlf;
 
   /// 1:1: `getOffsetAt(lineNumber, column)`.
   @override
@@ -255,6 +306,7 @@ class Document implements DecorationHost, UndoRedoModelHost, SearchableModel {
     _undoStack = EditStack(this);
 
     _versionId++;
+    _alternativeVersionId = _versionId;
 
     final DocumentContentChangedEvent event = DocumentContentChangedEvent(
       changes: <DocumentContentChange>[
@@ -269,6 +321,7 @@ class Document implements DecorationHost, UndoRedoModelHost, SearchableModel {
       isUndoing: false,
       isRedoing: false,
       isFlush: true,
+      eol: getEOL(),
     );
     for (final void Function(DocumentContentChangedEvent) listener
         in List<void Function(DocumentContentChangedEvent)>.of(
@@ -305,7 +358,11 @@ class Document implements DecorationHost, UndoRedoModelHost, SearchableModel {
     // One undo element per user gesture: get (or create) the open element, then
     // append this batch's changes to it.
     final SingleModelEditStackElement element =
-        _undoStack.getOrCreateEditStackElement(beforeCursorState);
+        _undoStack.getOrCreateEditStackElement(
+      beforeCursorState,
+      alternativeVersionId: _alternativeVersionId,
+      eol: getEndOfLineSequence(),
+    );
 
     final ApplyEditsResult result =
         _buffer.applyEdits(operations, false, true);
@@ -314,14 +371,16 @@ class Document implements DecorationHost, UndoRedoModelHost, SearchableModel {
         cursorStateComputer?.call(result.reverseEdits ?? const <IValidEditOperation>[]);
 
     final List<TextChange> textChanges = _textChangesOf(result);
+    _afterEdits(result, afterCursorState);
+    // Record the *post-edit* alternative version and EOL, matching Upstream's
+    // `editStackElement.append(..., getModelEOL(model),
+    // model.getAlternativeVersionId(), ...)`.
     element.append(
       textChanges,
-      _eolIndex(),
-      _versionId,
+      getEndOfLineSequence(),
+      _alternativeVersionId,
       afterCursorState,
     );
-
-    _afterEdits(result, afterCursorState);
     return afterCursorState;
   }
 
@@ -362,7 +421,11 @@ class Document implements DecorationHost, UndoRedoModelHost, SearchableModel {
     if (result.changes.isEmpty) return;
 
     _versionId++;
-    _undoStack.setVersionId(_versionId);
+    _alternativeVersionId = _versionId;
+    _undoStack.setVersionId(_alternativeVersionId);
+    // 1:1: `_doApplyEdits` fires `onDidChangeDecorations` (all flags set) before
+    // the content event when an edit moved decorations.
+    _decorations.fireAllChanged();
 
     {
       final DocumentContentChangedEvent event = DocumentContentChangedEvent(
@@ -378,6 +441,8 @@ class Document implements DecorationHost, UndoRedoModelHost, SearchableModel {
         versionId: _versionId,
         isUndoing: _isUndoing,
         isRedoing: _isRedoing,
+        eol: getEOL(),
+        isEolChange: false,
         resultingSelection: resultingSelection,
       );
       for (final void Function(DocumentContentChangedEvent) listener
@@ -387,9 +452,74 @@ class Document implements DecorationHost, UndoRedoModelHost, SearchableModel {
     }
   }
 
-  /// 1:1: `getModelEOL()` as the stack's small int.
-  int _eolIndex() =>
-      getEOL() == '\r\n' ? 2 : 1;
+  // ---------------------------------------------------------------------------
+  // EOL changes
+  // ---------------------------------------------------------------------------
+
+  /// 1:1: `setEOL(eol)` — switches the buffer's EOL sequence without touching
+  /// the undo stack.
+  ///
+  /// Decorations keep their line/column range (offsets are recomputed), the
+  /// version and alternative version advance, and one content-change event with
+  /// `isEolChange: true` and the full-model replacement change is emitted.
+  /// Setting the current EOL again is a no-op (no version bump, no event).
+  void setEOL(int eol) {
+    final String newEOL =
+        eol == EndOfLineSequence.crlf ? '\r\n' : '\n';
+    if (_buffer.getEOL() == newEOL) return;
+
+    final Range oldFullModelRange = getFullModelRange();
+    final int oldModelValueLength = getValueLengthInRange(oldFullModelRange);
+
+    // 1:1: `_onBeforeEOLChange()` — resolve every decoration's range before the
+    // offset space changes.
+    _decorations.ensureAllNodesHaveRanges();
+    _buffer.setEOL(newEOL);
+    _versionId++;
+    _alternativeVersionId = _versionId;
+    // 1:1: `_onAfterEOLChange()` — map the preserved ranges back to offsets.
+    _decorations.applyEOLChange(_versionId);
+
+    final DocumentContentChangedEvent event = DocumentContentChangedEvent(
+      changes: <DocumentContentChange>[
+        DocumentContentChange(
+          range: oldFullModelRange,
+          rangeOffset: 0,
+          rangeLength: oldModelValueLength,
+          text: getValue(),
+        ),
+      ],
+      versionId: _versionId,
+      isUndoing: false,
+      isRedoing: false,
+      isEolChange: true,
+      eol: getEOL(),
+    );
+    for (final void Function(DocumentContentChangedEvent) listener
+        in List<void Function(DocumentContentChangedEvent)>.of(
+            _contentListeners)) {
+      listener(event);
+    }
+  }
+
+  /// 1:1: `pushEOL(eol)` — the preferred way to change EOL: lands on the undo
+  /// stack as (part of) the current edit group.
+  void pushEOL(int eol) {
+    if (getEndOfLineSequence() == eol) return;
+    final SingleModelEditStackElement element =
+        _undoStack.getOrCreateEditStackElement(
+      null,
+      alternativeVersionId: _alternativeVersionId,
+      eol: getEndOfLineSequence(),
+    );
+    setEOL(eol);
+    element.append(
+      const <TextChange>[],
+      getEndOfLineSequence(),
+      _alternativeVersionId,
+      null,
+    );
+  }
 
   // ---------------------------------------------------------------------------
   // Undo / redo
@@ -421,14 +551,18 @@ class Document implements DecorationHost, UndoRedoModelHost, SearchableModel {
   @override
   void applyUndo(List<TextChange> changes, int eol, int resultingVersionId,
       List<Selection>? resultingSelection) {
-    _applyUndoRedoEdits(changes, eol, isUndoing: true,
+    _applyUndoRedoEdits(changes, eol,
+        resultingVersionId: resultingVersionId,
+        isUndoing: true,
         resultingSelection: resultingSelection);
   }
 
   @override
   void applyRedo(List<TextChange> changes, int eol, int resultingVersionId,
       List<Selection>? resultingSelection) {
-    _applyUndoRedoEdits(changes, eol, isUndoing: false,
+    _applyUndoRedoEdits(changes, eol,
+        resultingVersionId: resultingVersionId,
+        isUndoing: false,
         resultingSelection: resultingSelection);
   }
 
@@ -439,6 +573,7 @@ class Document implements DecorationHost, UndoRedoModelHost, SearchableModel {
   void _applyUndoRedoEdits(
     List<TextChange> changes,
     int eol, {
+    required int resultingVersionId,
     required bool isUndoing,
     List<Selection>? resultingSelection,
   }) {
@@ -468,6 +603,11 @@ class Document implements DecorationHost, UndoRedoModelHost, SearchableModel {
       final ApplyEditsResult result =
           _buffer.applyEdits(operations, false, false);
       _afterEdits(result, resultingSelection);
+      // 1:1: `_applyUndoRedoEdits` restores the stack element's EOL, then
+      // overwrites the alternative version with the element's recorded
+      // alternative version id.
+      setEOL(eol);
+      _alternativeVersionId = resultingVersionId;
     } finally {
       _isUndoing = false;
       _isRedoing = false;
@@ -497,13 +637,122 @@ class Document implements DecorationHost, UndoRedoModelHost, SearchableModel {
       _decorations.setTrackedRange(id, newRange, stickiness);
 
   /// 1:1: `getDecorationsInRange(range, ownerId, filterOutValidation)`.
+  ///
+  /// Returns tree nodes for source compatibility with existing controller/view
+  /// callers; use [TextModel.getDecorationsInRange] or
+  /// [DecorationManager.getModelDecorationsInRange] for `IModelDecoration`
+  /// values.
   List<Object?> getDecorationsInRange(Range range,
-          [int ownerId = 0, bool filterOutValidation = false]) =>
-      _decorations.getDecorationsInRange(range, ownerId, filterOutValidation);
+          [int ownerId = 0,
+          bool filterOutValidation = false,
+          bool filterFontDecorations = false,
+          bool onlyMarginDecorations = false]) =>
+      _decorations.getDecorationsInRange(range, ownerId, filterOutValidation,
+          filterFontDecorations, onlyMarginDecorations);
 
   /// Removes every decoration belonging to [ownerId].
   void removeDecorationsWithOwnerId(int ownerId) =>
       _decorations.removeAllDecorationsWithOwnerId(ownerId);
+
+  /// 1:1: `removeAllDecorationsWithOwnerId(ownerId)`.
+  void removeAllDecorationsWithOwnerId(int ownerId) =>
+      _decorations.removeAllDecorationsWithOwnerId(ownerId);
+
+  /// 1:1: `getDecorationOptions(decorationId)`.
+  DecorationOptionsLike? getDecorationOptions(String decorationId) =>
+      _decorations.getDecorationOptions(decorationId);
+
+  /// 1:1: `getAllDecorations(ownerId, filterOutValidation, filterFontDecorations)`.
+  List<ModelDecoration> getAllDecorations(
+          [int ownerId = 0,
+          bool filterOutValidation = false,
+          bool filterFontDecorations = false]) =>
+      _decorations.getAllModelDecorations(
+          ownerId, filterOutValidation, filterFontDecorations);
+
+  /// 1:1: `getOverviewRulerDecorations(ownerId, filterOutValidation,
+  /// filterFontDecorations)`.
+  List<ModelDecoration> getOverviewRulerDecorations(
+          [int ownerId = 0,
+          bool filterOutValidation = false,
+          bool filterFontDecorations = false]) =>
+      _decorations.getOverviewRulerDecorations(
+          ownerId, filterOutValidation, filterFontDecorations);
+
+  /// 1:1: `getAllMarginDecorations(ownerId)`.
+  List<ModelDecoration> getAllMarginDecorations([int ownerId = 0]) =>
+      _decorations.getAllMarginDecorations(ownerId);
+
+  /// 1:1: `getInjectedTextDecorations(ownerId)`.
+  List<ModelDecoration> getInjectedTextDecorations([int ownerId = 0]) =>
+      _decorations.getInjectedTextDecorations(ownerId);
+
+  /// 1:1: `getLineDecorations(lineNumber, ownerId, filterOutValidation,
+  /// filterFontDecorations)`.
+  List<ModelDecoration> getLineDecorations(
+          int lineNumber,
+          [int ownerId = 0,
+          bool filterOutValidation = false,
+          bool filterFontDecorations = false]) =>
+      _decorations.getLineDecorations(
+          lineNumber, ownerId, filterOutValidation, filterFontDecorations);
+
+  /// 1:1: `getLinesDecorations(_startLineNumber, _endLineNumber, ownerId,
+  /// filterOutValidation, filterFontDecorations, onlyMarginDecorations)`.
+  List<ModelDecoration> getLinesDecorations(
+          int startLineNumber,
+          int endLineNumber,
+          [int ownerId = 0,
+          bool filterOutValidation = false,
+          bool filterFontDecorations = false,
+          bool onlyMarginDecorations = false]) =>
+      _decorations.getLinesDecorations(startLineNumber, endLineNumber, ownerId,
+          filterOutValidation, filterFontDecorations, onlyMarginDecorations);
+
+  /// 1:1: `changeDecorations(callback, ownerId)`.
+  T? changeDecorations<T>(
+          T Function(DecorationChangeAccessor changeAccessor) callback,
+          [int ownerId = 0]) =>
+      _decorations.changeDecorations(callback, ownerId);
+
+  /// 1:1: `_validateRangeRelaxedNoAllocations(range)` — clamps both corners to
+  /// the document without surrogate-pair expansion.
+  @override
+  Range validateRangeRelaxed(IRange range) {
+    final int linesCount = getLineCount();
+
+    int startLineNumber = range.startLineNumber;
+    int startColumn = range.startColumn;
+    if (startLineNumber < 1) {
+      startLineNumber = 1;
+      startColumn = 1;
+    } else if (startLineNumber > linesCount) {
+      startLineNumber = linesCount;
+      startColumn = getLineMaxColumn(startLineNumber);
+    } else if (startColumn <= 1) {
+      startColumn = 1;
+    } else {
+      final int maxColumn = getLineMaxColumn(startLineNumber);
+      if (startColumn >= maxColumn) startColumn = maxColumn;
+    }
+
+    int endLineNumber = range.endLineNumber;
+    int endColumn = range.endColumn;
+    if (endLineNumber < 1) {
+      endLineNumber = 1;
+      endColumn = 1;
+    } else if (endLineNumber > linesCount) {
+      endLineNumber = linesCount;
+      endColumn = getLineMaxColumn(endLineNumber);
+    } else if (endColumn <= 1) {
+      endColumn = 1;
+    } else {
+      final int maxColumn = getLineMaxColumn(endLineNumber);
+      if (endColumn >= maxColumn) endColumn = maxColumn;
+    }
+
+    return Range(startLineNumber, startColumn, endLineNumber, endColumn);
+  }
 
   // ---------------------------------------------------------------------------
   // Events
@@ -532,10 +781,21 @@ class Document implements DecorationHost, UndoRedoModelHost, SearchableModel {
   void removeDecorationListener(void Function() listener) =>
       _decorationListeners.remove(listener);
 
+  /// 1:1: `onDidChangeDecorations` with Upstream's event payload.
+  void addDecorationsChangedListener(
+          void Function(ModelDecorationsChangedEvent event) listener) =>
+      _decorationChangedListeners.add(listener);
+
+  /// Removes a listener added with [addDecorationsChangedListener].
+  void removeDecorationsChangedListener(
+          void Function(ModelDecorationsChangedEvent event) listener) =>
+      _decorationChangedListeners.remove(listener);
+
   /// Releases listener registrations.
   void dispose() {
     _contentListeners.clear();
     _decorationListeners.clear();
+    _decorationChangedListeners.clear();
     _decorations.dispose();
   }
 }

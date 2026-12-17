@@ -295,6 +295,12 @@ abstract interface class MonacoEditorController {
   /// language has at least one registered [RenameProvider].
   bool get hasRenameProvider;
 
+  /// Mirrors `EditorContextKeys.hasDocumentFormattingProvider`: true when the
+  /// current language has a document formatter or a range formatter (range
+  /// providers act as synthetic document formatters, matching
+  /// `DocumentFormattingService.documentFormattersFor`).
+  bool get hasDocumentFormattingProvider;
+
   /// Linked-editing range providers and session querying for this editor.
   LinkedEditingRangeService get linkedEditingRangeService;
   set linkedEditingRangeService(LinkedEditingRangeService value);
@@ -1233,6 +1239,18 @@ class _MonacoEditorController implements MonacoEditorController {
   @override
   bool get hasRenameProvider =>
       _renameService?.registry.hasProvidersFor(_languageId) ?? false;
+
+  @override
+  bool get hasDocumentFormattingProvider {
+    final DocumentFormattingService service =
+        _formattingService ?? DocumentFormattingService();
+    return service
+        .documentFormattersFor(
+          _languageId,
+          rangeFormattingService: _rangeFormattingService,
+        )
+        .isNotEmpty;
+  }
 
   @override
   LinkedEditingRangeService get linkedEditingRangeService =>
