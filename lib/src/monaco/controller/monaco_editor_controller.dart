@@ -52,8 +52,10 @@ import 'in_place_replace.dart';
 import 'read_only_message.dart';
 import 'insert_final_new_line.dart';
 import 'line_selection.dart' as line_selection;
+import 'lines_operations_tracking.dart';
 import 'linked_editing.dart';
 import 'marker_navigation.dart';
+import 'move_lines_indent.dart';
 import 'tab_focus_mode.dart';
 import 'unusual_line_terminators.dart';
 import 'word_highlighter.dart';
@@ -69,6 +71,7 @@ final class MonacoEditorChange {
     this.decorations = false,
     this.markers = false,
     this.inspectTokens = false,
+    this.model = false,
     this.userInitiated = false,
   });
 
@@ -94,6 +97,13 @@ final class MonacoEditorChange {
   /// on this flag.
   final bool inspectTokens;
 
+  /// The controller switched to a different [Document] through
+  /// [MonacoEditorController.setModel] (upstream `onDidChangeModel`). Views
+  /// rebuild their projection and drop model-bound overlay state on this flag;
+  /// [content] and [selection] are also set so the model-derived state is
+  /// refreshed like an edit followed by a cursor reset.
+  final bool model;
+
   /// True when the change was produced by a command dispatched through
   /// [executeCommand] (keyboard input, actions), false for programmatic
   /// controller mutations such as the `value` setter.
@@ -104,7 +114,8 @@ final class MonacoEditorChange {
       'MonacoEditorChange(content: $content, '
       'selection: $selection, options: $options, language: $language, '
       'decorations: $decorations, markers: $markers, '
-      'inspectTokens: $inspectTokens, userInitiated: $userInitiated)';
+      'inspectTokens: $inspectTokens, model: $model, '
+      'userInitiated: $userInitiated)';
 }
 
 typedef MonacoEditorListener = void Function(MonacoEditorChange change);
@@ -161,6 +172,30 @@ abstract interface class MonacoEditorController {
 
   /// The document being edited. Externally supplied models stay caller-owned.
   Document get model;
+
+  /// Switches the edited document (upstream `ICodeEditor.setModel`).
+  ///
+  /// The new [model] is caller-owned and is not disposed by the controller.
+  /// Like upstream `onDidChangeModel`, switching:
+  ///   * resets the cursor to 1:1 on the new model and clears cursor history;
+  ///   * removes the selection anchor and ends word-highlight / linked-editing
+  ///     sessions (their decorations belonged to the old model);
+  ///   * hides model-bound overlays (inspect tokens, inline message) and
+  ///     resets the in-place-replace highlight;
+  ///   * re-subscribes the content listener and emits a change with
+  ///     [MonacoEditorChange.model] (plus content/selection/decorations).
+  ///
+  /// Pass [languageId] to also switch the language; otherwise the current
+  /// language id is kept. A controller created with an internal document
+  /// disposes that old document only if the controller created it itself.
+  void setModel(Document model, {String? languageId});
+
+  /// Upstream `aria.alert` for controller-owned accessibility announcements
+  /// (`contrib/anchorSelect` announces "Anchor set at {line}:{column}"). The
+  /// hosting view forwards these to `SemanticsService.announce`; headless
+  /// callers can listen directly.
+  void addAnnouncementListener(void Function(String message) listener);
+  void removeAnnouncementListener(void Function(String message) listener);
 
   /// Full text. Setting it applies the smallest common-prefix/suffix edit,
   /// closes the undo group, and preserves/clamps the current selections.
@@ -702,8 +737,8 @@ class _MonacoEditorController implements MonacoEditorController {
     _scheduleUnusualLineTerminatorsCheck();
   }
 
-  final Document _document;
-  final bool _ownsDocument;
+  Document _document;
+  bool _ownsDocument;
   String _languageId;
   MonacoEditorOptions _options;
   late CursorCollection _cursors;
@@ -755,6 +790,8 @@ class _MonacoEditorController implements MonacoEditorController {
   /// Escape, language changes and view disposal close it consistently.
   bool _inspectTokensVisible = false;
   final List<MonacoEditorListener> _listeners = <MonacoEditorListener>[];
+  final List<void Function(String message)> _announcementListeners =
+      <void Function(String message)>[];
   final Map<String, _CommandEntry> _commands = <String, _CommandEntry>{};
   final Map<String, MonacoCommandMetadata> _customMetadata =
       <String, MonacoCommandMetadata>{};
@@ -877,6 +914,75 @@ class _MonacoEditorController implements MonacoEditorController {
 
   @override
   void reportReadOnlyEditAttempt() => _notifyAttemptReadOnlyEdit();
+
+  @override
+  void addAnnouncementListener(void Function(String message) listener) {
+    _announcementListeners.add(listener);
+  }
+
+  @override
+  void removeAnnouncementListener(void Function(String message) listener) {
+    _announcementListeners.remove(listener);
+  }
+
+  /// Upstream `aria.alert`: notifies accessibility listeners. The editor view
+  /// forwards these to `SemanticsService.announce`.
+  void _announce(String message) {
+    for (final void Function(String) listener
+        in List<void Function(String)>.of(_announcementListeners)) {
+      listener(message);
+    }
+  }
+
+  @override
+  void setModel(Document model, {String? languageId}) {
+    _checkNotDisposed();
+    final bool languageChanged =
+        languageId != null && languageId != _languageId;
+    if (identical(model, _document)) {
+      if (languageChanged) this.languageId = languageId;
+      return;
+    }
+    final Document old = _document;
+    final bool disposeOld = _ownsDocument;
+    // End sessions whose state/decorations belong to the old model
+    // (`onDidChangeModel` resets the anchor context key and stops the other
+    // model-bound contributions).
+    final String? anchorId = _selectionAnchorDecorationId;
+    _selectionAnchorDecorationId = null;
+    if (anchorId != null) {
+      old.deltaDecorations(<String>[anchorId], const <DecorationSpec>[]);
+    }
+    _wordHighlighter.stop();
+    _linkedEditing.cancel();
+    _messageController.closeMessage();
+    _inPlaceReplaceHighlightTimer?.cancel();
+    _inPlaceReplaceHighlightTimer = null;
+    _inPlaceReplaceHighlight = null;
+    _inspectTokensVisible = false;
+    _pendingUnusualLineTerminatorsPrompt = null;
+    _document.removeContentListener(_documentListener);
+    _document = model;
+    _ownsDocument = false;
+    if (languageId != null) _languageId = languageId;
+    _cursors = CursorCollection(_document);
+    _lastCursorSelection = _cursors.selections;
+    _lastKnownValue = _document.getValue();
+    _mightContainUnusualLineTerminators = containsUnusualLineTerminators(
+      _lastKnownValue,
+    );
+    _viewModel = null;
+    _document.addContentListener(_documentListener);
+    _detectIndentation();
+    _emit(
+      content: true,
+      selection: true,
+      decorations: true,
+      language: languageChanged,
+      model: true,
+    );
+    if (disposeOld) old.dispose();
+  }
 
   /// `ReadOnlyMessageController._onDidAttemptReadOnlyEdit`: shows
   /// `editor.readOnlyMessage`, or the upstream default, at the primary cursor.
@@ -1139,6 +1245,8 @@ class _MonacoEditorController implements MonacoEditorController {
     );
     _selectionAnchorDecorationId = ids.first;
     _emit(decorations: true);
+    // Upstream `alert(localize('anchorSet', "Anchor set at {0}:{1}", ...))`.
+    _announce('Anchor set at ${position.lineNumber}:${position.column}');
   }
 
   @override
@@ -1149,6 +1257,10 @@ class _MonacoEditorController implements MonacoEditorController {
     // Upstream `editor.setPosition(anchorPosition.getStartPosition())`:
     // collapses every cursor onto the anchor.
     setSelections(<Selection>[Selection.collapsed(anchor)]);
+    // Accessibility announcement for the jump (the port extends upstream's
+    // set-only `alert` to the navigation command so screen-reader users hear
+    // where the anchor moved the caret).
+    _announce('Anchor at ${anchor.lineNumber}:${anchor.column}');
   }
 
   @override
@@ -6358,201 +6470,405 @@ class _MonacoEditorController implements MonacoEditorController {
     final int lineCount = _document.getLineCount();
     final String eol = _document.getEOL();
     final List<Selection> selections = _cursors.selections;
-    // `MoveLinesCommand` checks the original normalized selection against the
-    // document edges before adjusting a full-line selection.
-    final List<({int startLine, int endLine})> rawRanges =
-        <({int startLine, int endLine})>[];
-    for (final Selection selection in selections) {
-      if (up && selection.startLineNumber == 1) continue;
-      if (!up && selection.endLineNumber == lineCount) continue;
-      int endLine = selection.endLineNumber;
-      if (selection.startLineNumber < endLine &&
-          selection.endColumn == 1) {
-        endLine--;
-      }
-      rawRanges.add((startLine: selection.startLineNumber, endLine: endLine));
-    }
-    if (rawRanges.isEmpty) return;
-    rawRanges.sort(
-      (({int startLine, int endLine}) a, ({int startLine, int endLine}) b) =>
-          a.startLine.compareTo(b.startLine),
+    final MoveLinesIndentSupport indentSupport = MoveLinesIndentSupport(
+      configuration: _languageConfigurations.get(_languageId),
+      autoIndent: _options.autoIndent,
+      tabSize: tabSize,
+      insertSpaces: insertSpaces,
+      lineCount: lineCount,
+      lineContent: _document.getLineContent,
     );
-    final List<({int startLine, int endLine})> ranges =
-        <({int startLine, int endLine})>[];
-    for (final ({int startLine, int endLine}) range in rawRanges) {
-      if (ranges.isNotEmpty && range.startLine <= ranges.last.endLine) {
-        if (range.endLine > ranges.last.endLine) {
-          ranges[ranges.length - 1] = (
-            startLine: ranges.last.startLine,
-            endLine: range.endLine,
+
+    int lineStart(int lineNumber) => _document.getOffsetAt(lineNumber, 1);
+    int lineEnd(int lineNumber) =>
+        lineStart(lineNumber) + _document.getLineContent(lineNumber).length;
+
+    final List<_MoveLinesCursorPlan> cursorPlans = <_MoveLinesCursorPlan>[];
+    final List<LinesOperationOp> logicalOps = <LinesOperationOp>[];
+    bool hasAnyOperation = false;
+
+    for (int major = 0; major < selections.length; major++) {
+      final Selection original = selections[major];
+      final _MoveLinesCursorPlan plan = _MoveLinesCursorPlan(
+        originalSelection: original,
+      );
+      cursorPlans.add(plan);
+
+      // `MoveLinesCommand.getEditOperations`: moving past a document edge
+      // tracks the selection and produces no edits.
+      if ((up && original.startLineNumber == 1) ||
+          (!up && original.endLineNumber == lineCount)) {
+        plan.skipped = true;
+        plan.reversed = original.isReversed();
+        plan.empty = original.startLineNumber == original.endLineNumber &&
+            original.startColumn == original.endColumn;
+        plan.atLineMaxColumn = original.startColumn ==
+            _document.getLineMaxColumn(original.startLineNumber);
+        plan.trackedStartOffset = _document.getOffsetAt(
+          original.startLineNumber,
+          original.startColumn,
+        );
+        plan.trackedEndOffset = _document.getOffsetAt(
+          original.endLineNumber,
+          original.endColumn,
+        );
+        continue;
+      }
+
+      // Normalize an "invisible" multi-line selection that ends at column 1.
+      Selection s = original;
+      if (s.startLineNumber < s.endLineNumber && s.endColumn == 1) {
+        plan.moveEndPositionDown = true;
+        s = _setSelectionEndPosition(
+          s,
+          s.endLineNumber - 1,
+          _document.getLineMaxColumn(s.endLineNumber - 1),
+        );
+      }
+
+      // Upstream empty-line special case: move the neighbouring line's content
+      // onto the empty line instead of swapping lines, and skip auto-indent.
+      if (s.startLineNumber == s.endLineNumber &&
+          _document.getLineMaxColumn(s.startLineNumber) == 1) {
+        final int lineNumber = s.startLineNumber;
+        final int otherLineNumber = up ? lineNumber - 1 : lineNumber + 1;
+        final String otherLineText = _document.getLineContent(otherLineNumber);
+        if (otherLineText.isEmpty) {
+          // Both lines are empty: upstream adds a no-op edit at (1, 1).
+          logicalOps.add(LinesOperationOp(major, 0, 0));
+          hasAnyOperation = true;
+        } else {
+          final int insertOffset = lineStart(lineNumber);
+          final int deleteStart = lineStart(otherLineNumber);
+          final int deleteEnd = deleteStart + otherLineText.length;
+          plan.edits.add(
+            _EditPlan(
+              start: insertOffset,
+              end: insertOffset,
+              text: otherLineText,
+              caretBase: insertOffset,
+            ),
+          );
+          plan.edits.add(
+            _EditPlan(
+              start: deleteStart,
+              end: deleteEnd,
+              text: '',
+              caretBase: deleteStart,
+            ),
+          );
+          logicalOps.add(LinesOperationOp(major, insertOffset, insertOffset));
+          logicalOps.add(LinesOperationOp(major, deleteStart, deleteEnd));
+          hasAnyOperation = true;
+          s = Selection(otherLineNumber, 1, otherLineNumber, 1);
+        }
+        plan.reversed = s.isReversed();
+        plan.empty = s.startLineNumber == s.endLineNumber &&
+            s.startColumn == s.endColumn;
+        plan.atLineMaxColumn =
+            s.startColumn == _document.getLineMaxColumn(s.startLineNumber);
+        plan.trackedStartOffset = _document.getOffsetAt(
+          s.startLineNumber,
+          s.startColumn,
+        );
+        plan.trackedEndOffset = _document.getOffsetAt(
+          s.endLineNumber,
+          s.endColumn,
+        );
+        plan.normalizedStartLine = s.startLineNumber;
+        plan.normalizedEndLine = s.endLineNumber;
+        plan.normalizedEndColumn = s.endColumn;
+        continue;
+      }
+
+      // Normal move: mirror the upstream edit operations (delete moving line,
+      // insert it on the other side, then re-indent the moved block).
+      String insertingText;
+      if (up) {
+        final int movingLine = s.startLineNumber - 1;
+        final String movingLineText = _document.getLineContent(movingLine);
+        int blockOffset = 0;
+        if (indentSupport.enabled) {
+          blockOffset = indentSupport.moveUpBlockOffset(
+            startLine: s.startLineNumber,
+            endLine: s.endLineNumber,
           );
         }
-      } else {
-        ranges.add(range);
-      }
-    }
-    final List<_EditPlan> plans = <_EditPlan>[];
-    for (final ({int startLine, int endLine}) range in ranges) {
-      if (up) {
-        if (range.startLine <= 1) continue;
-        final int previousLine = range.startLine - 1;
-        final int rangeStart = _document.getOffsetAt(previousLine, 1);
-        final int rangeEnd = range.endLine < lineCount
-            ? _document.getOffsetAt(range.endLine + 1, 1)
-            : _document.getValue().length;
-        final List<String> selected = _lineContents(
-          range.startLine,
-          range.endLine,
+        final ({List<String> lines, bool shrink}) adjusted =
+            indentSupport.adjustBlock(
+          startLine: s.startLineNumber,
+          endLine: s.endLineNumber,
+          endColumn: s.endColumn,
+          offset: blockOffset,
         );
-        final String previous = _document.getLineContent(previousLine);
-        plans.add(
-          _EditPlan(
-            start: rangeStart,
-            end: rangeEnd,
-            text: <String>[...selected, previous].join(eol) +
-                (range.endLine < lineCount ? eol : ''),
-            caretBase: rangeStart,
-          ),
-        );
-      } else {
-        if (range.endLine >= lineCount) continue;
-        final int nextLine = range.endLine + 1;
-        final int rangeStart = _document.getOffsetAt(range.startLine, 1);
-        final int rangeEnd = nextLine < lineCount
-            ? _document.getOffsetAt(nextLine + 1, 1)
-            : _document.getValue().length;
-        final List<String> selected = _lineContents(
-          range.startLine,
-          range.endLine,
-        );
-        final String next = _document.getLineContent(nextLine);
-        plans.add(
-          _EditPlan(
-            start: rangeStart,
-            end: rangeEnd,
-            text: <String>[next, ...selected].join(eol) +
-                (nextLine < lineCount ? eol : ''),
-            caretBase: rangeStart,
-          ),
-        );
-      }
-    }
-    if (plans.isEmpty) return;
-    plans.sort((_EditPlan a, _EditPlan b) => a.start.compareTo(b.start));
+        plan.shrink = adjusted.shrink;
 
-    int mapLine(int lineNumber) {
-      int line = lineNumber;
-      for (int i = 0; i < ranges.length; i++) {
-        final int start = ranges[i].startLine;
-        final int end = ranges[i].endLine;
-        if (up) {
-          if (line >= start && line <= end) {
-            line -= 1;
-          } else if (line == start - 1) {
-            line += end - start + 1;
-          }
-        } else {
-          if (line >= start && line <= end) {
-            line += 1;
-          } else if (line == end + 1) {
-            line -= end - start + 1;
-          }
+        // Delete the line above the selection.
+        final int deleteStart = lineStart(movingLine);
+        final int deleteEnd = lineStart(movingLine + 1);
+        plan.edits.add(
+          _EditPlan(
+            start: deleteStart,
+            end: deleteEnd,
+            text: '',
+            caretBase: deleteStart,
+          ),
+        );
+        logicalOps.add(LinesOperationOp(major, deleteStart, deleteEnd));
+        // Insert it after the block.
+        final int insertOffset = lineEnd(s.endLineNumber);
+        insertingText = eol + movingLineText;
+        plan.edits.add(
+          _EditPlan(
+            start: insertOffset,
+            end: insertOffset,
+            text: insertingText,
+            caretBase: insertOffset,
+          ),
+        );
+        logicalOps.add(LinesOperationOp(major, insertOffset, insertOffset));
+        _addMoveBlockIndentEdits(
+          plan,
+          logicalOps,
+          major,
+          s.startLineNumber,
+          adjusted.lines,
+        );
+      } else {
+        final int movingLine = s.endLineNumber + 1;
+        final String movingLineText = _document.getLineContent(movingLine);
+        insertingText = movingLineText;
+        int blockOffset = 0;
+        if (indentSupport.enabled) {
+          final ({String insertingText, int blockOffset}) adjustedMoving =
+              indentSupport.moveDown(
+            startLine: s.startLineNumber,
+            endLine: s.endLineNumber,
+            movingLineText: movingLineText,
+          );
+          insertingText = adjustedMoving.insertingText;
+          blockOffset = adjustedMoving.blockOffset;
         }
-      }
-      return line;
-    }
+        final ({List<String> lines, bool shrink}) adjusted =
+            indentSupport.adjustBlock(
+          startLine: s.startLineNumber,
+          endLine: s.endLineNumber,
+          endColumn: s.endColumn,
+          offset: blockOffset,
+        );
+        plan.shrink = adjusted.shrink;
 
-    final List<Selection> resulting = <Selection>[];
-    for (final Selection selection in selections) {
-      final bool cannotMove = up
-          ? selection.startLineNumber == 1
-          : selection.endLineNumber == lineCount;
-      final bool moveEndPositionDown =
-          selection.startLineNumber < selection.endLineNumber &&
-              selection.endColumn == 1;
-      final bool reversed = selection.isReversed();
-      late Selection tracked;
-      if (moveEndPositionDown && !cannotMove) {
-        final int newEndLine = selection.endLineNumber - 1;
-        final Position newEnd = Position(
-          newEndLine,
-          _document.getLineMaxColumn(newEndLine),
-        );
-        final Position normalizedStart = Position(
-          selection.startLineNumber,
-          selection.startColumn,
-        );
-        tracked = reversed
-            ? Selection(
-                newEnd.lineNumber,
-                newEnd.column,
-                normalizedStart.lineNumber,
-                normalizedStart.column,
-              )
-            : Selection(
-                normalizedStart.lineNumber,
-                normalizedStart.column,
-                newEnd.lineNumber,
-                newEnd.column,
-              );
-      } else {
-        tracked = selection;
-      }
-      final Position anchor = tracked.getStartPosition();
-      final Position active = tracked.getPosition();
-      final Position mappedAnchor = Position(
-        mapLine(anchor.lineNumber),
-        anchor.column,
-      );
-      final Position mappedActive = Position(
-        mapLine(active.lineNumber),
-        active.column,
-      );
-      if (moveEndPositionDown && !cannotMove) {
-        final bool mappedReversed = tracked.isReversed();
-        final Position normalizedStart =
-            mappedReversed ? mappedActive : mappedAnchor;
-        final Position normalizedEnd =
-            mappedReversed ? mappedAnchor : mappedActive;
-        final Position expandedEnd = Position(
-          normalizedEnd.lineNumber + 1,
-          1,
-        );
-        resulting.add(
-          mappedReversed
-              ? Selection(
-                  expandedEnd.lineNumber,
-                  expandedEnd.column,
-                  normalizedStart.lineNumber,
-                  normalizedStart.column,
-                )
-              : Selection(
-                  normalizedStart.lineNumber,
-                  normalizedStart.column,
-                  expandedEnd.lineNumber,
-                  expandedEnd.column,
-                ),
-        );
-      } else {
-        resulting.add(
-          Selection(
-            mappedAnchor.lineNumber,
-            mappedAnchor.column,
-            mappedActive.lineNumber,
-            mappedActive.column,
+        // Delete the newline between the block and the moving line plus the
+        // moving line's content.
+        final int deleteStart = lineEnd(movingLine - 1);
+        final int deleteEnd = lineEnd(movingLine);
+        plan.edits.add(
+          _EditPlan(
+            start: deleteStart,
+            end: deleteEnd,
+            text: '',
+            caretBase: deleteStart,
           ),
         );
+        logicalOps.add(LinesOperationOp(major, deleteStart, deleteEnd));
+        // Insert the (possibly re-indented) moving line before the block.
+        final int insertOffset = lineStart(s.startLineNumber);
+        plan.edits.add(
+          _EditPlan(
+            start: insertOffset,
+            end: insertOffset,
+            text: '$insertingText$eol',
+            caretBase: insertOffset,
+          ),
+        );
+        logicalOps.add(LinesOperationOp(major, insertOffset, insertOffset));
+        _addMoveBlockIndentEdits(
+          plan,
+          logicalOps,
+          major,
+          s.startLineNumber,
+          adjusted.lines,
+        );
+      }
+      hasAnyOperation = true;
+      plan.reversed = s.isReversed();
+      plan.empty = s.startLineNumber == s.endLineNumber &&
+          s.startColumn == s.endColumn;
+      plan.atLineMaxColumn =
+          s.startColumn == _document.getLineMaxColumn(s.startLineNumber);
+      plan.trackedStartOffset = _document.getOffsetAt(
+        s.startLineNumber,
+        s.startColumn,
+      );
+      plan.trackedEndOffset = _document.getOffsetAt(
+        s.endLineNumber,
+        s.endColumn,
+      );
+      plan.normalizedStartLine = s.startLineNumber;
+      plan.normalizedEndLine = s.endLineNumber;
+      plan.normalizedEndColumn = s.endColumn;
+    }
+
+    if (!hasAnyOperation) return;
+    // `CommandExecutor._getLoserCursorMap`: overlapping cursor edits drop the
+    // higher-index cursor; if cursor 0 itself loses, upstream ignores all
+    // commands.
+    final Set<int> losers = computeLoserCursors(logicalOps);
+    if (losers.contains(0)) return;
+
+    final List<({_EditPlan plan, int sequence})> orderedEdits =
+        <({_EditPlan plan, int sequence})>[];
+    int sequence = 0;
+    for (int major = 0; major < cursorPlans.length; major++) {
+      if (losers.contains(major)) continue;
+      for (final _EditPlan edit in cursorPlans[major].edits) {
+        orderedEdits.add((plan: edit, sequence: sequence++));
       }
     }
+    orderedEdits.sort((
+      ({_EditPlan plan, int sequence}) a,
+      ({_EditPlan plan, int sequence}) b,
+    ) {
+      final int byStart = a.plan.start.compareTo(b.plan.start);
+      if (byStart != 0) return byStart;
+      return a.sequence.compareTo(b.sequence);
+    });
+    final List<_EditPlan> plans = <_EditPlan>[
+      for (final ({_EditPlan plan, int sequence}) entry in orderedEdits)
+        entry.plan,
+    ];
+
+    // Track every surviving cursor (including edge cursors, which have no
+    // operations of their own but are still moved by the other cursors' edits)
+    // through the combined edit operations, like upstream `trackSelection`.
+    final List<_MoveLinesCursorPlan> surviving = <_MoveLinesCursorPlan>[];
+    final List<TrackedRange> tracked = <TrackedRange>[];
+    for (int major = 0; major < cursorPlans.length; major++) {
+      if (losers.contains(major)) continue;
+      final _MoveLinesCursorPlan plan = cursorPlans[major];
+      surviving.add(plan);
+      tracked.add(
+        TrackedRange.forSelection(
+          start: plan.trackedStartOffset,
+          end: plan.trackedEndOffset,
+          empty: plan.empty,
+          atLineMaxColumn: plan.atLineMaxColumn,
+        ),
+      );
+    }
+    int delta = 0;
+    for (final _EditPlan edit in plans) {
+      final int editStart = edit.start + delta;
+      final int editEnd = edit.end + delta;
+      final int textLength = edit.text.length;
+      for (final TrackedRange range in tracked) {
+        range.acceptEdit(
+          editStart: editStart,
+          editEnd: editEnd,
+          textLength: textLength,
+        );
+      }
+      delta += textLength - (edit.end - edit.start);
+    }
+    final List<({int anchor, int extent})> resultingOffsets =
+        <({int anchor, int extent})>[];
+    for (int i = 0; i < surviving.length; i++) {
+      final TrackedRange range = tracked[i];
+      resultingOffsets.add(
+        surviving[i].reversed
+            ? (anchor: range.end, extent: range.start)
+            : (anchor: range.start, extent: range.end),
+      );
+    }
+
     _applyUserEditPlans(
       plans,
-      resultingSelections: resulting,
+      resultingOffsets: resultingOffsets,
+      adjustSelections: (List<Selection> mapped) {
+        final List<Selection> adjusted = <Selection>[];
+        for (int i = 0; i < mapped.length; i++) {
+          Selection selection = mapped[i];
+          final _MoveLinesCursorPlan plan = surviving[i];
+          if (plan.moveEndPositionDown) {
+            selection = _setSelectionEndPosition(
+              selection,
+              selection.endLineNumber + 1,
+              1,
+            );
+          }
+          if (plan.shrink &&
+              selection.startLineNumber < selection.endLineNumber) {
+            selection = _setSelectionEndPosition(
+              selection,
+              selection.endLineNumber,
+              2,
+            );
+          }
+          adjusted.add(selection);
+        }
+        return adjusted;
+      },
       groupType: up
           ? 'editor.action.moveLinesUpAction'
           : 'editor.action.moveLinesDownAction',
     );
   }
 
+  /// Applies the auto-indent edits of [MoveLinesCommand.getIndentEditsOfMovingBlock]
+  /// for the lines of a moved block. [adjustedLines] are the block's new line
+  /// contents, in order, already shifted by the indentation delta.
+  void _addMoveBlockIndentEdits(
+    _MoveLinesCursorPlan plan,
+    List<LinesOperationOp> logicalOps,
+    int major,
+    int startLine,
+    List<String> adjustedLines,
+  ) {
+    for (int i = 0; i < adjustedLines.length; i++) {
+      final int lineNumber = startLine + i;
+      final String originalContent = _document.getLineContent(lineNumber);
+      final String originalIndent = _leadingWhitespace(originalContent);
+      final String adjustedLine = adjustedLines[i];
+      final String suffix = originalContent.substring(originalIndent.length);
+      final String newIndent = adjustedLine.substring(
+        0,
+        adjustedLine.length - suffix.length,
+      );
+      if (newIndent == originalIndent) continue;
+      final int start = _document.getOffsetAt(lineNumber, 1);
+      final int end = start + originalIndent.length;
+      plan.edits.add(
+        _EditPlan(start: start, end: end, text: newIndent, caretBase: start),
+      );
+      logicalOps.add(LinesOperationOp(major, start, end));
+    }
+  }
+
+  /// Upstream `Selection.setEndPosition`: keeps the selection direction while
+  /// replacing its normalised end position. Note that upstream anchors the
+  /// reversed result at the *normalised* start (`this.startLineNumber`), not at
+  /// the original anchor; for an RTL selection the normalised start is the
+  /// active end (`positionLineNumber`).
+  static Selection _setSelectionEndPosition(
+    Selection selection,
+    int endLineNumber,
+    int endColumn,
+  ) {
+    if (!selection.isReversed()) {
+      return Selection(
+        selection.startLineNumber,
+        selection.startColumn,
+        endLineNumber,
+        endColumn,
+      );
+    }
+    return Selection(
+      endLineNumber,
+      endColumn,
+      selection.startLineNumber,
+      selection.startColumn,
+    );
+  }
   // ---------------------------------------------------------------------------
   // contrib/comment (`editor.action.commentLine`, `addCommentLine`,
   // `removeCommentLine`, `blockComment`)
@@ -6644,28 +6960,6 @@ class _MonacoEditorController implements MonacoEditorController {
     if (from > value.length) return pattern.isEmpty ? value.length : -1;
     if (pattern.isEmpty) return from;
     return value.indexOf(pattern, from);
-  }
-
-  /// `Selection.setEndPosition` (preserves the selection direction).
-  static Selection _setSelectionEndPosition(
-    Selection selection,
-    int endLineNumber,
-    int endColumn,
-  ) {
-    if (!selection.isReversed()) {
-      return Selection(
-        selection.selectionStartLineNumber,
-        selection.selectionStartColumn,
-        endLineNumber,
-        endColumn,
-      );
-    }
-    return Selection(
-      endLineNumber,
-      endColumn,
-      selection.startLineNumber,
-      selection.startColumn,
-    );
   }
 
   static int _compareSelectionsByStart(Selection a, Selection b) {
@@ -8333,6 +8627,7 @@ class _MonacoEditorController implements MonacoEditorController {
     String? groupType,
     List<Selection>? resultingSelections,
     List<({int anchor, int extent})>? resultingOffsets,
+    List<Selection> Function(List<Selection> selections)? adjustSelections,
     bool pushUndoStopBefore = false,
   }) {
     if (plans.isEmpty) return false;
@@ -8384,7 +8679,7 @@ class _MonacoEditorController implements MonacoEditorController {
       _document.pushEditOperations(before, operations, (
         List<IValidEditOperation> inverse,
       ) {
-        final List<Selection> selections = resultingSelections ??
+        List<Selection> selections = resultingSelections ??
             <Selection>[
               if (resultingOffsets != null)
                 for (final ({int anchor, int extent}) offsets
@@ -8397,6 +8692,9 @@ class _MonacoEditorController implements MonacoEditorController {
                     resultingExtents[i],
                   ),
             ];
+        if (adjustSelections != null) {
+          selections = adjustSelections(selections);
+        }
         _cursors.setSelections(selections);
         after = _cursors.selections;
         return after;
@@ -8554,11 +8852,12 @@ class _MonacoEditorController implements MonacoEditorController {
     bool decorations = false,
     bool markers = false,
     bool inspectTokens = false,
+    bool model = false,
     bool userInitiated = false,
   }) {
     // `MessageController` closes on cursor position change and model change.
     if (_messageController.isVisible &&
-        (content || selection || options || language)) {
+        (content || selection || options || language || model)) {
       _messageController.closeMessage();
     }
     if (!content &&
@@ -8567,7 +8866,8 @@ class _MonacoEditorController implements MonacoEditorController {
         !language &&
         !decorations &&
         !markers &&
-        !inspectTokens) {
+        !inspectTokens &&
+        !model) {
       return;
     }
     if (content) {
@@ -8599,6 +8899,7 @@ class _MonacoEditorController implements MonacoEditorController {
       decorations: decorations,
       markers: markers,
       inspectTokens: inspectTokens,
+      model: model,
       userInitiated: userInitiated,
     );
     // Word highlighting reacts to content/selection/option changes. It may
@@ -8648,6 +8949,7 @@ class _MonacoEditorController implements MonacoEditorController {
     _commands.clear();
     _customMetadata.clear();
     _attemptReadOnlyEditListeners.clear();
+    _announcementListeners.clear();
     _messageController.dispose();
     _document.removeContentListener(_documentListener);
     if (_ownsDocument) _document.dispose();
@@ -8655,6 +8957,37 @@ class _MonacoEditorController implements MonacoEditorController {
 }
 
 enum _ColumnSelectDirection { up, down, left, right }
+
+/// Per-cursor state for one `moveLinesUp/Down` command batch. Mirrors the
+/// bookkeeping `MoveLinesCommand` keeps between `getEditOperations` and
+/// `computeCursorState`.
+class _MoveLinesCursorPlan {
+  _MoveLinesCursorPlan({required this.originalSelection});
+
+  final Selection originalSelection;
+
+  /// Moving past a document edge: no edits, selection tracked through any
+  /// other cursors' edits.
+  bool skipped = false;
+
+  /// Original selection ended at column 1 on a later line, so upstream tracks
+  /// the normalised selection and expands the end down one line afterwards.
+  bool moveEndPositionDown = false;
+
+  /// `_moveEndLineSelectionShrink`.
+  bool shrink = false;
+
+  bool reversed = false;
+  bool empty = false;
+  bool atLineMaxColumn = false;
+  int trackedStartOffset = 0;
+  int trackedEndOffset = 0;
+  int normalizedStartLine = 1;
+  int normalizedEndLine = 1;
+  int normalizedEndColumn = 1;
+
+  final List<_EditPlan> edits = <_EditPlan>[];
+}
 
 class _EditPlan {
   const _EditPlan({

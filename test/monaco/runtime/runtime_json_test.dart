@@ -90,83 +90,91 @@ bool _hasJsonProviders(MonacoLanguageServiceSet services, String languageId) {
 
 void main() {
   group('JSON built-in auto wiring', () {
-    test('enables json/jsonc providers by default and attaches a controller',
-        () async {
-      final MonacoLanguageRuntime runtime = _runtime();
-      final MonacoEditorController controller = runtime.createController(
-        text: '{"a": {"b": 1}}',
-        languageId: 'json',
-        documentName: 'settings.json',
-      );
-      addTearDown(() async {
-        await runtime.dispose();
-        controller.dispose();
-      });
-
-      expect(runtime.isDisposed, isFalse);
-      expect(runtime.jsonMode, isNotNull);
-      expect(runtime.jsoncMode, isNotNull);
-      expect(runtime.jsonModes, hasLength(2));
-      expect(runtime.jsonMode!.languageId, 'json');
-      expect(runtime.jsoncMode!.languageId, 'jsonc');
-      expect(runtime.workspaceRootUri.toString(), 'file:///workspace/project/');
-
-      // Providers are registered under both languages at the JSON priority.
-      for (final String languageId in <String>['json', 'jsonc']) {
-        expect(
-          _hasJsonProviders(runtime.services, languageId),
-          isTrue,
-          reason: '$languageId providers should be registered',
+    test(
+      'enables json/jsonc providers by default and attaches a controller',
+      () async {
+        final MonacoLanguageRuntime runtime = _runtime();
+        final MonacoEditorController controller = runtime.createController(
+          text: '{"a": {"b": 1}}',
+          languageId: 'json',
+          documentName: 'settings.json',
         );
-      }
+        addTearDown(() async {
+          await runtime.dispose();
+          controller.dispose();
+        });
 
-      final MonacoLanguageRuntimeBinding binding =
-          runtime.bindingFor(controller)!;
-      expect(binding.runtime, same(runtime));
-      expect(binding.controller, same(controller));
-      expect(binding.model, same(controller.model));
-      expect(binding.uri, settingsJsonUri);
-      expect(binding.isAttached, isTrue);
-      expect(runtime.uriForController(controller), settingsJsonUri);
-      expect(runtime.uriForModel(controller.model), settingsJsonUri);
-      expect(runtime.attachedControllers, <MonacoEditorController>[controller]);
-      expect(runtime.attachedModels, <Document>[controller.model]);
-      expect(runtime.attachedControllers, hasLength(1));
+        expect(runtime.isDisposed, isFalse);
+        expect(runtime.jsonMode, isNotNull);
+        expect(runtime.jsoncMode, isNotNull);
+        expect(runtime.jsonModes, hasLength(2));
+        expect(runtime.jsonMode!.languageId, 'json');
+        expect(runtime.jsoncMode!.languageId, 'jsonc');
+        expect(
+          runtime.workspaceRootUri.toString(),
+          'file:///workspace/project/',
+        );
 
-      // The controller is wired to the runtime's formatting and marker
-      // services.
-      expect(controller.hasDocumentFormattingProvider, isTrue);
-      expect(controller.markerService, same(runtime.markerService));
-      expect(binding.hasJsonDiagnostics, isTrue);
-      expect(binding.jsonMode, same(runtime.jsonMode));
+        // Providers are registered under both languages at the JSON priority.
+        for (final String languageId in <String>['json', 'jsonc']) {
+          expect(
+            _hasJsonProviders(runtime.services, languageId),
+            isTrue,
+            reason: '$languageId providers should be registered',
+          );
+        }
 
-      final JsonDiagnosticsPublishResult result =
-          await binding.initialJsonValidation!;
-      expect(result.status, JsonDiagnosticsPublishStatus.published);
-      expect(result.published, isTrue);
-      expect(result.markers, isEmpty);
-      expect(
-        runtime.markerService.markersFor(
-          controller.model,
-          owner: 'builtin:json',
-        ),
-        isEmpty,
-      );
+        final MonacoLanguageRuntimeBinding binding = runtime.bindingFor(
+          controller,
+        )!;
+        expect(binding.runtime, same(runtime));
+        expect(binding.controller, same(controller));
+        expect(binding.model, same(controller.model));
+        expect(binding.uri, settingsJsonUri);
+        expect(binding.isAttached, isTrue);
+        expect(runtime.uriForController(controller), settingsJsonUri);
+        expect(runtime.uriForModel(controller.model), settingsJsonUri);
+        expect(runtime.attachedControllers, <MonacoEditorController>[
+          controller,
+        ]);
+        expect(runtime.attachedModels, <Document>[controller.model]);
+        expect(runtime.attachedControllers, hasLength(1));
 
-      await runtime.dispose();
-      expect(runtime.isDisposed, isTrue);
-      expect(runtime.jsonMode!.isDisposed, isTrue);
-      expect(runtime.jsoncMode!.isDisposed, isTrue);
-      expect(runtime.attachedControllers, isEmpty);
-      expect(binding.isAttached, isFalse);
-      for (final String languageId in <String>['json', 'jsonc']) {
-        expect(_hasJsonProviders(runtime.services, languageId), isFalse);
-      }
-      // The runtime never disposes attached controllers.
-      expect(controller.value, '{"a": {"b": 1}}');
-      // Idempotent.
-      await runtime.dispose();
-    });
+        // The controller is wired to the runtime's formatting and marker
+        // services.
+        expect(controller.hasDocumentFormattingProvider, isTrue);
+        expect(controller.markerService, same(runtime.markerService));
+        expect(binding.hasJsonDiagnostics, isTrue);
+        expect(binding.jsonMode, same(runtime.jsonMode));
+
+        final JsonDiagnosticsPublishResult result =
+            await binding.initialJsonValidation!;
+        expect(result.status, JsonDiagnosticsPublishStatus.published);
+        expect(result.published, isTrue);
+        expect(result.markers, isEmpty);
+        expect(
+          runtime.markerService.markersFor(
+            controller.model,
+            owner: 'builtin:json',
+          ),
+          isEmpty,
+        );
+
+        await runtime.dispose();
+        expect(runtime.isDisposed, isTrue);
+        expect(runtime.jsonMode!.isDisposed, isTrue);
+        expect(runtime.jsoncMode!.isDisposed, isTrue);
+        expect(runtime.attachedControllers, isEmpty);
+        expect(binding.isAttached, isFalse);
+        for (final String languageId in <String>['json', 'jsonc']) {
+          expect(_hasJsonProviders(runtime.services, languageId), isFalse);
+        }
+        // The runtime never disposes attached controllers.
+        expect(controller.value, '{"a": {"b": 1}}');
+        // Idempotent.
+        await runtime.dispose();
+      },
+    );
 
     test('symbols, folding, selection ranges and schema colors through '
         'runtime services', () async {
@@ -177,7 +185,8 @@ void main() {
         documentName: 'symbols.json',
       );
       final MonacoEditorController foldingController = runtime.createController(
-        text: '{\n'
+        text:
+            '{\n'
             '  // #region R\n'
             '  "a": [\n'
             '    1\n'
@@ -187,8 +196,8 @@ void main() {
         languageId: 'json',
         documentName: 'folding.json',
       );
-      final MonacoEditorController selectionController =
-          runtime.createController(
+      final MonacoEditorController selectionController = runtime
+          .createController(
             text: '{"a": 1}',
             languageId: 'json',
             documentName: 'selection.json',
@@ -240,9 +249,7 @@ void main() {
       expect(folding[2].endLine, 4);
       expect(folding[2].kind, isNull);
 
-      final List<List<Range>> selection = await runtime
-          .services
-          .selectionRange
+      final List<List<Range>> selection = await runtime.services.selectionRange
           .provideSelectionRanges(
             controller: selectionController,
             positions: const <Position>[Position(1, 7)],
@@ -311,124 +318,134 @@ void main() {
       );
     });
 
-    test('formatDocument and formatSelection commands use JSON providers',
-        () async {
-      final MonacoLanguageRuntime runtime = _runtime();
-      final MonacoEditorController documentController = runtime.createController(
-        text: '{"a":1,"b":[2,3]}',
-        languageId: 'json',
-        documentName: 'document.json',
-      );
-      final MonacoEditorController rangeController = runtime.createController(
-        text: '{\n"a":1,\n"b":{"c":2}\n}',
-        languageId: 'json',
-        documentName: 'range.json',
-      );
-      addTearDown(() async {
-        await runtime.dispose();
-        documentController.dispose();
-        rangeController.dispose();
-      });
-      await runtime.bindingFor(documentController)!.initialJsonValidation;
-      await runtime.bindingFor(rangeController)!.initialJsonValidation;
+    test(
+      'formatDocument and formatSelection commands use JSON providers',
+      () async {
+        final MonacoLanguageRuntime runtime = _runtime();
+        final MonacoEditorController documentController = runtime
+            .createController(
+              text: '{"a":1,"b":[2,3]}',
+              languageId: 'json',
+              documentName: 'document.json',
+            );
+        final MonacoEditorController rangeController = runtime.createController(
+          text: '{\n"a":1,\n"b":{"c":2}\n}',
+          languageId: 'json',
+          documentName: 'range.json',
+        );
+        addTearDown(() async {
+          await runtime.dispose();
+          documentController.dispose();
+          rangeController.dispose();
+        });
+        await runtime.bindingFor(documentController)!.initialJsonValidation;
+        await runtime.bindingFor(rangeController)!.initialJsonValidation;
 
-      // Tab size 2 comes from the runtime's jsonFormatting option.
-      expect(documentController.executeCommand('editor.action.formatDocument'),
-          isTrue);
-      await waitFor(
-        () => documentController.value ==
-            '{\n  "a": 1,\n  "b": [\n    2,\n    3\n  ]\n}',
-        description: 'formatDocument applies JSON formatting edits',
-      );
+        // Tab size 2 comes from the runtime's jsonFormatting option.
+        expect(
+          documentController.executeCommand('editor.action.formatDocument'),
+          isTrue,
+        );
+        await waitFor(
+          () =>
+              documentController.value ==
+              '{\n  "a": 1,\n  "b": [\n    2,\n    3\n  ]\n}',
+          description: 'formatDocument applies JSON formatting edits',
+        );
 
-      rangeController.setSelections(<Selection>[Selection(2, 1, 2, 7)]);
-      expect(
-        rangeController.executeCommand('editor.action.formatSelection'),
-        isTrue,
-      );
-      await waitFor(
-        () => rangeController.value == '{\n"a": 1,\n"b":{"c":2}\n}',
-        description: 'formatSelection formats only the selected lines',
-      );
-    });
+        rangeController.setSelections(<Selection>[Selection(2, 1, 2, 7)]);
+        expect(
+          rangeController.executeCommand('editor.action.formatSelection'),
+          isTrue,
+        );
+        await waitFor(
+          () => rangeController.value == '{\n"a": 1,\n"b":{"c":2}\n}',
+          description: 'formatSelection formats only the selected lines',
+        );
+      },
+    );
 
-    test('JSON diagnostics enter MarkerService and marker navigation', () async {
-      final MonacoLanguageRuntime runtime = _runtime();
-      final MonacoEditorController controller = runtime.createController(
-        text: '{"a": 1,}',
-        languageId: 'json',
-        documentName: 'settings.json',
-      );
-      addTearDown(() async {
-        await runtime.dispose();
-        controller.dispose();
-      });
-      final MonacoLanguageRuntimeBinding binding =
-          runtime.bindingFor(controller)!;
-      final JsonDiagnosticsPublishResult initial =
-          await binding.initialJsonValidation!;
-      expect(initial.status, JsonDiagnosticsPublishStatus.published);
-      expect(initial.markers, hasLength(1));
+    test(
+      'JSON diagnostics enter MarkerService and marker navigation',
+      () async {
+        final MonacoLanguageRuntime runtime = _runtime();
+        final MonacoEditorController controller = runtime.createController(
+          text: '{"a": 1,}',
+          languageId: 'json',
+          documentName: 'settings.json',
+        );
+        addTearDown(() async {
+          await runtime.dispose();
+          controller.dispose();
+        });
+        final MonacoLanguageRuntimeBinding binding = runtime.bindingFor(
+          controller,
+        )!;
+        final JsonDiagnosticsPublishResult initial =
+            await binding.initialJsonValidation!;
+        expect(initial.status, JsonDiagnosticsPublishStatus.published);
+        expect(initial.markers, hasLength(1));
 
-      List<MarkerData> markers = runtime.markerService.markersFor(
-        controller.model,
-        owner: 'builtin:json',
-      );
-      expect(markers, hasLength(1));
-      expect(markers.single.message, 'Trailing comma');
-      expect(markers.single.code, '519');
-      expect(markers.single.source, 'json');
-      expect(markers.single.severity, MarkerSeverity.error);
-      expect(markers.single.range, Range(1, 8, 1, 9));
-      expect(controller.markerService, same(runtime.markerService));
-
-      // The controller's marker navigation reads the same MarkerService.
-      final MarkerCoordinate? coordinate = controller.navigateMarker(
-        next: true,
-      );
-      expect(coordinate, isNotNull);
-      expect(coordinate!.marker.message, 'Trailing comma');
-      expect(controller.primarySelection.getPosition(), const Position(1, 8));
-
-      // Immediate revalidation: fixing the text clears the owner's markers.
-      controller.value = '{"a": 1}';
-      final JsonDiagnosticsPublishResult fixed = await binding.validateJsonNow();
-      expect(fixed.status, JsonDiagnosticsPublishStatus.published);
-      expect(fixed.markers, isEmpty);
-      expect(
-        runtime.markerService.markersFor(
+        List<MarkerData> markers = runtime.markerService.markersFor(
           controller.model,
           owner: 'builtin:json',
-        ),
-        isEmpty,
-      );
+        );
+        expect(markers, hasLength(1));
+        expect(markers.single.message, 'Trailing comma');
+        expect(markers.single.code, '519');
+        expect(markers.single.source, 'json');
+        expect(markers.single.severity, MarkerSeverity.error);
+        expect(markers.single.range, Range(1, 8, 1, 9));
+        expect(controller.markerService, same(runtime.markerService));
 
-      // Content changes trigger the debounced validation automatically.
-      controller.value = '{"a": }';
-      await waitFor(
-        () => runtime.markerService
-            .markersFor(controller.model, owner: 'builtin:json')
-            .isNotEmpty,
-        description: 'debounced JSON validation publishes a syntax error',
-      );
-      markers = runtime.markerService.markersFor(
-        controller.model,
-        owner: 'builtin:json',
-      );
-      expect(markers.single.code, '516');
-      expect(markers.single.severity, MarkerSeverity.error);
+        // The controller's marker navigation reads the same MarkerService.
+        final MarkerCoordinate? coordinate = controller.navigateMarker(
+          next: true,
+        );
+        expect(coordinate, isNotNull);
+        expect(coordinate!.marker.message, 'Trailing comma');
+        expect(controller.primarySelection.getPosition(), const Position(1, 8));
 
-      controller.value = '{"a": 1}';
-      await waitFor(
-        () => runtime.markerService
-            .markersFor(controller.model, owner: 'builtin:json')
-            .isEmpty,
-        description: 'debounced validation clears markers after a fix',
-      );
-    });
+        // Immediate revalidation: fixing the text clears the owner's markers.
+        controller.value = '{"a": 1}';
+        final JsonDiagnosticsPublishResult fixed = await binding
+            .validateJsonNow();
+        expect(fixed.status, JsonDiagnosticsPublishStatus.published);
+        expect(fixed.markers, isEmpty);
+        expect(
+          runtime.markerService.markersFor(
+            controller.model,
+            owner: 'builtin:json',
+          ),
+          isEmpty,
+        );
 
-    test('language switch rebinds JSON diagnostics and clears old markers',
-        () async {
+        // Content changes trigger the debounced validation automatically.
+        controller.value = '{"a": }';
+        await waitFor(
+          () => runtime.markerService
+              .markersFor(controller.model, owner: 'builtin:json')
+              .isNotEmpty,
+          description: 'debounced JSON validation publishes a syntax error',
+        );
+        markers = runtime.markerService.markersFor(
+          controller.model,
+          owner: 'builtin:json',
+        );
+        expect(markers.single.code, '516');
+        expect(markers.single.severity, MarkerSeverity.error);
+
+        controller.value = '{"a": 1}';
+        await waitFor(
+          () => runtime.markerService
+              .markersFor(controller.model, owner: 'builtin:json')
+              .isEmpty,
+          description: 'debounced validation clears markers after a fix',
+        );
+      },
+    );
+
+    test('language switch rebinds JSON diagnostics and clears old markers', () async {
       final MonacoLanguageRuntime runtime = _runtime();
       final MonacoEditorController controller = runtime.createController(
         text: '{"a": 1,}',
@@ -439,8 +456,9 @@ void main() {
         await runtime.dispose();
         controller.dispose();
       });
-      final MonacoLanguageRuntimeBinding binding =
-          runtime.bindingFor(controller)!;
+      final MonacoLanguageRuntimeBinding binding = runtime.bindingFor(
+        controller,
+      )!;
       await binding.initialJsonValidation;
       expect(
         runtime.markerService.markersFor(
@@ -466,7 +484,8 @@ void main() {
         () => runtime.markerService
             .markersFor(controller.model, owner: 'builtin:jsonc')
             .isNotEmpty,
-        description: 'jsonc diagnostics are published after the language switch',
+        description:
+            'jsonc diagnostics are published after the language switch',
       );
       List<MarkerData> markers = runtime.markerService.markersFor(
         controller.model,
@@ -484,8 +503,8 @@ void main() {
 
       // JSONC ignores comments; JSON reports them as errors.
       controller.value = '// note\n{"a": 1}';
-      final JsonDiagnosticsPublishResult jsoncResult =
-          await binding.validateJsonNow();
+      final JsonDiagnosticsPublishResult jsoncResult = await binding
+          .validateJsonNow();
       expect(jsoncResult.published, isTrue);
       expect(jsoncResult.markers, isEmpty);
       expect(
@@ -570,282 +589,301 @@ void main() {
       );
     });
 
-    test('multi-controller: isolated URIs/markers and multi-file navigation',
-        () async {
-      final MonacoLanguageRuntime runtime = _runtime();
-      Object? openedModel;
-      MarkerData? openedMarker;
-      final MonacoEditorController a = runtime.createController(
-        text: '{"a": 1,}',
-        languageId: 'json',
-        documentName: 'a.json',
-        onOpenMarkerDocument: (Object model, MarkerData marker) {
-          openedModel = model;
-          openedMarker = marker;
-        },
-      );
-      final MonacoEditorController b = runtime.createController(
-        text: '{"b": 2}',
-        languageId: 'json',
-        documentName: 'b.json',
-        onOpenMarkerDocument: (Object model, MarkerData marker) {
-          openedModel = model;
-          openedMarker = marker;
-        },
-      );
-      addTearDown(() async {
+    test(
+      'multi-controller: isolated URIs/markers and multi-file navigation',
+      () async {
+        final MonacoLanguageRuntime runtime = _runtime();
+        Object? openedModel;
+        MarkerData? openedMarker;
+        final MonacoEditorController a = runtime.createController(
+          text: '{"a": 1,}',
+          languageId: 'json',
+          documentName: 'a.json',
+          onOpenMarkerDocument: (Object model, MarkerData marker) {
+            openedModel = model;
+            openedMarker = marker;
+          },
+        );
+        final MonacoEditorController b = runtime.createController(
+          text: '{"b": 2}',
+          languageId: 'json',
+          documentName: 'b.json',
+          onOpenMarkerDocument: (Object model, MarkerData marker) {
+            openedModel = model;
+            openedMarker = marker;
+          },
+        );
+        addTearDown(() async {
+          await runtime.dispose();
+          a.dispose();
+          b.dispose();
+        });
+        expect(runtime.attachedControllers, <MonacoEditorController>[a, b]);
+        expect(runtime.uriForController(a), 'file:///workspace/project/a.json');
+        expect(runtime.uriForController(b), 'file:///workspace/project/b.json');
+        expect(
+          runtime.bindingForModel(a.model)!.uri,
+          'file:///workspace/project/a.json',
+        );
+        expect(
+          runtime.bindingForModel(b.model)!.uri,
+          'file:///workspace/project/b.json',
+        );
+        await runtime.bindingFor(a)!.initialJsonValidation;
+        await runtime.bindingFor(b)!.initialJsonValidation;
+
+        expect(
+          runtime.markerService.markersFor(a.model, owner: 'builtin:json'),
+          hasLength(1),
+        );
+        expect(
+          runtime.markerService.markersFor(b.model, owner: 'builtin:json'),
+          isEmpty,
+        );
+
+        // `createController` defaults markerModelsProvider to the runtime's
+        // attached models, so navigating from b finds a's marker.
+        b.setSelections(<Selection>[Selection.collapsed(const Position(1, 1))]);
+        final MarkerCoordinate? coordinate = b.navigateMarker(
+          next: true,
+          multiFile: true,
+        );
+        expect(coordinate, isNotNull);
+        expect(coordinate!.marker.message, 'Trailing comma');
+        expect(openedModel, same(a.model));
+        expect(openedMarker?.message, 'Trailing comma');
+        expect(b.primarySelection.getPosition(), const Position(1, 1));
+
+        // Detaching a clears only a's markers and tracking.
+        runtime.detach(a);
+        expect(runtime.bindingFor(a), isNull);
+        expect(runtime.bindingForModel(a.model), isNull);
+        expect(runtime.attachedControllers, <MonacoEditorController>[b]);
+        expect(runtime.markerService.markersFor(a.model), isEmpty);
+        expect(
+          runtime.markerService.markersFor(b.model, owner: 'builtin:json'),
+          isEmpty,
+        );
+        runtime.detach(a); // idempotent
+
+        // Re-attaching a republishes its diagnostics and keeps the same URI.
+        final MonacoLanguageRuntimeBinding reattached = runtime.attachTo(
+          a,
+          documentName: 'a.json',
+        );
+        expect(reattached.uri, 'file:///workspace/project/a.json');
+        await reattached.initialJsonValidation;
+        expect(
+          runtime.markerService.markersFor(a.model, owner: 'builtin:json'),
+          hasLength(1),
+        );
+
+        // b becoming invalid publishes only b's markers.
+        b.value = '{"b": 2,}';
+        await waitFor(
+          () => runtime.markerService
+              .markersFor(b.model, owner: 'builtin:json')
+              .isNotEmpty,
+          description: 'b publishes its own JSON diagnostics',
+        );
+        expect(
+          runtime.markerService.markersFor(b.model, owner: 'builtin:json'),
+          hasLength(1),
+        );
+        expect(
+          runtime.markerService.markersFor(a.model, owner: 'builtin:json'),
+          hasLength(1),
+        );
+
+        // Detaching b clears only b; disposing the runtime clears everything.
+        runtime.detach(b);
+        expect(runtime.markerService.markersFor(b.model), isEmpty);
+        expect(
+          runtime.markerService.markersFor(a.model, owner: 'builtin:json'),
+          hasLength(1),
+        );
         await runtime.dispose();
-        a.dispose();
-        b.dispose();
-      });
-      expect(runtime.attachedControllers, <MonacoEditorController>[a, b]);
-      expect(runtime.uriForController(a), 'file:///workspace/project/a.json');
-      expect(runtime.uriForController(b), 'file:///workspace/project/b.json');
-      expect(runtime.bindingForModel(a.model)!.uri,
-          'file:///workspace/project/a.json');
-      expect(runtime.bindingForModel(b.model)!.uri,
-          'file:///workspace/project/b.json');
-      await runtime.bindingFor(a)!.initialJsonValidation;
-      await runtime.bindingFor(b)!.initialJsonValidation;
+        expect(runtime.markerService.markersFor(a.model), isEmpty);
+        expect(runtime.attachedControllers, isEmpty);
+      },
+    );
 
-      expect(
-        runtime.markerService.markersFor(a.model, owner: 'builtin:json'),
-        hasLength(1),
-      );
-      expect(
-        runtime.markerService.markersFor(b.model, owner: 'builtin:json'),
-        isEmpty,
-      );
+    test(
+      'attach guards: duplicate controller/model/URI and disposed controller',
+      () async {
+        final MonacoLanguageRuntime runtime = _runtime();
+        final MonacoEditorController a = runtime.createController(
+          text: '{}',
+          languageId: 'json',
+          documentName: 'a.json',
+        );
+        final MonacoEditorController b = MonacoEditorController(
+          text: '{}',
+          languageId: 'json',
+        );
+        addTearDown(() async {
+          await runtime.dispose();
+          a.dispose();
+          b.dispose();
+        });
+        await runtime.bindingFor(a)!.initialJsonValidation;
 
-      // `createController` defaults markerModelsProvider to the runtime's
-      // attached models, so navigating from b finds a's marker.
-      b.setSelections(<Selection>[Selection.collapsed(const Position(1, 1))]);
-      final MarkerCoordinate? coordinate = b.navigateMarker(
-        next: true,
-        multiFile: true,
-      );
-      expect(coordinate, isNotNull);
-      expect(coordinate!.marker.message, 'Trailing comma');
-      expect(openedModel, same(a.model));
-      expect(openedMarker?.message, 'Trailing comma');
-      expect(b.primarySelection.getPosition(), const Position(1, 1));
+        expect(() => runtime.attachTo(a), throwsStateError);
+        expect(
+          () => runtime.attachTo(b, documentName: 'a.json'),
+          throwsStateError,
+        );
+        expect(
+          () => runtime.attachTo(b, uri: 'file:///workspace/project/a.json'),
+          throwsStateError,
+        );
+        // Failed attaches did not mutate runtime state.
+        expect(runtime.attachedControllers, <MonacoEditorController>[a]);
+        expect(runtime.bindingFor(b), isNull);
 
-      // Detaching a clears only a's markers and tracking.
-      runtime.detach(a);
-      expect(runtime.bindingFor(a), isNull);
-      expect(runtime.bindingForModel(a.model), isNull);
-      expect(runtime.attachedControllers, <MonacoEditorController>[b]);
-      expect(runtime.markerService.markersFor(a.model), isEmpty);
-      expect(
-        runtime.markerService.markersFor(b.model, owner: 'builtin:json'),
-        isEmpty,
-      );
-      runtime.detach(a); // idempotent
+        // Model already attached through another controller is rejected.
+        final MonacoEditorController duplicateModel = MonacoEditorController(
+          model: a.model,
+          languageId: 'json',
+        );
+        expect(
+          () => runtime.attachTo(duplicateModel, documentName: 'other.json'),
+          throwsStateError,
+        );
+        duplicateModel.dispose();
 
-      // Re-attaching a republishes its diagnostics and keeps the same URI.
-      final MonacoLanguageRuntimeBinding reattached = runtime.attachTo(
-        a,
-        documentName: 'a.json',
-      );
-      expect(reattached.uri, 'file:///workspace/project/a.json');
-      await reattached.initialJsonValidation;
-      expect(
-        runtime.markerService.markersFor(a.model, owner: 'builtin:json'),
-        hasLength(1),
-      );
+        // A different URI attaches fine.
+        final MonacoLanguageRuntimeBinding bBinding = runtime.attachTo(
+          b,
+          documentName: 'b.json',
+        );
+        expect(bBinding.uri, 'file:///workspace/project/b.json');
+        await bBinding.initialJsonValidation;
 
-      // b becoming invalid publishes only b's markers.
-      b.value = '{"b": 2,}';
-      await waitFor(
-        () => runtime.markerService
-            .markersFor(b.model, owner: 'builtin:json')
-            .isNotEmpty,
-        description: 'b publishes its own JSON diagnostics',
-      );
-      expect(
-        runtime.markerService.markersFor(b.model, owner: 'builtin:json'),
-        hasLength(1),
-      );
-      expect(
-        runtime.markerService.markersFor(a.model, owner: 'builtin:json'),
-        hasLength(1),
-      );
+        // A disposed controller cannot be attached; the runtime stays usable.
+        final MonacoEditorController disposed = MonacoEditorController(
+          text: '{}',
+          languageId: 'json',
+        );
+        disposed.dispose();
+        expect(
+          () => runtime.attachTo(disposed, documentName: 'disposed.json'),
+          throwsA(isA<StateError>()),
+        );
+        expect(runtime.attachedControllers, <MonacoEditorController>[a, b]);
+      },
+    );
 
-      // Detaching b clears only b; disposing the runtime clears everything.
-      runtime.detach(b);
-      expect(runtime.markerService.markersFor(b.model), isEmpty);
-      expect(
-        runtime.markerService.markersFor(a.model, owner: 'builtin:json'),
-        hasLength(1),
-      );
-      await runtime.dispose();
-      expect(runtime.markerService.markersFor(a.model), isEmpty);
-      expect(runtime.attachedControllers, isEmpty);
-    });
+    test(
+      'enableJson / enableJsonc switch provider registration and diagnostics',
+      () async {
+        final MonacoLanguageRuntime jsonDisabled = _runtime(enableJson: false);
+        final MonacoEditorController jsonController = jsonDisabled
+            .createController(
+              text: '{"a": 1,}',
+              languageId: 'json',
+              documentName: 'settings.json',
+            );
+        addTearDown(() async {
+          await jsonDisabled.dispose();
+          jsonController.dispose();
+        });
+        expect(jsonDisabled.jsonMode, isNull);
+        expect(jsonDisabled.jsoncMode, isNotNull);
+        expect(jsonDisabled.jsonModes, hasLength(1));
+        expect(_hasJsonProviders(jsonDisabled.services, 'json'), isFalse);
+        expect(_hasJsonProviders(jsonDisabled.services, 'jsonc'), isTrue);
+        final MonacoLanguageRuntimeBinding binding = jsonDisabled.bindingFor(
+          jsonController,
+        )!;
+        expect(binding.jsonMode, isNull);
+        expect(binding.hasJsonDiagnostics, isFalse);
+        expect(
+          jsonDisabled.markerService.markersFor(jsonController.model),
+          isEmpty,
+        );
+        expect(
+          await jsonDisabled.services.documentSymbols.provideSymbols(
+            controller: jsonController,
+          ),
+          isEmpty,
+        );
 
-    test('attach guards: duplicate controller/model/URI and disposed controller',
-        () async {
-      final MonacoLanguageRuntime runtime = _runtime();
-      final MonacoEditorController a = runtime.createController(
-        text: '{}',
-        languageId: 'json',
-        documentName: 'a.json',
-      );
-      final MonacoEditorController b = MonacoEditorController(
-        text: '{}',
-        languageId: 'json',
-      );
-      addTearDown(() async {
-        await runtime.dispose();
-        a.dispose();
-        b.dispose();
-      });
-      await runtime.bindingFor(a)!.initialJsonValidation;
+        // Switching to jsonc (enabled) binds diagnostics and providers.
+        jsonController.languageId = 'jsonc';
+        expect(binding.jsonMode, same(jsonDisabled.jsoncMode));
+        await waitFor(
+          () => jsonDisabled.markerService
+              .markersFor(jsonController.model, owner: 'builtin:jsonc')
+              .isNotEmpty,
+          description: 'jsonc diagnostics bind after the language switch',
+        );
+        expect(
+          await jsonDisabled.services.documentSymbols.provideSymbols(
+            controller: jsonController,
+          ),
+          hasLength(1),
+        );
 
-      expect(() => runtime.attachTo(a), throwsStateError);
-      expect(() => runtime.attachTo(b, documentName: 'a.json'), throwsStateError);
-      expect(
-        () => runtime.attachTo(b, uri: 'file:///workspace/project/a.json'),
-        throwsStateError,
-      );
-      // Failed attaches did not mutate runtime state.
-      expect(runtime.attachedControllers, <MonacoEditorController>[a]);
-      expect(runtime.bindingFor(b), isNull);
+        final MonacoLanguageRuntime jsoncDisabled = _runtime(
+          enableJsonc: false,
+        );
+        final MonacoEditorController jsoncController = jsoncDisabled
+            .createController(
+              text: '{"a": 1}',
+              languageId: 'jsonc',
+              documentName: 'settings.json',
+            );
+        addTearDown(() async {
+          await jsoncDisabled.dispose();
+          jsoncController.dispose();
+        });
+        expect(jsoncDisabled.jsonMode, isNotNull);
+        expect(jsoncDisabled.jsoncMode, isNull);
+        expect(_hasJsonProviders(jsoncDisabled.services, 'json'), isTrue);
+        expect(_hasJsonProviders(jsoncDisabled.services, 'jsonc'), isFalse);
+        expect(jsoncDisabled.bindingFor(jsoncController)!.jsonMode, isNull);
+        expect(
+          jsoncDisabled.bindingFor(jsoncController)!.hasJsonDiagnostics,
+          isFalse,
+        );
+      },
+    );
 
-      // Model already attached through another controller is rejected.
-      final MonacoEditorController duplicateModel = MonacoEditorController(
-        model: a.model,
-        languageId: 'json',
-      );
-      expect(
-        () => runtime.attachTo(duplicateModel, documentName: 'other.json'),
-        throwsStateError,
-      );
-      duplicateModel.dispose();
+    test(
+      'bindJsonDiagnostics: false keeps providers but no automatic markers',
+      () async {
+        final MonacoLanguageRuntime runtime = _runtime(
+          bindJsonDiagnostics: false,
+        );
+        final MonacoEditorController controller = runtime.createController(
+          text: '{"name": "x"}',
+          languageId: 'json',
+          documentName: 'settings.json',
+        );
+        addTearDown(() async {
+          await runtime.dispose();
+          controller.dispose();
+        });
+        final MonacoLanguageRuntimeBinding binding = runtime.bindingFor(
+          controller,
+        )!;
+        expect(_hasJsonProviders(runtime.services, 'json'), isTrue);
+        expect(binding.jsonMode, same(runtime.jsonMode));
+        expect(binding.hasJsonDiagnostics, isFalse);
+        expect(binding.initialJsonValidation, isNull);
+        await expectLater(binding.validateJsonNow(), throwsStateError);
+        expect(runtime.markerService.markersFor(controller.model), isEmpty);
 
-      // A different URI attaches fine.
-      final MonacoLanguageRuntimeBinding bBinding = runtime.attachTo(
-        b,
-        documentName: 'b.json',
-      );
-      expect(bBinding.uri, 'file:///workspace/project/b.json');
-      await bBinding.initialJsonValidation;
-
-      // A disposed controller cannot be attached; the runtime stays usable.
-      final MonacoEditorController disposed = MonacoEditorController(
-        text: '{}',
-        languageId: 'json',
-      );
-      disposed.dispose();
-      expect(
-        () => runtime.attachTo(disposed, documentName: 'disposed.json'),
-        throwsA(isA<StateError>()),
-      );
-      expect(runtime.attachedControllers, <MonacoEditorController>[a, b]);
-    });
-
-    test('enableJson / enableJsonc switch provider registration and diagnostics',
-        () async {
-      final MonacoLanguageRuntime jsonDisabled = _runtime(enableJson: false);
-      final MonacoEditorController jsonController = jsonDisabled.createController(
-        text: '{"a": 1,}',
-        languageId: 'json',
-        documentName: 'settings.json',
-      );
-      addTearDown(() async {
-        await jsonDisabled.dispose();
-        jsonController.dispose();
-      });
-      expect(jsonDisabled.jsonMode, isNull);
-      expect(jsonDisabled.jsoncMode, isNotNull);
-      expect(jsonDisabled.jsonModes, hasLength(1));
-      expect(_hasJsonProviders(jsonDisabled.services, 'json'), isFalse);
-      expect(_hasJsonProviders(jsonDisabled.services, 'jsonc'), isTrue);
-      final MonacoLanguageRuntimeBinding binding =
-          jsonDisabled.bindingFor(jsonController)!;
-      expect(binding.jsonMode, isNull);
-      expect(binding.hasJsonDiagnostics, isFalse);
-      expect(
-        jsonDisabled.markerService.markersFor(jsonController.model),
-        isEmpty,
-      );
-      expect(
-        await jsonDisabled.services.documentSymbols.provideSymbols(
-          controller: jsonController,
-        ),
-        isEmpty,
-      );
-
-      // Switching to jsonc (enabled) binds diagnostics and providers.
-      jsonController.languageId = 'jsonc';
-      expect(binding.jsonMode, same(jsonDisabled.jsoncMode));
-      await waitFor(
-        () => jsonDisabled.markerService
-            .markersFor(jsonController.model, owner: 'builtin:jsonc')
-            .isNotEmpty,
-        description: 'jsonc diagnostics bind after the language switch',
-      );
-      expect(
-        await jsonDisabled.services.documentSymbols.provideSymbols(
-          controller: jsonController,
-        ),
-        hasLength(1),
-      );
-
-      final MonacoLanguageRuntime jsoncDisabled = _runtime(enableJsonc: false);
-      final MonacoEditorController jsoncController =
-          jsoncDisabled.createController(
-            text: '{"a": 1}',
-            languageId: 'jsonc',
-            documentName: 'settings.json',
-          );
-      addTearDown(() async {
-        await jsoncDisabled.dispose();
-        jsoncController.dispose();
-      });
-      expect(jsoncDisabled.jsonMode, isNotNull);
-      expect(jsoncDisabled.jsoncMode, isNull);
-      expect(_hasJsonProviders(jsoncDisabled.services, 'json'), isTrue);
-      expect(_hasJsonProviders(jsoncDisabled.services, 'jsonc'), isFalse);
-      expect(jsoncDisabled.bindingFor(jsoncController)!.jsonMode, isNull);
-      expect(
-        jsoncDisabled.bindingFor(jsoncController)!.hasJsonDiagnostics,
-        isFalse,
-      );
-    });
-
-    test('bindJsonDiagnostics: false keeps providers but no automatic markers',
-        () async {
-      final MonacoLanguageRuntime runtime = _runtime(bindJsonDiagnostics: false);
-      final MonacoEditorController controller = runtime.createController(
-        text: '{"name": "x"}',
-        languageId: 'json',
-        documentName: 'settings.json',
-      );
-      addTearDown(() async {
-        await runtime.dispose();
-        controller.dispose();
-      });
-      final MonacoLanguageRuntimeBinding binding =
-          runtime.bindingFor(controller)!;
-      expect(_hasJsonProviders(runtime.services, 'json'), isTrue);
-      expect(binding.jsonMode, same(runtime.jsonMode));
-      expect(binding.hasJsonDiagnostics, isFalse);
-      expect(binding.initialJsonValidation, isNull);
-      await expectLater(binding.validateJsonNow(), throwsStateError);
-      expect(
-        runtime.markerService.markersFor(controller.model),
-        isEmpty,
-      );
-
-      // Providers still serve requests.
-      final MonacoHover? hover = await runtime.services.hover.provideHover(
-        controller: controller,
-        position: const Position(1, 5),
-      );
-      expect(hover, isNotNull);
-      expect(hover!.contents, contains('The name'));
-    });
+        // Providers still serve requests.
+        final MonacoHover? hover = await runtime.services.hover.provideHover(
+          controller: controller,
+          position: const Position(1, 5),
+        );
+        expect(hover, isNotNull);
+        expect(hover!.contents, contains('The name'));
+      },
+    );
   });
 
   group('workspace root, schema and URI configuration', () {
@@ -871,216 +909,233 @@ void main() {
       expect(normalizeWorkspaceRootUri(null), isNull);
     });
 
-    test('without a workspace root or URI, fileMatch schemas do not resolve',
-        () async {
-      final MonacoLanguageRuntime runtime = _runtime(workspaceRoot: null);
-      final MonacoEditorController controller = runtime.createController(
-        text: '{"c": "#fff"}',
-        languageId: 'json',
-      );
-      addTearDown(() async {
-        await runtime.dispose();
-        controller.dispose();
-      });
-      expect(runtime.workspaceRootUri, isNull);
-      expect(runtime.uriForController(controller), 'inmemory://model/1');
-      await runtime.bindingFor(controller)!.initialJsonValidation;
-      expect(
-        await runtime.services.documentColors.provideColors(
-          controller: controller,
-        ),
-        isEmpty,
-      );
-    });
+    test(
+      'without a workspace root or URI, fileMatch schemas do not resolve',
+      () async {
+        final MonacoLanguageRuntime runtime = _runtime(workspaceRoot: null);
+        final MonacoEditorController controller = runtime.createController(
+          text: '{"c": "#fff"}',
+          languageId: 'json',
+        );
+        addTearDown(() async {
+          await runtime.dispose();
+          controller.dispose();
+        });
+        expect(runtime.workspaceRootUri, isNull);
+        expect(runtime.uriForController(controller), 'inmemory://model/1');
+        await runtime.bindingFor(controller)!.initialJsonValidation;
+        expect(
+          await runtime.services.documentColors.provideColors(
+            controller: controller,
+          ),
+          isEmpty,
+        );
+      },
+    );
 
-    test('explicit attach URI and options.uriResolver feed schema matching',
-        () async {
-      final MonacoLanguageRuntime runtime = _runtime(workspaceRoot: null);
-      final MonacoEditorController explicit = MonacoEditorController(
-        text: '{"c": "#fff"}',
-        languageId: 'json',
-      );
-      final MonacoEditorController resolved = runtime.createController(
-        text: '{"c": "#fff"}',
-        languageId: 'json',
-        documentName: 'settings.json',
-      );
-      addTearDown(() async {
-        await runtime.dispose();
-        explicit.dispose();
-        resolved.dispose();
-      });
-      final MonacoLanguageRuntimeBinding explicitBinding = runtime.attachTo(
-        explicit,
-        uri: 'file:///explicit/color.json',
-      );
-      expect(explicitBinding.uri, 'file:///explicit/color.json');
-      await explicitBinding.initialJsonValidation;
-      expect(
-        await runtime.services.documentColors.provideColors(
-          controller: explicit,
-        ),
-        hasLength(1),
-      );
-      // No workspace root and a relative name -> inmemory URI; fileMatch
-      // `*.json` still matches the basename.
-      expect(
-        runtime.uriForController(resolved),
-        'inmemory://model/settings.json',
-      );
-      await runtime.bindingFor(resolved)!.initialJsonValidation;
-      expect(
-        await runtime.services.documentColors.provideColors(
-          controller: resolved,
-        ),
-        hasLength(1),
-      );
+    test(
+      'explicit attach URI and options.uriResolver feed schema matching',
+      () async {
+        final MonacoLanguageRuntime runtime = _runtime(workspaceRoot: null);
+        final MonacoEditorController explicit = MonacoEditorController(
+          text: '{"c": "#fff"}',
+          languageId: 'json',
+        );
+        final MonacoEditorController resolved = runtime.createController(
+          text: '{"c": "#fff"}',
+          languageId: 'json',
+          documentName: 'settings.json',
+        );
+        addTearDown(() async {
+          await runtime.dispose();
+          explicit.dispose();
+          resolved.dispose();
+        });
+        final MonacoLanguageRuntimeBinding explicitBinding = runtime.attachTo(
+          explicit,
+          uri: 'file:///explicit/color.json',
+        );
+        expect(explicitBinding.uri, 'file:///explicit/color.json');
+        await explicitBinding.initialJsonValidation;
+        expect(
+          await runtime.services.documentColors.provideColors(
+            controller: explicit,
+          ),
+          hasLength(1),
+        );
+        // No workspace root and a relative name -> inmemory URI; fileMatch
+        // `*.json` still matches the basename.
+        expect(
+          runtime.uriForController(resolved),
+          'inmemory://model/settings.json',
+        );
+        await runtime.bindingFor(resolved)!.initialJsonValidation;
+        expect(
+          await runtime.services.documentColors.provideColors(
+            controller: resolved,
+          ),
+          hasLength(1),
+        );
 
-      final MonacoLanguageRuntime custom = _runtime(
-        workspaceRoot: null,
-        uriResolver: (Document model, String? documentName) =>
-            documentName == null
-                ? null
-                : 'file:///custom/${documentName.toLowerCase()}',
-      );
-      final MonacoEditorController customController = custom.createController(
-        text: '{"c": "#fff"}',
-        languageId: 'json',
-        documentName: 'Settings.JSON',
-      );
-      addTearDown(() async {
-        await custom.dispose();
-        customController.dispose();
-      });
-      expect(
-        custom.uriForController(customController),
-        'file:///custom/settings.json',
-      );
-      await custom.bindingFor(customController)!.initialJsonValidation;
-      expect(
-        await custom.services.documentColors.provideColors(
-          controller: customController,
-        ),
-        hasLength(1),
-      );
-    });
+        final MonacoLanguageRuntime custom = _runtime(
+          workspaceRoot: null,
+          uriResolver: (Document model, String? documentName) =>
+              documentName == null
+              ? null
+              : 'file:///custom/${documentName.toLowerCase()}',
+        );
+        final MonacoEditorController customController = custom.createController(
+          text: '{"c": "#fff"}',
+          languageId: 'json',
+          documentName: 'Settings.JSON',
+        );
+        addTearDown(() async {
+          await custom.dispose();
+          customController.dispose();
+        });
+        expect(
+          custom.uriForController(customController),
+          'file:///custom/settings.json',
+        );
+        await custom.bindingFor(customController)!.initialJsonValidation;
+        expect(
+          await custom.services.documentColors.provideColors(
+            controller: customController,
+          ),
+          hasLength(1),
+        );
+      },
+    );
 
-    test('controller + runtime connect through an injected service set',
-        () async {
-      final MonacoLanguageServiceSet services = MonacoLanguageServiceSet();
-      final MonacoLanguageRuntime runtime = MonacoLanguageRuntime(
-        options: _options(),
-        services: services,
-      );
-      final MonacoEditorController controller = MonacoEditorController(
-        text: '{"a":1,"b":[2,3]}',
-        languageId: 'json',
-        documentName: 'settings.json',
-        formattingService: services.formatting,
-        rangeFormattingService: services.rangeFormatting,
-        markerService: services.markerService,
-      );
-      addTearDown(() async {
-        await runtime.dispose();
-        controller.dispose();
-      });
-      expect(runtime.services, same(services));
-      final MonacoLanguageRuntimeBinding binding = runtime.attachTo(
-        controller,
-        documentName: 'settings.json',
-      );
-      await binding.initialJsonValidation;
-      expect(binding.uri, settingsJsonUri);
-      expect(controller.markerService, same(services.markerService));
+    test(
+      'controller + runtime connect through an injected service set',
+      () async {
+        final MonacoLanguageServiceSet services = MonacoLanguageServiceSet();
+        final MonacoLanguageRuntime runtime = MonacoLanguageRuntime(
+          options: _options(),
+          services: services,
+        );
+        final MonacoEditorController controller = MonacoEditorController(
+          text: '{"a":1,"b":[2,3]}',
+          languageId: 'json',
+          documentName: 'settings.json',
+          formattingService: services.formatting,
+          rangeFormattingService: services.rangeFormatting,
+          markerService: services.markerService,
+        );
+        addTearDown(() async {
+          await runtime.dispose();
+          controller.dispose();
+        });
+        expect(runtime.services, same(services));
+        final MonacoLanguageRuntimeBinding binding = runtime.attachTo(
+          controller,
+          documentName: 'settings.json',
+        );
+        await binding.initialJsonValidation;
+        expect(binding.uri, settingsJsonUri);
+        expect(controller.markerService, same(services.markerService));
 
-      expect(controller.executeCommand('editor.action.formatDocument'), isTrue);
-      await waitFor(
-        () => controller.value ==
-            '{\n  "a": 1,\n  "b": [\n    2,\n    3\n  ]\n}',
-        description: 'injected formatting service feeds formatDocument',
-      );
-      final List<DocumentSymbol> symbols = await services.documentSymbols
-          .provideSymbols(controller: controller);
-      expect(
-        symbols.map((DocumentSymbol symbol) => symbol.name),
-        <String>['a', 'b'],
-      );
+        expect(
+          controller.executeCommand('editor.action.formatDocument'),
+          isTrue,
+        );
+        await waitFor(
+          () =>
+              controller.value ==
+              '{\n  "a": 1,\n  "b": [\n    2,\n    3\n  ]\n}',
+          description: 'injected formatting service feeds formatDocument',
+        );
+        final List<DocumentSymbol> symbols = await services.documentSymbols
+            .provideSymbols(controller: controller);
+        expect(symbols.map((DocumentSymbol symbol) => symbol.name), <String>[
+          'a',
+          'b',
+        ]);
 
-      // JSON diagnostics go to the service set's marker service.
-      controller.value = '{"a": 1,}';
-      await waitFor(
-        () => services.markerService
-            .markersFor(controller.model, owner: 'builtin:json')
-            .isNotEmpty,
-        description: 'injected marker service receives JSON diagnostics',
-      );
-      expect(
-        services.markerService.markersFor(
-          controller.model,
-          owner: 'builtin:json',
-        ),
-        hasLength(1),
-      );
-    });
+        // JSON diagnostics go to the service set's marker service.
+        controller.value = '{"a": 1,}';
+        await waitFor(
+          () => services.markerService
+              .markersFor(controller.model, owner: 'builtin:json')
+              .isNotEmpty,
+          description: 'injected marker service receives JSON diagnostics',
+        );
+        expect(
+          services.markerService.markersFor(
+            controller.model,
+            owner: 'builtin:json',
+          ),
+          hasLength(1),
+        );
+      },
+    );
 
-    test('top-level attachTo one-liner adopts/installs the marker service',
-        () async {
-      // Existing marker service is adopted.
-      final MarkerService existingMarkers = MarkerService();
-      final MonacoEditorController withMarkers = MonacoEditorController(
-        text: '{"a": 1,}',
-        languageId: 'json',
-        markerService: existingMarkers,
-      );
-      final MonacoLanguageRuntimeBinding adopted = attachTo(
-        withMarkers,
-        options: _options(workspaceRoot: null),
-      );
-      addTearDown(() async {
-        await adopted.runtime.dispose();
-        withMarkers.dispose();
-      });
-      expect(adopted.runtime.markerService, same(existingMarkers));
-      expect(withMarkers.markerService, same(existingMarkers));
-      expect(adopted.uri, 'inmemory://model/1');
-      expect(adopted.jsonMode, same(adopted.runtime.jsonMode));
-      await adopted.initialJsonValidation;
-      expect(
-        existingMarkers.markersFor(withMarkers.model, owner: 'builtin:json'),
-        hasLength(1),
-      );
+    test(
+      'top-level attachTo one-liner adopts/installs the marker service',
+      () async {
+        // Existing marker service is adopted.
+        final MarkerService existingMarkers = MarkerService();
+        final MonacoEditorController withMarkers = MonacoEditorController(
+          text: '{"a": 1,}',
+          languageId: 'json',
+          markerService: existingMarkers,
+        );
+        final MonacoLanguageRuntimeBinding adopted = attachTo(
+          withMarkers,
+          options: _options(workspaceRoot: null),
+        );
+        addTearDown(() async {
+          await adopted.runtime.dispose();
+          withMarkers.dispose();
+        });
+        expect(adopted.runtime.markerService, same(existingMarkers));
+        expect(withMarkers.markerService, same(existingMarkers));
+        expect(adopted.uri, 'inmemory://model/1');
+        expect(adopted.jsonMode, same(adopted.runtime.jsonMode));
+        await adopted.initialJsonValidation;
+        expect(
+          existingMarkers.markersFor(withMarkers.model, owner: 'builtin:json'),
+          hasLength(1),
+        );
 
-      // Controller without a marker service: the runtime installs its own and
-      // restores null on detach. The URI is derived from the controller's
-      // document name + workspace root.
-      final MonacoEditorController withoutMarkers = MonacoEditorController(
-        text: '{"a": 1,}',
-        languageId: 'json',
-        documentName: 'settings.json',
-      );
-      final MonacoLanguageRuntimeBinding installed = attachTo(
-        withoutMarkers,
-        options: _options(),
-      );
-      addTearDown(() async {
-        await installed.runtime.dispose();
-        withoutMarkers.dispose();
-      });
-      expect(installed.uri, settingsJsonUri);
-      expect(withoutMarkers.markerService, same(installed.runtime.markerService));
-      await installed.initialJsonValidation;
-      expect(
-        installed.runtime.markerService.markersFor(
-          withoutMarkers.model,
-          owner: 'builtin:json',
-        ),
-        hasLength(1),
-      );
-      installed.detach();
-      expect(withoutMarkers.markerService, isNull);
-      expect(installed.runtime.markerService.markersFor(withoutMarkers.model),
-          isEmpty);
-      expect(installed.isAttached, isFalse);
-    });
+        // Controller without a marker service: the runtime installs its own and
+        // restores null on detach. The URI is derived from the controller's
+        // document name + workspace root.
+        final MonacoEditorController withoutMarkers = MonacoEditorController(
+          text: '{"a": 1,}',
+          languageId: 'json',
+          documentName: 'settings.json',
+        );
+        final MonacoLanguageRuntimeBinding installed = attachTo(
+          withoutMarkers,
+          options: _options(),
+        );
+        addTearDown(() async {
+          await installed.runtime.dispose();
+          withoutMarkers.dispose();
+        });
+        expect(installed.uri, settingsJsonUri);
+        expect(
+          withoutMarkers.markerService,
+          same(installed.runtime.markerService),
+        );
+        await installed.initialJsonValidation;
+        expect(
+          installed.runtime.markerService.markersFor(
+            withoutMarkers.model,
+            owner: 'builtin:json',
+          ),
+          hasLength(1),
+        );
+        installed.detach();
+        expect(withoutMarkers.markerService, isNull);
+        expect(
+          installed.runtime.markerService.markersFor(withoutMarkers.model),
+          isEmpty,
+        );
+        expect(installed.isAttached, isFalse);
+      },
+    );
   });
 }

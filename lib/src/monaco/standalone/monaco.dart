@@ -15,12 +15,22 @@
 import 'dart:convert' show HtmlEscape;
 import 'dart:ui' show Color;
 
-import 'package:flutter/foundation.dart' show ValueListenable, ValueNotifier;
+import 'package:flutter/foundation.dart'
+    show ChangeNotifier, ValueListenable, ValueNotifier;
 
 import '../commands/keybinding.dart';
 import '../controller/clipboard.dart';
 import '../controller/editor_options.dart';
 import '../controller/monaco_editor_controller.dart';
+import '../diff/diff.dart'
+    show DefaultLinesDiffComputer, ILinesDiffComputerOptions, LinesDiff;
+import '../diff/editor/diff_editor_options.dart'
+    show
+        DiffEditorLayoutController,
+        DiffEditorOptions,
+        DiffWordWrap,
+        diffAccessibilityNavigationTip,
+        isSimpleLineDiff;
 import '../editor_view/monaco_builtin_themes.dart'
     show MonacoTheme, MonacoThemes;
 import '../language/formatting.dart';
@@ -276,30 +286,274 @@ class MonacoModelService {
   }
 }
 
-/// A created diff editor pair. In this Flutter port the widget side is
-/// `EditableDiffEditor` / `SemiDiffEditor`; the facade only owns the two
-/// controllers/models and their disposal.
-class MonacoDiffEditor {
+/// A created diff editor pair, mirroring upstream `IDiffEditor`.
+///
+/// In this Flutter port the widget side is `EditableDiffEditor` /
+/// `SemiDiffEditor`; the facade owns the two controllers/models, the
+/// diff-editor options and the width-based layout state. The options it
+/// applies to the inner controllers follow upstream `DiffEditorEditors`:
+///
+///   * original `readOnly = !originalEditable`; modified `readOnly` follows
+///     the editor options (`diffEditor.originalEditable`, `editor.readOnly`);
+///   * `diffWordWrap` overrides `wordWrap` on both editors (`off` / `on`);
+///     `inherit` keeps the editor's `wordWrap`;
+///   * `folding` is disabled, `minimap` is disabled, `codeLens` follows
+///     `diffCodeLens` and `stickyScroll` is disabled while
+///     `hideUnchangedRegions.enabled` is on (`_adjustOptionsForSubEditor`);
+///   * `accessibilityVerbose` appends the navigation tip to the aria labels.
+///
+/// `getOriginalEditor` / `getModifiedEditor` return the controllers;
+/// `renderSideBySide`, `renderSideBySideInAutomaticMode`,
+/// `temporaryInlineMode` and `resetWidthBasedLayout` read/control the
+/// [layoutController] (pass `diff.layoutController` to `SemiDiffEditor` to
+/// share the state with the widget). `goToDiff` and the accessible diff viewer
+/// methods execute the upstream command ids on the modified controller, which
+/// `EditableDiffEditor` registers while mounted.
+class MonacoDiffEditor extends ChangeNotifier {
   MonacoDiffEditor({
     required this.original,
     required this.modified,
     required this.originalController,
     required this.modifiedController,
-  });
+    MonacoEditorOptions? options,
+    DiffEditorOptions? diffOptions,
+    DiffEditorLayoutController? layoutController,
+  }) : _editorOptions = options ?? MonacoEditorOptions.defaults,
+       _diffOptions = diffOptions ?? DiffEditorOptions() {
+    final DiffEditorLayoutController layout =
+        layoutController ?? DiffEditorLayoutController();
+    _ownsLayout = layoutController == null;
+    this.layoutController = layout;
+    layout.updateOptions(_diffOptions, notify: false);
+    _syncSimpleDiff();
+    layout.addListener(_onLayoutChanged);
+    _applyControllerOptions();
+  }
 
   final MonacoModel original;
   final MonacoModel modified;
   final MonacoEditorController originalController;
   final MonacoEditorController modifiedController;
+
+  /// Diff-specific options (`IDiffEditorOptions`).
+  DiffEditorOptions get diffOptions => _diffOptions;
+  DiffEditorOptions _diffOptions;
+
+  /// Editor options the inner controllers are built from (`IEditorOptions`).
+  MonacoEditorOptions get editorOptions => _editorOptions;
+  MonacoEditorOptions _editorOptions;
+
+  /// Width-based layout state, shareable with `SemiDiffEditor`.
+  late final DiffEditorLayoutController layoutController;
+  late final bool _ownsLayout;
+
   bool _disposed = false;
 
+  // Cache for the compact-mode simple-diff check.
+  String? _cachedSimpleOriginal;
+  String? _cachedSimpleModified;
+  bool _cachedSimpleDiff = false;
+
+  /// `IDiffEditor.ignoreTrimWhitespace`.
+  bool get ignoreTrimWhitespace => _diffOptions.ignoreTrimWhitespace;
+
+  /// `IDiffEditor.maxComputationTime`.
+  int get maxComputationTime => _diffOptions.maxComputationTime;
+
+  /// `IDiffEditor.renderSideBySide`: the effective layout (width fallback,
+  /// compact mode and `temporaryInlineMode` included).
+  bool get renderSideBySide {
+    _syncSimpleDiff();
+    return layoutController.renderSideBySide;
+  }
+
+  /// `IDiffEditor.renderSideBySideInAutomaticMode`: what automatic width-based
+  /// layout would choose for the current width / compact mode.
+  bool get renderSideBySideInAutomaticMode {
+    _syncSimpleDiff();
+    return layoutController.renderSideBySideInAutomaticMode;
+  }
+
+  /// `IDiffEditor.temporaryInlineMode`: `true` while a smooth resize pins the
+  /// inline layout above the breakpoint.
+  bool get temporaryInlineMode => layoutController.temporaryInlineMode;
+
+  /// Upstream `IDiffEditor.getOriginalEditor()`.
+  MonacoEditorController getOriginalEditor() => originalController;
+
+  /// Upstream `IDiffEditor.getModifiedEditor()`.
+  MonacoEditorController getModifiedEditor() => modifiedController;
+
+  /// Upstream `IDiffEditor.getModel()` (`IDiffEditorModel`).
+  ({MonacoModel original, MonacoModel modified}) getModel() =>
+      (original: original, modified: modified);
+
+  /// Reports a measured width.
+  ///
+  /// [smoothResizeStartWidth] mirrors upstream: the width at which the ongoing
+  /// smooth resize began. Pass `null` for a one-shot layout change.
+  void setWidth(double width, {double? smoothResizeStartWidth}) {
+    if (_disposed) return;
+    _syncSimpleDiff();
+    layoutController.setWidth(
+      width,
+      smoothResizeStartWidth: smoothResizeStartWidth,
+    );
+  }
+
+  /// Upstream `IDiffEditor.resetWidthBasedLayout()`: leaves a temporary inline
+  /// layout and returns to automatic width-based rendering.
+  void resetWidthBasedLayout() {
+    if (_disposed) return;
+    layoutController.resetWidthBasedLayout();
+  }
+
+  /// Upstream `IDiffEditor.goToDiff('next' | 'previous')`.
+  ///
+  /// Dispatches `workbench.action.compareEditor.nextChange` /
+  /// `previousChange` on the modified controller (registered by
+  /// `EditableDiffEditor`). Returns whether a handler ran.
+  bool goToDiff({required bool next}) => modifiedController.executeCommand(
+    next
+        ? 'workbench.action.compareEditor.nextChange'
+        : 'workbench.action.compareEditor.previousChange',
+  );
+
+  /// Upstream `IDiffEditor.accessibleDiffViewerNext`.
+  bool accessibleDiffViewerNext() => modifiedController.executeCommand(
+    'editor.action.accessibleDiffViewer.next',
+  );
+
+  /// Upstream `IDiffEditor.accessibleDiffViewerPrev`.
+  bool accessibleDiffViewerPrev() => modifiedController.executeCommand(
+    'editor.action.accessibleDiffViewer.prev',
+  );
+
+  /// Replaces the editor / diff options and re-applies them to the inner
+  /// controllers and the layout state.
+  ///
+  /// Unlike upstream's partial `updateOptions`, a provided [diffOptions]
+  /// replaces the previous diff options as a whole; use
+  /// `diff.diffOptions.copyWith(...)` to change individual fields. Passing
+  /// `null` keeps that group unchanged.
+  void updateOptions({
+    MonacoEditorOptions? options,
+    DiffEditorOptions? diffOptions,
+  }) {
+    if (_disposed) return;
+    if (options != null) _editorOptions = options;
+    if (diffOptions != null) _diffOptions = diffOptions;
+    _applyControllerOptions();
+    layoutController.updateOptions(_diffOptions);
+    _syncSimpleDiff(notify: true);
+    notifyListeners();
+  }
+
+  void _onLayoutChanged() {
+    if (!_disposed) notifyListeners();
+  }
+
+  /// Applies the upstream `DiffEditorEditors` option mapping to both
+  /// controllers.
+  void _applyControllerOptions() {
+    originalController.options = _diffControllerOptions(
+      _editorOptions,
+      _diffOptions,
+      originalSide: true,
+    );
+    modifiedController.options = _diffControllerOptions(
+      _editorOptions,
+      _diffOptions,
+      originalSide: false,
+    );
+  }
+
+  /// 1:1: `isSimpleDiff` from `diffEditorOptions.ts` over the controllers'
+  /// current text; only computed while `compactMode` is on.
+  bool _syncSimpleDiff({bool notify = false}) {
+    final bool simple = _diffOptions.compactMode ? _computeSimpleDiff() : false;
+    layoutController.setSimpleDiff(simple, notify: notify);
+    return simple;
+  }
+
+  bool _computeSimpleDiff() {
+    final String originalValue = originalController.value;
+    final String modifiedValue = modifiedController.value;
+    if (_cachedSimpleOriginal == originalValue &&
+        _cachedSimpleModified == modifiedValue) {
+      return _cachedSimpleDiff;
+    }
+    _cachedSimpleOriginal = originalValue;
+    _cachedSimpleModified = modifiedValue;
+    final LinesDiff diff = DefaultLinesDiffComputer().computeDiff(
+      _splitDiffLines(originalValue),
+      _splitDiffLines(modifiedValue),
+      ILinesDiffComputerOptions(
+        ignoreTrimWhitespace: _diffOptions.ignoreTrimWhitespace,
+        maxComputationTimeMs: _diffOptions.maxComputationTime,
+        computeMoves: false,
+        extendToSubwords: false,
+      ),
+    );
+    _cachedSimpleDiff = isSimpleLineDiff(diff.changes);
+    return _cachedSimpleDiff;
+  }
+
+  @override
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    layoutController.removeListener(_onLayoutChanged);
+    if (_ownsLayout) layoutController.dispose();
     originalController.dispose();
     modifiedController.dispose();
+    super.dispose();
   }
 }
+
+/// 1:1: upstream `DiffEditorEditors._updateAriaLabel`.
+String _diffAriaLabel(String ariaLabel, bool verbose) {
+  if (verbose) return '$ariaLabel$diffAccessibilityNavigationTip';
+  return ariaLabel.replaceAll(diffAccessibilityNavigationTip, '');
+}
+
+/// Inner-editor options for a diff pane, mirroring upstream
+/// `DiffEditorEditors._adjustOptionsForLeftHandSide` /
+/// `_adjustOptionsForRightHandSide` / `_adjustOptionsForSubEditor`.
+MonacoEditorOptions _diffControllerOptions(
+  MonacoEditorOptions base,
+  DiffEditorOptions diff, {
+  required bool originalSide,
+}) {
+  final MonacoWordWrap? wrap = switch (diff.diffWordWrap) {
+    DiffWordWrap.off => MonacoWordWrap.off,
+    DiffWordWrap.on => MonacoWordWrap.on,
+    DiffWordWrap.inherit => null,
+  };
+  final String aria = _diffAriaLabel(
+    originalSide
+        ? (diff.originalAriaLabel ?? base.ariaLabel)
+        : (diff.modifiedAriaLabel ?? base.ariaLabel),
+    diff.accessibilityVerbose,
+  );
+  return base.copyWith(
+    // Original: `!originalEditable`; modified: the editor options' readOnly.
+    readOnly: originalSide ? !diff.originalEditable : base.readOnly,
+    // `wordWrapOverride1 = diffWordWrap`; `inherit` keeps the editor value.
+    wordWrap: wrap ?? base.wordWrap,
+    // `_adjustOptionsForSubEditor`: folding disabled, minimap disabled,
+    // `codeLens = diffCodeLens`, sticky scroll disabled while unchanged
+    // regions are hidden.
+    folding: false,
+    minimap: false,
+    codeLens: diff.diffCodeLens,
+    stickyScroll: diff.hideUnchangedRegions.enabled ? false : base.stickyScroll,
+    ariaLabel: aria,
+  );
+}
+
+List<String> _splitDiffLines(String text) =>
+    text.replaceAll('\r\n', '\n').replaceAll('\r', '\n').split('\n');
 
 class MonacoMultiFileDiffEditor {
   MonacoMultiFileDiffEditor(this.editors);
@@ -467,10 +721,14 @@ class MonacoEditorAPI {
     required MonacoModel original,
     required MonacoModel modified,
     MonacoEditorOptions? options,
+    DiffEditorOptions? diffOptions,
+    DiffEditorLayoutController? layoutController,
   }) => _monaco.createDiffEditor(
     original: original,
     modified: modified,
     options: options,
+    diffOptions: diffOptions,
+    layoutController: layoutController,
   );
 
   MonacoTheme defineTheme({
@@ -868,22 +1126,30 @@ class Monaco {
     required MonacoModel original,
     required MonacoModel modified,
     MonacoEditorOptions? options,
+    DiffEditorOptions? diffOptions,
+    DiffEditorLayoutController? layoutController,
   }) {
+    final MonacoEditorOptions editorOptions =
+        options ?? MonacoEditorOptions.defaults;
+    final DiffEditorOptions diff = diffOptions ?? DiffEditorOptions();
     final MonacoEditorController originalController = createEditor(
       model: original.document,
       languageId: original.languageId,
-      options: options,
+      options: _diffControllerOptions(editorOptions, diff, originalSide: true),
     );
     final MonacoEditorController modifiedController = createEditor(
       model: modified.document,
       languageId: modified.languageId,
-      options: options,
+      options: _diffControllerOptions(editorOptions, diff, originalSide: false),
     );
     final MonacoDiffEditor editor = MonacoDiffEditor(
       original: original,
       modified: modified,
       originalController: originalController,
       modifiedController: modifiedController,
+      options: editorOptions,
+      diffOptions: diff,
+      layoutController: layoutController,
     );
     _diffEditors.add(editor);
     onDidCreateDiffEditor.emit(editor);
@@ -897,6 +1163,7 @@ class Monaco {
     required List<MonacoModel> originalModels,
     required List<MonacoModel> modifiedModels,
     MonacoEditorOptions? options,
+    DiffEditorOptions? diffOptions,
   }) {
     final int count = originalModels.length < modifiedModels.length
         ? originalModels.length
@@ -907,6 +1174,7 @@ class Monaco {
           original: originalModels[i],
           modified: modifiedModels[i],
           options: options,
+          diffOptions: diffOptions,
         ),
     ]);
   }

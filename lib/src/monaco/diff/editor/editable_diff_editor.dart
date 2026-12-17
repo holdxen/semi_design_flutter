@@ -162,6 +162,22 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
   /// Fractional vertical drag distance accumulated on a reveal strip.
   double _dragLineAccum = 0;
 
+  /// Focusable compact-disclosure targets, keyed by side + region id, so the
+  /// disclosure keeps focus across the collapse/expand rebuild.
+  final Map<String, FocusNode> _bandFocusNodes = <String, FocusNode>{};
+  final Map<String, FocusNode> _breadcrumbFocusNodes = <String, FocusNode>{};
+
+  FocusNode _bandFocusNode(String side, int id) => _bandFocusNodes.putIfAbsent(
+    '$side:$id',
+    () => FocusNode(debugLabel: 'EditableDiffBand-$side-$id'),
+  );
+
+  FocusNode _breadcrumbFocusNode(String side, int id, int index) =>
+      _breadcrumbFocusNodes.putIfAbsent(
+        '$side:$id:$index',
+        () => FocusNode(debugLabel: 'EditableDiffBreadcrumb-$side-$id-$index'),
+      );
+
   /// Controller that received the most recent accept/revert edit, so the
   /// toolbar undo/redo acts on the side the user just changed.
   MonacoEditorController? _lastAppliedController;
@@ -297,6 +313,12 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
     if (_ownsScroll) _scroll.dispose();
     _originalViewZones.dispose();
     _modifiedViewZones.dispose();
+    for (final FocusNode node in _bandFocusNodes.values) {
+      node.dispose();
+    }
+    for (final FocusNode node in _breadcrumbFocusNodes.values) {
+      node.dispose();
+    }
     _breadcrumbToken?.cancel();
     _breadcrumbToken = null;
     _loadedBreadcrumbs?.dispose();
@@ -904,13 +926,89 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
         ? const <DiffBreadcrumbItem>[]
         : source.getBreadcrumbItems(region.modifiedHiddenRange);
     final double stripHeight = math.max(4, _lineHeight() / 3);
+    // Upstream compact disclosure variant (`variant: 'compact'`, exposed as
+    // [EditableDiffEditor.persistentCollapseControl]): the centre is a
+    // focusable disclosure button (`role=button`, `aria-expanded`) and the
+    // breadcrumbs are focusable buttons.
+    final bool disclosure = widget.persistentCollapseControl;
+    final String visibleLabel = persistent
+        ? 'Collapse unchanged lines'
+        : '${region.remainingHiddenCount} hidden lines';
+    final String semanticLabel = disclosure
+        ? (persistent
+              ? 'Collapse unchanged lines'
+              : 'Show ${region.remainingHiddenCount} hidden lines')
+        : visibleLabel;
+    final FocusNode? disclosureFocus = disclosure
+        ? _bandFocusNode(side, id)
+        : null;
 
-    void activate() {
+    void activate({bool fromKeyboard = false}) {
+      if (!fromKeyboard && disclosure && disclosureFocus != null) {
+        disclosureFocus.requestFocus();
+      }
       if (persistent) {
         _collapseRegion(id);
       } else {
         _expandRegion(id);
       }
+    }
+
+    KeyEventResult handleDisclosureKey(FocusNode node, KeyEvent event) {
+      if (event is! KeyDownEvent) return KeyEventResult.ignored;
+      final LogicalKeyboardKey key = event.logicalKey;
+      if (key != LogicalKeyboardKey.enter &&
+          key != LogicalKeyboardKey.numpadEnter &&
+          key != LogicalKeyboardKey.space) {
+        return KeyEventResult.ignored;
+      }
+      final bool hadFocus = disclosureFocus?.hasFocus ?? false;
+      activate(fromKeyboard: true);
+      if (hadFocus) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) disclosureFocus?.requestFocus();
+        });
+      }
+      return KeyEventResult.handled;
+    }
+
+    Widget labelControl = Text(
+      visibleLabel,
+      style: labelStyle,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+    if (disclosure) {
+      labelControl = Focus(
+        key: ValueKey<String>('editable-diff-unchanged-disclosure-$side'),
+        focusNode: disclosureFocus,
+        onKeyEvent: handleDisclosureKey,
+        child: Semantics(
+          button: true,
+          expanded: persistent,
+          label: semanticLabel,
+          excludeSemantics: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onDoubleTap: activate,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              child: labelControl,
+            ),
+          ),
+        ),
+      );
+    } else {
+      labelControl = Semantics(
+        button: true,
+        label: semanticLabel,
+        excludeSemantics: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onDoubleTap: activate,
+          child: labelControl,
+        ),
+      );
     }
 
     return GestureDetector(
@@ -944,20 +1042,7 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: <Widget>[
-                  Flexible(
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onDoubleTap: activate,
-                      child: Text(
-                        persistent
-                            ? 'Collapse unchanged lines'
-                            : '${region.remainingHiddenCount} hidden lines',
-                        style: labelStyle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ),
+                  Flexible(child: labelControl),
                   if (items.isNotEmpty) ...<Widget>[
                     const SizedBox(width: 6),
                     Text('|', style: labelStyle),
@@ -978,6 +1063,7 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
                                 keyLine: keyLine,
                                 labelStyle: labelStyle,
                                 originalSide: originalSide,
+                                focusable: disclosure,
                               ),
                               if (i != items.length - 1)
                                 Padding(
@@ -1077,6 +1163,7 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
     required int keyLine,
     required TextStyle labelStyle,
     required bool originalSide,
+    bool focusable = false,
   }) {
     final double iconSize = (labelStyle.fontSize ?? 11) + 2;
     final Widget? icon = buildDiffBreadcrumbKindIcon(
@@ -1087,7 +1174,7 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
       size: iconSize,
       color: labelStyle.color,
     );
-    return GestureDetector(
+    final Widget tappable = GestureDetector(
       key: ValueKey<String>('editable-diff-breadcrumb-$side-$keyLine-$index'),
       behavior: HitTestBehavior.opaque,
       onTap: () => _revealBreadcrumb(region, item, originalSide: originalSide),
@@ -1105,6 +1192,26 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
           ),
         ),
       ),
+    );
+    if (!focusable) return tappable;
+    // Upstream compact variant: breadcrumb items are focusable buttons
+    // (`tabIndex=0`, `role=button`, `aria-label="Go to {name}"`) activated by
+    // Enter/Space.
+    final FocusNode node = _breadcrumbFocusNode(side, region.id, index);
+    return Focus(
+      focusNode: node,
+      onKeyEvent: (FocusNode focusNode, KeyEvent event) {
+        if (event is! KeyDownEvent) return KeyEventResult.ignored;
+        final LogicalKeyboardKey key = event.logicalKey;
+        if (key == LogicalKeyboardKey.enter ||
+            key == LogicalKeyboardKey.numpadEnter ||
+            key == LogicalKeyboardKey.space) {
+          _revealBreadcrumb(region, item, originalSide: originalSide);
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: tappable,
     );
   }
 

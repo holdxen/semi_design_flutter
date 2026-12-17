@@ -17,8 +17,7 @@ import '../lsp/support/fake_lsp_server.dart';
 const String runtimeWorkspaceRoot = '/workspace/project';
 
 /// Document URIs derived from [runtimeWorkspaceRoot] + `documentName`.
-const String settingsJsonUri =
-    'file:///workspace/project/settings.json';
+const String settingsJsonUri = 'file:///workspace/project/settings.json';
 const String otherJsonUri = 'file:///workspace/project/other.json';
 const String oneDartUri = 'file:///workspace/project/one.dart';
 const String twoDartUri = 'file:///workspace/project/two.dart';
@@ -101,9 +100,7 @@ Map<String, Object?> _textEdit(
 
 /// Registers one canned response for every feature the fixture advertises.
 void registerRuntimeLspHandlers(FakeLspServer server) {
-  server.registerRequestHandler('textDocument/hover', (
-    JsonRpcRequest request,
-  ) {
+  server.registerRequestHandler('textDocument/hover', (JsonRpcRequest request) {
     return <String, Object?>{
       'contents': <String, Object?>{
         'kind': 'markdown',
@@ -173,7 +170,7 @@ void registerRuntimeLspHandlers(FakeLspServer server) {
     JsonRpcRequest request,
   ) {
     // Rewrites the whole second line of `dartSource`.
-    return <Object?>[_textEdit(1, 0, 1, 15, '  print("bye");')];
+    return <Object?>[_textEdit(1, 0, 1, 14, '  print("bye");')];
   });
   server.registerRequestHandler('textDocument/selectionRange', (
     JsonRpcRequest request,

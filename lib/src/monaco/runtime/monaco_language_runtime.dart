@@ -325,31 +325,23 @@ class MonacoLanguageRuntime {
       );
     }
     if (_byModel.containsKey(controller.model)) {
-      throw StateError(
-        'Document model is already attached to this runtime.',
-      );
+      throw StateError('Document model is already attached to this runtime.');
     }
-    final String? resolvedName =
-        documentName ?? _documentNameFor(controller);
-    final String resolvedUri = _resolveUri(
-      controller.model,
-      resolvedName,
-      uri,
-    );
+    final String? resolvedName = documentName ?? _documentNameFor(controller);
+    final String resolvedUri = _resolveUri(controller.model, resolvedName, uri);
     final String uriKey = resolvedUri.toLowerCase();
     if (_byUriKey.containsKey(uriKey)) {
       throw StateError(
         'URI "$resolvedUri" is already tracked by this runtime.',
       );
     }
-    final MonacoLanguageRuntimeBinding binding =
-        MonacoLanguageRuntimeBinding._(
-          runtime: this,
-          controller: controller,
-          model: controller.model,
-          uri: resolvedUri,
-          documentName: resolvedName,
-        );
+    final MonacoLanguageRuntimeBinding binding = MonacoLanguageRuntimeBinding._(
+      runtime: this,
+      controller: controller,
+      model: controller.model,
+      uri: resolvedUri,
+      documentName: resolvedName,
+    );
     void listener(MonacoEditorChange change) {
       if (change.language) _handleLanguageChange(binding);
     }
@@ -525,8 +517,9 @@ class MonacoLanguageRuntime {
         in List<MonacoLanguageRuntimeBinding>.of(_byController.values)) {
       _detachBinding(binding);
     }
-    final List<MonacoLspClientHandle> handles =
-        List<MonacoLspClientHandle>.of(_lspHandles);
+    final List<MonacoLspClientHandle> handles = List<MonacoLspClientHandle>.of(
+      _lspHandles,
+    );
     _lspHandles.clear();
     for (final MonacoLspClientHandle handle in handles) {
       await handle.dispose();
@@ -556,7 +549,11 @@ class MonacoLanguageRuntime {
     return base;
   }
 
-  String _resolveUri(Document model, String? documentName, String? explicitUri) {
+  String _resolveUri(
+    Document model,
+    String? documentName,
+    String? explicitUri,
+  ) {
     final String? fixed = explicitUri?.trim();
     if (fixed != null && fixed.isNotEmpty) return fixed;
     final String? fromResolver = options.uriResolver?.call(model, documentName);
@@ -612,8 +609,9 @@ class MonacoLanguageRuntime {
 
   void _syncLspTracking(MonacoLanguageRuntimeBinding binding) {
     final String languageId = binding.controller.languageId;
-    for (final MonacoLspClientHandle handle
-        in List<MonacoLspClientHandle>.of(_lspHandles)) {
+    for (final MonacoLspClientHandle handle in List<MonacoLspClientHandle>.of(
+      _lspHandles,
+    )) {
       final bool shouldTrack = handle.tracksLanguage(languageId);
       final bool tracked = handle.hasDocument(binding.uri);
       if (shouldTrack && !tracked) {
@@ -637,8 +635,9 @@ class MonacoLanguageRuntime {
     binding._boundJsonMode = null;
     handle?.dispose();
     _languages[binding.model] = '';
-    for (final MonacoLspClientHandle lsp
-        in List<MonacoLspClientHandle>.of(_lspHandles)) {
+    for (final MonacoLspClientHandle lsp in List<MonacoLspClientHandle>.of(
+      _lspHandles,
+    )) {
       if (lsp.hasDocument(binding.uri)) lsp.untrack(binding.uri);
     }
     _byController.remove(binding.controller);
@@ -694,8 +693,9 @@ class MonacoLanguageRuntime {
       client: client,
       features: features,
       binding: binding,
-      languageIds:
-          languageIds == null ? null : Set<String>.unmodifiable(languageIds),
+      languageIds: languageIds == null
+          ? null
+          : Set<String>.unmodifiable(languageIds),
       ownsClient: ownsClient,
     );
     _lspHandles.add(handle);

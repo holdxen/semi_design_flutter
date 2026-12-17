@@ -554,6 +554,18 @@ void main() {
     registration();
     await _settleCodeLenses(tester);
     await tester.pump();
+    // Upstream `_onModelChange`: when the last provider disappears the cached
+    // lenses are still rendered (as plain text, command ids stripped by
+    // `CodeLensCache.put`) and expire 30 seconds later.
+    expect(find.text('1 reference'), findsOneWidget);
+    expect(find.byType(EditorViewZoneSlot), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('monaco-code-lens-0')),
+      findsNothing,
+      reason: 'a cached lens has no command id and must not be clickable',
+    );
+    await tester.pump(CodeLensCache.noProviderExpiry);
+    await tester.pump();
     expect(find.text('1 reference'), findsNothing);
     expect(find.byType(EditorViewZoneSlot), findsNothing);
   });

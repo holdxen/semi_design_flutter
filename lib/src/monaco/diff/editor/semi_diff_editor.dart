@@ -56,7 +56,7 @@
 
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart' show PointerEvent;
+import 'package:flutter/gestures.dart' show GestureBinding, PointerEvent;
 import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
@@ -84,16 +84,6 @@ export 'diff_breadcrumbs.dart';
 export 'diff_breadcrumb_icons.dart';
 export 'diff_accessible_viewer.dart';
 export 'diff_editor_options.dart';
-
-/// Navigation tip appended to the diff editor's semantic labels when
-/// `diffEditor.accessibilityVerbose` is on.
-///
-/// 1:1: upstream `DiffEditorEditors._updateAriaLabel` appends
-/// `' use {0} to open the accessibility help.'` with the keybinding of
-/// `editor.action.accessibilityHelp` (default Alt+F1). The port does not bind
-/// an accessibility-help action yet, so the literal default key label is used.
-const String diffAccessibilityNavigationTip =
-    ' use Alt+F1 to open the accessibility help.';
 
 /// A side-by-side diff editor.
 class SemiDiffEditor extends StatefulWidget {
@@ -408,8 +398,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         _windowResizeEventCount = 0;
       }
       _resizeStartWidth ??= _resizeLastWidth;
-      _resizeWasPointerDriven =
-          _resizeWasPointerDriven || _resizePointerDown;
+      _resizeWasPointerDriven = _resizeWasPointerDriven || _resizePointerDown;
       _lastWidthChangeStamp = now;
       if (_resizeStartWidth != null &&
           (_resizeWasPointerDriven || _windowResizeEventCount > 1)) {
@@ -423,14 +412,6 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       notify: false,
     );
   }
-
-  /// The layout-relevant subset of the widget's options.
-  DiffEditorOptions get _layoutOptions => DiffEditorOptions(
-    renderSideBySide: widget.renderSideBySide,
-    useInlineViewWhenSpaceIsLimited: widget.useInlineViewWhenSpaceIsLimited,
-    renderSideBySideInlineBreakpoint: widget.renderSideBySideInlineBreakpoint,
-    compactMode: widget.compactMode,
-  );
 
   void _attachLayout(DiffEditorLayoutController controller) {
     _layout = controller;
@@ -485,7 +466,9 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         oldWidget.hideUnchangedRegions != widget.hideUnchangedRegions ||
         oldWidget.contextLineCount != widget.contextLineCount ||
         oldWidget.minimumLineCount != widget.minimumLineCount ||
-        oldWidget.persistentCollapseControl != widget.persistentCollapseControl;
+        oldWidget.persistentCollapseControl !=
+            widget.persistentCollapseControl ||
+        oldWidget.compactMode != widget.compactMode;
     final bool themeChanged =
         oldWidget.theme != widget.theme ||
         oldWidget.diffTheme != widget.diffTheme;
@@ -494,7 +477,10 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         oldWidget.renderSideBySideInlineBreakpoint !=
             widget.renderSideBySideInlineBreakpoint ||
         oldWidget.useInlineViewWhenSpaceIsLimited !=
-            widget.useInlineViewWhenSpaceIsLimited;
+            widget.useInlineViewWhenSpaceIsLimited ||
+        oldWidget.compactMode != widget.compactMode;
+    final bool hideOriginalLineNumbersChanged =
+        oldWidget.hideOriginalLineNumbers != widget.hideOriginalLineNumbers;
     final bool breadcrumbInputChanged =
         oldWidget.symbolProvider != widget.symbolProvider ||
         oldWidget.symbolService != widget.symbolService ||
@@ -507,18 +493,40 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       _scroll;
     }
 
+    if (!identical(oldWidget.layoutController, widget.layoutController)) {
+      _detachLayout();
+      _ownsLayout = widget.layoutController == null;
+      _attachLayout(widget.layoutController ?? DiffEditorLayoutController());
+      _layout.setSimpleDiff(isSimpleLineDiff(_model.changes), notify: false);
+      _finishSmoothResize();
+      _resizeLastWidth = null;
+    } else {
+      _layout.configureLayout(
+        renderSideBySide: widget.renderSideBySide,
+        useInlineViewWhenSpaceIsLimited: widget.useInlineViewWhenSpaceIsLimited,
+        renderSideBySideInlineBreakpoint:
+            widget.renderSideBySideInlineBreakpoint,
+        compactMode: widget.compactMode,
+        notify: false,
+      );
+    }
+
     if (textChanged || algorithmChanged) {
       if (styleChanged) _measure();
       _rebuild();
-    } else if (styleChanged || themeChanged) {
+    } else if (styleChanged ||
+        themeChanged ||
+        collapseChanged ||
+        modeChanged ||
+        hideOriginalLineNumbersChanged) {
       if (styleChanged || themeChanged) _measure();
-      if (themeChanged || collapseChanged || modeChanged) {
-        if (collapseChanged || modeChanged) _clearCollapseState();
+      if (collapseChanged || modeChanged) _clearCollapseState();
+      if (themeChanged ||
+          collapseChanged ||
+          modeChanged ||
+          hideOriginalLineNumbersChanged) {
         _applyRender();
       }
-    } else if (collapseChanged || themeChanged || modeChanged) {
-      if (collapseChanged || modeChanged) _clearCollapseState();
-      _applyRender();
     }
 
     if (breadcrumbInputChanged) _resolveBreadcrumbs();
@@ -526,6 +534,11 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    GestureBinding.instance.pointerRouter.removeGlobalRoute(
+      _onGlobalPointerEvent,
+    );
+    _detachLayout();
     _focusNode.dispose();
     _originalDocument?.dispose();
     _modifiedDocument?.dispose();
@@ -604,6 +617,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       expanded: _expanded,
       revealed: _revealed,
       persistentCollapseControl: widget.persistentCollapseControl,
+      compactMode: widget.compactMode,
     );
     _sideRender = side;
     _originalDocument = Document.create(side.originalText.join('\n'));
@@ -617,9 +631,15 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       expanded: _expanded,
       revealed: _revealed,
       persistentCollapseControl: widget.persistentCollapseControl,
+      compactMode: widget.compactMode,
+      hideOriginalLineNumbers:
+          widget.hideOriginalLineNumbers || widget.compactMode,
     );
     _unifiedRender = unified;
     _unifiedDocument = Document.create(unified.text.join('\n'));
+    // Compact mode only forces inline for a simple diff (upstream
+    // `shouldRenderInlineViewInSmartMode` / `isSimpleDiff`).
+    _layout.setSimpleDiff(isSimpleLineDiff(_model.changes), notify: false);
   }
 
   /// 1:1: the model normalises every line ending to `\n`.
@@ -819,19 +839,6 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   // ---------------------------------------------------------------------------
   // Read-only navigation + accessible diff viewer
   // ---------------------------------------------------------------------------
-
-  /// 1:1 with `DiffEditorOptions.renderSideBySide` /
-  /// `couldShowInlineViewBecauseOfSize`: the side-by-side layout is used only
-  /// when [SemiDiffEditor.renderSideBySide] is on and either width-based inline
-  /// is off or the width is above the breakpoint.
-  bool _isSideBySideForWidth(double width) {
-    if (!widget.renderSideBySide) return false;
-    if (widget.useInlineViewWhenSpaceIsLimited &&
-        width <= widget.renderSideBySideInlineBreakpoint) {
-      return false;
-    }
-    return true;
-  }
 
   List<DiffRow> get _currentRows => _lastSideBySide
       ? (_sideRender?.rows ?? const <DiffRow>[])
@@ -1290,6 +1297,8 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
             showLineNumbers: widget.showLineNumbers,
             showIndentGuides: widget.showIndentGuides,
             showScrollbars: widget.showScrollbars,
+            renderIndicators: widget.renderIndicators,
+            persistentCollapseControl: widget.persistentCollapseControl,
             highlighter: widget.originalHighlighter,
           ),
         ),
@@ -1323,6 +1332,8 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
             showLineNumbers: widget.showLineNumbers,
             showIndentGuides: widget.showIndentGuides,
             showScrollbars: widget.showScrollbars,
+            renderIndicators: widget.renderIndicators,
+            persistentCollapseControl: widget.persistentCollapseControl,
             highlighter: widget.modifiedHighlighter,
           ),
         ),
@@ -1386,6 +1397,8 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
             showLineNumbers: widget.showLineNumbers,
             showIndentGuides: widget.showIndentGuides,
             showScrollbars: widget.showScrollbars,
+            renderIndicators: widget.renderIndicators,
+            persistentCollapseControl: widget.persistentCollapseControl,
             highlighter:
                 widget.modifiedHighlighter ?? widget.originalHighlighter,
           ),
@@ -1411,13 +1424,17 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     final SemiDiffTheme diffTheme = _diffTheme;
     final double gutterWidth = _gutterWidth();
     final double rulerWidth = widget.showOverviewRuler ? _overviewWidth : 0;
+    final String baseLabel =
+        widget.semanticLabel ??
+        'Diff, ${widget.languageId}, '
+            '${_model.originalSource.length} lines to '
+            '${_model.modifiedSource.length} lines';
+    final String semanticLabel = widget.accessibilityVerbose
+        ? '$baseLabel$diffAccessibilityNavigationTip'
+        : baseLabel;
 
     return Semantics(
-      label:
-          widget.semanticLabel ??
-          'Diff, ${widget.languageId}, '
-              '${_model.originalSource.length} lines to '
-              '${_model.modifiedSource.length} lines',
+      label: semanticLabel,
       child: Focus(
         focusNode: _focusNode,
         onKeyEvent: _handleKeyEvent,
@@ -1443,9 +1460,12 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
                         Expanded(
                           child: LayoutBuilder(
                             builder: (BuildContext context, BoxConstraints c) {
-                              final bool sideBySide = _isSideBySideForWidth(
-                                c.maxWidth,
-                              );
+                              // 1:1: report the measured width to the layout
+                              // controller; the effective mode comes from
+                              // `renderSideBySide` (width fallback, compact
+                              // mode, temporary inline memory).
+                              _recordWidth(c.maxWidth);
+                              final bool sideBySide = _layout.renderSideBySide;
                               _lastSideBySide = sideBySide;
                               return sideBySide
                                   ? _buildSideBySide(

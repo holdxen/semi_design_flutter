@@ -90,12 +90,10 @@ class MonacoLanguageServiceSet {
        documentSymbols = documentSymbols ?? DocumentSymbolService(),
        foldingRanges = foldingRanges ?? FoldingRangeService(),
        formatting = formatting ?? DocumentFormattingService(),
-       rangeFormatting =
-           rangeFormatting ?? DocumentRangeFormattingService(),
+       rangeFormatting = rangeFormatting ?? DocumentRangeFormattingService(),
        codeActions = codeActions ?? CodeActionService(),
        signatureHelp = signatureHelp ?? SignatureHelpService(),
-       documentHighlight =
-           documentHighlight ?? DocumentHighlightService(),
+       documentHighlight = documentHighlight ?? DocumentHighlightService(),
        selectionRange = selectionRange ?? SelectionRangeService(),
        documentLinks = documentLinks ?? DocumentLinkService(),
        onTypeFormatting = onTypeFormatting ?? OnTypeFormattingService(),

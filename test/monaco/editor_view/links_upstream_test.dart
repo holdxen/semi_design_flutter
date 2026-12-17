@@ -156,7 +156,8 @@ Future<void> _ctrlClick(
 
 void main() {
   testWidgets(
-    'links are underlined and hover highlights the hovered link only',
+    'links are underlined; the active highlight is gated on Ctrl/Cmd while '
+    'the hover message shows on plain hover',
     (WidgetTester tester) async {
       final DocumentLinkService service = DocumentLinkService();
       service.registry.register(
@@ -193,17 +194,27 @@ void main() {
         ),
       );
       await tester.pump();
-      // Exactly one inline highlight, spanning the hovered link's range.
-      final List<EditorDecoration> active = _linkHighlightDecorations(tester);
-      expect(active, hasLength(1));
-      expect(active.single.range, Range(1, 2, 1, 4));
+      // Plain hover: the hover message is shown (upstream `getHoverMessage`),
+      // but `detected-link-active` is not applied without the trigger
+      // modifier (`LinkDetector.isEnabled`).
+      expect(_linkHighlightDecorations(tester), isEmpty);
       expect(
         find.byKey(const ValueKey<String>('monaco-link-tooltip')),
         findsOneWidget,
       );
       expect(find.text('Open example'), findsOneWidget);
+      expect(find.text('(ctrl + click)'), findsOneWidget);
 
-      // Moving to the second link moves the highlight and drops the tooltip.
+      // Pressing Ctrl while hovering activates the link (`ClickLinkGesture`
+      // `onMouseMoveOrRelevantKeyDown` -> active decoration).
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      final List<EditorDecoration> active = _linkHighlightDecorations(tester);
+      expect(active, hasLength(1));
+      expect(active.single.range, Range(1, 2, 1, 4));
+
+      // Moving to the second link (no provider tooltip) moves the highlight;
+      // the hover message falls back to "Follow link".
       await tester.sendEventToBinding(
         pointer.hover(
           origin +
@@ -212,15 +223,23 @@ void main() {
       );
       await tester.pump();
       expect(_linkHighlightDecorations(tester).single.range, Range(1, 7, 1, 9));
+      expect(find.text('Follow link'), findsOneWidget);
+
+      // Releasing Ctrl removes the active decoration, keeping the hover
+      // message.
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      expect(_linkHighlightDecorations(tester), isEmpty);
+      expect(find.text('Follow link'), findsOneWidget);
+
+      // Leaving the text clears the hover message.
+      await tester.sendEventToBinding(pointer.hover(const Offset(1, 500)));
+      await tester.pump();
+      expect(_linkHighlightDecorations(tester), isEmpty);
       expect(
         find.byKey(const ValueKey<String>('monaco-link-tooltip')),
         findsNothing,
       );
-
-      // Leaving the text clears the highlight.
-      await tester.sendEventToBinding(pointer.hover(const Offset(1, 500)));
-      await tester.pump();
-      expect(_linkHighlightDecorations(tester), isEmpty);
     },
   );
 

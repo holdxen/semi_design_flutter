@@ -20,11 +20,17 @@ class SignatureInformation {
     required this.label,
     this.documentation,
     this.parameters = const <ParameterInformation>[],
+    this.activeParameter,
   });
 
   final String label;
   final String? documentation;
   final List<ParameterInformation> parameters;
+
+  /// Upstream `SignatureInformation.activeParameter` (optional): lets a
+  /// provider pick the active parameter per overload. When null, the
+  /// top-level [SignatureHelp.activeParameter] applies.
+  final int? activeParameter;
 }
 
 class SignatureHelp {
@@ -37,6 +43,23 @@ class SignatureHelp {
   final List<SignatureInformation> signatures;
   final int activeSignature;
   final int activeParameter;
+
+  /// The signature selected by [activeSignature], or null when empty.
+  SignatureInformation? get activeSignatureInfo {
+    if (signatures.isEmpty) return null;
+    return signatures[activeSignature.clamp(0, signatures.length - 1)];
+  }
+
+  /// Effective active parameter: the selected signature's own
+  /// `activeParameter` when set, otherwise [activeParameter]; clamped to the
+  /// signature's parameter range so a provider can never index out of bounds.
+  int get effectiveActiveParameter {
+    final SignatureInformation? signature = activeSignatureInfo;
+    if (signature == null) return 0;
+    final int value = signature.activeParameter ?? activeParameter;
+    if (signature.parameters.isEmpty) return value < 0 ? 0 : value;
+    return value.clamp(0, signature.parameters.length - 1);
+  }
 }
 
 /// Upstream `SignatureHelpTriggerKind` (`languages.ts`).

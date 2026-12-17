@@ -61,6 +61,7 @@ enum EditorKey {
   f3,
   f7,
   f8,
+  space,
 }
 
 /// Supported desktop platforms for default keybindings.

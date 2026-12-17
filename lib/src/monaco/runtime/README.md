@@ -1,0 +1,105 @@
+# Monaco language runtime (`lib/src/monaco/runtime/`)
+
+Wires the existing language feature services to built-in JSON/JSONC modes and
+LSP clients, and attaches them to one or more `MonacoEditorController`s.
+Nothing in `controller/`, `editor_view/`, `language/`, `languages/`, `lsp/` was
+modified; the runtime is additive.
+
+## Public API
+
+| Symbol | Purpose |
+| --- | --- |
+| `MonacoLanguageRuntime` | Owns `MonacoLanguageServiceSet`, JSON/JSONC modes, LSP clients, URI/doc tracking and diagnostics bindings. |
+| `MonacoLanguageRuntimeOptions` | `workspaceRoot`, `schemas`, `enableJson`, `enableJsonc`, `bindJsonDiagnostics`, `jsonDiagnosticsDebounce`, `jsonDiagnostics`/`jsoncDiagnostics`, `jsonFormatting`/`jsoncFormatting`, marker owners, priorities, optional `uriResolver`. |
+| `MonacoLspServerConfig` | Declarative LSP server: `id`, `createTransport`, optional `languageIds`, `rootUri`, `initializationOptions`, `restartPolicy`, `featureOptions`, callbacks/logger. |
+| `MonacoLanguageServiceSet` | All existing feature services + shared `MarkerService`; `toLspServiceSet()` feeds `LspLanguageFeatureBinding`. |
+| `MonacoLspClientHandle` | One attached server: `client`, `features`, `binding`, `track/untrack/setLanguageId`, `start/restart/shutdown/dispose`, `trackedUris`. |
+| `MonacoLanguageRuntimeBinding` | Per-controller handle: `uri`, `jsonMode`, `jsonDiagnostics`, `initialJsonValidation`, `validateJsonNow()`, `isLspTracked`, `detach()`. |
+| `attachTo(controller, ...)` | Top-level one-liner: creates a runtime (adopting the controller's existing `MarkerService`, or installing the runtime's), attaches the controller, optionally registers `lspServers`. Call `binding.startLsp()` to start them. |
+
+## Wiring a controller
+
+Preferred (formatting commands wired):
+
+```dart
+final runtime = MonacoLanguageRuntime(
+  options: const MonacoLanguageRuntimeOptions(
+    workspaceRoot: '/repo',
+    schemas: [...],
+  ),
+  lspServers: [MonacoLspServerConfig(id: 'dart', createTransport: ...)],
+);
+final controller = runtime.createController(
+  text: '{"a": 1}',
+  languageId: 'json',
+  documentName: 'settings.json',
+);
+await runtime.startLsp();
+```
+
+Existing controller (formatting needs the runtime services at construction):
+
+```dart
+final services = MonacoLanguageServiceSet();
+final controller = MonacoEditorController(
+  text: '{"a": 1}',
+  languageId: 'json',
+  formattingService: services.formatting,
+  rangeFormattingService: services.rangeFormatting,
+  markerService: services.markerService,
+);
+final runtime = MonacoLanguageRuntime(
+  options: const MonacoLanguageRuntimeOptions(workspaceRoot: '/repo'),
+  services: services,
+);
+final binding = runtime.attachTo(controller, documentName: 'settings.json');
+```
+
+One line for an existing controller when only diagnostics/tracking/provider
+services are needed (no `formatDocument`/`formatSelection` wiring):
+
+```dart
+final binding = attachTo(
+  controller,
+  options: const MonacoLanguageRuntimeOptions(workspaceRoot: '/repo'),
+  lspServers: [MonacoLspServerConfig(id: 'dart', createTransport: ...)],
+);
+await binding.startLsp();
+```
+
+UI/SemiCodeEditor integration would either accept a `MonacoLanguageRuntime`,
+pass `runtime.services.formatting` / `rangeFormatting` / `markerService` into
+the controller it creates and call `runtime.attachTo(controller)`, or construct
+the controller through `runtime.createController(...)`. The root barrel
+(`lib/monaco_editor.dart`) does not yet export `runtime/runtime.dart` (outside
+this layer's write scope); add `export 'src/monaco/runtime/runtime.dart';` there
+when wiring the widget layer.
+
+## Behaviour
+
+* JSON/JSONC providers (`documentSymbols`, `foldingRanges`, `formatting`,
+  `rangeFormatting`, `selectionRange`, `documentColors`, `completion`, `hover`)
+  register at priority 0 (LSP at 100). They are enabled by default
+  (`enableJson`/`enableJsonc`).
+* Attached documents get JSON diagnostics under `builtin:json` /
+  `builtin:jsonc`: immediate validation on attach, debounced validation on
+  content changes, old owner cleared on language switch/detach/dispose.
+  Markers go to the runtime `MarkerService`; `createController` and
+  `attachTo` (when the controller has none) wire it into marker navigation.
+* LSP servers track attached documents automatically (`didOpen`/`didChange`/
+  `didClose`), optionally filtered by `languageIds`; language changes call
+  `setLanguageId` (close + reopen) or untrack/track across the filter. LSP
+  diagnostics land under `lsp:<id>` for runtime-created clients
+  (`addLspServer`); external clients passed to `attachLspClient` must be
+  constructed with `markerService: runtime.markerService`.
+* `runtime.dispose()` detaches controllers (sending `didClose` and clearing
+  markers), unregisters JSON/LSP providers, shuts down runtime-owned LSP
+  clients, and disposes the JSON modes. Controllers are not disposed.
+
+## Tests
+
+`test/monaco/runtime/runtime_json_test.dart` (JSON/JSONC end-to-end) and
+`test/monaco/runtime/runtime_lsp_test.dart` (fake in-memory LSP server:
+tracking, providers, commands, diagnostics, language switch, detach/dispose,
+reconnect, priority/fallback, external client), plus
+`runtime_test_support.dart` fixtures.

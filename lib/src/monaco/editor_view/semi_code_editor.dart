@@ -7,6 +7,7 @@
 //  * focusNode / scrollState are created and disposed only when omitted;
 //  * the syntax highlighter is always owned by the caller.
 import 'dart:async';
+import 'dart:convert' show jsonDecode;
 import 'dart:math' as math;
 import 'dart:ui' show FlutterView;
 
@@ -14,6 +15,7 @@ import 'package:flutter/gestures.dart' show PointerSignalEvent;
 import 'package:flutter/material.dart'
     show
         CircularProgressIndicator,
+        Icons,
         InkWell,
         InputBorder,
         InputDecoration,
@@ -22,7 +24,12 @@ import 'package:flutter/material.dart'
         Tooltip,
         UnderlineInputBorder;
 import 'package:flutter/services.dart'
-    show HardwareKeyboard, KeyDownEvent, KeyRepeatEvent, LogicalKeyboardKey;
+    show
+        HardwareKeyboard,
+        KeyDownEvent,
+        KeyRepeatEvent,
+        KeyUpEvent,
+        LogicalKeyboardKey;
 import 'package:flutter/semantics.dart' show SemanticsService;
 import 'package:flutter/widgets.dart';
 
@@ -163,6 +170,7 @@ class SemiCodeEditor extends StatefulWidget {
     this.onUnusualLineTerminatorsConfirm,
     this.onUnusualLineTerminatorsPrompt,
     this.onMoveFocus,
+    this.onAnnounce,
     this.extraKeybindings = const <KeybindingRule>[],
     this.decorations = const <EditorDecoration>[],
     this.collapsedRegions = const <FoldingRegion>[],
@@ -385,6 +393,12 @@ class SemiCodeEditor extends StatefulWidget {
   /// `FocusTraversalGroup` (`nextFocus`/`previousFocus`); returning false lets
   /// the event continue to Flutter's own traversal.
   final MonacoTabFocusMover? onMoveFocus;
+
+  /// Accessibility announcement hook. When set, controller announcements
+  /// (for example anchorSelect's "Anchor set at 2:3") are delivered here
+  /// instead of `SemanticsService.announce`. Headless callers can also listen
+  /// on [MonacoEditorController.addAnnouncementListener].
+  final ValueChanged<String>? onAnnounce;
 
   /// Extra keybinding rules merged with the platform defaults.
   final List<KeybindingRule> extraKeybindings;
@@ -779,6 +793,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _lastPrimary = _controller.primarySelection;
     _suggestBaseValue = _controller.value;
     _controller.addListener(_onControllerChanged);
+    _controller.addAnnouncementListener(_onControllerAnnouncement);
     // `contrib/message`: the view renders the inline message the controller
     // owns (`ReadOnlyMessageController` -> `MessageController`).
     _controller.messageController.addListener(_onMessageChanged);
@@ -990,6 +1005,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       (oldWidget.controller ?? _ownedController)?.removeListener(
         _onControllerChanged,
       );
+      (oldWidget.controller ?? _ownedController)?.removeAnnouncementListener(
+        _onControllerAnnouncement,
+      );
       (oldWidget.controller ?? _ownedController)?.messageController
           .removeListener(_onMessageChanged);
       (oldWidget.controller ?? _ownedController)?.messageController
@@ -1023,6 +1041,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         );
       }
       _controller.addListener(_onControllerChanged);
+      _controller.addAnnouncementListener(_onControllerAnnouncement);
       _controller.messageController.addListener(_onMessageChanged);
       _monaco.attachEditor(_controller);
       unawaited(_controller.refreshWordHighlights());
@@ -1383,6 +1402,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _codeLensZones.dispose();
     _mergedViewZones.dispose();
     _controller.removeListener(_onControllerChanged);
+    _controller.removeAnnouncementListener(_onControllerAnnouncement);
     _controller.messageController.removeListener(_onMessageChanged);
     // The word highlighter is a view contribution upstream: disposing the
     // editor drops its decorations even when the controller is host-owned.
@@ -1723,6 +1743,24 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     setState(() {});
   }
 
+  void _onControllerAnnouncement(String message) {
+    final ValueChanged<String>? handler = widget.onAnnounce;
+    if (handler != null) {
+      handler(message);
+      return;
+    }
+    if (!mounted) return;
+    // Upstream `aria.alert`; the view is the only place that knows the
+    // current text direction.
+    unawaited(
+      SemanticsService.sendAnnouncement(
+        View.of(context),
+        message,
+        Directionality.maybeOf(context) ?? TextDirection.ltr,
+      ),
+    );
+  }
+
   void _onControllerChanged(MonacoEditorChange change) {
     if (!mounted) return;
     // A prompt resolved outside the built-in dialog (a host confirmation
@@ -1731,6 +1769,33 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     if (_unusualPrompt != null &&
         _controller.unusualLineTerminatorsPrompt == null) {
       _closeUnusualLineTerminatorsPrompt(restoreFocus: true);
+    }
+    if (change.model) {
+      // `onDidChangeModel`: the projection and every model-bound overlay belong
+      // to the previous document. The controller already reset the anchor,
+      // cursor and sessions; the view rebuilds the ViewModel and re-schedules
+      // model-derived features (CodeLens, links) below via the content flag.
+      _pendingSequenceChord = null;
+      _findController?.dispose();
+      _findController = null;
+      _hideCodeLensPicker();
+      _hideCodeActionPicker();
+      _hideSymbolPicker();
+      _hideLocationPicker();
+      _hideSignatureHelp();
+      _hideSuggest();
+      _hideHover();
+      _closeContextMenu();
+      _lastSelections = _controller.selections;
+      _lastPrimary = _controller.primarySelection;
+      _suggestBaseValue = _controller.value;
+      _viewModel.dispose();
+      _rebuildViewModel();
+      _controller.attachMarkerService(_markerService);
+      _attachCursorHistoryScroll();
+      _clearCodeLenses();
+      _scheduleCodeLenses();
+      _scheduleDocumentLinks();
     }
     if (change.content && _colorPickerModel != null) {
       // Upstream hides the color picker hover when the model changes outside
@@ -1815,11 +1880,17 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       }
     } else if (change.selection && !change.content) {
       _hideSuggest();
-      // Upstream `ParameterHintsModel.onCursorChange`: while hints are
-      // triggered, keyboard cursor moves re-request with
-      // `ContentChange` (a mouse cursor change cancels instead; the port
-      // cannot distinguish the source here).
-      _scheduleSignatureHelpOnCursorChange();
+      // Upstream `ParameterHintsModel.onCursorChange`: keyboard cursor moves
+      // (`e.source !== 'mouse'`) re-request with `ContentChange` while hints
+      // are triggered; a mouse cursor change (`e.source === 'mouse'`) cancels
+      // the widget instead. The controller marks command/keyboard selection
+      // changes `userInitiated`; pointer selections go through
+      // `setSelections`, which emits without that flag.
+      if (change.userInitiated) {
+        _scheduleSignatureHelpOnCursorChange();
+      } else {
+        _hideSignatureHelp();
+      }
     }
     if (change.content && !_suppressInline) {
       if (!_consumeInlineGhostOnTyping()) {
@@ -3703,9 +3774,15 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         in _controller.commandMetadata) {
       add(descriptor);
     }
-    add(catalog.metadataFor(MonacoQuickAccessCommands.quickCommand));
-    if (mode == _QuickAccessMode.command) {
-      add(catalog.metadataFor(MonacoQuickAccessCommands.quickHelp));
+    // Editor-dispatched actions (palette, quick help, CodeLens picker, link
+    // open, parameter-hint commands). Quick help omits itself, matching the
+    // existing `?` provider behaviour.
+    for (final String id in MonacoQuickAccessCommands.uiActionIds) {
+      if (id == MonacoQuickAccessCommands.quickHelp &&
+          mode != _QuickAccessMode.command) {
+        continue;
+      }
+      add(catalog.metadataFor(id));
     }
     return MonacoCommandCatalog.availableCommands(
       all,
@@ -3776,6 +3853,20 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       _openQuickHelp();
       return;
     }
+    if (_runEditorUiAction(id)) {
+      _announceCommand(id);
+      _recentCommands
+        ..remove(id)
+        ..insert(0, id);
+      if (_recentCommands.length > _quickAccessHistoryLength) {
+        _recentCommands.removeRange(
+          _quickAccessHistoryLength,
+          _recentCommands.length,
+        );
+      }
+      _closeQuickAccess();
+      return;
+    }
     final bool ran = _controller.executeCommand(id);
     if (!ran) {
       // Upstream surfaces an error for a command that disappeared or is
@@ -3797,6 +3888,34 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       );
     }
     _closeQuickAccess();
+  }
+
+  /// Runs an action that belongs to the editor view rather than to the
+  /// controller (the controller has no provider registry or overlay state).
+  /// Returns whether [id] was one of those actions.
+  bool _runEditorUiAction(String id) {
+    switch (id) {
+      case MonacoQuickAccessCommands.showLensesInCurrentLine:
+        unawaited(_openCodeLensPicker());
+        return true;
+      case MonacoQuickAccessCommands.openLink:
+        _openLinkAtCaret();
+        return true;
+      case MonacoQuickAccessCommands.triggerParameterHints:
+        _invokeSignatureHelpExplicitly();
+        return true;
+      case MonacoQuickAccessCommands.closeParameterHints:
+        _hideSignatureHelp();
+        return true;
+      case MonacoQuickAccessCommands.showPrevParameterHint:
+        _cycleSignature(-1);
+        return true;
+      case MonacoQuickAccessCommands.showNextParameterHint:
+        _cycleSignature(1);
+        return true;
+      default:
+        return false;
+    }
   }
 
   KeyEventResult _handleQuickAccessKey(KeyEvent event) {
@@ -5675,6 +5794,30 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     });
   }
 
+  /// Upstream `ParameterHintsWidget.next`/`previous` and
+  /// `showNextParameterHint`/`showPrevParameterHint`: cycles the active
+  /// signature; moving past an edge cancels the widget when
+  /// `parameterHints.cycle` is off.
+  void _cycleSignature(int step) {
+    final SignatureHelp? help = _signatureHelp;
+    if (help == null || help.signatures.length <= 1) return;
+    int next = help.activeSignature + step;
+    if (next < 0 || next >= help.signatures.length) {
+      if (!_options.parameterHints.cycle) {
+        _hideSignatureHelp();
+        return;
+      }
+      next = (next + help.signatures.length) % help.signatures.length;
+    }
+    setState(() {
+      _signatureHelp = SignatureHelp(
+        signatures: help.signatures,
+        activeSignature: next,
+        activeParameter: help.activeParameter,
+      );
+    });
+  }
+
   InlineSpan _signatureLabelSpan(
     SignatureInformation signature,
     int activeParameter,
@@ -5718,14 +5861,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     if (help == null || position == null || help.signatures.isEmpty) {
       return const SizedBox.shrink();
     }
-    final SignatureInformation signature = help
-        .signatures[help.activeSignature.clamp(0, help.signatures.length - 1)];
+    final SignatureInformation signature = help.activeSignatureInfo!;
+    final int activeParameterIndex = help.effectiveActiveParameter;
     final ParameterInformation? activeParameter = signature.parameters.isEmpty
         ? null
-        : signature.parameters[help.activeParameter.clamp(
-            0,
-            signature.parameters.length - 1,
-          )];
+        : signature.parameters[activeParameterIndex];
     final int viewLine = _viewModel.modelToViewLine(
       position.lineNumber,
       position.column,
@@ -5742,8 +5882,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     return Positioned(
       left: left < 0 ? 0 : left,
       top: top < 0 ? 0 : top,
-      child: IgnorePointer(
-        child: Material(
+      child: Material(
           color: _widgetBackground,
           elevation: 3,
           child: Container(
@@ -5765,7 +5904,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                       child: Text.rich(
                         _signatureLabelSpan(
                           signature,
-                          help.activeParameter,
+                          activeParameterIndex,
                           fg,
                         ),
                         style: TextStyle(color: fg, fontSize: 12),
@@ -5782,6 +5921,25 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                           ),
                         ),
                       ),
+                    if (help.signatures.length > 1) ...<Widget>[
+                      const SizedBox(width: 6),
+                      _signatureHintButton(
+                        key: const ValueKey<String>(
+                          'monaco-signature-help-prev',
+                        ),
+                        icon: Icons.keyboard_arrow_up,
+                        tooltip: 'Previous signature (Up)',
+                        onTap: () => _cycleSignature(-1),
+                      ),
+                      _signatureHintButton(
+                        key: const ValueKey<String>(
+                          'monaco-signature-help-next',
+                        ),
+                        icon: Icons.keyboard_arrow_down,
+                        tooltip: 'Next signature (Down)',
+                        onTap: () => _cycleSignature(1),
+                      ),
+                    ],
                   ],
                 ),
                 if (signature.documentation != null &&
@@ -5814,6 +5972,30 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                   ),
               ],
             ),
+          ),
+        ),
+    );
+  }
+
+  Widget _signatureHintButton({
+    required Key key,
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onTap,
+  }) {
+    return Semantics(
+      button: true,
+      label: tooltip,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          key: key,
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Icon(
+            icon,
+            size: 16,
+            color: _theme.colors.foreground.withValues(alpha: 0.7),
           ),
         ),
       ),
@@ -6238,26 +6420,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
           help.signatures.length > 1 &&
           (event.logicalKey == LogicalKeyboardKey.arrowUp ||
               event.logicalKey == LogicalKeyboardKey.arrowDown)) {
-        final int step = event.logicalKey == LogicalKeyboardKey.arrowDown
-            ? 1
-            : -1;
-        int next = help.activeSignature + step;
-        if (next < 0 || next >= help.signatures.length) {
-          // Upstream `ParameterHintsModel.next/previous`: without `cycle`,
-          // moving past an edge cancels the widget; with `cycle` it wraps.
-          if (!_options.parameterHints.cycle) {
-            _hideSignatureHelp();
-            return KeyEventResult.handled;
-          }
-          next = (next + help.signatures.length) % help.signatures.length;
-        }
-        setState(() {
-          _signatureHelp = SignatureHelp(
-            signatures: help.signatures,
-            activeSignature: next,
-            activeParameter: help.activeParameter,
-          );
-        });
+        _cycleSignature(
+          event.logicalKey == LogicalKeyboardKey.arrowDown ? 1 : -1,
+        );
         return KeyEventResult.handled;
       }
     }
@@ -6833,21 +6998,6 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     service.cache.put(_controller.model, _codeLenses);
     _syncCodeLensZones();
     if (mounted) setState(() {});
-  }
-
-  /// Upstream `_resolveCodeLensesInViewportSoon` on `onDidScrollChange`.
-  void _onScrollForCodeLens() {
-    if (!mounted || widget.codeLensService == null || !_options.codeLens) {
-      return;
-    }
-    if (_codeLenses.isEmpty) return;
-    if (_codeLenses.every((MonacoCodeLens lens) => lens.command != null)) {
-      return;
-    }
-    _lensResolveTimer?.cancel();
-    _lensResolveTimer = Timer(const Duration(milliseconds: 100), () {
-      _resolveVisibleCodeLenses();
-    });
   }
 
   // --- `codelens.showLensesInCurrentLine` --------------------------------
@@ -8561,8 +8711,19 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       return const SizedBox.shrink();
     }
     final MonacoDocumentLink link = _documentLinks[_hoveredLinkIndex];
-    final String? tooltip = link.tooltip;
-    if (tooltip == null || tooltip.isEmpty) return const SizedBox.shrink();
+    final bool isCommandLink =
+        link.target != null &&
+        link.target!.toLowerCase().startsWith('command:');
+    // Upstream `getHoverMessage`: the provider tooltip, or "Follow link" /
+    // "Execute command" when the provider gave none, followed by the trigger
+    // key hint (`cmd + click` / `ctrl + click`).
+    final String label = (link.tooltip != null && link.tooltip!.isNotEmpty)
+        ? link.tooltip!
+        : (isCommandLink ? 'Execute command' : 'Follow link');
+    final String keyHint =
+        currentMonacoOperatingSystem() == MonacoOperatingSystem.mac
+        ? 'cmd + click'
+        : 'ctrl + click';
     final int viewLine = _viewModel.modelToViewLine(
       link.range.startLineNumber,
       link.range.startColumn,
@@ -8573,10 +8734,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         ((link.range.startColumn - 1) * _metrics.charWidth - _scroll.scrollLeft)
             .clamp(0.0, math.max(0.0, _scroll.viewportWidth - 260));
     final double below = rowTop + layout.lineHeightFor(viewLine) + 2;
-    final bool above = below + 40 > _scroll.viewportHeight && rowTop - 42 >= 0;
-    final double top = (above ? rowTop - 42 : below).clamp(
+    final bool above = below + 54 > _scroll.viewportHeight && rowTop - 56 >= 0;
+    final double top = (above ? rowTop - 56 : below).clamp(
       0.0,
-      math.max(0.0, _scroll.viewportHeight - 40),
+      math.max(0.0, _scroll.viewportHeight - 54),
     );
     final Color fg = _theme.colors.foreground;
     return Positioned(
@@ -8593,7 +8754,21 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
             border: Border.all(color: _widgetBorder),
             borderRadius: BorderRadius.circular(4),
           ),
-          child: Text(tooltip, style: TextStyle(color: fg, fontSize: 12)),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Text(label, style: TextStyle(color: fg, fontSize: 12)),
+              const SizedBox(height: 2),
+              Text(
+                '($keyHint)',
+                style: TextStyle(
+                  color: fg.withValues(alpha: 0.6),
+                  fontSize: 11,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );

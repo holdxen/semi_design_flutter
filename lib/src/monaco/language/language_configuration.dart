@@ -34,10 +34,20 @@ class IndentationRules {
   const IndentationRules({
     required this.increaseIndentPattern,
     required this.decreaseIndentPattern,
+    this.indentNextLinePattern,
+    this.unIndentedLinePattern,
   });
 
   final String increaseIndentPattern;
   final String decreaseIndentPattern;
+
+  /// Upstream `IndentationRule.indentNextLinePattern`: if a line matches, only
+  /// the next line is indented once.
+  final String? indentNextLinePattern;
+
+  /// Upstream `IndentationRule.unIndentedLinePattern`: matching lines keep
+  /// their indentation and are skipped when looking for the inherited indent.
+  final String? unIndentedLinePattern;
 }
 
 class OnEnterRule {

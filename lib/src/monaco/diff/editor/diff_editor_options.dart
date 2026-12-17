@@ -26,6 +26,16 @@ import '../range_mapping.dart' show DetailedLineRangeMapping;
 /// and `on` override it for both diff panes.
 enum DiffWordWrap { off, on, inherit }
 
+/// Navigation tip appended to the diff editor's aria/semantic labels when
+/// `diffEditor.accessibilityVerbose` is on.
+///
+/// 1:1: upstream `DiffEditorEditors._updateAriaLabel` appends
+/// `' use {0} to open the accessibility help.'` with the keybinding of
+/// `editor.action.accessibilityHelp` (default Alt+F1). The port does not bind
+/// an accessibility-help action yet, so the literal default key label is used.
+const String diffAccessibilityNavigationTip =
+    ' use Alt+F1 to open the accessibility help.';
+
 /// Upstream `diffEditor.experimental` options.
 class DiffExperimentalOptions {
   DiffExperimentalOptions({
@@ -215,8 +225,8 @@ class DiffEditorOptions {
     bool? compactMode,
     bool? hideOriginalLineNumbers,
     bool? automaticLayout,
-    String? originalAriaLabel,
-    String? modifiedAriaLabel,
+    this.originalAriaLabel,
+    this.modifiedAriaLabel,
   }) : enableSplitViewResizing = enableSplitViewResizing ?? true,
        splitViewDefaultRatio = _clampedRatio(splitViewDefaultRatio),
        renderSideBySide = renderSideBySide ?? true,
@@ -244,9 +254,7 @@ class DiffEditorOptions {
            useInlineViewWhenSpaceIsLimited ?? true,
        compactMode = compactMode ?? false,
        hideOriginalLineNumbers = hideOriginalLineNumbers ?? false,
-       automaticLayout = automaticLayout ?? false,
-       originalAriaLabel = originalAriaLabel,
-       modifiedAriaLabel = modifiedAriaLabel;
+       automaticLayout = automaticLayout ?? false;
 
   final bool enableSplitViewResizing;
 
@@ -431,7 +439,8 @@ class DiffEditorOptions {
       other.onlyShowAccessibleDiffViewer == onlyShowAccessibleDiffViewer &&
       other.renderSideBySideInlineBreakpoint ==
           renderSideBySideInlineBreakpoint &&
-      other.useInlineViewWhenSpaceIsLimited == useInlineViewWhenSpaceIsLimited &&
+      other.useInlineViewWhenSpaceIsLimited ==
+          useInlineViewWhenSpaceIsLimited &&
       other.compactMode == compactMode &&
       other.hideOriginalLineNumbers == hideOriginalLineNumbers &&
       other.automaticLayout == automaticLayout &&
@@ -518,16 +527,17 @@ bool isSimpleLineDiff(Iterable<DetailedLineRangeMapping> changes) =>
 /// layout (matching a non-smooth resize upstream).
 class DiffEditorLayoutController extends ChangeNotifier {
   DiffEditorLayoutController({
-    bool renderSideBySide = true,
-    bool useInlineViewWhenSpaceIsLimited = true,
-    int renderSideBySideInlineBreakpoint = 900,
-    bool compactMode = false,
-    bool screenReaderMode = false,
-  }) : _renderSideBySideOption = renderSideBySide,
-       _useInlineViewWhenSpaceIsLimited = useInlineViewWhenSpaceIsLimited,
-       _breakpoint = renderSideBySideInlineBreakpoint,
-       _compactMode = compactMode,
-       _screenReaderMode = screenReaderMode;
+    bool? renderSideBySide,
+    bool? useInlineViewWhenSpaceIsLimited,
+    int? renderSideBySideInlineBreakpoint,
+    bool? compactMode,
+    bool? screenReaderMode,
+  }) : _renderSideBySideOption = renderSideBySide ?? true,
+       _useInlineViewWhenSpaceIsLimited =
+           useInlineViewWhenSpaceIsLimited ?? true,
+       _breakpoint = renderSideBySideInlineBreakpoint ?? 900,
+       _compactMode = compactMode ?? false,
+       _screenReaderMode = screenReaderMode ?? false;
 
   bool _renderSideBySideOption;
   bool _useInlineViewWhenSpaceIsLimited;
@@ -544,8 +554,7 @@ class DiffEditorLayoutController extends ChangeNotifier {
   /// Upstream `diffEditor.renderSideBySide` option (not the effective layout).
   bool get renderSideBySideOption => _renderSideBySideOption;
 
-  bool get useInlineViewWhenSpaceIsLimited =>
-      _useInlineViewWhenSpaceIsLimited;
+  bool get useInlineViewWhenSpaceIsLimited => _useInlineViewWhenSpaceIsLimited;
 
   int get renderSideBySideInlineBreakpoint => _breakpoint;
 
@@ -626,7 +635,8 @@ class DiffEditorLayoutController extends ChangeNotifier {
     configureLayout(
       renderSideBySide: options.renderSideBySide,
       useInlineViewWhenSpaceIsLimited: options.useInlineViewWhenSpaceIsLimited,
-      renderSideBySideInlineBreakpoint: options.renderSideBySideInlineBreakpoint,
+      renderSideBySideInlineBreakpoint:
+          options.renderSideBySideInlineBreakpoint,
       compactMode: options.compactMode,
       notify: notify,
     );

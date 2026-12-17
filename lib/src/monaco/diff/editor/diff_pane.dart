@@ -18,7 +18,12 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show PointerSignalEvent;
 import 'package:flutter/services.dart'
-    show HardwareKeyboard, LogicalKeyboardKey, SystemMouseCursors;
+    show
+        HardwareKeyboard,
+        KeyDownEvent,
+        KeyEvent,
+        LogicalKeyboardKey,
+        SystemMouseCursors;
 import 'package:flutter/widgets.dart';
 
 import '../../textbuffer/document.dart';
@@ -62,6 +67,8 @@ class DiffPane extends StatefulWidget {
     required this.showLineNumbers,
     required this.showIndentGuides,
     required this.showScrollbars,
+    this.renderIndicators = true,
+    this.persistentCollapseControl = false,
     this.breadcrumbsSource,
     this.onBreadcrumbTap,
     this.highlighter,
@@ -120,6 +127,16 @@ class DiffPane extends StatefulWidget {
   final bool showIndentGuides;
   final bool showScrollbars;
 
+  /// Upstream `diffEditor.renderIndicators`: draws the `+` / `−` markers in the
+  /// gutter. `false` keeps the line backgrounds and inline highlights only.
+  final bool renderIndicators;
+
+  /// Upstream compact disclosure variant (`variant: 'compact'`, exposed here as
+  /// [SemiDiffEditor.persistentCollapseControl]): the collapsed band's centre is
+  /// a focusable disclosure button (`role=button`, `aria-expanded`), and its
+  /// breadcrumb items are focusable buttons that activate on Enter/Space.
+  final bool persistentCollapseControl;
+
   /// Optional symbol breadcrumbs for collapsed unchanged regions.
   ///
   /// `null` (the default) or an empty result keeps the band label only.
@@ -143,6 +160,33 @@ class _DiffPaneState extends State<DiffPane> {
 
   /// Fractional vertical drag distance accumulated on a reveal strip.
   double _dragLineAccum = 0;
+
+  /// Focusable compact-disclosure targets, keyed by side + band id, so the
+  /// disclosure keeps focus when its collapsed/expanded state rebuilds.
+  final Map<String, FocusNode> _bandFocusNodes = <String, FocusNode>{};
+  final Map<String, FocusNode> _breadcrumbFocusNodes = <String, FocusNode>{};
+
+  FocusNode _bandFocusNode(String side, int id) => _bandFocusNodes.putIfAbsent(
+    '$side:$id',
+    () => FocusNode(debugLabel: 'DiffBand-$side-$id'),
+  );
+
+  FocusNode _breadcrumbFocusNode(String side, int id, int index) =>
+      _breadcrumbFocusNodes.putIfAbsent(
+        '$side:$id:$index',
+        () => FocusNode(debugLabel: 'DiffBreadcrumb-$side-$id-$index'),
+      );
+
+  @override
+  void dispose() {
+    for (final FocusNode node in _bandFocusNodes.values) {
+      node.dispose();
+    }
+    for (final FocusNode node in _breadcrumbFocusNodes.values) {
+      node.dispose();
+    }
+    super.dispose();
+  }
 
   void _handlePointerSignal(PointerSignalEvent event) {
     final Set<LogicalKeyboardKey> pressed =
@@ -196,6 +240,7 @@ class _DiffPaneState extends State<DiffPane> {
                               lineNumbers: pane.lineNumbers,
                               isOriginal: pane.isOriginal,
                               unified: pane.unified,
+                              renderIndicators: pane.renderIndicators,
                               theme: pane.theme,
                               textStyle: pane.textStyle,
                               padding: 10,
@@ -303,6 +348,57 @@ class _DiffPaneState extends State<DiffPane> {
       fontSize: labelFontSize,
     );
     final bool persistent = band.fullyRevealed;
+    final bool compact = band.compact;
+    // Upstream compact disclosure variant (`variant: 'compact'`): the band
+    // centre is a focusable `role=button` with `aria-expanded`, and breadcrumb
+    // items are focusable buttons. The compact overlay (`compactMode`) has no
+    // controls at all.
+    final bool disclosure = widget.persistentCollapseControl && !compact;
+    final String visibleLabel = persistent
+        ? 'Collapse unchanged lines'
+        : '${band.hiddenLineCount} hidden lines';
+    final String semanticLabel = disclosure
+        ? (persistent
+              ? 'Collapse unchanged lines'
+              : 'Show ${band.hiddenLineCount} hidden lines')
+        : visibleLabel;
+    final FocusNode? disclosureFocus = disclosure
+        ? _bandFocusNode(side, band.expandId)
+        : null;
+
+    if (compact) {
+      // 1:1: `CompactCollapsedCodeOverlayWidget` — a compact, non-interactive
+      // "N hidden lines" overlay (12 px in upstream; clamped to the row height
+      // here so it never exceeds the placeholder row).
+      final double height = math.min(12, widget.metrics.lineHeight);
+      return Positioned(
+        left: 0,
+        right: 0,
+        top: top + (widget.metrics.lineHeight - height) / 2,
+        height: height,
+        child: IgnorePointer(
+          child: Container(
+            key: ValueKey<String>('diff-unchanged-band-$side'),
+            decoration: BoxDecoration(
+              color: widget.theme.unchangedRegionBackground,
+              border: Border.symmetric(
+                horizontal: BorderSide(color: widget.theme.border),
+              ),
+            ),
+            padding: EdgeInsets.only(
+              left: widget.showLineNumbers ? widget.gutterWidth : 0,
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              visibleLabel,
+              style: labelStyle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ),
+      );
+    }
 
     // Upstream's `CollapsedCodeOverlayWidget` queries the **modified** hidden
     // range against the modified outline for every overlay, including the one
@@ -316,7 +412,10 @@ class _DiffPaneState extends State<DiffPane> {
         ? const <DiffBreadcrumbItem>[]
         : source.getBreadcrumbItems(hiddenRange);
 
-    void activate() {
+    void activate({bool fromKeyboard = false}) {
+      if (!fromKeyboard && disclosure && disclosureFocus != null) {
+        disclosureFocus.requestFocus();
+      }
       if (persistent) {
         final ValueChanged<int>? onCollapse = widget.onCollapse;
         if (onCollapse != null) {
@@ -327,6 +426,65 @@ class _DiffPaneState extends State<DiffPane> {
       } else {
         widget.onExpand(band.expandId);
       }
+    }
+
+    KeyEventResult handleDisclosureKey(FocusNode node, KeyEvent event) {
+      if (event is! KeyDownEvent) return KeyEventResult.ignored;
+      final LogicalKeyboardKey key = event.logicalKey;
+      if (key != LogicalKeyboardKey.enter &&
+          key != LogicalKeyboardKey.numpadEnter &&
+          key != LogicalKeyboardKey.space) {
+        return KeyEventResult.ignored;
+      }
+      final bool hadFocus = disclosureFocus?.hasFocus ?? false;
+      activate(fromKeyboard: true);
+      if (hadFocus) {
+        // The disclosure control stays in place across collapse/expand
+        // (compact variant), so keep keyboard focus on it after the rebuild.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) disclosureFocus?.requestFocus();
+        });
+      }
+      return KeyEventResult.handled;
+    }
+
+    Widget labelControl = Text(
+      visibleLabel,
+      style: labelStyle,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+    );
+    if (disclosure) {
+      labelControl = Focus(
+        key: ValueKey<String>('diff-unchanged-disclosure-$side'),
+        focusNode: disclosureFocus,
+        onKeyEvent: handleDisclosureKey,
+        child: Semantics(
+          button: true,
+          expanded: persistent,
+          label: semanticLabel,
+          excludeSemantics: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onDoubleTap: activate,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              child: labelControl,
+            ),
+          ),
+        ),
+      );
+    } else {
+      labelControl = Semantics(
+        button: true,
+        label: semanticLabel,
+        excludeSemantics: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onDoubleTap: activate,
+          child: labelControl,
+        ),
+      );
     }
 
     return Positioned(
@@ -375,20 +533,7 @@ class _DiffPaneState extends State<DiffPane> {
                         // ellipsizes only when a breadcrumb trail shares the
                         // row, and the trail scrolls horizontally when it has
                         // more items than fit.
-                        Flexible(
-                          child: GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onDoubleTap: activate,
-                            child: Text(
-                              persistent
-                                  ? 'Collapse unchanged lines'
-                                  : '${band.hiddenLineCount} hidden lines',
-                              style: labelStyle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        ),
+                        Flexible(child: labelControl),
                         const SizedBox(width: 6),
                         // A painted chevron in a square the same height as the
                         // label is geometrically centred; the text glyph "⌄"
@@ -429,6 +574,7 @@ class _DiffPaneState extends State<DiffPane> {
                                       index,
                                       side,
                                       labelStyle,
+                                      focusable: disclosure,
                                     ),
                                     if (index != breadcrumbs.length - 1)
                                       Padding(
@@ -531,8 +677,9 @@ class _DiffPaneState extends State<DiffPane> {
     DiffBreadcrumbItem item,
     int index,
     String side,
-    TextStyle style,
-  ) {
+    TextStyle style, {
+    bool focusable = false,
+  }) {
     final double iconSize = (style.fontSize ?? 12) + 2;
     final Widget? icon = buildDiffBreadcrumbKindIcon(
       item.kind,
@@ -557,7 +704,7 @@ class _DiffPaneState extends State<DiffPane> {
     final void Function(DiffCollapsedBand band, DiffBreadcrumbItem item)?
     onTap = widget.onBreadcrumbTap;
     if (onTap == null) return keyed;
-    return Semantics(
+    final Widget tappable = Semantics(
       button: true,
       label: 'Go to ${item.name}',
       child: GestureDetector(
@@ -568,6 +715,25 @@ class _DiffPaneState extends State<DiffPane> {
           child: keyed,
         ),
       ),
+    );
+    if (!focusable) return tappable;
+    // Upstream compact variant: `div.breadcrumb-item` is `tabIndex=0`,
+    // `role=button`, `aria-label="Go to {name}"` and activates on Enter/Space.
+    final FocusNode node = _breadcrumbFocusNode(side, band.expandId, index);
+    return Focus(
+      focusNode: node,
+      onKeyEvent: (FocusNode focusNode, KeyEvent event) {
+        if (event is! KeyDownEvent) return KeyEventResult.ignored;
+        final LogicalKeyboardKey key = event.logicalKey;
+        if (key == LogicalKeyboardKey.enter ||
+            key == LogicalKeyboardKey.numpadEnter ||
+            key == LogicalKeyboardKey.space) {
+          onTap(band, item);
+          return KeyEventResult.handled;
+        }
+        return KeyEventResult.ignored;
+      },
+      child: tappable,
     );
   }
 }
@@ -659,6 +825,7 @@ class DiffGutterPainter extends CustomPainter {
     required this.lineNumbers,
     required this.isOriginal,
     this.unified = false,
+    this.renderIndicators = true,
     required this.theme,
     required this.textStyle,
     required this.padding,
@@ -673,6 +840,10 @@ class DiffGutterPainter extends CustomPainter {
   /// Inline / unified pane: markers come from the row kind (deleted/inserted)
   /// instead of which side the pane represents.
   final bool unified;
+
+  /// Upstream `diffEditor.renderIndicators`: when `false`, the `+` / `−`
+  /// markers are not painted (line backgrounds remain).
+  final bool renderIndicators;
 
   final SemiDiffTheme theme;
   final TextStyle textStyle;
@@ -741,7 +912,7 @@ class DiffGutterPainter extends CustomPainter {
         painter.dispose();
       }
 
-      if (removed || inserted) {
+      if (renderIndicators && (removed || inserted)) {
         final TextPainter painter = TextPainter(
           text: TextSpan(text: removed ? '−' : '+', style: signStyle),
           textDirection: TextDirection.ltr,
@@ -767,6 +938,7 @@ class DiffGutterPainter extends CustomPainter {
       !identical(oldDelegate.rows, rows) ||
       !identical(oldDelegate.lineNumbers, lineNumbers) ||
       oldDelegate.unified != unified ||
+      oldDelegate.renderIndicators != renderIndicators ||
       oldDelegate.theme != theme ||
       oldDelegate.metrics != metrics ||
       oldDelegate.textStyle != textStyle;

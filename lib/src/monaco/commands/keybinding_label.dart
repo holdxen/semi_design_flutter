@@ -174,5 +174,7 @@ String _keyLabel(EditorKey key) {
       return 'F7';
     case EditorKey.f8:
       return 'F8';
+    case EditorKey.space:
+      return 'Space';
   }
 }
