@@ -118,10 +118,271 @@ export 'color_picker.dart';
 
 enum _QuickAccessMode { command, help }
 
+/// Vertical reveal modes for the imperative view handle.
+///
+/// Mirrors upstream `VerticalRevealType` (`common/viewEvents.ts`) and the
+/// `ICodeEditor.revealLine*` / `revealPosition*` / `revealRange*` family:
+///
+///  * [simple] / [bottom] scroll the minimum needed (the default for
+///    `revealLine`/`revealPosition`/`revealRange`);
+///  * [center] always centres the target; [centerIfOutsideViewport] does so
+///    only when it is not already fully visible;
+///  * [nearTop] leaves a 20% (minimum 5 lines) gap above the target;
+///    [nearTopIfOutsideViewport] does so only when needed;
+///  * [top] puts the target's top edge at the viewport top;
+///  * [bottom] puts the target's bottom edge at the viewport bottom when it is
+///    below the viewport.
+enum MonacoRevealType {
+  simple,
+  center,
+  centerIfOutsideViewport,
+  top,
+  bottom,
+  nearTop,
+  nearTopIfOutsideViewport,
+}
+
+/// A serializable snapshot of the view state, mirroring upstream
+/// `ICodeEditorViewState` in capability terms.
+///
+/// Upstream stores `cursorState`, `viewState` (scroll offsets + first visible
+/// position) and contribution state. The Dart port stores the equivalent
+/// observable state: every cursor's selection, the vertical/horizontal scroll
+/// offsets, and the collapsed folding regions (the folding contribution's
+/// state). Hosts pass the result of [SemiCodeEditorHandle.saveViewState] back
+/// to [SemiCodeEditorHandle.restoreViewState] after switching models or
+/// switching between editors/tabs.
+class MonacoEditorViewState {
+  const MonacoEditorViewState({
+    required this.selections,
+    required this.scrollTop,
+    required this.scrollLeft,
+    this.collapsedFoldStartLines = const <int>[],
+  });
+
+  /// Cursor states, primary first. Empty means "leave the cursor alone".
+  final List<Selection> selections;
+
+  /// Vertical scroll offset in pixels.
+  final double scrollTop;
+
+  /// Horizontal scroll offset in pixels.
+  final double scrollLeft;
+
+  /// Start lines of the collapsed folds at save time.
+  final List<int> collapsedFoldStartLines;
+
+  @override
+  String toString() =>
+      'MonacoEditorViewState(selections: $selections, '
+      'scrollTop: $scrollTop, scrollLeft: $scrollLeft, '
+      'collapsedFoldStartLines: $collapsedFoldStartLines)';
+}
+
+/// Imperative view-level handle for a [SemiCodeEditor].
+///
+/// [MonacoEditorController] owns the document, cursors, options and command
+/// registry (the pure-Dart model layer). Several `ICodeEditor` capabilities
+/// are inherently view-level — scrolling/reveal, layout queries, the saved
+/// view state, and content/overlay/glyph widgets — so they live here instead:
+///
+///  * attach a handle to exactly one mounted editor (`SemiCodeEditor(handle:)`);
+///  * reveal lines/positions/ranges with [MonacoRevealType];
+///  * read back scroll/layout geometry ([scrollTop], [visibleRanges],
+///    [getTopForLineNumber], ...);
+///  * [saveViewState] / [restoreViewState] across model or tab switches;
+///  * [focus] and [hasFocus];
+///  * add/remove/layout content widgets, overlay widgets and glyph markers at
+///    runtime without rebuilding the editor from above.
+///
+/// Calling view methods while the handle is detached is a safe no-op (queries
+/// return null/zero/empty), matching an editor whose widget is not mounted.
+class SemiCodeEditorHandle extends ChangeNotifier {
+  _SemiCodeEditorState? _state;
+  final Map<String, MonacoContentWidget> _contentWidgets =
+      <String, MonacoContentWidget>{};
+  final Map<String, MonacoOverlayWidget> _overlayWidgets =
+      <String, MonacoOverlayWidget>{};
+  final List<EditorGlyphMarker> _glyphMarkers = <EditorGlyphMarker>[];
+
+  bool get isAttached => _state != null;
+
+  // --- Focus / accessibility ------------------------------------------------
+
+  bool get hasFocus => _state?._focus.hasFocus ?? false;
+
+  /// Requests focus for the editor's focus node.
+  void focus() => _state?._focus.requestFocus();
+
+  /// Releases focus from the editor's focus node.
+  void unfocus() => _state?._focus.unfocus();
+
+  // --- Content / overlay / glyph widgets ------------------------------------
+
+  /// Adds (or replaces, by id) a content widget anchored at a model position.
+  void addContentWidget(MonacoContentWidget widget) {
+    _contentWidgets[widget.id] = widget;
+    notifyListeners();
+  }
+
+  /// Removes the content widget with [id]. Returns whether one was removed.
+  bool removeContentWidget(String id) {
+    final bool removed = _contentWidgets.remove(id) != null;
+    if (removed) notifyListeners();
+    return removed;
+  }
+
+  /// Re-lays out an existing content widget (re-reads its anchor/offset).
+  void layoutContentWidget(String id) {
+    if (_contentWidgets.containsKey(id)) notifyListeners();
+  }
+
+  List<MonacoContentWidget> get contentWidgets =>
+      List<MonacoContentWidget>.unmodifiable(_contentWidgets.values);
+
+  /// Adds (or replaces, by id) a viewport-fixed overlay widget.
+  void addOverlayWidget(MonacoOverlayWidget widget) {
+    _overlayWidgets[widget.id] = widget;
+    notifyListeners();
+  }
+
+  /// Removes the overlay widget with [id]. Returns whether one was removed.
+  bool removeOverlayWidget(String id) {
+    final bool removed = _overlayWidgets.remove(id) != null;
+    if (removed) notifyListeners();
+    return removed;
+  }
+
+  /// Re-lays out an existing overlay widget.
+  void layoutOverlayWidget(String id) {
+    if (_overlayWidgets.containsKey(id)) notifyListeners();
+  }
+
+  List<MonacoOverlayWidget> get overlayWidgets =>
+      List<MonacoOverlayWidget>.unmodifiable(_overlayWidgets.values);
+
+  /// Adds a glyph margin marker. [EditorGlyphMarker] has no id; remove it with
+  /// the same instance through [removeGlyphMarker].
+  void addGlyphMarker(EditorGlyphMarker marker) {
+    _glyphMarkers.add(marker);
+    notifyListeners();
+  }
+
+  /// Removes [marker] (by identity). Returns whether it was present.
+  bool removeGlyphMarker(EditorGlyphMarker marker) {
+    final bool removed = _glyphMarkers.remove(marker);
+    if (removed) notifyListeners();
+    return removed;
+  }
+
+  /// Removes every handle-owned glyph marker (prop markers are untouched).
+  void clearGlyphMarkers() {
+    if (_glyphMarkers.isEmpty) return;
+    _glyphMarkers.clear();
+    notifyListeners();
+  }
+
+  List<EditorGlyphMarker> get glyphMarkers =>
+      List<EditorGlyphMarker>.unmodifiable(_glyphMarkers);
+
+  // --- View state -----------------------------------------------------------
+
+  /// Saves selections, scroll offsets and collapsed folds.
+  MonacoEditorViewState? saveViewState() => _state?.saveViewState();
+
+  /// Restores a state produced by [saveViewState]. A null state is a no-op,
+  /// matching upstream `restoreViewState(null)`.
+  void restoreViewState(MonacoEditorViewState? state) =>
+      _state?.restoreViewState(state);
+
+  // --- Reveal / scroll ------------------------------------------------------
+
+  void revealLine(
+    int lineNumber, {
+    MonacoRevealType revealType = MonacoRevealType.simple,
+  }) => _state?.revealLine(lineNumber, revealType: revealType);
+
+  void revealLines(
+    int startLineNumber,
+    int endLineNumber, {
+    MonacoRevealType revealType = MonacoRevealType.simple,
+  }) => _state?.revealLines(
+    startLineNumber,
+    endLineNumber,
+    revealType: revealType,
+  );
+
+  void revealPosition(
+    Position position, {
+    MonacoRevealType revealType = MonacoRevealType.simple,
+    bool revealHorizontal = true,
+  }) => _state?.revealPosition(
+    position,
+    revealType: revealType,
+    revealHorizontal: revealHorizontal,
+  );
+
+  void revealRange(
+    Range range, {
+    MonacoRevealType revealType = MonacoRevealType.simple,
+    bool revealHorizontal = true,
+  }) => _state?.revealRange(
+    range,
+    revealType: revealType,
+    revealHorizontal: revealHorizontal,
+  );
+
+  /// Sets the scroll offset in pixels (clamped to the current content).
+  void setScrollPosition({double? top, double? left}) =>
+      _state?.setScrollPosition(top: top, left: left);
+
+  double get scrollTop => _state?._scroll.scrollTop ?? 0;
+  double get scrollLeft => _state?._scroll.scrollLeft ?? 0;
+  double get viewportWidth => _state?._scroll.viewportWidth ?? 0;
+  double get viewportHeight => _state?._scroll.viewportHeight ?? 0;
+  double get contentWidth => _state?._scroll.contentWidth ?? 0;
+  double get contentHeight => _state?._scroll.contentHeight ?? 0;
+  double get maxScrollTop => _state?._scroll.maxScrollTop ?? 0;
+
+  // --- Layout queries -------------------------------------------------------
+
+  /// Model ranges currently visible in the viewport, grouped per contiguous
+  /// run of visible model lines (folded hidden lines split the list).
+  List<Range> get visibleRanges => _state?.visibleRanges ?? const <Range>[];
+
+  /// Content-space top edge of a model line, or null when detached.
+  double? getTopForLineNumber(int lineNumber) =>
+      _state?.getTopForLineNumber(lineNumber);
+
+  /// Content-space bottom edge of a model line, or null when detached.
+  double? getBottomForLineNumber(int lineNumber) =>
+      _state?.getBottomForLineNumber(lineNumber);
+
+  /// Viewport-relative visible box of [position], or null when detached.
+  ({double top, double left, double height})? getScrolledVisiblePosition(
+    Position position,
+  ) => _state?.getScrolledVisiblePosition(position);
+
+  void _attach(_SemiCodeEditorState state) {
+    _state = state;
+  }
+
+  void _detach(_SemiCodeEditorState state) {
+    if (identical(_state, state)) _state = null;
+  }
+
+  @override
+  void dispose() {
+    _state = null;
+    super.dispose();
+  }
+}
+
 class SemiCodeEditor extends StatefulWidget {
   const SemiCodeEditor({
     super.key,
     this.controller,
+    this.handle,
     this.text,
     this.languageId = 'plaintext',
     this.options,
@@ -146,6 +407,8 @@ class SemiCodeEditor extends StatefulWidget {
     this.inlineProgressManagers = const <InlineProgressManager>[],
     this.floatingMenu = const FloatingMenuConfig(),
     this.monaco,
+    this.handle,
+    this.decorationCollections = const <EditorDecorationCollection>[],
     this.hoverService,
     this.completionService,
     this.signatureHelpService,
@@ -190,6 +453,15 @@ class SemiCodeEditor extends StatefulWidget {
   /// External controller. When omitted the widget owns one built from [text],
   /// [languageId] and [options].
   final MonacoEditorController? controller;
+
+  /// Optional imperative view handle ([SemiCodeEditorHandle]).
+  ///
+  /// While this editor is mounted the handle is attached to it: reveal/scroll,
+  /// layout queries, save/restore view state, focus and runtime content/overlay
+  /// widgets all delegate here. The handle is host-owned and never disposed by
+  /// the widget; detach happens automatically when the widget is disposed or
+  /// replaced.
+  final SemiCodeEditorHandle? handle;
 
   /// Initial/updated text for the internally owned controller.
   final String? text;
@@ -439,6 +711,14 @@ class SemiCodeEditor extends StatefulWidget {
   /// Optional host decorations merged with built-in markers/find/links.
   final List<EditorDecoration> decorations;
 
+  /// Optional mutable decoration collections merged with [decorations].
+  ///
+  /// Each [EditorDecorationCollection] is a host-owned [ChangeNotifier]: the
+  /// editor listens to it and repaints when the host calls `set`/`append`/
+  /// `clear`/`remove`, without the host rebuilding the widget. Listener
+  /// bookkeeping follows widget updates and disposal.
+  final List<EditorDecorationCollection> decorationCollections;
+
   /// Host-provided collapsed fold regions (e.g. editable diff hiding unchanged lines).
   final List<FoldingRegion> collapsedRegions;
 
@@ -668,6 +948,15 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   bool _mediaQueryHighContrast = false;
   List<FoldingRegion> _foldingRegions = const <FoldingRegion>[];
 
+  /// View-level commands this widget registered on [_controller]. They are
+  /// removed on dispose or controller swap (the handler closes over this state
+  /// and must not outlive the widget).
+  final Set<String> _registeredViewCommandIds = <String>{};
+
+  /// Decoration collections currently subscribed to.
+  final Set<EditorDecorationCollection> _decorationCollections =
+      Set<EditorDecorationCollection>.identity();
+
   /// lineDecorationsWidth (10) + folding controls (16).
   static const double _lineNumberPadding = 26;
   static const int _lineNumbersMinChars = 5;
@@ -840,6 +1129,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     // owns (`ReadOnlyMessageController` -> `MessageController`).
     _controller.messageController.addListener(_onMessageChanged);
     _monaco.attachEditor(_controller);
+    _registerViewCommands();
+    _syncDecorationCollections();
+    widget.handle?._attach(this);
+    widget.handle?.addListener(_onHandleChanged);
     _syncInlineProgressManagers();
     unawaited(_controller.refreshWordHighlights());
     _monaco.keybindingRevision.addListener(_onGlobalKeybindingsChanged);
@@ -1030,6 +1323,13 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     super.didUpdateWidget(oldWidget);
     _quickAccessKeyResolver = _buildQuickAccessKeyResolver();
     _syncInlineProgressManagers();
+    _syncDecorationCollections();
+    if (!identical(oldWidget.handle, widget.handle)) {
+      oldWidget.handle?._detach(this);
+      oldWidget.handle?.removeListener(_onHandleChanged);
+      widget.handle?._attach(this);
+      widget.handle?.addListener(_onHandleChanged);
+    }
     if (!identical(oldWidget.colorPickerHost, widget.colorPickerHost)) {
       oldWidget.colorPickerHost?.detach();
       widget.colorPickerHost?.attach(
@@ -1076,6 +1376,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       // previous controller too.
       previousController?.hideInspectTokens();
       if (previousController != null) {
+        for (final String id in _registeredViewCommandIds) {
+          previousController.unregisterCommand(id);
+        }
+        _registeredViewCommandIds.clear();
         oldMonaco.detachEditor(previousController);
       }
       if (oldWidget.controller == null && widget.controller != null) {
@@ -1097,6 +1401,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       _controller.addAnnouncementListener(_onControllerAnnouncement);
       _controller.messageController.addListener(_onMessageChanged);
       _monaco.attachEditor(_controller);
+      _registerViewCommands();
       unawaited(_controller.refreshWordHighlights());
       _lastSelections = _controller.selections;
       _lastPrimary = _controller.primarySelection;
@@ -1162,6 +1467,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     if (monacoChanged && !controllerChanged && previousController != null) {
       oldMonaco.detachEditor(previousController);
       _monaco.attachEditor(previousController);
+      _registerViewCommands();
     }
     if (monacoChanged) {
       oldMonaco.keybindingRevision.removeListener(_onGlobalKeybindingsChanged);
@@ -1357,6 +1663,80 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     if (mounted) setState(() {});
   }
 
+  /// Keeps the subscribed decoration collections in step with the widget
+  /// parameter. A collection is a host-owned [ChangeNotifier]; the editor
+  /// listens while mounted and repaints on every change.
+  void _syncDecorationCollections() {
+    final Set<EditorDecorationCollection> next =
+        Set<EditorDecorationCollection>.identity()
+          ..addAll(widget.decorationCollections);
+    for (final EditorDecorationCollection collection
+        in _decorationCollections.toList()) {
+      if (!next.contains(collection)) {
+        collection.removeListener(_onDecorationCollectionChanged);
+        _decorationCollections.remove(collection);
+      }
+    }
+    for (final EditorDecorationCollection collection in next) {
+      if (_decorationCollections.add(collection)) {
+        collection.addListener(_onDecorationCollectionChanged);
+      }
+    }
+  }
+
+  void _onDecorationCollectionChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// Runtime content widgets from [SemiCodeEditor.handle], merged with the
+  /// declarative [SemiCodeEditor.contentWidgets] prop (handle entries win by
+  /// id, matching upstream "unique ids are overwritten").
+  List<MonacoContentWidget> get _effectiveContentWidgets {
+    if (widget.handle == null && widget.contentWidgets.isEmpty) {
+      return const <MonacoContentWidget>[];
+    }
+    final Map<String, MonacoContentWidget> merged =
+        <String, MonacoContentWidget>{
+          for (final MonacoContentWidget contentWidget
+              in widget.contentWidgets)
+            contentWidget.id: contentWidget,
+          ...?widget.handle?._contentWidgets,
+        };
+    return merged.values.toList(growable: false);
+  }
+
+  /// Runtime overlay widgets from [SemiCodeEditor.handle], merged with the
+  /// declarative [SemiCodeEditor.overlayWidgets] prop.
+  List<MonacoOverlayWidget> get _effectiveOverlayWidgets {
+    if (widget.handle == null && widget.overlayWidgets.isEmpty) {
+      return const <MonacoOverlayWidget>[];
+    }
+    final Map<String, MonacoOverlayWidget> merged =
+        <String, MonacoOverlayWidget>{
+          for (final MonacoOverlayWidget overlayWidget
+              in widget.overlayWidgets)
+            overlayWidget.id: overlayWidget,
+          ...?widget.handle?._overlayWidgets,
+        };
+    return merged.values.toList(growable: false);
+  }
+
+  /// Glyph margin markers from the declarative prop plus the handle's runtime
+  /// markers.
+  List<EditorGlyphMarker> get _effectiveGlyphMarkers {
+    if (widget.handle == null || widget.handle!._glyphMarkers.isEmpty) {
+      return widget.glyphMarkers;
+    }
+    return <EditorGlyphMarker>[
+      ...widget.glyphMarkers,
+      ...widget.handle!._glyphMarkers,
+    ];
+  }
+
+  void _onHandleChanged() {
+    if (mounted) setState(() {});
+  }
+
   void _createFindController() {
     _findController = FindController(
       _controller,
@@ -1409,6 +1789,13 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       manager.removeListener(_onInlineProgressChanged);
     }
     _inlineProgressManagers.clear();
+    for (final EditorDecorationCollection collection
+        in _decorationCollections.toList()) {
+      collection.removeListener(_onDecorationCollectionChanged);
+    }
+    _decorationCollections.clear();
+    widget.handle?._detach(this);
+    widget.handle?.removeListener(_onHandleChanged);
     _inputBridge?.dispose();
     _findController?.dispose();
     _findSearchController.dispose();
@@ -1472,6 +1859,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     // `InspectTokensController.dispose` stops the widget: a host-owned
     // controller must not keep the inspector open after its editor is gone.
     _controller.hideInspectTokens();
+    for (final String id in _registeredViewCommandIds) {
+      _controller.unregisterCommand(id);
+    }
+    _registeredViewCommandIds.clear();
     _monaco.detachEditor(_controller);
     _monaco.keybindingRevision.removeListener(_onGlobalKeybindingsChanged);
     MonacoThemes.current.removeListener(_onGlobalThemeChanged);
@@ -2343,6 +2734,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   List<EditorDecoration> _decorations() {
     final List<EditorDecoration> decorations = <EditorDecoration>[
       ...widget.decorations,
+      for (final EditorDecorationCollection collection
+          in widget.decorationCollections)
+        ...collection.decorations,
     ];
     // `contrib/anchorSelect`: the tracked `selection-anchor` decoration is
     // painted as the 2px bar, whether or not the anchor is the current cursor.

@@ -1,0 +1,1852 @@
+// CSS parser and AST for the language core.
+//
+// A tolerant recursive-descent parser over `css_scanner.dart` tokens. It is
+// modelled on the CSS Syntax Level 3 grammar and on the shapes the upstream
+// `vscode-css-languageservice` parser produces (RuleSet / Selector /
+// Declarations / Declaration / AtRule / Keyframe), because document symbols,
+// folding, selection ranges, document colors and the lint rules are all
+// defined in terms of those node ranges:
+//
+//   * RuleSet: selector start .. closing `}` end.
+//   * Declarations block: `{` .. closing `}` end; its "inner" range is after
+//     `{` .. before `}` (the smart-select "declarations" range).
+//   * Declaration: property start .. value end (priority included).
+//   * Value: expression range over the trimmed value; terms, functions,
+//     argument lists and `!important` are child nodes.
+//   * AtRule: `@name` .. block/semicolon end; media/supports preludes are
+//     parsed into query/feature nodes; `@keyframes` bodies into keyframe rules.
+//
+// Errors mirror upstream `parser/cssErrors.js` codes, messages and token
+// ranges (`css-rcurlyexpected`, `css-colonexpected`, ...). Extensions required
+// by the task (`css-unclosedstring`, `css-unclosedcomment`, `css-semicolonexpected`
+// for missing separators, `css-invalidvalue` for malformed hex/function
+// values) are emitted as documented in `css_diagnostics.dart`.
+//
+// Pure Dart: only offsets, `CssTextDocument`, and local AST types.
+
+import 'css_diagnostics.dart';
+import 'css_scanner.dart';
+import 'css_text_document.dart';
+
+/// AST node kinds (generic tree; typed data lives on subclasses).
+enum CssNodeType {
+  stylesheet,
+  ruleSet,
+  selectorList,
+  selector,
+  compoundSelector,
+  classSelector,
+  idSelector,
+  tagSelector,
+  attributeSelector,
+  pseudoSelector,
+  combinator,
+  declarations,
+  declaration,
+  property,
+  value,
+  term,
+  function,
+  arguments,
+  priority,
+  atRule,
+  mediaQueryList,
+  mediaQuery,
+  mediaFeature,
+  preludeTerm,
+  keyframeRule,
+  keyframeSelector,
+  prelude,
+}
+
+/// Base class for all CSS AST nodes. Offsets are UTF-16, `end` exclusive.
+class CssNode {
+  CssNode(this.type, this.start, this.end);
+
+  final CssNodeType type;
+  final int start;
+  int end;
+  CssNode? parent;
+  final List<CssNode> children = <CssNode>[];
+
+  void addChild(CssNode child) {
+    child.parent = this;
+    children.add(child);
+  }
+
+  /// Upstream `findChildAtOffset(offset, true)`:
+  /// pick the last child whose start is `<= offset`; descend only when that
+  /// child's end is `>= offset` (right bound inclusive).
+  CssNode? findChildAtOffset(int offset) {
+    for (int i = children.length - 1; i >= 0; i--) {
+      final CssNode child = children[i];
+      if (child.start <= offset) {
+        if (child.end >= offset) {
+          return child.findChildAtOffset(offset) ?? child;
+        }
+        return null;
+      }
+    }
+    return null;
+  }
+
+  /// Pre-order walk (`stylesheet.accept` upstream).
+  void walk(void Function(CssNode node) visit) {
+    visit(this);
+    for (final CssNode child in children) {
+      child.walk(visit);
+    }
+  }
+
+  @override
+  String toString() => '${type.name}@$start..$end';
+}
+
+class CssStylesheet extends CssNode {
+  CssStylesheet(int start, int end) : super(CssNodeType.stylesheet, start, end);
+}
+
+class CssSelectorList extends CssNode {
+  CssSelectorList(int start, int end)
+    : super(CssNodeType.selectorList, start, end);
+
+  List<CssSelector> get selectors => children.whereType<CssSelector>().toList();
+}
+
+class CssSelector extends CssNode {
+  CssSelector(int start, int end) : super(CssNodeType.selector, start, end);
+}
+
+class CssRuleSet extends CssNode {
+  CssRuleSet(int start, int end) : super(CssNodeType.ruleSet, start, end);
+
+  CssSelectorList? selectorList;
+  CssDeclarations? declarations;
+}
+
+class CssDeclarations extends CssNode {
+  CssDeclarations({
+    required int start,
+    required int end,
+    required this.innerStart,
+    required this.innerEnd,
+    this.closed = false,
+  }) : super(CssNodeType.declarations, start, end);
+
+  /// Offset just after the opening `{`.
+  int innerStart;
+
+  /// Offset of the closing `}` (or end of text when unclosed).
+  int innerEnd;
+
+  /// Whether the closing brace was found.
+  bool closed;
+
+  List<CssDeclaration> get declarations =>
+      children.whereType<CssDeclaration>().toList();
+}
+
+class CssDeclaration extends CssNode {
+  CssDeclaration({
+    required int start,
+    required int end,
+    required this.property,
+    this.value,
+    this.priority,
+    this.colonOffset,
+    this.semicolonOffset,
+  }) : super(CssNodeType.declaration, start, end);
+
+  final CssProperty property;
+  final CssValueExpression? value;
+  final CssPriority? priority;
+  final int? colonOffset;
+  final int? semicolonOffset;
+
+  /// Original property text (upstream `getFullPropertyName()`).
+  String get name => property.name;
+
+  /// Lower-cased property name for lint comparisons.
+  String get fullPropertyName => property.name.toLowerCase();
+}
+
+class CssProperty extends CssNode {
+  CssProperty(int start, int end, this.name)
+    : super(CssNodeType.property, start, end);
+
+  final String name;
+}
+
+class CssValueExpression extends CssNode {
+  CssValueExpression(int start, int end)
+    : super(CssNodeType.value, start, end);
+}
+
+enum CssTermKind { identifier, number, string, hash, other }
+
+class CssTerm extends CssNode {
+  CssTerm({
+    required int start,
+    required int end,
+    required this.value,
+    required this.kind,
+  }) : super(CssNodeType.term, start, end);
+
+  final String value;
+  final CssTermKind kind;
+
+  bool get isIdentifier => kind == CssTermKind.identifier;
+  bool get isHash => kind == CssTermKind.hash;
+}
+
+class CssFunction extends CssNode {
+  CssFunction({
+    required int start,
+    required int end,
+    required this.name,
+    required this.nameEnd,
+    this.arguments,
+  }) : super(CssNodeType.function, start, end);
+
+  final String name;
+  final int nameEnd;
+  CssArguments? arguments;
+}
+
+class CssArguments extends CssNode {
+  CssArguments(int start, int end) : super(CssNodeType.arguments, start, end);
+}
+
+class CssPriority extends CssNode {
+  CssPriority(int start, int end) : super(CssNodeType.priority, start, end);
+}
+
+/// Classification of at-rules for symbols, folding and lint.
+enum CssAtRuleKind {
+  media,
+  supports,
+  keyframes,
+  fontFace,
+  importRule,
+  page,
+  layer,
+  container,
+  property,
+  viewport,
+  document,
+  namespace,
+  charset,
+  other,
+  unknown,
+}
+
+class CssAtRule extends CssNode {
+  CssAtRule({
+    required int start,
+    required int end,
+    required this.name,
+    required this.lowerName,
+    required this.kind,
+    this.hasBlock = false,
+    this.block,
+    this.prelude,
+    this.keyframeIdentifier,
+    this.semicolonOffset,
+  }) : super(CssNodeType.atRule, start, end);
+
+  /// At-keyword without `@` (original casing).
+  final String name;
+  final String lowerName;
+  final CssAtRuleKind kind;
+  bool hasBlock;
+  CssDeclarations? block;
+
+  /// Parsed prelude node (media query list, supports condition, generic
+  /// prelude).
+  CssNode? prelude;
+
+  /// `@keyframes <name>` identifier range (used as symbol selection range).
+  CssNode? keyframeIdentifier;
+  int? semicolonOffset;
+
+  List<CssKeyframeRule> get keyframes =>
+      block?.children.whereType<CssKeyframeRule>().toList() ??
+      const <CssKeyframeRule>[];
+}
+
+class CssKeyframeRule extends CssNode {
+  CssKeyframeRule(int start, int end)
+    : super(CssNodeType.keyframeRule, start, end);
+
+  CssKeyframeSelector? selector;
+  CssDeclarations? declarations;
+}
+
+class CssKeyframeSelector extends CssNode {
+  CssKeyframeSelector(int start, int end)
+    : super(CssNodeType.keyframeSelector, start, end);
+}
+
+/// One parse error (1-based range is computed by the service).
+class CssParseError {
+  const CssParseError({
+    required this.start,
+    required this.end,
+    required this.code,
+    required this.message,
+  });
+
+  final int start;
+  final int end;
+  final String code;
+  final String message;
+}
+
+/// Result of parsing a document.
+class CssParseResult {
+  CssParseResult({
+    required this.text,
+    required this.document,
+    required this.stylesheet,
+    required this.tokens,
+    required this.allTokens,
+    required this.comments,
+    required this.scanIssues,
+    required this.parseErrors,
+  });
+
+  final String text;
+  final CssTextDocument document;
+  final CssStylesheet stylesheet;
+
+  /// Non-comment tokens, ending with EOF.
+  final List<CssToken> tokens;
+
+  /// All tokens including comments, in source order (used by folding).
+  final List<CssToken> allTokens;
+
+  /// All `/* ... */` comments in source order.
+  final List<CssToken> comments;
+
+  final List<CssScanIssue> scanIssues;
+  final List<CssParseError> parseErrors;
+}
+
+class CssParser {
+  CssParser(this.text) : document = CssTextDocument(text);
+
+  final String text;
+  final CssTextDocument document;
+
+  late List<CssToken> _tokens;
+  late List<CssToken> _allTokens;
+  int _index = 0;
+  int _lastEnd = 0;
+  final List<CssParseError> _errors = <CssParseError>[];
+  final Set<int> _errorTokens = <int>{};
+
+  static const Map<String, String> _messages = <String, String>{
+    CssErrorCode.ruleOrSelectorExpected: 'at-rule or selector expected',
+    CssErrorCode.colonExpected: 'colon expected',
+    CssErrorCode.semiColonExpected: 'semi-colon expected',
+    CssErrorCode.propertyValueExpected: 'property value expected',
+    CssErrorCode.leftCurlyExpected: '{ expected',
+    CssErrorCode.rightCurlyExpected: '} expected',
+    CssErrorCode.rightSquareBracketExpected: '] expected',
+    CssErrorCode.rightParenthesisExpected: ') expected',
+    CssErrorCode.mediaQueryExpected: 'media query expected',
+    CssErrorCode.selectorExpected: 'selector expected',
+    CssErrorCode.unknownAtRule: 'at-rule unknown',
+    CssErrorCode.identifierExpected: 'identifier expected',
+    CssErrorCode.invalidValue: 'invalid property value',
+  };
+
+  static const Set<String> _implementedAtRules = <String>{
+    '@charset',
+    '@container',
+    '@counter-style',
+    '@document',
+    '@font-face',
+    '@font-feature-values',
+    '@import',
+    '@keyframes',
+    '@layer',
+    '@media',
+    '@namespace',
+    '@page',
+    '@property',
+    '@supports',
+    '@viewport',
+    '@-moz-document',
+    '@-moz-keyframes',
+    '@-ms-keyframes',
+    '@-ms-viewport',
+    '@-o-keyframes',
+    '@-o-viewport',
+    '@-webkit-keyframes',
+  };
+
+  /// Whether [atRuleName] (with or without `@`) is a known CSS at-rule for
+  /// parsing/lint purposes. Combines the upstream data list with the at-rules
+  /// the upstream parser has dedicated handlers for (`@container`, `@viewport`,
+  /// `@document`, `@counter-style`, `@font-feature-values`, ...).
+  static bool isKnownAtRuleName(String atRuleName) {
+    final String lower = atRuleName.startsWith('@')
+        ? atRuleName.toLowerCase()
+        : '@${atRuleName.toLowerCase()}';
+    return _implementedAtRules.contains(lower);
+  }
+
+  /// Parses [text] into a tolerant AST plus parse/lexical errors.
+  CssParseResult parse() {
+    final CssScanner scanner = CssScanner(text);
+    _allTokens = scanner.tokenize(includeComments: true);
+    _tokens = _allTokens
+        .where((CssToken t) => t.type != CssTokenType.comment)
+        .toList(growable: false);
+    _index = 0;
+    _lastEnd = 0;
+    _errors.clear();
+    _errorTokens.clear();
+    final CssStylesheet stylesheet = _parseStylesheet();
+    return CssParseResult(
+      text: text,
+      document: document,
+      stylesheet: stylesheet,
+      tokens: _tokens,
+      allTokens: _allTokens,
+      comments: _allTokens
+          .where((CssToken t) => t.type == CssTokenType.comment)
+          .toList(growable: false),
+      scanIssues: scanner.issues,
+      parseErrors: List<CssParseError>.of(_errors),
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // Token helpers.
+  // -------------------------------------------------------------------------
+
+  CssToken get _current => _tokens[_index];
+
+  CssToken _peek([int offset = 0]) {
+    final int i = _index + offset;
+    if (i >= _tokens.length) return _tokens.last;
+    return _tokens[i];
+  }
+
+  bool get _atEnd => _current.type == CssTokenType.eof;
+
+  CssToken _advance() {
+    final CssToken token = _current;
+    if (token.type != CssTokenType.eof) {
+      _index++;
+      if (token.end > _lastEnd) _lastEnd = token.end;
+    }
+    return token;
+  }
+
+  bool _accept(CssTokenType type) {
+    if (_current.type == type) {
+      _advance();
+      return true;
+    }
+    return false;
+  }
+
+  void _emitError(String code, CssToken token, {String? message}) {
+    if (_errorTokens.contains(token.start)) return;
+    _errorTokens.add(token.start);
+    _errors.add(
+      CssParseError(
+        start: token.start,
+        end: token.end,
+        code: code,
+        message: message ?? _messages[code] ?? code,
+      ),
+    );
+  }
+
+  /// Resync helper: consume tokens until one of [stopTypes] (inclusive when
+  /// [consumeStop]) or EOF.
+  void _resync(
+    Set<CssTokenType> stopTypes, {
+    bool consumeStop = false,
+  }) {
+    while (!_atEnd) {
+      if (stopTypes.contains(_current.type)) {
+        if (consumeStop) _advance();
+        return;
+      }
+      _advance();
+    }
+  }
+
+  void _skipComments() {
+    // Comments are already filtered out of `_tokens`.
+  }
+
+  bool _isSelectorStart(CssToken token) {
+    switch (token.type) {
+      case CssTokenType.ident:
+      case CssTokenType.dot:
+      case CssTokenType.hash:
+      case CssTokenType.star:
+      case CssTokenType.colon:
+      case CssTokenType.ampersand:
+      case CssTokenType.bracketL:
+      case CssTokenType.pipe:
+      case CssTokenType.combinator:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  bool _isHexColor(String text) {
+    if (text.isEmpty || !text.startsWith('#')) return false;
+    final int length = text.length - 1;
+    if (length != 3 && length != 4 && length != 6 && length != 8) return false;
+    for (int i = 1; i < text.length; i++) {
+      final int c = text.codeUnitAt(i);
+      final bool hex =
+          (c >= 0x30 && c <= 0x39) ||
+          (c >= 0x61 && c <= 0x66) ||
+          (c >= 0x41 && c <= 0x46);
+      if (!hex) return false;
+    }
+    return true;
+  }
+
+  // -------------------------------------------------------------------------
+  // Stylesheet.
+  // -------------------------------------------------------------------------
+
+  CssStylesheet _parseStylesheet() {
+    final CssStylesheet sheet = CssStylesheet(0, text.length);
+    while (!_atEnd) {
+      final CssToken token = _current;
+      if (token.type == CssTokenType.atKeyword) {
+        final CssAtRule atRule = _parseAtRule(context: _AtRuleContext.stylesheet);
+        sheet.addChild(atRule);
+        continue;
+      }
+      if (token.type == CssTokenType.semicolon) {
+        // Empty statements between rules are tolerated (upstream skips them
+        // during recovery without a diagnostic).
+        _advance();
+        continue;
+      }
+      if (_isSelectorStart(token)) {
+        final CssRuleSet? rule = _parseRuleSet(nested: false);
+        if (rule != null) {
+          sheet.addChild(rule);
+          continue;
+        }
+      }
+      // Unexpected token at stylesheet level.
+      _emitError(CssErrorCode.ruleOrSelectorExpected, token);
+      _advance();
+      // Skip garbage up to the next likely statement boundary so a single
+      // stray token does not produce a cascade of errors.
+      while (!_atEnd &&
+          _current.type != CssTokenType.curlyR &&
+          _current.type != CssTokenType.curlyL &&
+          _current.type != CssTokenType.atKeyword &&
+          !(_current.leadingWhitespace && _isSelectorStart(_current))) {
+        if (_current.type == CssTokenType.semicolon) {
+          _advance();
+          break;
+        }
+        _advance();
+      }
+    }
+    return sheet;
+  }
+
+  // -------------------------------------------------------------------------
+  // Rule sets and selectors.
+  // -------------------------------------------------------------------------
+
+  CssRuleSet? _parseRuleSet({required bool nested}) {
+    final CssSelectorList? selectors = _parseSelectorList(nested: nested);
+    if (selectors == null) return null;
+    final CssRuleSet rule = CssRuleSet(selectors.start, selectors.end);
+    rule.addChild(selectors);
+    rule.selectorList = selectors;
+
+    if (_current.type != CssTokenType.curlyL) {
+      _emitError(CssErrorCode.leftCurlyExpected, _current);
+      // Upstream `_parseBody` resyncs on `}`/`;` (consuming the stop token).
+      _resync(
+        <CssTokenType>{CssTokenType.semicolon, CssTokenType.curlyR},
+        consumeStop: true,
+      );
+      rule.end = _lastEnd;
+      return rule;
+    }
+    final CssDeclarations declarations = _parseDeclarations(
+      bodyKind: _BodyKind.rule,
+    );
+    rule.addChild(declarations);
+    rule.declarations = declarations;
+    rule.end = declarations.end;
+    return rule;
+  }
+
+  CssSelectorList? _parseSelectorList({required bool nested}) {
+    final List<CssSelector> selectors = <CssSelector>[];
+    while (true) {
+      final CssSelector? selector = _parseSelector(nested: nested);
+      if (selector == null) {
+        if (selectors.isEmpty) return null;
+        _emitError(CssErrorCode.selectorExpected, _current);
+        break;
+      }
+      selectors.add(selector);
+      if (_current.type == CssTokenType.comma) {
+        _advance();
+        continue;
+      }
+      break;
+    }
+    if (selectors.isEmpty) return null;
+    final CssSelectorList list = CssSelectorList(
+      selectors.first.start,
+      selectors.last.end,
+    );
+    for (final CssSelector selector in selectors) {
+      list.addChild(selector);
+    }
+    return list;
+  }
+
+  CssSelector? _parseSelector({required bool nested}) {
+    final List<CssNode> compounds = <CssNode>[];
+    bool hasContent = false;
+    if (nested && _current.type == CssTokenType.combinator) {
+      final CssToken combinator = _advance();
+      compounds.add(
+        CssNode(
+          CssNodeType.combinator,
+          combinator.start,
+          combinator.end,
+        ),
+      );
+    }
+    while (true) {
+      final CssNode? compound = _parseCompoundSelector();
+      if (compound == null) break;
+      compounds.add(compound);
+      hasContent = true;
+      // Optional combinator (`>`, `+`, `~`) between compounds.
+      if (_current.type == CssTokenType.combinator &&
+          !_current.leadingWhitespace) {
+        _advance();
+        continue;
+      }
+      if (_current.type == CssTokenType.combinator &&
+          _current.leadingWhitespace) {
+        // `a > b` (combinator separated by whitespace).
+        _advance();
+        continue;
+      }
+      // Descendant combinator: next compound starts after whitespace.
+      if (_current.leadingWhitespace && _isSelectorStart(_current)) {
+        continue;
+      }
+      break;
+    }
+    if (!hasContent || compounds.isEmpty) return null;
+    int start = compounds.first.start;
+    int end = compounds.last.end;
+    for (final CssNode node in compounds) {
+      if (node.type == CssNodeType.combinator) {
+        if (node.start < start) start = node.start;
+        if (node.end > end) end = node.end;
+      }
+    }
+    final CssSelector selector = CssSelector(start, end);
+    for (final CssNode node in compounds) {
+      selector.addChild(node);
+    }
+    return selector;
+  }
+
+  CssNode? _parseCompoundSelector() {
+    final List<CssNode> parts = <CssNode>[];
+    while (true) {
+      final CssToken token = _current;
+      if (token.type == CssTokenType.ident ||
+          token.type == CssTokenType.star ||
+          token.type == CssTokenType.ampersand) {
+        // A second ident with leading whitespace starts a descendant compound.
+        if (parts.isNotEmpty && token.leadingWhitespace) break;
+        _advance();
+        parts.add(
+          CssNode(CssNodeType.tagSelector, token.start, token.end),
+        );
+        continue;
+      }
+      if (token.type == CssTokenType.dot) {
+        if (parts.isNotEmpty && token.leadingWhitespace) break;
+        final int start = token.start;
+        _advance();
+        int end = token.end;
+        if (_current.type == CssTokenType.ident &&
+            !_current.leadingWhitespace) {
+          final CssToken name = _advance();
+          end = name.end;
+          final CssNode ident = CssNode(
+            CssNodeType.tagSelector,
+            name.start,
+            name.end,
+          );
+          final CssNode cls = CssNode(
+            CssNodeType.classSelector,
+            start,
+            end,
+          );
+          cls.addChild(ident);
+          parts.add(cls);
+          continue;
+        }
+        parts.add(CssNode(CssNodeType.classSelector, start, end));
+        continue;
+      }
+      if (token.type == CssTokenType.hash) {
+        if (parts.isNotEmpty && token.leadingWhitespace) break;
+        _advance();
+        final CssNode id = CssNode(
+          CssNodeType.idSelector,
+          token.start,
+          token.end,
+        );
+        if (token.end - token.start > 1) {
+          id.addChild(
+            CssNode(CssNodeType.tagSelector, token.start + 1, token.end),
+          );
+        }
+        parts.add(id);
+        continue;
+      }
+      if (token.type == CssTokenType.colon) {
+        if (parts.isNotEmpty && token.leadingWhitespace) break;
+        final CssNode? pseudo = _parsePseudoSelector();
+        if (pseudo == null) break;
+        parts.add(pseudo);
+        continue;
+      }
+      if (token.type == CssTokenType.bracketL) {
+        if (parts.isNotEmpty && token.leadingWhitespace) break;
+        final CssNode attribute = _parseAttributeSelector();
+        parts.add(attribute);
+        continue;
+      }
+      if (token.type == CssTokenType.pipe) {
+        // Namespace prefix (`svg|a`) - keep it as a tag part.
+        _advance();
+        parts.add(CssNode(CssNodeType.tagSelector, token.start, token.end));
+        continue;
+      }
+      break;
+    }
+    if (parts.isEmpty) return null;
+    if (parts.length == 1) return parts.first;
+    final CssNode compound = CssNode(
+      CssNodeType.compoundSelector,
+      parts.first.start,
+      parts.last.end,
+    );
+    for (final CssNode part in parts) {
+      compound.addChild(part);
+    }
+    return compound;
+  }
+
+  CssNode? _parsePseudoSelector() {
+    final CssToken colon = _current;
+    if (colon.type != CssTokenType.colon) return null;
+    // A pseudo must be `:`/`::` immediately followed by an identifier. A bare
+    // colon (e.g. `color: red`) is left unconsumed so the selector ends here.
+    bool isElement = false;
+    int offset = 1;
+    if (_peek(1).type == CssTokenType.colon && !_peek(1).leadingWhitespace) {
+      isElement = true;
+      offset = 2;
+    }
+    final CssToken name = _peek(offset);
+    if (name.type != CssTokenType.ident || name.leadingWhitespace) {
+      return null;
+    }
+    final int start = colon.start;
+    int end = name.end;
+    // Consume `:` or `::` and the name.
+    _advance();
+    if (isElement) _advance();
+    _advance();
+    final CssNode pseudo = CssNode(CssNodeType.pseudoSelector, start, end);
+    pseudo.addChild(CssNode(CssNodeType.tagSelector, name.start, name.end));
+    // Functional pseudo-class such as `:not(...)` / `:nth-child(2n + 1)`.
+    if (_current.type == CssTokenType.parenL &&
+        !_current.leadingWhitespace) {
+      final int openIndex = _index;
+      final int closeIndex = _findMatchingParen(openIndex);
+      if (closeIndex >= 0) {
+        final CssToken closeToken = _tokens[closeIndex];
+        final CssToken openToken = _tokens[openIndex];
+        final CssNode args = CssNode(
+          CssNodeType.arguments,
+          openToken.end,
+          closeToken.start,
+        );
+        for (int i = openIndex + 1; i < closeIndex; i++) {
+          final CssToken token = _tokens[i];
+          final CssTermKind? kind = switch (token.type) {
+            CssTokenType.ident => CssTermKind.identifier,
+            CssTokenType.number => CssTermKind.number,
+            CssTokenType.string => CssTermKind.string,
+            CssTokenType.hash => CssTermKind.hash,
+            _ => null,
+          };
+          if (kind != null) {
+            args.addChild(
+              CssTerm(
+                start: token.start,
+                end: token.end,
+                value: token.text,
+                kind: kind,
+              ),
+            );
+          }
+        }
+        for (int i = openIndex; i <= closeIndex; i++) {
+          _advance();
+        }
+        end = closeToken.end;
+        final CssNode extended = CssNode(
+          CssNodeType.pseudoSelector,
+          start,
+          end,
+        );
+        for (final CssNode child in pseudo.children) {
+          extended.addChild(child);
+        }
+        extended.addChild(args);
+        return extended;
+      }
+    }
+    return pseudo;
+  }
+
+  /// Returns the index of the matching `)` for the `(` at [openIndex], or -1.
+  int _findMatchingParen(int openIndex) {
+    int depth = 0;
+    for (int i = openIndex; i < _tokens.length; i++) {
+      final CssTokenType type = _tokens[i].type;
+      if (type == CssTokenType.parenL) depth++;
+      if (type == CssTokenType.parenR) {
+        depth--;
+        if (depth == 0) return i;
+      }
+      if (type == CssTokenType.eof) return -1;
+    }
+    return -1;
+  }
+
+  CssNode _parseAttributeSelector() {
+    final CssToken open = _advance(); // [
+    final CssNode attribute = CssNode(
+      CssNodeType.attributeSelector,
+      open.start,
+      open.end,
+    );
+    CssNode? nameNode;
+    CssNode? operatorNode;
+    CssNode? valueNode;
+    while (!_atEnd) {
+      final CssToken token = _current;
+      if (token.type == CssTokenType.bracketR) {
+        _advance();
+        attribute.end = token.end;
+        break;
+      }
+      if (token.type == CssTokenType.curlyL ||
+          token.type == CssTokenType.semicolon ||
+          token.type == CssTokenType.curlyR ||
+          token.type == CssTokenType.eof) {
+        _emitError(CssErrorCode.rightSquareBracketExpected, token);
+        attribute.end = _lastEnd;
+        break;
+      }
+      if (nameNode == null && token.type == CssTokenType.ident) {
+        _advance();
+        nameNode = CssNode(CssNodeType.tagSelector, token.start, token.end);
+        attribute.addChild(nameNode);
+        continue;
+      }
+      if (token.type == CssTokenType.equals ||
+          token.type == CssTokenType.combinator ||
+          token.type == CssTokenType.pipe ||
+          token.type == CssTokenType.delimiter ||
+          token.type == CssTokenType.caret ||
+          token.type == CssTokenType.dollar ||
+          token.type == CssTokenType.star) {
+        _advance();
+        operatorNode ??= CssNode(
+          CssNodeType.tagSelector,
+          token.start,
+          token.end,
+        );
+        if (operatorNode.parent == null) attribute.addChild(operatorNode);
+        continue;
+      }
+      if (token.type == CssTokenType.string ||
+          token.type == CssTokenType.ident ||
+          token.type == CssTokenType.number) {
+        _advance();
+        valueNode = CssNode(CssNodeType.tagSelector, token.start, token.end);
+        attribute.addChild(valueNode);
+        continue;
+      }
+      _advance();
+    }
+    if (attribute.end == open.end && _lastEnd > open.end) {
+      attribute.end = _lastEnd;
+    }
+    return attribute;
+  }
+
+  // -------------------------------------------------------------------------
+  // At-rules.
+  // -------------------------------------------------------------------------
+
+  CssAtRule _parseAtRule({required _AtRuleContext context}) {
+    final CssToken atToken = _advance();
+    final String name = atToken.text.substring(1);
+    final String lower = name.toLowerCase();
+    final CssAtRuleKind kind = _classifyAtRule(lower);
+
+    // Collect prelude tokens up to a top-level `{`, `;`, or EOF.
+    final int preludeStartIndex = _index;
+    int paren = 0;
+    int bracket = 0;
+    while (!_atEnd) {
+      final CssTokenType type = _current.type;
+      if (type == CssTokenType.parenL) paren++;
+      if (type == CssTokenType.parenR && paren > 0) paren--;
+      if (type == CssTokenType.bracketL) bracket++;
+      if (type == CssTokenType.bracketR && bracket > 0) bracket--;
+      if (paren == 0 && bracket == 0) {
+        if (type == CssTokenType.curlyL ||
+            type == CssTokenType.semicolon ||
+            type == CssTokenType.curlyR) {
+          break;
+        }
+      }
+      _advance();
+    }
+    final int preludeEndIndex = _index; // exclusive
+    final List<CssToken> preludeTokens = _tokens.sublist(
+      preludeStartIndex,
+      preludeEndIndex,
+    );
+
+    final CssAtRule atRule = CssAtRule(
+      start: atToken.start,
+      end: atToken.end,
+      name: name,
+      lowerName: lower,
+      kind: kind,
+    );
+
+    // Parse the prelude into selection-friendly nodes.
+    switch (kind) {
+      case CssAtRuleKind.media:
+        if (preludeTokens.isEmpty) {
+          if (_current.type == CssTokenType.curlyL) {
+            _emitError(CssErrorCode.mediaQueryExpected, _current);
+          }
+          atRule.prelude = null;
+        } else {
+          atRule.prelude = _parseMediaPrelude(preludeTokens);
+          atRule.addChild(atRule.prelude!);
+        }
+      case CssAtRuleKind.keyframes:
+        final CssToken? ident = preludeTokens
+            .where((CssToken t) => t.type == CssTokenType.ident)
+            .cast<CssToken?>()
+            .firstWhere((CssToken? t) => true, orElse: () => null);
+        if (ident != null) {
+          final CssNode identifier = CssNode(
+            CssNodeType.preludeTerm,
+            ident.start,
+            ident.end,
+          );
+          atRule.keyframeIdentifier = identifier;
+        }
+        // Upstream Keyframe selection resolves to the @keyframes node itself
+        // (its identifier is not discoverable through `findChildAtOffset`), so
+        // the identifier is kept only for the symbol selection range.
+        atRule.prelude = null;
+      case CssAtRuleKind.supports:
+        if (preludeTokens.isNotEmpty) {
+          atRule.prelude = _parseSupportsPrelude(preludeTokens);
+          atRule.addChild(atRule.prelude!);
+        }
+      case CssAtRuleKind.unknown:
+        if (preludeTokens.isNotEmpty) {
+          atRule.prelude = _parseGenericPrelude(preludeTokens);
+          if (atRule.prelude != null) atRule.addChild(atRule.prelude!);
+        }
+      default:
+        if (preludeTokens.isNotEmpty) {
+          atRule.prelude = _parseGenericPrelude(preludeTokens);
+          if (atRule.prelude != null) atRule.addChild(atRule.prelude!);
+        }
+    }
+
+    if (_current.type == CssTokenType.curlyL) {
+      atRule.hasBlock = true;
+      final CssDeclarations block = _parseDeclarations(
+        bodyKind: _bodyKindFor(kind),
+      );
+      atRule.addChild(block);
+      atRule.block = block;
+      atRule.end = block.end;
+    } else if (_current.type == CssTokenType.semicolon) {
+      final CssToken semicolon = _advance();
+      atRule.semicolonOffset = semicolon.start;
+      atRule.end = semicolon.end;
+    } else {
+      atRule.end = _lastEnd > atToken.end ? _lastEnd : atToken.end;
+    }
+    return atRule;
+  }
+
+  static CssAtRuleKind _classifyAtRule(String lower) {
+    switch (lower) {
+      case 'media':
+        return CssAtRuleKind.media;
+      case 'supports':
+        return CssAtRuleKind.supports;
+      case 'keyframes':
+      case '-webkit-keyframes':
+      case '-moz-keyframes':
+      case '-o-keyframes':
+      case '-ms-keyframes':
+        return CssAtRuleKind.keyframes;
+      case 'font-face':
+        return CssAtRuleKind.fontFace;
+      case 'import':
+        return CssAtRuleKind.importRule;
+      case 'page':
+        return CssAtRuleKind.page;
+      case 'layer':
+        return CssAtRuleKind.layer;
+      case 'container':
+        return CssAtRuleKind.container;
+      case 'property':
+        return CssAtRuleKind.property;
+      case 'viewport':
+      case '-ms-viewport':
+      case '-o-viewport':
+        return CssAtRuleKind.viewport;
+      case 'document':
+      case '-moz-document':
+        return CssAtRuleKind.document;
+      case 'namespace':
+        return CssAtRuleKind.namespace;
+      case 'charset':
+        return CssAtRuleKind.charset;
+      default:
+        return isKnownAtRuleName(lower)
+            ? CssAtRuleKind.other
+            : CssAtRuleKind.unknown;
+    }
+  }
+
+  static _BodyKind _bodyKindFor(CssAtRuleKind kind) {
+    switch (kind) {
+      case CssAtRuleKind.keyframes:
+        return _BodyKind.keyframes;
+      case CssAtRuleKind.fontFace:
+      case CssAtRuleKind.page:
+      case CssAtRuleKind.property:
+      case CssAtRuleKind.viewport:
+        return _BodyKind.declarations;
+      default:
+        return _BodyKind.rules;
+    }
+  }
+
+  CssNode? _parseGenericPrelude(List<CssToken> tokens) {
+    if (tokens.isEmpty) return null;
+    final CssNode prelude = CssNode(
+      CssNodeType.prelude,
+      tokens.first.start,
+      tokens.last.end,
+    );
+    _addTermChildrenForPrelude(prelude, tokens);
+    return prelude;
+  }
+
+  void _addTermChildrenForPrelude(CssNode parent, List<CssToken> tokens) {
+    for (final CssToken token in tokens) {
+      if (token.type == CssTokenType.ident) {
+        parent.addChild(
+          CssTerm(
+            start: token.start,
+            end: token.end,
+            value: token.text,
+            kind: CssTermKind.identifier,
+          ),
+        );
+      } else if (token.type == CssTokenType.string) {
+        parent.addChild(
+          CssTerm(
+            start: token.start,
+            end: token.end,
+            value: token.text,
+            kind: CssTermKind.string,
+          ),
+        );
+      } else if (token.type == CssTokenType.number) {
+        parent.addChild(
+          CssTerm(
+            start: token.start,
+            end: token.end,
+            value: token.text,
+            kind: CssTermKind.number,
+          ),
+        );
+      }
+    }
+  }
+
+  /// Parses a media query list prelude into query + feature + declaration
+  /// nodes matching upstream selection ranges.
+  CssNode _parseMediaPrelude(List<CssToken> tokens) {
+    final CssNode list = CssNode(
+      CssNodeType.mediaQueryList,
+      tokens.first.start,
+      tokens.last.end,
+    );
+    // Split into top-level queries on commas.
+    int start = 0;
+    int depth = 0;
+    final List<List<CssToken>> queries = <List<CssToken>>[];
+    for (int i = 0; i < tokens.length; i++) {
+      final CssTokenType type = tokens[i].type;
+      if (type == CssTokenType.parenL) depth++;
+      if (type == CssTokenType.parenR && depth > 0) depth--;
+      if (type == CssTokenType.comma && depth == 0) {
+        queries.add(tokens.sublist(start, i));
+        start = i + 1;
+      }
+    }
+    queries.add(tokens.sublist(start));
+    for (final List<CssToken> queryTokens in queries) {
+      if (queryTokens.isEmpty) continue;
+      final CssNode query = CssNode(
+        CssNodeType.mediaQuery,
+        queryTokens.first.start,
+        queryTokens.last.end,
+      );
+      _parseFeaturePrelude(query, queryTokens);
+      list.addChild(query);
+    }
+    return list;
+  }
+
+  CssNode _parseSupportsPrelude(List<CssToken> tokens) {
+    final CssNode condition = CssNode(
+      CssNodeType.prelude,
+      tokens.first.start,
+      tokens.last.end,
+    );
+    _parseFeaturePrelude(condition, tokens);
+    return condition;
+  }
+
+  /// Adds ident terms and parenthesized feature/declaration nodes to [parent].
+  void _parseFeaturePrelude(CssNode parent, List<CssToken> tokens) {
+    int i = 0;
+    while (i < tokens.length) {
+      final CssToken token = tokens[i];
+      if (token.type == CssTokenType.ident) {
+        parent.addChild(
+          CssTerm(
+            start: token.start,
+            end: token.end,
+            value: token.text,
+            kind: CssTermKind.identifier,
+          ),
+        );
+        i++;
+        continue;
+      }
+      if (token.type == CssTokenType.parenL) {
+        int depth = 0;
+        int close = -1;
+        for (int j = i; j < tokens.length; j++) {
+          if (tokens[j].type == CssTokenType.parenL) depth++;
+          if (tokens[j].type == CssTokenType.parenR) {
+            depth--;
+            if (depth == 0) {
+              close = j;
+              break;
+            }
+          }
+        }
+        if (close < 0) {
+          // Unclosed feature parenthesis: consume the rest as a feature.
+          final CssNode feature = CssNode(
+            CssNodeType.mediaFeature,
+            token.start,
+            tokens.last.end,
+          );
+          _parseFeatureDeclaration(feature, tokens.sublist(i + 1));
+          parent.addChild(feature);
+          break;
+        }
+        final CssNode feature = CssNode(
+          CssNodeType.mediaFeature,
+          token.start,
+          tokens[close].end,
+        );
+        _parseFeatureDeclaration(feature, tokens.sublist(i + 1, close));
+        parent.addChild(feature);
+        i = close + 1;
+        continue;
+      }
+      if (token.type == CssTokenType.number ||
+          token.type == CssTokenType.string ||
+          token.type == CssTokenType.hash) {
+        parent.addChild(
+          CssTerm(
+            start: token.start,
+            end: token.end,
+            value: token.text,
+            kind: token.type == CssTokenType.number
+                ? CssTermKind.number
+                : (token.type == CssTokenType.string
+                      ? CssTermKind.string
+                      : CssTermKind.hash),
+          ),
+        );
+      }
+      i++;
+    }
+  }
+
+  void _parseFeatureDeclaration(CssNode feature, List<CssToken> tokens) {
+    if (tokens.isEmpty) return;
+    // Colon at top level splits `name: value` (e.g. `min-width: 768px`).
+    int colonIndex = -1;
+    int depth = 0;
+    for (int i = 0; i < tokens.length; i++) {
+      final CssTokenType type = tokens[i].type;
+      if (type == CssTokenType.parenL) depth++;
+      if (type == CssTokenType.parenR && depth > 0) depth--;
+      if (type == CssTokenType.colon && depth == 0) {
+        colonIndex = i;
+        break;
+      }
+    }
+    if (colonIndex <= 0) {
+      // Range syntax (`width >= 600px`) or a boolean feature: add terms.
+      for (final CssToken token in tokens) {
+        if (token.type == CssTokenType.ident) {
+          feature.addChild(
+            CssTerm(
+              start: token.start,
+              end: token.end,
+              value: token.text,
+              kind: CssTermKind.identifier,
+            ),
+          );
+        } else if (token.type == CssTokenType.number) {
+          feature.addChild(
+            CssTerm(
+              start: token.start,
+              end: token.end,
+              value: token.text,
+              kind: CssTermKind.number,
+            ),
+          );
+        }
+      }
+      return;
+    }
+    final CssToken nameToken = tokens.first;
+    final CssToken colonToken = tokens[colonIndex];
+    final List<CssToken> valueTokens = tokens.sublist(colonIndex + 1);
+    if (nameToken.type != CssTokenType.ident || valueTokens.isEmpty) return;
+    final CssProperty property = CssProperty(
+      nameToken.start,
+      nameToken.end,
+      nameToken.text,
+    );
+    final CssValueExpression value = _parsePreludeValue(valueTokens);
+    final CssDeclaration declaration = CssDeclaration(
+      start: property.start,
+      end: value.end,
+      property: property,
+      value: value,
+      colonOffset: colonToken.start,
+    );
+    declaration.addChild(property);
+    declaration.addChild(value);
+    feature.addChild(declaration);
+  }
+
+  CssValueExpression _parsePreludeValue(List<CssToken> tokens) {
+    final CssValueExpression value = CssValueExpression(
+      tokens.first.start,
+      tokens.last.end,
+    );
+    for (final CssToken token in tokens) {
+      final CssTermKind? kind = switch (token.type) {
+        CssTokenType.ident => CssTermKind.identifier,
+        CssTokenType.number => CssTermKind.number,
+        CssTokenType.string => CssTermKind.string,
+        CssTokenType.hash => CssTermKind.hash,
+        _ => null,
+      };
+      if (kind == null) continue;
+      value.addChild(
+        CssTerm(
+          start: token.start,
+          end: token.end,
+          value: token.text,
+          kind: kind,
+        ),
+      );
+    }
+    return value;
+  }
+
+  // -------------------------------------------------------------------------
+  // Declaration blocks.
+  // -------------------------------------------------------------------------
+
+  CssDeclarations _parseDeclarations({required _BodyKind bodyKind}) {
+    final CssToken open = _current; // `{`
+    _advance();
+    final CssDeclarations node = CssDeclarations(
+      start: open.start,
+      end: open.end,
+      innerStart: open.end,
+      innerEnd: open.end,
+    );
+    while (!_atEnd && _current.type != CssTokenType.curlyR) {
+      if (_current.type == CssTokenType.semicolon) {
+        _advance();
+        continue;
+      }
+      if (bodyKind == _BodyKind.keyframes) {
+        final CssKeyframeRule? rule = _parseKeyframeRule();
+        if (rule != null) {
+          node.addChild(rule);
+          _consumeSemicolons();
+          continue;
+        }
+        _emitError(CssErrorCode.selectorExpected, _current);
+        _advance();
+        continue;
+      }
+      if (_current.type == CssTokenType.atKeyword) {
+        final CssAtRule atRule = _parseAtRule(context: _AtRuleContext.block);
+        node.addChild(atRule);
+        _consumeSemicolons();
+        continue;
+      }
+      final CssNode? child = _parseBlockStatement();
+      if (child != null) {
+        node.addChild(child);
+        _consumeSemicolons();
+        continue;
+      }
+      _emitError(CssErrorCode.ruleOrSelectorExpected, _current);
+      _advance();
+    }
+    if (_current.type == CssTokenType.curlyR) {
+      final CssToken close = _advance();
+      node.innerEnd = close.start;
+      node.end = close.end;
+      node.closed = true;
+    } else {
+      _emitError(CssErrorCode.rightCurlyExpected, _current);
+      node.innerEnd = text.length;
+      node.end = text.length;
+    }
+    return node;
+  }
+
+  void _consumeSemicolons() {
+    while (_current.type == CssTokenType.semicolon) {
+      _advance();
+    }
+  }
+
+  CssNode? _parseBlockStatement() {
+    // Try a nested rule first when the tokens before the next `{`/`;`/`}` show
+    // a `{` (upstream `_tryParseRuleset(true) || _parseDeclaration()`).
+    if (_looksLikeNestedRule()) {
+      return _parseRuleSet(nested: true);
+    }
+    return _parseDeclaration();
+  }
+
+  /// Scans forward at top level; returns true when the next boundary is `{`.
+  bool _looksLikeNestedRule() {
+    int paren = 0;
+    int bracket = 0;
+    for (int i = _index; i < _tokens.length; i++) {
+      final CssTokenType type = _tokens[i].type;
+      if (type == CssTokenType.eof) return false;
+      if (type == CssTokenType.parenL) paren++;
+      if (type == CssTokenType.parenR && paren > 0) paren--;
+      if (type == CssTokenType.bracketL) bracket++;
+      if (type == CssTokenType.bracketR && bracket > 0) bracket--;
+      if (paren != 0 || bracket != 0) continue;
+      if (type == CssTokenType.curlyL) return true;
+      if (type == CssTokenType.semicolon || type == CssTokenType.curlyR) {
+        return false;
+      }
+    }
+    return false;
+  }
+
+  CssDeclaration? _parseDeclaration() {
+    final CssToken propertyToken = _current;
+    if (propertyToken.type != CssTokenType.ident) return null;
+    _advance();
+    final CssProperty property = CssProperty(
+      propertyToken.start,
+      propertyToken.end,
+      propertyToken.text,
+    );
+    if (_current.type != CssTokenType.colon) {
+      _emitError(CssErrorCode.colonExpected, _current);
+      // Upstream stops at `;` (not consumed), `}` or EOF.
+      _resync(<CssTokenType>{
+        CssTokenType.semicolon,
+        CssTokenType.curlyR,
+      });
+      final CssDeclaration declaration = CssDeclaration(
+        start: property.start,
+        end: property.end,
+        property: property,
+      );
+      declaration.addChild(property);
+      return declaration;
+    }
+    final CssToken colon = _advance();
+    CssValueExpression? value;
+    CssPriority? priority;
+    if (_current.type == CssTokenType.semicolon ||
+        _current.type == CssTokenType.curlyR ||
+        _current.type == CssTokenType.eof ||
+        _current.type == CssTokenType.curlyL) {
+      _emitError(CssErrorCode.propertyValueExpected, _current);
+    } else {
+      value = _parseValue();
+      priority = _parsePriority();
+    }
+    // Missing semicolon before the next declaration: `color: red background:
+    // blue;`. The value parser stopped before `background:`; report it here.
+    if (value != null &&
+        _current.type == CssTokenType.ident &&
+        _peek(1).type == CssTokenType.colon &&
+        !_peek(1).leadingWhitespace) {
+      _emitError(CssErrorCode.semiColonExpected, _current);
+    }
+    int? semicolonOffset;
+    if (_current.type == CssTokenType.semicolon) {
+      semicolonOffset = _current.start;
+    }
+    final int end = priority?.end ?? value?.end ?? property.end;
+    final CssDeclaration declaration = CssDeclaration(
+      start: property.start,
+      end: end,
+      property: property,
+      value: value,
+      priority: priority,
+      colonOffset: colon.start,
+      semicolonOffset: semicolonOffset,
+    );
+    declaration.addChild(property);
+    if (value != null) declaration.addChild(value);
+    if (priority != null) declaration.addChild(priority);
+    return declaration;
+  }
+
+  CssValueExpression _parseValue() {
+    final int start = _current.start;
+    int end = start;
+    final CssValueExpression expression = CssValueExpression(start, start);
+    while (!_atEnd) {
+      final CssToken token = _current;
+      if (token.type == CssTokenType.semicolon ||
+          token.type == CssTokenType.curlyR ||
+          token.type == CssTokenType.curlyL ||
+          token.type == CssTokenType.bang) {
+        break;
+      }
+      // `ident:` indicates the next declaration's property (missing `;`).
+      if (token.type == CssTokenType.ident &&
+          _peek(1).type == CssTokenType.colon &&
+          !_peek(1).leadingWhitespace &&
+          end > start) {
+        break;
+      }
+      if (token.type == CssTokenType.ident &&
+          _peek(1).type == CssTokenType.parenL &&
+          !_peek(1).leadingWhitespace) {
+        final CssFunction function = _parseFunction();
+        expression.addChild(function);
+        end = function.end;
+        continue;
+      }
+      if (token.type == CssTokenType.hash) {
+        if (!_isHexColor(token.text)) {
+          _emitError(
+            CssErrorCode.invalidValue,
+            token,
+            message: "invalid property value '${token.text}'",
+          );
+        }
+        _advance();
+        expression.addChild(
+          CssTerm(
+            start: token.start,
+            end: token.end,
+            value: token.text,
+            kind: CssTermKind.hash,
+          ),
+        );
+        end = token.end;
+        continue;
+      }
+      if (token.type == CssTokenType.ident) {
+        _advance();
+        expression.addChild(
+          CssTerm(
+            start: token.start,
+            end: token.end,
+            value: token.text,
+            kind: CssTermKind.identifier,
+          ),
+        );
+        end = token.end;
+        continue;
+      }
+      if (token.type == CssTokenType.number) {
+        _advance();
+        expression.addChild(
+          CssTerm(
+            start: token.start,
+            end: token.end,
+            value: token.text,
+            kind: CssTermKind.number,
+          ),
+        );
+        end = token.end;
+        continue;
+      }
+      if (token.type == CssTokenType.string) {
+        _advance();
+        expression.addChild(
+          CssTerm(
+            start: token.start,
+            end: token.end,
+            value: token.text,
+            kind: CssTermKind.string,
+          ),
+        );
+        end = token.end;
+        continue;
+      }
+      if (token.type == CssTokenType.parenL) {
+        // Bare parenthesised group in a value (e.g. `(a)`): consume as terms.
+        final CssFunction? group = _parseBareParenGroup(expression);
+        if (group != null) {
+          end = group.end;
+          continue;
+        }
+      }
+      // Any other delimiter/operator/string-like token is part of the value.
+      _advance();
+      expression.addChild(
+        CssTerm(
+          start: token.start,
+          end: token.end,
+          value: token.text,
+          kind: CssTermKind.other,
+        ),
+      );
+      end = token.end;
+    }
+    expression.end = end;
+    return expression;
+  }
+
+  CssFunction? _parseBareParenGroup(CssValueExpression expression) {
+    final CssToken open = _current;
+    if (open.type != CssTokenType.parenL) return null;
+    _advance();
+    final CssFunction group = CssFunction(
+      start: open.start,
+      end: open.end,
+      name: '',
+      nameEnd: open.start,
+    );
+    final CssArguments args = CssArguments(open.end, open.end);
+    _parseArgumentsInto(args, closeOnParen: true, raw: false);
+    group.arguments = args;
+    group.addChild(args);
+    group.end = _lastEnd > args.end ? _lastEnd : args.end;
+    expression.addChild(group);
+    return group;
+  }
+
+  CssFunction _parseFunction() {
+    final CssToken name = _advance();
+    final CssToken open = _advance(); // (
+    final CssFunction function = CssFunction(
+      start: name.start,
+      end: open.end,
+      name: name.text,
+      nameEnd: name.end,
+    );
+    function.addChild(
+      CssTerm(
+        start: name.start,
+        end: name.end,
+        value: name.text,
+        kind: CssTermKind.identifier,
+      ),
+    );
+    final CssArguments args = CssArguments(open.end, open.end);
+    final bool isUrl =
+        name.text.toLowerCase() == 'url' ||
+        name.text.toLowerCase() == 'url-prefix';
+    _parseArgumentsInto(args, closeOnParen: true, raw: isUrl);
+    function.arguments = args;
+    function.addChild(args);
+    function.end = _lastEnd > args.end ? _lastEnd : args.end;
+    return function;
+  }
+
+  void _parseArgumentsInto(
+    CssArguments args, {
+    required bool closeOnParen,
+    required bool raw,
+  }) {
+    int parenDepth = 0;
+    int bracketDepth = 0;
+    int end = args.start;
+    while (!_atEnd) {
+      final CssToken token = _current;
+      if (token.type == CssTokenType.curlyL ||
+          token.type == CssTokenType.curlyR ||
+          token.type == CssTokenType.semicolon) {
+        break;
+      }
+      if (token.type == CssTokenType.parenR) {
+        if (parenDepth == 0 && bracketDepth == 0) {
+          args.end = token.start;
+          final CssToken close = _advance();
+          _lastEnd = close.end;
+          return;
+        }
+        parenDepth--;
+        _advance();
+        end = token.end;
+        continue;
+      }
+      if (raw) {
+        // `url(...)` content is opaque (may contain `//`, `#`, etc.).
+        _advance();
+        end = token.end;
+        continue;
+      }
+      if (token.type == CssTokenType.parenL) {
+        parenDepth++;
+        _advance();
+        end = token.end;
+        continue;
+      }
+      if (token.type == CssTokenType.bracketL) {
+        bracketDepth++;
+        _advance();
+        end = token.end;
+        continue;
+      }
+      if (token.type == CssTokenType.bracketR && bracketDepth > 0) {
+        bracketDepth--;
+        _advance();
+        end = token.end;
+        continue;
+      }
+      if (token.type == CssTokenType.ident &&
+          _peek(1).type == CssTokenType.parenL &&
+          !_peek(1).leadingWhitespace) {
+        final CssFunction nested = _parseFunction();
+        args.addChild(nested);
+        end = nested.end;
+        continue;
+      }
+      if (token.type == CssTokenType.hash) {
+        if (!_isHexColor(token.text)) {
+          _emitError(
+            CssErrorCode.invalidValue,
+            token,
+            message: "invalid property value '${token.text}'",
+          );
+        }
+        _advance();
+        args.addChild(
+          CssTerm(
+            start: token.start,
+            end: token.end,
+            value: token.text,
+            kind: CssTermKind.hash,
+          ),
+        );
+        end = token.end;
+        continue;
+      }
+      if (token.type == CssTokenType.ident) {
+        _advance();
+        args.addChild(
+          CssTerm(
+            start: token.start,
+            end: token.end,
+            value: token.text,
+            kind: CssTermKind.identifier,
+          ),
+        );
+        end = token.end;
+        continue;
+      }
+      if (token.type == CssTokenType.number) {
+        _advance();
+        args.addChild(
+          CssTerm(
+            start: token.start,
+            end: token.end,
+            value: token.text,
+            kind: CssTermKind.number,
+          ),
+        );
+        end = token.end;
+        continue;
+      }
+      if (token.type == CssTokenType.string) {
+        _advance();
+        args.addChild(
+          CssTerm(
+            start: token.start,
+            end: token.end,
+            value: token.text,
+            kind: CssTermKind.string,
+          ),
+        );
+        end = token.end;
+        continue;
+      }
+      _advance();
+      end = token.end;
+    }
+    // No closing `)` before `;`/`}`/EOF.
+    args.end = _current.start;
+    _emitError(CssErrorCode.rightParenthesisExpected, _current);
+    _lastEnd = args.end;
+  }
+
+  CssPriority? _parsePriority() {
+    if (_current.type != CssTokenType.bang) return null;
+    final CssToken bang = _advance();
+    if (!_isImportantKeyword(_current)) {
+      // Not `!important`: leave the bang consumed as part of the priority.
+      return CssPriority(bang.start, bang.end);
+    }
+    final CssToken important = _advance();
+    return CssPriority(bang.start, important.end);
+  }
+
+  bool _isImportantKeyword(CssToken token) =>
+      token.type == CssTokenType.ident && token.text.toLowerCase() == 'important';
+
+  // -------------------------------------------------------------------------
+  // Keyframes.
+  // -------------------------------------------------------------------------
+
+  CssKeyframeRule? _parseKeyframeRule() {
+    final int startIndex = _index;
+    final int start = _current.start;
+    // Keyframe selector: ident and/or percentage(s), comma separated, until `{`.
+    while (!_atEnd) {
+      final CssTokenType type = _current.type;
+      if (type == CssTokenType.curlyL ||
+          type == CssTokenType.curlyR ||
+          type == CssTokenType.semicolon) {
+        break;
+      }
+      _advance();
+    }
+    if (_current.type != CssTokenType.curlyL) {
+      // Not a keyframe selector; error at current token.
+      return null;
+    }
+    final List<CssToken> selectorTokens = _tokens.sublist(
+      startIndex,
+      _index,
+    );
+    if (selectorTokens.isEmpty) return null;
+    final CssKeyframeSelector selector = CssKeyframeSelector(
+      selectorTokens.first.start,
+      selectorTokens.last.end,
+    );
+    for (final CssToken token in selectorTokens) {
+      if (token.type == CssTokenType.ident ||
+          token.type == CssTokenType.number) {
+        selector.addChild(
+          CssTerm(
+            start: token.start,
+            end: token.end,
+            value: token.text,
+            kind: token.type == CssTokenType.ident
+                ? CssTermKind.identifier
+                : CssTermKind.number,
+          ),
+        );
+      }
+    }
+    final CssDeclarations declarations = _parseDeclarations(
+      bodyKind: _BodyKind.declarations,
+    );
+    final CssKeyframeRule rule = CssKeyframeRule(
+      start,
+      declarations.end,
+    );
+    rule.addChild(selector);
+    rule.addChild(declarations);
+    rule.selector = selector;
+    rule.declarations = declarations;
+    return rule;
+  }
+}
+
+enum _AtRuleContext { stylesheet, block }
+
+enum _BodyKind { rule, declarations, rules, keyframes }
+
+/// Helper used by `_parseCompoundSelector`/`_parsePseudoSelector` to expose
+/// argument terms for selection inside functional pseudos.
+extension on CssNode {
+  // Intentionally empty: kept for documentation; real helpers live below.
+}

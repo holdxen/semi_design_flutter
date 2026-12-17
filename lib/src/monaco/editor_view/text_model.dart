@@ -17,8 +17,10 @@
 // model-level API that is *not* buffer-level (e.g. `getValueLengthInRange`,
 // `pushEditOperations`) without widening `Document` further.
 //
-// What is intentionally absent: tokenization (`textModelTokens.ts`), language
-// switching, and the `ModelService` registry. Those are later layers.
+// What is intentionally absent: full tokenization (`textModelTokens.ts`), the
+// bracket-pairs model part, and the `ModelService` registry. The decoration
+// provider seam (`DecorationProvider`) covers bracket-pair / font-token
+// providers at the model-query boundary; see `textbuffer/decoration_provider.dart`.
 //
 // Model-level capabilities that are not buffer reads live here, 1:1 with
 // `textModel.ts`: `validatePosition` / `validateRange` / `isValidRange` /
@@ -29,9 +31,12 @@
 // `findNextMatch` / `findPreviousMatch`, `getValue` / `getValueLength` with EOL
 // and BOM options, `getAlternativeVersionId`, `getOptions` / `updateOptions` /
 // `detectIndentation` / `getFormattingOptions`, `setEOL` / `pushEOL` /
-// `getEndOfLineSequence` with EOL-change events, and the model-level decoration
-// queries and `changeDecorations` accessor. Their expectations are frozen from
-// the real Upstream runtime in `test/monaco/textbuffer/reference/`.
+// `getEndOfLineSequence` with EOL-change events, the model-level decoration
+// queries and `changeDecorations` accessor, `getCustomLineHeightsDecorations*`,
+// `getFontDecorationsInRange`, `getLineInjectedText` / `LineInjectedText`, and
+// the `trimAutoWhitespace` execution path of `pushEditOperations`. Their
+// expectations are frozen from the real Upstream runtime in
+// `test/monaco/textbuffer/reference/`.
 
 
 import '../textbuffer/decorations.dart'
@@ -40,8 +45,10 @@ import '../textbuffer/decorations.dart'
         DecorationSpec,
         ModelDecoration,
         ModelDecorationsChangedEvent;
+import '../textbuffer/decoration_provider.dart' show DecorationProvider;
 import '../textbuffer/document.dart'
     show Document, DocumentContentChange, DocumentContentChangedEvent;
+import '../textbuffer/line_injected_text.dart';
 import '../textbuffer/indentation.dart' as indentation;
 import '../textbuffer/indentation_guesser.dart'
     show GuessedIndentation, guessIndentation;
@@ -89,6 +96,16 @@ export '../textbuffer/decorations.dart'
         OverviewRulerLane;
 export '../textbuffer/interval_tree.dart' show DecorationOptionsLike;
 export '../textbuffer/piece_tree_types.dart' show EndOfLineSequence;
+export '../textbuffer/line_injected_text.dart'
+    show FixedWidthInjectedTextRange, LineInjectedText;
+export '../textbuffer/decoration_provider.dart'
+    show
+        BracketPairDecorationInfo,
+        BracketsInRangeProvider,
+        ColorizedBracketPairsDecorationProvider,
+        DecorationProvider,
+        FontTokenAnnotation,
+        TokenizationFontDecorationProvider;
 
 /// 1:1: `TextModel` — document state plus `onDidChangeContent`.
 ///
@@ -97,7 +114,17 @@ export '../textbuffer/piece_tree_types.dart' show EndOfLineSequence;
 /// `Document`: `Document` is the storage contract, `TextModel` is the state
 /// contract shared by every view.
 class TextModel implements SearchableModel {
-  TextModel._(this._document, this._options);
+  TextModel._(
+    this._document,
+    this._options, {
+    DecorationProvider? decorationProvider,
+    DecorationProvider? fontTokenDecorationProvider,
+  })  : _decorationProvider = decorationProvider,
+        _fontTokenDecorationProvider = fontTokenDecorationProvider {
+    // 1:1: the model owns its buffer, so its resolved `trimAutoWhitespace`
+    // option is what the buffer records auto-whitespace candidates with.
+    _document.trimAutoWhitespace = _options.trimAutoWhitespace;
+  }
 
   /// Creates a model over [text].
   ///
@@ -120,6 +147,8 @@ class TextModel implements SearchableModel {
     bool insertSpaces = true,
     bool detectIndentation = false,
     bool trimAutoWhitespace = true,
+    DecorationProvider? decorationProvider,
+    DecorationProvider? fontTokenDecorationProvider,
   }) {
     final Document document = Document.create(text, defaultEOL: defaultEOL);
     return TextModel._(
@@ -133,6 +162,8 @@ class TextModel implements SearchableModel {
         trimAutoWhitespace: trimAutoWhitespace,
         defaultEOL: defaultEOL,
       ),
+      decorationProvider: decorationProvider,
+      fontTokenDecorationProvider: fontTokenDecorationProvider,
     );
   }
 
@@ -148,6 +179,8 @@ class TextModel implements SearchableModel {
     bool detectIndentation = false,
     bool trimAutoWhitespace = true,
     int? defaultEOL,
+    DecorationProvider? decorationProvider,
+    DecorationProvider? fontTokenDecorationProvider,
   }) =>
       TextModel._(
         document,
@@ -160,6 +193,8 @@ class TextModel implements SearchableModel {
           trimAutoWhitespace: trimAutoWhitespace,
           defaultEOL: defaultEOL ?? document.defaultEOL,
         ),
+        decorationProvider: decorationProvider,
+        fontTokenDecorationProvider: fontTokenDecorationProvider,
       );
 
   /// 1:1: `TextModel.resolveOptions(textBuffer, options)`.
@@ -194,6 +229,26 @@ class TextModel implements SearchableModel {
 
   final Document _document;
   TextModelResolvedOptions _options;
+
+  /// 1:1: `_decorationProvider` — computed decorations merged into the model's
+  /// decoration queries (bracket-pair colorization upstream). Null when no
+  /// provider was supplied.
+  DecorationProvider? _decorationProvider;
+
+  /// 1:1: `_fontTokenDecorationsProvider` — font/line-height decorations from
+  /// tokenization, merged into the model's queries.
+  DecorationProvider? _fontTokenDecorationProvider;
+
+  /// The bracket-pair / generic decoration provider merged into model queries.
+  DecorationProvider? get decorationProvider => _decorationProvider;
+  set decorationProvider(DecorationProvider? value) =>
+      _decorationProvider = value;
+
+  /// The font-token decoration provider merged into model queries.
+  DecorationProvider? get fontTokenDecorationProvider =>
+      _fontTokenDecorationProvider;
+  set fontTokenDecorationProvider(DecorationProvider? value) =>
+      _fontTokenDecorationProvider = value;
 
   /// The underlying storage. View models read lines from here.
   Document get document => _document;
@@ -266,6 +321,7 @@ class TextModel implements SearchableModel {
 
     final ModelOptionsChangedEvent event = _options.createChangeEvent(next);
     _options = next;
+    _document.trimAutoWhitespace = trimAutoWhitespace;
     for (final void Function(ModelOptionsChangedEvent) listener
         in List<void Function(ModelOptionsChangedEvent)>.of(
             _optionsListeners)) {
@@ -636,13 +692,123 @@ class TextModel implements SearchableModel {
 
   /// 1:1: `pushEditOperations(beforeCursorState, operations, cursorStateComputer)`
   /// — records undo and returns the derived cursor state.
+  ///
+  /// This is where Upstream's `trimAutoWhitespace` execution path lives: when
+  /// the option is on and the previous buffer edit recorded candidates (lines
+  /// that became whitespace-only through `isAutoWhitespaceEdit` operations),
+  /// the candidates are appended as trailing delete operations before the edit
+  /// is applied. The candidate lines are skipped when the incoming edits make
+  /// trimming unsafe:
+  ///  * when `beforeCursorState` is supplied and an incoming edit is not on any
+  ///    cursor's line (Upstream's auto-formatter heuristic), nothing is trimmed;
+  ///  * when an incoming edit touches the candidate line, except the two
+  ///    "insert a newline right before/after the candidate" cases.
+  ///
+  /// The candidates from this edit replace the previous ones (1:1 with
+  /// `_doApplyEdits` assigning `_trimAutoWhitespaceLines`).
   List<Selection>? pushEditOperations(
     List<Selection>? beforeCursorState,
     List<ValidAnnotatedEditOperation> operations,
     List<Selection>? Function(List<IValidEditOperation>)? cursorStateComputer,
-  ) =>
-      _document.pushEditOperations(
-          beforeCursorState, operations, cursorStateComputer);
+  ) {
+    final List<ValidAnnotatedEditOperation> effectiveOperations =
+        _withTrimAutoWhitespace(beforeCursorState, operations);
+    return _document.pushEditOperations(
+        beforeCursorState, effectiveOperations, cursorStateComputer);
+  }
+
+  /// 1:1: the trim-edit half of `TextModel._pushEditOperations`.
+  ///
+  /// Returns [operations] unchanged (same list) when nothing needs trimming.
+  List<ValidAnnotatedEditOperation> _withTrimAutoWhitespace(
+    List<Selection>? beforeCursorState,
+    List<ValidAnnotatedEditOperation> operations,
+  ) {
+    final List<int>? trimCandidates = _document.trimAutoWhitespaceLineNumbers;
+    if (!_options.trimAutoWhitespace || trimCandidates == null) {
+      return operations;
+    }
+
+    // Upstream validates incoming ranges before running the heuristic.
+    final List<Range> incomingRanges = <Range>[
+      for (final ValidAnnotatedEditOperation op in operations)
+        validateRange(op.range),
+    ];
+
+    // Auto-formatters may move ranges; only trim when every edit is near a
+    // cursor, so formatting far from the cursor does not eat whitespace.
+    bool editsAreNearCursors = true;
+    if (beforeCursorState != null) {
+      for (final Selection sel in beforeCursorState) {
+        bool foundEditNearSel = false;
+        for (final Range editRange in incomingRanges) {
+          final bool selIsAbove = editRange.startLineNumber > sel.endLineNumber;
+          final bool selIsBelow = sel.startLineNumber > editRange.endLineNumber;
+          if (!selIsAbove && !selIsBelow) {
+            foundEditNearSel = true;
+            break;
+          }
+        }
+        if (!foundEditNearSel) {
+          editsAreNearCursors = false;
+          break;
+        }
+      }
+    }
+
+    final List<ValidAnnotatedEditOperation> result =
+        List<ValidAnnotatedEditOperation>.of(operations);
+    if (editsAreNearCursors) {
+      for (final int trimLineNumber in trimCandidates) {
+        final int maxLineColumn = getLineMaxColumn(trimLineNumber);
+        bool allowTrimLine = true;
+        for (int j = 0; j < operations.length; j++) {
+          final Range editRange = incomingRanges[j];
+          final String? editText = operations[j].text;
+          if (trimLineNumber < editRange.startLineNumber ||
+              trimLineNumber > editRange.endLineNumber) {
+            // `trimLine` is completely outside this edit.
+            continue;
+          }
+          // At this point editRange.startLineNumber <= trimLine
+          // <= editRange.endLineNumber.
+          if (trimLineNumber == editRange.startLineNumber &&
+              editRange.startColumn == maxLineColumn &&
+              editRange.isEmptyRange() &&
+              editText != null &&
+              editText.isNotEmpty &&
+              editText.codeUnitAt(0) == 0x0A /* \n */) {
+            // Inserts a new line (and maybe other text) after `trimLine`.
+            continue;
+          }
+          if (trimLineNumber == editRange.startLineNumber &&
+              editRange.startColumn == 1 &&
+              editRange.isEmptyRange() &&
+              editText != null &&
+              editText.isNotEmpty &&
+              editText.codeUnitAt(editText.length - 1) == 0x0A /* \n */) {
+            // Inserts a new line (and maybe other text) before `trimLine`.
+            continue;
+          }
+          // Looks like trimming would interfere with an incoming edit.
+          allowTrimLine = false;
+          break;
+        }
+        if (allowTrimLine) {
+          result.add(ValidAnnotatedEditOperation(
+            null,
+            Range(trimLineNumber, 1, trimLineNumber, maxLineColumn),
+            null,
+            false,
+            false,
+            false,
+          ));
+        }
+      }
+    }
+
+    return result;
+  }
 
   /// 1:1: `applyEdits(operations, computeUndoEdits)`.
   List<IValidEditOperation> applyEdits(
@@ -817,13 +983,28 @@ class TextModel implements SearchableModel {
       _document.changeDecorations(callback, ownerId);
 
   /// 1:1: `getAllDecorations(ownerId, filterOutValidation, filterFontDecorations)`.
+  ///
+  /// Tree decorations come first, then the bracket-pair provider and the
+  /// font-token provider, matching Upstream's concat order.
   List<ModelDecoration> getAllDecorations([
     int ownerId = 0,
     bool filterOutValidation = false,
     bool filterFontDecorations = false,
-  ]) =>
-      _document.getAllDecorations(
-          ownerId, filterOutValidation, filterFontDecorations);
+  ]) {
+    final List<ModelDecoration> result = _document.getAllDecorations(
+        ownerId, filterOutValidation, filterFontDecorations);
+    final DecorationProvider? decorationProvider = _decorationProvider;
+    if (decorationProvider != null) {
+      result.addAll(decorationProvider.getAllDecorations(
+          ownerId: ownerId, filterOutValidation: filterOutValidation));
+    }
+    final DecorationProvider? fontProvider = _fontTokenDecorationProvider;
+    if (fontProvider != null) {
+      result.addAll(fontProvider.getAllDecorations(
+          ownerId: ownerId, filterOutValidation: filterOutValidation));
+    }
+    return result;
+  }
 
   /// 1:1: `getLineDecorations(lineNumber, ownerId, filterOutValidation,
   /// filterFontDecorations)`.
@@ -835,9 +1016,13 @@ class TextModel implements SearchableModel {
     int ownerId = 0,
     bool filterOutValidation = false,
     bool filterFontDecorations = false,
-  ]) =>
-      _document.getLineDecorations(
-          lineNumber, ownerId, filterOutValidation, filterFontDecorations);
+  ]) {
+    if (lineNumber < 1 || lineNumber > getLineCount()) {
+      return <ModelDecoration>[];
+    }
+    return getLinesDecorations(
+        lineNumber, lineNumber, ownerId, filterOutValidation, filterFontDecorations);
+  }
 
   /// 1:1: `getLinesDecorations(startLineNumber, endLineNumber, ownerId,
   /// filterOutValidation, filterFontDecorations, onlyMarginDecorations)`.
@@ -848,9 +1033,35 @@ class TextModel implements SearchableModel {
     bool filterOutValidation = false,
     bool filterFontDecorations = false,
     bool onlyMarginDecorations = false,
-  ]) =>
-      _document.getLinesDecorations(startLineNumber, endLineNumber, ownerId,
-          filterOutValidation, filterFontDecorations, onlyMarginDecorations);
+  ]) {
+    final List<ModelDecoration> result = _document.getLinesDecorations(
+        startLineNumber, endLineNumber, ownerId, filterOutValidation,
+        filterFontDecorations, onlyMarginDecorations);
+    final int lineCount = getLineCount();
+    final int start = startLineNumber.clamp(1, lineCount);
+    final int end = endLineNumber.clamp(1, lineCount);
+    final Range range =
+        Range(start, 1, end, getLineMaxColumn(end));
+    final DecorationProvider? decorationProvider = _decorationProvider;
+    if (decorationProvider != null) {
+      result.addAll(decorationProvider.getDecorationsInRange(
+        range,
+        ownerId: ownerId,
+        filterOutValidation: filterOutValidation,
+        filterFontDecorations: filterFontDecorations,
+      ));
+    }
+    final DecorationProvider? fontProvider = _fontTokenDecorationProvider;
+    if (fontProvider != null) {
+      result.addAll(fontProvider.getDecorationsInRange(
+        range,
+        ownerId: ownerId,
+        filterOutValidation: filterOutValidation,
+        filterFontDecorations: filterFontDecorations,
+      ));
+    }
+    return result;
+  }
 
   /// 1:1: `getDecorationsInRange(range, ownerId, filterOutValidation,
   /// filterFontDecorations, onlyMinimapDecorations, onlyMarginDecorations)`.
@@ -865,12 +1076,33 @@ class TextModel implements SearchableModel {
     bool onlyMarginDecorations = false,
   ]) {
     final Range validatedRange = validateRange(range);
-    return _document
+    final List<ModelDecoration> result = _document
         .getDecorationsInRange(validatedRange, ownerId, filterOutValidation,
             filterFontDecorations, onlyMarginDecorations)
         .whereType<IntervalNode>()
         .map(ModelDecoration.fromNode)
         .toList();
+    final DecorationProvider? decorationProvider = _decorationProvider;
+    if (decorationProvider != null) {
+      result.addAll(decorationProvider.getDecorationsInRange(
+        validatedRange,
+        ownerId: ownerId,
+        filterOutValidation: filterOutValidation,
+        filterFontDecorations: filterFontDecorations,
+        onlyMinimapDecorations: onlyMinimapDecorations,
+      ));
+    }
+    final DecorationProvider? fontProvider = _fontTokenDecorationProvider;
+    if (fontProvider != null) {
+      result.addAll(fontProvider.getDecorationsInRange(
+        validatedRange,
+        ownerId: ownerId,
+        filterOutValidation: filterOutValidation,
+        filterFontDecorations: filterFontDecorations,
+        onlyMinimapDecorations: onlyMinimapDecorations,
+      ));
+    }
+    return result;
   }
 
   /// 1:1: `getOverviewRulerDecorations(ownerId, filterOutValidation,
@@ -890,6 +1122,67 @@ class TextModel implements SearchableModel {
   /// 1:1: `getInjectedTextDecorations(ownerId)`.
   List<ModelDecoration> getInjectedTextDecorations([int ownerId = 0]) =>
       _document.getInjectedTextDecorations(ownerId);
+
+  /// 1:1: `getCustomLineHeightsDecorations(ownerId)`.
+  ///
+  /// Tree decorations whose normalized `lineHeight` is set, followed by the
+  /// font-token provider's decorations (a font token can carry a line-height
+  /// multiplier).
+  List<ModelDecoration> getCustomLineHeightsDecorations([int ownerId = 0]) {
+    final List<ModelDecoration> result =
+        _document.getCustomLineHeightsDecorations(ownerId);
+    final DecorationProvider? fontProvider = _fontTokenDecorationProvider;
+    if (fontProvider != null) {
+      result.addAll(fontProvider.getAllDecorations(ownerId: ownerId));
+    }
+    return result;
+  }
+
+  /// 1:1: `getCustomLineHeightsDecorationsInRange(range, ownerId)`.
+  List<ModelDecoration> getCustomLineHeightsDecorationsInRange(
+      Range range, [int ownerId = 0]) {
+    final List<ModelDecoration> result =
+        _document.getCustomLineHeightsDecorationsInRange(range, ownerId);
+    final DecorationProvider? fontProvider = _fontTokenDecorationProvider;
+    if (fontProvider != null) {
+      result.addAll(
+          fontProvider.getDecorationsInRange(range, ownerId: ownerId));
+    }
+    return result;
+  }
+
+  /// 1:1: `getFontDecorationsInRange(range, ownerId)`.
+  ///
+  /// Only the plain decoration tree is searched (Upstream does not append the
+  /// providers here), and only decorations whose `affectsFont` is true are
+  /// returned. The range is *not* validated, matching Upstream.
+  List<ModelDecoration> getFontDecorationsInRange(IRange range,
+      [int ownerId = 0]) {
+    final Range rawRange = range is Range
+        ? range
+        : Range(range.startLineNumber, range.startColumn,
+            range.endLineNumber, range.endColumn);
+    return _document.getFontDecorationsInRange(rawRange, ownerId);
+  }
+
+  /// 1:1: `getLineInjectedText(lineNumber, ownerId)`.
+  ///
+  /// Collects the injected-text decorations intersecting the line and returns
+  /// their `before` / `after` runs sorted by column (before before after at the
+  /// same column). The line itself contributes the offset interval
+  /// `[lineStart, lineStart + lineLength)`; an empty range decoration is kept
+  /// only when `showIfCollapsed` is set. Only runs that occupy horizontal space
+  /// (non-empty content or positive `widthInEm`) survive.
+  List<LineInjectedText> getLineInjectedText(int lineNumber,
+      [int ownerId = 0]) {
+    final int startOffset = getOffsetAt(lineNumber, 1);
+    final int endOffset = startOffset + getLineLength(lineNumber);
+    final List<ModelDecoration> result =
+        _document.getInjectedTextInInterval(startOffset, endOffset, ownerId);
+    return LineInjectedText.fromDecorations(result)
+        .where((LineInjectedText t) => t.lineNumber == lineNumber)
+        .toList();
+  }
 
   /// 1:1: `removeAllDecorationsWithOwnerId(ownerId)`.
   void removeAllDecorationsWithOwnerId(int ownerId) =>

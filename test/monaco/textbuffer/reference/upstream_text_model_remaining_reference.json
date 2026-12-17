@@ -1,0 +1,3653 @@
+{
+ "meta": {
+  "description": "Frozen output of the real VS Code HEAD TextModel runtime for the remaining ITextModel surface (line heights, font decorations, LineInjectedText/getLineInjectedText, trimAutoWhitespace).",
+  "generator": "test/monaco/textbuffer/reference/capture_upstream_text_model_remaining.mts",
+  "upstreamRepo": "microsoft/vscode",
+  "upstreamCommit": "bfbf12b35b9978b92b2d341e81ade49f2b18c68c",
+  "upstreamVersion": "1.148.0",
+  "upstreamTestFiles": {
+   "src/vs/editor/test/common/model/textModel.test.ts": "286389ef0e9d1bb99906914f51d80469be3b3653",
+   "src/vs/editor/test/common/model/modelInjectedText.test.ts": "f67efe5677f915bcae028ccd868ab14798d4abb1",
+   "src/vs/editor/test/browser/controller/cursor.test.ts": "189e9323e5929deec6b8c11bc7b0e094cda78a73"
+  },
+  "capturedAt": "2026-12-17T04:15:51.729Z",
+  "sourceHarness": "src/vs/editor/test/common/testTextModel.ts (createTextModel)"
+ },
+ "lineHeightDecorationCase": {
+  "name": "custom line height decorations",
+  "stages": [
+   {
+    "label": "after add",
+    "allOwner0": [
+     {
+      "ownerId": 0,
+      "range": [
+       1,
+       1,
+       1,
+       1
+      ],
+      "options": {
+       "description": "lh-line1",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": 2,
+       "affectsFont": false,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     },
+     {
+      "ownerId": 0,
+      "range": [
+       2,
+       1,
+       3,
+       5
+      ],
+      "options": {
+       "description": "lh-2to3",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": 1.5,
+       "affectsFont": false,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     },
+     {
+      "ownerId": 1,
+      "range": [
+       3,
+       2,
+       3,
+       3
+      ],
+      "options": {
+       "description": "lh-owner1",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": 2.5,
+       "affectsFont": false,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     },
+     {
+      "ownerId": 0,
+      "range": [
+       4,
+       1,
+       4,
+       1
+      ],
+      "options": {
+       "description": "lh-ceiling",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": 300,
+       "affectsFont": false,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     }
+    ],
+    "allOwner1": [
+     {
+      "ownerId": 0,
+      "range": [
+       1,
+       1,
+       1,
+       1
+      ],
+      "options": {
+       "description": "lh-line1",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": 2,
+       "affectsFont": false,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     },
+     {
+      "ownerId": 0,
+      "range": [
+       2,
+       1,
+       3,
+       5
+      ],
+      "options": {
+       "description": "lh-2to3",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": 1.5,
+       "affectsFont": false,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     },
+     {
+      "ownerId": 1,
+      "range": [
+       3,
+       2,
+       3,
+       3
+      ],
+      "options": {
+       "description": "lh-owner1",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": 2.5,
+       "affectsFont": false,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     },
+     {
+      "ownerId": 0,
+      "range": [
+       4,
+       1,
+       4,
+       1
+      ],
+      "options": {
+       "description": "lh-ceiling",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": 300,
+       "affectsFont": false,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     }
+    ],
+    "inRangeOwner0": {
+     "1:1-1:1": [
+      {
+       "ownerId": 0,
+       "range": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "options": {
+        "description": "lh-line1",
+        "className": null,
+        "showIfCollapsed": false,
+        "lineHeight": 2,
+        "affectsFont": false,
+        "fontSize": null,
+        "fontFamily": null,
+        "fontWeight": null,
+        "fontStyle": null,
+        "before": null,
+        "after": null
+       }
+      }
+     ],
+     "1:1-2:1": [
+      {
+       "ownerId": 0,
+       "range": [
+        1,
+        1,
+        1,
+        1
+       ],
+       "options": {
+        "description": "lh-line1",
+        "className": null,
+        "showIfCollapsed": false,
+        "lineHeight": 2,
+        "affectsFont": false,
+        "fontSize": null,
+        "fontFamily": null,
+        "fontWeight": null,
+        "fontStyle": null,
+        "before": null,
+        "after": null
+       }
+      },
+      {
+       "ownerId": 0,
+       "range": [
+        2,
+        1,
+        3,
+        5
+       ],
+       "options": {
+        "description": "lh-2to3",
+        "className": null,
+        "showIfCollapsed": false,
+        "lineHeight": 1.5,
+        "affectsFont": false,
+        "fontSize": null,
+        "fontFamily": null,
+        "fontWeight": null,
+        "fontStyle": null,
+        "before": null,
+        "after": null
+       }
+      }
+     ],
+     "2:2-3:3": [
+      {
+       "ownerId": 0,
+       "range": [
+        2,
+        1,
+        3,
+        5
+       ],
+       "options": {
+        "description": "lh-2to3",
+        "className": null,
+        "showIfCollapsed": false,
+        "lineHeight": 1.5,
+        "affectsFont": false,
+        "fontSize": null,
+        "fontFamily": null,
+        "fontWeight": null,
+        "fontStyle": null,
+        "before": null,
+        "after": null
+       }
+      },
+      {
+       "ownerId": 1,
+       "range": [
+        3,
+        2,
+        3,
+        3
+       ],
+       "options": {
+        "description": "lh-owner1",
+        "className": null,
+        "showIfCollapsed": false,
+        "lineHeight": 2.5,
+        "affectsFont": false,
+        "fontSize": null,
+        "fontFamily": null,
+        "fontWeight": null,
+        "fontStyle": null,
+        "before": null,
+        "after": null
+       }
+      }
+     ],
+     "4:1-4:1": [
+      {
+       "ownerId": 0,
+       "range": [
+        4,
+        1,
+        4,
+        1
+       ],
+       "options": {
+        "description": "lh-ceiling",
+        "className": null,
+        "showIfCollapsed": false,
+        "lineHeight": 300,
+        "affectsFont": false,
+        "fontSize": null,
+        "fontFamily": null,
+        "fontWeight": null,
+        "fontStyle": null,
+        "before": null,
+        "after": null
+       }
+      }
+     ],
+     "3:1-4:1": [
+      {
+       "ownerId": 0,
+       "range": [
+        2,
+        1,
+        3,
+        5
+       ],
+       "options": {
+        "description": "lh-2to3",
+        "className": null,
+        "showIfCollapsed": false,
+        "lineHeight": 1.5,
+        "affectsFont": false,
+        "fontSize": null,
+        "fontFamily": null,
+        "fontWeight": null,
+        "fontStyle": null,
+        "before": null,
+        "after": null
+       }
+      },
+      {
+       "ownerId": 1,
+       "range": [
+        3,
+        2,
+        3,
+        3
+       ],
+       "options": {
+        "description": "lh-owner1",
+        "className": null,
+        "showIfCollapsed": false,
+        "lineHeight": 2.5,
+        "affectsFont": false,
+        "fontSize": null,
+        "fontFamily": null,
+        "fontWeight": null,
+        "fontStyle": null,
+        "before": null,
+        "after": null
+       }
+      },
+      {
+       "ownerId": 0,
+       "range": [
+        4,
+        1,
+        4,
+        1
+       ],
+       "options": {
+        "description": "lh-ceiling",
+        "className": null,
+        "showIfCollapsed": false,
+        "lineHeight": 300,
+        "affectsFont": false,
+        "fontSize": null,
+        "fontFamily": null,
+        "fontWeight": null,
+        "fontStyle": null,
+        "before": null,
+        "after": null
+       }
+      }
+     ]
+    }
+   },
+   {
+    "label": "after insert line at top",
+    "allOwner0": [
+     {
+      "ownerId": 0,
+      "range": [
+       1,
+       1,
+       2,
+       1
+      ],
+      "options": {
+       "description": "lh-line1",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": 2,
+       "affectsFont": false,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     },
+     {
+      "ownerId": 0,
+      "range": [
+       3,
+       1,
+       4,
+       5
+      ],
+      "options": {
+       "description": "lh-2to3",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": 1.5,
+       "affectsFont": false,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     },
+     {
+      "ownerId": 1,
+      "range": [
+       4,
+       2,
+       4,
+       3
+      ],
+      "options": {
+       "description": "lh-owner1",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": 2.5,
+       "affectsFont": false,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     },
+     {
+      "ownerId": 0,
+      "range": [
+       5,
+       1,
+       5,
+       1
+      ],
+      "options": {
+       "description": "lh-ceiling",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": 300,
+       "affectsFont": false,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     }
+    ],
+    "allOwner1": [
+     {
+      "ownerId": 0,
+      "range": [
+       1,
+       1,
+       2,
+       1
+      ],
+      "options": {
+       "description": "lh-line1",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": 2,
+       "affectsFont": false,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     },
+     {
+      "ownerId": 0,
+      "range": [
+       3,
+       1,
+       4,
+       5
+      ],
+      "options": {
+       "description": "lh-2to3",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": 1.5,
+       "affectsFont": false,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     },
+     {
+      "ownerId": 1,
+      "range": [
+       4,
+       2,
+       4,
+       3
+      ],
+      "options": {
+       "description": "lh-owner1",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": 2.5,
+       "affectsFont": false,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     },
+     {
+      "ownerId": 0,
+      "range": [
+       5,
+       1,
+       5,
+       1
+      ],
+      "options": {
+       "description": "lh-ceiling",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": 300,
+       "affectsFont": false,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     }
+    ],
+    "inRangeOwner0": {
+     "1:1-1:1": [
+      {
+       "ownerId": 0,
+       "range": [
+        1,
+        1,
+        2,
+        1
+       ],
+       "options": {
+        "description": "lh-line1",
+        "className": null,
+        "showIfCollapsed": false,
+        "lineHeight": 2,
+        "affectsFont": false,
+        "fontSize": null,
+        "fontFamily": null,
+        "fontWeight": null,
+        "fontStyle": null,
+        "before": null,
+        "after": null
+       }
+      }
+     ],
+     "1:1-2:1": [
+      {
+       "ownerId": 0,
+       "range": [
+        1,
+        1,
+        2,
+        1
+       ],
+       "options": {
+        "description": "lh-line1",
+        "className": null,
+        "showIfCollapsed": false,
+        "lineHeight": 2,
+        "affectsFont": false,
+        "fontSize": null,
+        "fontFamily": null,
+        "fontWeight": null,
+        "fontStyle": null,
+        "before": null,
+        "after": null
+       }
+      }
+     ],
+     "2:2-3:3": [
+      {
+       "ownerId": 0,
+       "range": [
+        3,
+        1,
+        4,
+        5
+       ],
+       "options": {
+        "description": "lh-2to3",
+        "className": null,
+        "showIfCollapsed": false,
+        "lineHeight": 1.5,
+        "affectsFont": false,
+        "fontSize": null,
+        "fontFamily": null,
+        "fontWeight": null,
+        "fontStyle": null,
+        "before": null,
+        "after": null
+       }
+      }
+     ],
+     "4:1-4:1": [
+      {
+       "ownerId": 0,
+       "range": [
+        3,
+        1,
+        4,
+        5
+       ],
+       "options": {
+        "description": "lh-2to3",
+        "className": null,
+        "showIfCollapsed": false,
+        "lineHeight": 1.5,
+        "affectsFont": false,
+        "fontSize": null,
+        "fontFamily": null,
+        "fontWeight": null,
+        "fontStyle": null,
+        "before": null,
+        "after": null
+       }
+      }
+     ],
+     "3:1-4:1": [
+      {
+       "ownerId": 0,
+       "range": [
+        3,
+        1,
+        4,
+        5
+       ],
+       "options": {
+        "description": "lh-2to3",
+        "className": null,
+        "showIfCollapsed": false,
+        "lineHeight": 1.5,
+        "affectsFont": false,
+        "fontSize": null,
+        "fontFamily": null,
+        "fontWeight": null,
+        "fontStyle": null,
+        "before": null,
+        "after": null
+       }
+      }
+     ]
+    }
+   },
+   {
+    "label": "after changeDecorationOptions",
+    "allOwner0": [
+     {
+      "ownerId": 0,
+      "range": [
+       1,
+       1,
+       2,
+       1
+      ],
+      "options": {
+       "description": "lh-line1-updated",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": 3.5,
+       "affectsFont": false,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     },
+     {
+      "ownerId": 0,
+      "range": [
+       3,
+       1,
+       3,
+       2
+      ],
+      "options": {
+       "description": "now-lineheight",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": 2,
+       "affectsFont": false,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     },
+     {
+      "ownerId": 0,
+      "range": [
+       3,
+       1,
+       4,
+       5
+      ],
+      "options": {
+       "description": "lh-2to3",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": 1.5,
+       "affectsFont": false,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     },
+     {
+      "ownerId": 1,
+      "range": [
+       4,
+       2,
+       4,
+       3
+      ],
+      "options": {
+       "description": "lh-owner1",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": 2.5,
+       "affectsFont": false,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     },
+     {
+      "ownerId": 0,
+      "range": [
+       5,
+       1,
+       5,
+       1
+      ],
+      "options": {
+       "description": "lh-ceiling",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": 300,
+       "affectsFont": false,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     }
+    ],
+    "allOwner1": [
+     {
+      "ownerId": 0,
+      "range": [
+       1,
+       1,
+       2,
+       1
+      ],
+      "options": {
+       "description": "lh-line1-updated",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": 3.5,
+       "affectsFont": false,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     },
+     {
+      "ownerId": 0,
+      "range": [
+       3,
+       1,
+       3,
+       2
+      ],
+      "options": {
+       "description": "now-lineheight",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": 2,
+       "affectsFont": false,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     },
+     {
+      "ownerId": 0,
+      "range": [
+       3,
+       1,
+       4,
+       5
+      ],
+      "options": {
+       "description": "lh-2to3",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": 1.5,
+       "affectsFont": false,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     },
+     {
+      "ownerId": 1,
+      "range": [
+       4,
+       2,
+       4,
+       3
+      ],
+      "options": {
+       "description": "lh-owner1",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": 2.5,
+       "affectsFont": false,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     },
+     {
+      "ownerId": 0,
+      "range": [
+       5,
+       1,
+       5,
+       1
+      ],
+      "options": {
+       "description": "lh-ceiling",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": 300,
+       "affectsFont": false,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     }
+    ],
+    "inRangeOwner0": {
+     "1:1-1:1": [
+      {
+       "ownerId": 0,
+       "range": [
+        1,
+        1,
+        2,
+        1
+       ],
+       "options": {
+        "description": "lh-line1-updated",
+        "className": null,
+        "showIfCollapsed": false,
+        "lineHeight": 3.5,
+        "affectsFont": false,
+        "fontSize": null,
+        "fontFamily": null,
+        "fontWeight": null,
+        "fontStyle": null,
+        "before": null,
+        "after": null
+       }
+      }
+     ],
+     "1:1-2:1": [
+      {
+       "ownerId": 0,
+       "range": [
+        1,
+        1,
+        2,
+        1
+       ],
+       "options": {
+        "description": "lh-line1-updated",
+        "className": null,
+        "showIfCollapsed": false,
+        "lineHeight": 3.5,
+        "affectsFont": false,
+        "fontSize": null,
+        "fontFamily": null,
+        "fontWeight": null,
+        "fontStyle": null,
+        "before": null,
+        "after": null
+       }
+      }
+     ],
+     "2:2-3:3": [
+      {
+       "ownerId": 0,
+       "range": [
+        3,
+        1,
+        3,
+        2
+       ],
+       "options": {
+        "description": "now-lineheight",
+        "className": null,
+        "showIfCollapsed": false,
+        "lineHeight": 2,
+        "affectsFont": false,
+        "fontSize": null,
+        "fontFamily": null,
+        "fontWeight": null,
+        "fontStyle": null,
+        "before": null,
+        "after": null
+       }
+      },
+      {
+       "ownerId": 0,
+       "range": [
+        3,
+        1,
+        4,
+        5
+       ],
+       "options": {
+        "description": "lh-2to3",
+        "className": null,
+        "showIfCollapsed": false,
+        "lineHeight": 1.5,
+        "affectsFont": false,
+        "fontSize": null,
+        "fontFamily": null,
+        "fontWeight": null,
+        "fontStyle": null,
+        "before": null,
+        "after": null
+       }
+      }
+     ],
+     "4:1-4:1": [
+      {
+       "ownerId": 0,
+       "range": [
+        3,
+        1,
+        4,
+        5
+       ],
+       "options": {
+        "description": "lh-2to3",
+        "className": null,
+        "showIfCollapsed": false,
+        "lineHeight": 1.5,
+        "affectsFont": false,
+        "fontSize": null,
+        "fontFamily": null,
+        "fontWeight": null,
+        "fontStyle": null,
+        "before": null,
+        "after": null
+       }
+      }
+     ],
+     "3:1-4:1": [
+      {
+       "ownerId": 0,
+       "range": [
+        3,
+        1,
+        3,
+        2
+       ],
+       "options": {
+        "description": "now-lineheight",
+        "className": null,
+        "showIfCollapsed": false,
+        "lineHeight": 2,
+        "affectsFont": false,
+        "fontSize": null,
+        "fontFamily": null,
+        "fontWeight": null,
+        "fontStyle": null,
+        "before": null,
+        "after": null
+       }
+      },
+      {
+       "ownerId": 0,
+       "range": [
+        3,
+        1,
+        4,
+        5
+       ],
+       "options": {
+        "description": "lh-2to3",
+        "className": null,
+        "showIfCollapsed": false,
+        "lineHeight": 1.5,
+        "affectsFont": false,
+        "fontSize": null,
+        "fontFamily": null,
+        "fontWeight": null,
+        "fontStyle": null,
+        "before": null,
+        "after": null
+       }
+      }
+     ]
+    }
+   },
+   {
+    "label": "after remove owner1 decoration",
+    "allOwner0": [
+     {
+      "ownerId": 0,
+      "range": [
+       1,
+       1,
+       2,
+       1
+      ],
+      "options": {
+       "description": "lh-line1-updated",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": 3.5,
+       "affectsFont": false,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     },
+     {
+      "ownerId": 0,
+      "range": [
+       3,
+       1,
+       3,
+       2
+      ],
+      "options": {
+       "description": "now-lineheight",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": 2,
+       "affectsFont": false,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     },
+     {
+      "ownerId": 0,
+      "range": [
+       3,
+       1,
+       4,
+       5
+      ],
+      "options": {
+       "description": "lh-2to3",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": 1.5,
+       "affectsFont": false,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     },
+     {
+      "ownerId": 0,
+      "range": [
+       5,
+       1,
+       5,
+       1
+      ],
+      "options": {
+       "description": "lh-ceiling",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": 300,
+       "affectsFont": false,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     }
+    ],
+    "allOwner1": [
+     {
+      "ownerId": 0,
+      "range": [
+       1,
+       1,
+       2,
+       1
+      ],
+      "options": {
+       "description": "lh-line1-updated",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": 3.5,
+       "affectsFont": false,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     },
+     {
+      "ownerId": 0,
+      "range": [
+       3,
+       1,
+       3,
+       2
+      ],
+      "options": {
+       "description": "now-lineheight",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": 2,
+       "affectsFont": false,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     },
+     {
+      "ownerId": 0,
+      "range": [
+       3,
+       1,
+       4,
+       5
+      ],
+      "options": {
+       "description": "lh-2to3",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": 1.5,
+       "affectsFont": false,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     },
+     {
+      "ownerId": 0,
+      "range": [
+       5,
+       1,
+       5,
+       1
+      ],
+      "options": {
+       "description": "lh-ceiling",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": 300,
+       "affectsFont": false,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     }
+    ],
+    "inRangeOwner0": {
+     "1:1-1:1": [
+      {
+       "ownerId": 0,
+       "range": [
+        1,
+        1,
+        2,
+        1
+       ],
+       "options": {
+        "description": "lh-line1-updated",
+        "className": null,
+        "showIfCollapsed": false,
+        "lineHeight": 3.5,
+        "affectsFont": false,
+        "fontSize": null,
+        "fontFamily": null,
+        "fontWeight": null,
+        "fontStyle": null,
+        "before": null,
+        "after": null
+       }
+      }
+     ],
+     "1:1-2:1": [
+      {
+       "ownerId": 0,
+       "range": [
+        1,
+        1,
+        2,
+        1
+       ],
+       "options": {
+        "description": "lh-line1-updated",
+        "className": null,
+        "showIfCollapsed": false,
+        "lineHeight": 3.5,
+        "affectsFont": false,
+        "fontSize": null,
+        "fontFamily": null,
+        "fontWeight": null,
+        "fontStyle": null,
+        "before": null,
+        "after": null
+       }
+      }
+     ],
+     "2:2-3:3": [
+      {
+       "ownerId": 0,
+       "range": [
+        3,
+        1,
+        3,
+        2
+       ],
+       "options": {
+        "description": "now-lineheight",
+        "className": null,
+        "showIfCollapsed": false,
+        "lineHeight": 2,
+        "affectsFont": false,
+        "fontSize": null,
+        "fontFamily": null,
+        "fontWeight": null,
+        "fontStyle": null,
+        "before": null,
+        "after": null
+       }
+      },
+      {
+       "ownerId": 0,
+       "range": [
+        3,
+        1,
+        4,
+        5
+       ],
+       "options": {
+        "description": "lh-2to3",
+        "className": null,
+        "showIfCollapsed": false,
+        "lineHeight": 1.5,
+        "affectsFont": false,
+        "fontSize": null,
+        "fontFamily": null,
+        "fontWeight": null,
+        "fontStyle": null,
+        "before": null,
+        "after": null
+       }
+      }
+     ],
+     "4:1-4:1": [
+      {
+       "ownerId": 0,
+       "range": [
+        3,
+        1,
+        4,
+        5
+       ],
+       "options": {
+        "description": "lh-2to3",
+        "className": null,
+        "showIfCollapsed": false,
+        "lineHeight": 1.5,
+        "affectsFont": false,
+        "fontSize": null,
+        "fontFamily": null,
+        "fontWeight": null,
+        "fontStyle": null,
+        "before": null,
+        "after": null
+       }
+      }
+     ],
+     "3:1-4:1": [
+      {
+       "ownerId": 0,
+       "range": [
+        3,
+        1,
+        3,
+        2
+       ],
+       "options": {
+        "description": "now-lineheight",
+        "className": null,
+        "showIfCollapsed": false,
+        "lineHeight": 2,
+        "affectsFont": false,
+        "fontSize": null,
+        "fontFamily": null,
+        "fontWeight": null,
+        "fontStyle": null,
+        "before": null,
+        "after": null
+       }
+      },
+      {
+       "ownerId": 0,
+       "range": [
+        3,
+        1,
+        4,
+        5
+       ],
+       "options": {
+        "description": "lh-2to3",
+        "className": null,
+        "showIfCollapsed": false,
+        "lineHeight": 1.5,
+        "affectsFont": false,
+        "fontSize": null,
+        "fontFamily": null,
+        "fontWeight": null,
+        "fontStyle": null,
+        "before": null,
+        "after": null
+       }
+      }
+     ]
+    }
+   },
+   {
+    "label": "after setValue",
+    "allOwner0": [],
+    "allOwner1": [],
+    "inRangeOwner0": {
+     "1:1-1:1": [],
+     "1:1-2:1": [],
+     "2:2-3:3": [],
+     "4:1-4:1": [],
+     "3:1-4:1": []
+    }
+   }
+  ]
+ },
+ "fontDecorationCase": {
+  "name": "font decorations in range",
+  "allOwner0": [
+   {
+    "ownerId": 0,
+    "range": [
+     1,
+     1,
+     1,
+     3
+    ],
+    "options": {
+     "description": "font-size",
+     "className": null,
+     "showIfCollapsed": false,
+     "lineHeight": null,
+     "affectsFont": true,
+     "fontSize": "14px",
+     "fontFamily": null,
+     "fontWeight": null,
+     "fontStyle": null,
+     "before": null,
+     "after": null
+    }
+   },
+   {
+    "ownerId": 0,
+    "range": [
+     1,
+     5,
+     2,
+     2
+    ],
+    "options": {
+     "description": "font-family",
+     "className": null,
+     "showIfCollapsed": false,
+     "lineHeight": null,
+     "affectsFont": true,
+     "fontSize": null,
+     "fontFamily": null,
+     "fontWeight": null,
+     "fontStyle": null,
+     "before": null,
+     "after": null
+    }
+   },
+   {
+    "ownerId": 0,
+    "range": [
+     2,
+     1,
+     2,
+     2
+    ],
+    "options": {
+     "description": "font-weight",
+     "className": null,
+     "showIfCollapsed": false,
+     "lineHeight": null,
+     "affectsFont": true,
+     "fontSize": null,
+     "fontFamily": null,
+     "fontWeight": null,
+     "fontStyle": null,
+     "before": null,
+     "after": null
+    }
+   },
+   {
+    "ownerId": 0,
+    "range": [
+     2,
+     3,
+     2,
+     4
+    ],
+    "options": {
+     "description": "font-in-overview-ruler",
+     "className": null,
+     "showIfCollapsed": false,
+     "lineHeight": null,
+     "affectsFont": true,
+     "fontSize": "12px",
+     "fontFamily": null,
+     "fontWeight": null,
+     "fontStyle": null,
+     "before": null,
+     "after": null
+    }
+   },
+   {
+    "ownerId": 0,
+    "range": [
+     3,
+     1,
+     3,
+     1
+    ],
+    "options": {
+     "description": "font-style",
+     "className": null,
+     "showIfCollapsed": false,
+     "lineHeight": null,
+     "affectsFont": true,
+     "fontSize": null,
+     "fontFamily": null,
+     "fontWeight": null,
+     "fontStyle": null,
+     "before": null,
+     "after": null
+    }
+   },
+   {
+    "ownerId": 1,
+    "range": [
+     3,
+     2,
+     3,
+     3
+    ],
+    "options": {
+     "description": "font-owner1",
+     "className": null,
+     "showIfCollapsed": false,
+     "lineHeight": null,
+     "affectsFont": true,
+     "fontSize": null,
+     "fontFamily": null,
+     "fontWeight": null,
+     "fontStyle": null,
+     "before": null,
+     "after": null
+    }
+   },
+   {
+    "ownerId": 0,
+    "range": [
+     4,
+     1,
+     4,
+     1
+    ],
+    "options": {
+     "description": "explicit-affectsFont",
+     "className": null,
+     "showIfCollapsed": false,
+     "lineHeight": null,
+     "affectsFont": false,
+     "fontSize": null,
+     "fontFamily": null,
+     "fontWeight": null,
+     "fontStyle": null,
+     "before": null,
+     "after": null
+    }
+   }
+  ],
+  "allOwner1": [
+   {
+    "ownerId": 0,
+    "range": [
+     1,
+     1,
+     1,
+     3
+    ],
+    "options": {
+     "description": "font-size",
+     "className": null,
+     "showIfCollapsed": false,
+     "lineHeight": null,
+     "affectsFont": true,
+     "fontSize": "14px",
+     "fontFamily": null,
+     "fontWeight": null,
+     "fontStyle": null,
+     "before": null,
+     "after": null
+    }
+   },
+   {
+    "ownerId": 0,
+    "range": [
+     1,
+     5,
+     2,
+     2
+    ],
+    "options": {
+     "description": "font-family",
+     "className": null,
+     "showIfCollapsed": false,
+     "lineHeight": null,
+     "affectsFont": true,
+     "fontSize": null,
+     "fontFamily": null,
+     "fontWeight": null,
+     "fontStyle": null,
+     "before": null,
+     "after": null
+    }
+   },
+   {
+    "ownerId": 0,
+    "range": [
+     2,
+     1,
+     2,
+     2
+    ],
+    "options": {
+     "description": "font-weight",
+     "className": null,
+     "showIfCollapsed": false,
+     "lineHeight": null,
+     "affectsFont": true,
+     "fontSize": null,
+     "fontFamily": null,
+     "fontWeight": null,
+     "fontStyle": null,
+     "before": null,
+     "after": null
+    }
+   },
+   {
+    "ownerId": 0,
+    "range": [
+     2,
+     3,
+     2,
+     4
+    ],
+    "options": {
+     "description": "font-in-overview-ruler",
+     "className": null,
+     "showIfCollapsed": false,
+     "lineHeight": null,
+     "affectsFont": true,
+     "fontSize": "12px",
+     "fontFamily": null,
+     "fontWeight": null,
+     "fontStyle": null,
+     "before": null,
+     "after": null
+    }
+   },
+   {
+    "ownerId": 0,
+    "range": [
+     3,
+     1,
+     3,
+     1
+    ],
+    "options": {
+     "description": "font-style",
+     "className": null,
+     "showIfCollapsed": false,
+     "lineHeight": null,
+     "affectsFont": true,
+     "fontSize": null,
+     "fontFamily": null,
+     "fontWeight": null,
+     "fontStyle": null,
+     "before": null,
+     "after": null
+    }
+   },
+   {
+    "ownerId": 1,
+    "range": [
+     3,
+     2,
+     3,
+     3
+    ],
+    "options": {
+     "description": "font-owner1",
+     "className": null,
+     "showIfCollapsed": false,
+     "lineHeight": null,
+     "affectsFont": true,
+     "fontSize": null,
+     "fontFamily": null,
+     "fontWeight": null,
+     "fontStyle": null,
+     "before": null,
+     "after": null
+    }
+   },
+   {
+    "ownerId": 0,
+    "range": [
+     4,
+     1,
+     4,
+     1
+    ],
+    "options": {
+     "description": "explicit-affectsFont",
+     "className": null,
+     "showIfCollapsed": false,
+     "lineHeight": null,
+     "affectsFont": false,
+     "fontSize": null,
+     "fontFamily": null,
+     "fontWeight": null,
+     "fontStyle": null,
+     "before": null,
+     "after": null
+    }
+   }
+  ],
+  "rangeOwner0": [
+   {
+    "range": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "decorations": [
+     {
+      "ownerId": 0,
+      "range": [
+       1,
+       1,
+       1,
+       3
+      ],
+      "options": {
+       "description": "font-size",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": null,
+       "affectsFont": true,
+       "fontSize": "14px",
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     }
+    ]
+   },
+   {
+    "range": [
+     1,
+     1,
+     1,
+     3
+    ],
+    "decorations": [
+     {
+      "ownerId": 0,
+      "range": [
+       1,
+       1,
+       1,
+       3
+      ],
+      "options": {
+       "description": "font-size",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": null,
+       "affectsFont": true,
+       "fontSize": "14px",
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     }
+    ]
+   },
+   {
+    "range": [
+     1,
+     1,
+     2,
+     2
+    ],
+    "decorations": [
+     {
+      "ownerId": 0,
+      "range": [
+       1,
+       1,
+       1,
+       3
+      ],
+      "options": {
+       "description": "font-size",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": null,
+       "affectsFont": true,
+       "fontSize": "14px",
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     },
+     {
+      "ownerId": 0,
+      "range": [
+       1,
+       5,
+       2,
+       2
+      ],
+      "options": {
+       "description": "font-family",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": null,
+       "affectsFont": true,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     },
+     {
+      "ownerId": 0,
+      "range": [
+       2,
+       1,
+       2,
+       2
+      ],
+      "options": {
+       "description": "font-weight",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": null,
+       "affectsFont": true,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     }
+    ]
+   },
+   {
+    "range": [
+     1,
+     5,
+     1,
+     6
+    ],
+    "decorations": [
+     {
+      "ownerId": 0,
+      "range": [
+       1,
+       5,
+       2,
+       2
+      ],
+      "options": {
+       "description": "font-family",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": null,
+       "affectsFont": true,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     }
+    ]
+   },
+   {
+    "range": [
+     2,
+     1,
+     2,
+     2
+    ],
+    "decorations": [
+     {
+      "ownerId": 0,
+      "range": [
+       1,
+       5,
+       2,
+       2
+      ],
+      "options": {
+       "description": "font-family",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": null,
+       "affectsFont": true,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     },
+     {
+      "ownerId": 0,
+      "range": [
+       2,
+       1,
+       2,
+       2
+      ],
+      "options": {
+       "description": "font-weight",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": null,
+       "affectsFont": true,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     }
+    ]
+   },
+   {
+    "range": [
+     2,
+     3,
+     2,
+     4
+    ],
+    "decorations": []
+   },
+   {
+    "range": [
+     3,
+     1,
+     3,
+     1
+    ],
+    "decorations": [
+     {
+      "ownerId": 0,
+      "range": [
+       3,
+       1,
+       3,
+       1
+      ],
+      "options": {
+       "description": "font-style",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": null,
+       "affectsFont": true,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     }
+    ]
+   },
+   {
+    "range": [
+     4,
+     1,
+     4,
+     1
+    ],
+    "decorations": []
+   },
+   {
+    "range": [
+     1,
+     1,
+     3,
+     200
+    ],
+    "decorations": [
+     {
+      "ownerId": 0,
+      "range": [
+       1,
+       1,
+       1,
+       3
+      ],
+      "options": {
+       "description": "font-size",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": null,
+       "affectsFont": true,
+       "fontSize": "14px",
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     },
+     {
+      "ownerId": 0,
+      "range": [
+       1,
+       5,
+       2,
+       2
+      ],
+      "options": {
+       "description": "font-family",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": null,
+       "affectsFont": true,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     },
+     {
+      "ownerId": 0,
+      "range": [
+       2,
+       1,
+       2,
+       2
+      ],
+      "options": {
+       "description": "font-weight",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": null,
+       "affectsFont": true,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     },
+     {
+      "ownerId": 0,
+      "range": [
+       3,
+       1,
+       3,
+       1
+      ],
+      "options": {
+       "description": "font-style",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": null,
+       "affectsFont": true,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     },
+     {
+      "ownerId": 1,
+      "range": [
+       3,
+       2,
+       3,
+       3
+      ],
+      "options": {
+       "description": "font-owner1",
+       "className": null,
+       "showIfCollapsed": false,
+       "lineHeight": null,
+       "affectsFont": true,
+       "fontSize": null,
+       "fontFamily": null,
+       "fontWeight": null,
+       "fontStyle": null,
+       "before": null,
+       "after": null
+      }
+     }
+    ]
+   }
+  ],
+  "rangeOwner1": [
+   {
+    "ownerId": 0,
+    "range": [
+     1,
+     1,
+     1,
+     3
+    ],
+    "options": {
+     "description": "font-size",
+     "className": null,
+     "showIfCollapsed": false,
+     "lineHeight": null,
+     "affectsFont": true,
+     "fontSize": "14px",
+     "fontFamily": null,
+     "fontWeight": null,
+     "fontStyle": null,
+     "before": null,
+     "after": null
+    }
+   },
+   {
+    "ownerId": 0,
+    "range": [
+     1,
+     5,
+     2,
+     2
+    ],
+    "options": {
+     "description": "font-family",
+     "className": null,
+     "showIfCollapsed": false,
+     "lineHeight": null,
+     "affectsFont": true,
+     "fontSize": null,
+     "fontFamily": null,
+     "fontWeight": null,
+     "fontStyle": null,
+     "before": null,
+     "after": null
+    }
+   },
+   {
+    "ownerId": 0,
+    "range": [
+     2,
+     1,
+     2,
+     2
+    ],
+    "options": {
+     "description": "font-weight",
+     "className": null,
+     "showIfCollapsed": false,
+     "lineHeight": null,
+     "affectsFont": true,
+     "fontSize": null,
+     "fontFamily": null,
+     "fontWeight": null,
+     "fontStyle": null,
+     "before": null,
+     "after": null
+    }
+   },
+   {
+    "ownerId": 0,
+    "range": [
+     3,
+     1,
+     3,
+     1
+    ],
+    "options": {
+     "description": "font-style",
+     "className": null,
+     "showIfCollapsed": false,
+     "lineHeight": null,
+     "affectsFont": true,
+     "fontSize": null,
+     "fontFamily": null,
+     "fontWeight": null,
+     "fontStyle": null,
+     "before": null,
+     "after": null
+    }
+   },
+   {
+    "ownerId": 1,
+    "range": [
+     3,
+     2,
+     3,
+     3
+    ],
+    "options": {
+     "description": "font-owner1",
+     "className": null,
+     "showIfCollapsed": false,
+     "lineHeight": null,
+     "affectsFont": true,
+     "fontSize": null,
+     "fontFamily": null,
+     "fontWeight": null,
+     "fontStyle": null,
+     "before": null,
+     "after": null
+    }
+   }
+  ],
+  "optionsById": [
+   {
+    "description": "font-size",
+    "options": {
+     "description": "font-size",
+     "className": null,
+     "showIfCollapsed": false,
+     "lineHeight": null,
+     "affectsFont": true,
+     "fontSize": "14px",
+     "fontFamily": null,
+     "fontWeight": null,
+     "fontStyle": null,
+     "before": null,
+     "after": null
+    }
+   },
+   {
+    "description": "font-family",
+    "options": {
+     "description": "font-family",
+     "className": null,
+     "showIfCollapsed": false,
+     "lineHeight": null,
+     "affectsFont": true,
+     "fontSize": null,
+     "fontFamily": null,
+     "fontWeight": null,
+     "fontStyle": null,
+     "before": null,
+     "after": null
+    }
+   },
+   {
+    "description": "font-weight",
+    "options": {
+     "description": "font-weight",
+     "className": null,
+     "showIfCollapsed": false,
+     "lineHeight": null,
+     "affectsFont": true,
+     "fontSize": null,
+     "fontFamily": null,
+     "fontWeight": null,
+     "fontStyle": null,
+     "before": null,
+     "after": null
+    }
+   },
+   {
+    "description": "font-style",
+    "options": {
+     "description": "font-style",
+     "className": null,
+     "showIfCollapsed": false,
+     "lineHeight": null,
+     "affectsFont": true,
+     "fontSize": null,
+     "fontFamily": null,
+     "fontWeight": null,
+     "fontStyle": null,
+     "before": null,
+     "after": null
+    }
+   },
+   {
+    "description": "explicit-affectsFont",
+    "options": {
+     "description": "explicit-affectsFont",
+     "className": null,
+     "showIfCollapsed": false,
+     "lineHeight": null,
+     "affectsFont": false,
+     "fontSize": null,
+     "fontFamily": null,
+     "fontWeight": null,
+     "fontStyle": null,
+     "before": null,
+     "after": null
+    }
+   },
+   {
+    "description": "font-in-overview-ruler",
+    "options": {
+     "description": "font-in-overview-ruler",
+     "className": null,
+     "showIfCollapsed": false,
+     "lineHeight": null,
+     "affectsFont": true,
+     "fontSize": "12px",
+     "fontFamily": null,
+     "fontWeight": null,
+     "fontStyle": null,
+     "before": null,
+     "after": null
+    }
+   }
+  ]
+ },
+ "injectedTextCase": {
+  "name": "line injected text",
+  "injectedTextDecorations": [
+   {
+    "ownerId": 0,
+    "range": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "before": null,
+    "after": {
+     "content": "after1",
+     "inlineClassName": null,
+     "inlineClassNameAffectsLetterSpacing": false,
+     "widthInEm": null
+    },
+    "showIfCollapsed": true,
+    "description": "after-at-1-1"
+   },
+   {
+    "ownerId": 0,
+    "range": [
+     1,
+     1,
+     1,
+     1
+    ],
+    "before": {
+     "content": "before1",
+     "inlineClassName": null,
+     "inlineClassNameAffectsLetterSpacing": false,
+     "widthInEm": null
+    },
+    "after": null,
+    "showIfCollapsed": true,
+    "description": "before-at-1-1"
+   },
+   {
+    "ownerId": 1,
+    "range": [
+     1,
+     2,
+     1,
+     2
+    ],
+    "before": null,
+    "after": {
+     "content": "o1",
+     "inlineClassName": null,
+     "inlineClassNameAffectsLetterSpacing": false,
+     "widthInEm": null
+    },
+    "showIfCollapsed": true,
+    "description": "owner1-injection"
+   },
+   {
+    "ownerId": 0,
+    "range": [
+     1,
+     3,
+     1,
+     3
+    ],
+    "before": null,
+    "after": {
+     "content": "a1",
+     "inlineClassName": null,
+     "inlineClassNameAffectsLetterSpacing": false,
+     "widthInEm": null
+    },
+    "showIfCollapsed": true,
+    "description": "same-column-a1"
+   },
+   {
+    "ownerId": 0,
+    "range": [
+     1,
+     3,
+     1,
+     3
+    ],
+    "before": null,
+    "after": {
+     "content": "a2",
+     "inlineClassName": null,
+     "inlineClassNameAffectsLetterSpacing": false,
+     "widthInEm": null
+    },
+    "showIfCollapsed": true,
+    "description": "same-column-a2"
+   },
+   {
+    "ownerId": 0,
+    "range": [
+     1,
+     3,
+     1,
+     5
+    ],
+    "before": {
+     "content": "b3",
+     "inlineClassName": null,
+     "inlineClassNameAffectsLetterSpacing": false,
+     "widthInEm": null
+    },
+    "after": null,
+    "showIfCollapsed": false,
+    "description": "before-1-3-to-1-5"
+   },
+   {
+    "ownerId": 0,
+    "range": [
+     1,
+     6,
+     1,
+     6
+    ],
+    "before": null,
+    "after": {
+     "content": "end",
+     "inlineClassName": null,
+     "inlineClassNameAffectsLetterSpacing": false,
+     "widthInEm": null
+    },
+    "showIfCollapsed": true,
+    "description": "end-after"
+   },
+   {
+    "ownerId": 0,
+    "range": [
+     1,
+     6,
+     1,
+     6
+    ],
+    "before": null,
+    "after": {
+     "content": "",
+     "inlineClassName": null,
+     "inlineClassNameAffectsLetterSpacing": false,
+     "widthInEm": 1
+    },
+    "showIfCollapsed": true,
+    "description": "width-only"
+   },
+   {
+    "ownerId": 0,
+    "range": [
+     2,
+     1,
+     2,
+     1
+    ],
+    "before": null,
+    "after": {
+     "content": "x",
+     "inlineClassName": null,
+     "inlineClassNameAffectsLetterSpacing": false,
+     "widthInEm": 0.5
+    },
+    "showIfCollapsed": true,
+    "description": "width-only-2-1"
+   },
+   {
+    "ownerId": 0,
+    "range": [
+     2,
+     2,
+     2,
+     2
+    ],
+    "before": {
+     "content": "styled",
+     "inlineClassName": "my-inline",
+     "inlineClassNameAffectsLetterSpacing": true,
+     "widthInEm": 2
+    },
+    "after": null,
+    "showIfCollapsed": true,
+    "description": "styled"
+   },
+   {
+    "ownerId": 0,
+    "range": [
+     2,
+     4,
+     2,
+     6
+    ],
+    "before": null,
+    "after": {
+     "content": "y",
+     "inlineClassName": null,
+     "inlineClassNameAffectsLetterSpacing": false,
+     "widthInEm": null
+    },
+    "showIfCollapsed": false,
+    "description": "after-2-4-to-2-6"
+   },
+   {
+    "ownerId": 0,
+    "range": [
+     2,
+     6,
+     2,
+     6
+    ],
+    "before": {
+     "content": "z",
+     "inlineClassName": null,
+     "inlineClassNameAffectsLetterSpacing": false,
+     "widthInEm": null
+    },
+    "after": null,
+    "showIfCollapsed": true,
+    "description": "before-2-6"
+   },
+   {
+    "ownerId": 0,
+    "range": [
+     3,
+     1,
+     3,
+     4
+    ],
+    "before": {
+     "content": "<",
+     "inlineClassName": null,
+     "inlineClassNameAffectsLetterSpacing": false,
+     "widthInEm": null
+    },
+    "after": {
+     "content": ">",
+     "inlineClassName": null,
+     "inlineClassNameAffectsLetterSpacing": false,
+     "widthInEm": null
+    },
+    "showIfCollapsed": false,
+    "description": "both-sides"
+   }
+  ],
+  "getLineInjectedText": {
+   "line1": [
+    {
+     "ownerId": 0,
+     "lineNumber": 1,
+     "column": 1,
+     "order": 0,
+     "content": "before1",
+     "inlineClassName": null,
+     "widthInEm": null
+    },
+    {
+     "ownerId": 0,
+     "lineNumber": 1,
+     "column": 1,
+     "order": 1,
+     "content": "after1",
+     "inlineClassName": null,
+     "widthInEm": null
+    },
+    {
+     "ownerId": 1,
+     "lineNumber": 1,
+     "column": 2,
+     "order": 1,
+     "content": "o1",
+     "inlineClassName": null,
+     "widthInEm": null
+    },
+    {
+     "ownerId": 0,
+     "lineNumber": 1,
+     "column": 3,
+     "order": 0,
+     "content": "b3",
+     "inlineClassName": null,
+     "widthInEm": null
+    },
+    {
+     "ownerId": 0,
+     "lineNumber": 1,
+     "column": 3,
+     "order": 1,
+     "content": "a1",
+     "inlineClassName": null,
+     "widthInEm": null
+    },
+    {
+     "ownerId": 0,
+     "lineNumber": 1,
+     "column": 3,
+     "order": 1,
+     "content": "a2",
+     "inlineClassName": null,
+     "widthInEm": null
+    },
+    {
+     "ownerId": 0,
+     "lineNumber": 1,
+     "column": 6,
+     "order": 1,
+     "content": "",
+     "inlineClassName": null,
+     "widthInEm": 1
+    },
+    {
+     "ownerId": 0,
+     "lineNumber": 1,
+     "column": 6,
+     "order": 1,
+     "content": "end",
+     "inlineClassName": null,
+     "widthInEm": null
+    }
+   ],
+   "line2": [
+    {
+     "ownerId": 0,
+     "lineNumber": 2,
+     "column": 1,
+     "order": 1,
+     "content": "x",
+     "inlineClassName": null,
+     "widthInEm": 0.5
+    },
+    {
+     "ownerId": 0,
+     "lineNumber": 2,
+     "column": 2,
+     "order": 0,
+     "content": "styled",
+     "inlineClassName": "my-inline",
+     "widthInEm": 2
+    },
+    {
+     "ownerId": 0,
+     "lineNumber": 2,
+     "column": 6,
+     "order": 0,
+     "content": "z",
+     "inlineClassName": null,
+     "widthInEm": null
+    },
+    {
+     "ownerId": 0,
+     "lineNumber": 2,
+     "column": 6,
+     "order": 1,
+     "content": "y",
+     "inlineClassName": null,
+     "widthInEm": null
+    }
+   ],
+   "line3": [
+    {
+     "ownerId": 0,
+     "lineNumber": 3,
+     "column": 1,
+     "order": 0,
+     "content": "<",
+     "inlineClassName": null,
+     "widthInEm": null
+    },
+    {
+     "ownerId": 0,
+     "lineNumber": 3,
+     "column": 4,
+     "order": 1,
+     "content": ">",
+     "inlineClassName": null,
+     "widthInEm": null
+    }
+   ],
+   "line1Owner1": [
+    {
+     "ownerId": 0,
+     "lineNumber": 1,
+     "column": 1,
+     "order": 0,
+     "content": "before1",
+     "inlineClassName": null,
+     "widthInEm": null
+    },
+    {
+     "ownerId": 0,
+     "lineNumber": 1,
+     "column": 1,
+     "order": 1,
+     "content": "after1",
+     "inlineClassName": null,
+     "widthInEm": null
+    },
+    {
+     "ownerId": 1,
+     "lineNumber": 1,
+     "column": 2,
+     "order": 1,
+     "content": "o1",
+     "inlineClassName": null,
+     "widthInEm": null
+    },
+    {
+     "ownerId": 0,
+     "lineNumber": 1,
+     "column": 3,
+     "order": 0,
+     "content": "b3",
+     "inlineClassName": null,
+     "widthInEm": null
+    },
+    {
+     "ownerId": 0,
+     "lineNumber": 1,
+     "column": 3,
+     "order": 1,
+     "content": "a1",
+     "inlineClassName": null,
+     "widthInEm": null
+    },
+    {
+     "ownerId": 0,
+     "lineNumber": 1,
+     "column": 3,
+     "order": 1,
+     "content": "a2",
+     "inlineClassName": null,
+     "widthInEm": null
+    },
+    {
+     "ownerId": 0,
+     "lineNumber": 1,
+     "column": 6,
+     "order": 1,
+     "content": "",
+     "inlineClassName": null,
+     "widthInEm": 1
+    },
+    {
+     "ownerId": 0,
+     "lineNumber": 1,
+     "column": 6,
+     "order": 1,
+     "content": "end",
+     "inlineClassName": null,
+     "widthInEm": null
+    }
+   ]
+  },
+  "fromDecorations": [
+   {
+    "ownerId": 0,
+    "lineNumber": 1,
+    "column": 1,
+    "order": 0,
+    "content": "before1",
+    "inlineClassName": null,
+    "widthInEm": null
+   },
+   {
+    "ownerId": 0,
+    "lineNumber": 1,
+    "column": 1,
+    "order": 1,
+    "content": "after1",
+    "inlineClassName": null,
+    "widthInEm": null
+   },
+   {
+    "ownerId": 1,
+    "lineNumber": 1,
+    "column": 2,
+    "order": 1,
+    "content": "o1",
+    "inlineClassName": null,
+    "widthInEm": null
+   },
+   {
+    "ownerId": 0,
+    "lineNumber": 1,
+    "column": 3,
+    "order": 0,
+    "content": "b3",
+    "inlineClassName": null,
+    "widthInEm": null
+   },
+   {
+    "ownerId": 0,
+    "lineNumber": 1,
+    "column": 3,
+    "order": 1,
+    "content": "a1",
+    "inlineClassName": null,
+    "widthInEm": null
+   },
+   {
+    "ownerId": 0,
+    "lineNumber": 1,
+    "column": 3,
+    "order": 1,
+    "content": "a2",
+    "inlineClassName": null,
+    "widthInEm": null
+   },
+   {
+    "ownerId": 0,
+    "lineNumber": 1,
+    "column": 6,
+    "order": 1,
+    "content": "",
+    "inlineClassName": null,
+    "widthInEm": 1
+   },
+   {
+    "ownerId": 0,
+    "lineNumber": 1,
+    "column": 6,
+    "order": 1,
+    "content": "end",
+    "inlineClassName": null,
+    "widthInEm": null
+   },
+   {
+    "ownerId": 0,
+    "lineNumber": 2,
+    "column": 1,
+    "order": 1,
+    "content": "x",
+    "inlineClassName": null,
+    "widthInEm": 0.5
+   },
+   {
+    "ownerId": 0,
+    "lineNumber": 2,
+    "column": 2,
+    "order": 0,
+    "content": "styled",
+    "inlineClassName": "my-inline",
+    "widthInEm": 2
+   },
+   {
+    "ownerId": 0,
+    "lineNumber": 2,
+    "column": 6,
+    "order": 0,
+    "content": "z",
+    "inlineClassName": null,
+    "widthInEm": null
+   },
+   {
+    "ownerId": 0,
+    "lineNumber": 2,
+    "column": 6,
+    "order": 1,
+    "content": "y",
+    "inlineClassName": null,
+    "widthInEm": null
+   },
+   {
+    "ownerId": 0,
+    "lineNumber": 3,
+    "column": 1,
+    "order": 0,
+    "content": "<",
+    "inlineClassName": null,
+    "widthInEm": null
+   },
+   {
+    "ownerId": 0,
+    "lineNumber": 3,
+    "column": 4,
+    "order": 1,
+    "content": ">",
+    "inlineClassName": null,
+    "widthInEm": null
+   }
+  ],
+  "applyInjectedText": [
+   {
+    "label": "null",
+    "result": "abcdef"
+   },
+   {
+    "label": "empty",
+    "result": "abcdef"
+   },
+   {
+    "label": "line1",
+    "result": "before1after1lo1ib3a1a2ne1end"
+   },
+   {
+    "label": "before-and-after-same-column",
+    "result": "XYabcdef"
+   },
+   {
+    "label": "middle-columns-sorted",
+    "result": "AabBcdefE"
+   },
+   {
+    "label": "width-only-empty-content",
+    "result": "abQcdef"
+   }
+  ],
+  "fixedWidthRanges": {
+   "line1": [
+    {
+     "startOffset": 26,
+     "endOffset": 26,
+     "widthInEm": 1
+    }
+   ],
+   "line2": [
+    {
+     "startOffset": 0,
+     "endOffset": 1,
+     "widthInEm": 0.5
+    },
+    {
+     "startOffset": 2,
+     "endOffset": 8,
+     "widthInEm": 2
+    }
+   ],
+   "custom": [
+    {
+     "startOffset": 0,
+     "endOffset": 1,
+     "widthInEm": 2
+    },
+    {
+     "startOffset": 1,
+     "endOffset": 2,
+     "widthInEm": 0
+    },
+    {
+     "startOffset": 4,
+     "endOffset": 4,
+     "widthInEm": 1
+    },
+    {
+     "startOffset": 4,
+     "endOffset": 6,
+     "widthInEm": 0.5
+    }
+   ],
+   "null": []
+  },
+  "withText": {
+   "ownerId": 0,
+   "lineNumber": 1,
+   "column": 1,
+   "order": 0,
+   "content": "changed",
+   "inlineClassName": null,
+   "widthInEm": null
+  },
+  "ids": [
+   "d;1",
+   "d;2",
+   "d;3",
+   "d;4",
+   "d;5",
+   "d;6",
+   "d;7",
+   "d;8",
+   "d;9",
+   "d;10",
+   "d;11",
+   "d;12",
+   "d;13"
+  ],
+  "afterEdit": {
+   "line2": [
+    {
+     "ownerId": 0,
+     "lineNumber": 2,
+     "column": 3,
+     "order": 1,
+     "content": "x",
+     "inlineClassName": null,
+     "widthInEm": 0.5
+    },
+    {
+     "ownerId": 0,
+     "lineNumber": 2,
+     "column": 4,
+     "order": 0,
+     "content": "styled",
+     "inlineClassName": "my-inline",
+     "widthInEm": 2
+    },
+    {
+     "ownerId": 0,
+     "lineNumber": 2,
+     "column": 8,
+     "order": 0,
+     "content": "z",
+     "inlineClassName": null,
+     "widthInEm": null
+    },
+    {
+     "ownerId": 0,
+     "lineNumber": 2,
+     "column": 8,
+     "order": 1,
+     "content": "y",
+     "inlineClassName": null,
+     "widthInEm": null
+    }
+   ]
+  }
+ },
+ "trimCases": {
+  "enterTwice": {
+   "name": "enter twice trims the previous blank line",
+   "stages": [
+    {
+     "label": "after enter 1",
+     "lines": [
+      "    some  line abc  ",
+      "    "
+     ],
+     "versionId": 2,
+     "events": [
+      {
+       "changes": [
+        {
+         "range": [
+          1,
+          21,
+          1,
+          21
+         ],
+         "rangeOffset": 20,
+         "rangeLength": 0,
+         "text": "\n    "
+        }
+       ],
+       "versionId": 2,
+       "isUndoing": false,
+       "isRedoing": false,
+       "isFlush": false,
+       "isEolChange": false
+      }
+     ]
+    },
+    {
+     "label": "after enter 2",
+     "lines": [
+      "    some  line abc  ",
+      "",
+      "    "
+     ],
+     "versionId": 3,
+     "events": [
+      {
+       "changes": [
+        {
+         "range": [
+          2,
+          5,
+          2,
+          5
+         ],
+         "rangeOffset": 25,
+         "rangeLength": 0,
+         "text": "\n    "
+        },
+        {
+         "range": [
+          2,
+          1,
+          2,
+          5
+         ],
+         "rangeOffset": 21,
+         "rangeLength": 4,
+         "text": ""
+        }
+       ],
+       "versionId": 3,
+       "isUndoing": false,
+       "isRedoing": false,
+       "isFlush": false,
+       "isEolChange": false
+      }
+     ]
+    },
+    {
+     "label": "after enter 3",
+     "lines": [
+      "    some  line abc  ",
+      "",
+      "",
+      "    "
+     ],
+     "versionId": 4,
+     "events": [
+      {
+       "changes": [
+        {
+         "range": [
+          3,
+          5,
+          3,
+          5
+         ],
+         "rangeOffset": 26,
+         "rangeLength": 0,
+         "text": "\n    "
+        },
+        {
+         "range": [
+          3,
+          1,
+          3,
+          5
+         ],
+         "rangeOffset": 22,
+         "rangeLength": 4,
+         "text": ""
+        }
+       ],
+       "versionId": 4,
+       "isUndoing": false,
+       "isRedoing": false,
+       "isFlush": false,
+       "isEolChange": false
+      }
+     ]
+    },
+    {
+     "label": "after undo",
+     "lines": [
+      "    some  line abc  "
+     ],
+     "versionId": 5,
+     "events": [
+      {
+       "changes": [
+        {
+         "range": [
+          1,
+          21,
+          4,
+          5
+         ],
+         "rangeOffset": 20,
+         "rangeLength": 7,
+         "text": ""
+        }
+       ],
+       "versionId": 5,
+       "isUndoing": true,
+       "isRedoing": false,
+       "isFlush": false,
+       "isEolChange": false
+      }
+     ]
+    },
+    {
+     "label": "after redo",
+     "lines": [
+      "    some  line abc  ",
+      "",
+      "",
+      "    "
+     ],
+     "versionId": 6,
+     "events": [
+      {
+       "changes": [
+        {
+         "range": [
+          1,
+          21,
+          1,
+          21
+         ],
+         "rangeOffset": 20,
+         "rangeLength": 0,
+         "text": "\n\n\n    "
+        }
+       ],
+       "versionId": 6,
+       "isUndoing": false,
+       "isRedoing": true,
+       "isFlush": false,
+       "isEolChange": false
+      }
+     ]
+    }
+   ]
+  },
+  "allWhitespace": {
+   "name": "all-whitespace line keeps its indent when a new line is added",
+   "stages": [
+    {
+     "label": "after enter 1",
+     "lines": [
+      "    ",
+      "    "
+     ],
+     "events": [
+      {
+       "changes": [
+        {
+         "range": [
+          1,
+          5,
+          1,
+          5
+         ],
+         "rangeOffset": 4,
+         "rangeLength": 0,
+         "text": "\n    "
+        }
+       ],
+       "versionId": 2,
+       "isUndoing": false,
+       "isRedoing": false,
+       "isFlush": false,
+       "isEolChange": false
+      }
+     ]
+    },
+    {
+     "label": "after enter 2",
+     "lines": [
+      "    ",
+      "",
+      "    "
+     ],
+     "events": [
+      {
+       "changes": [
+        {
+         "range": [
+          2,
+          5,
+          2,
+          5
+         ],
+         "rangeOffset": 9,
+         "rangeLength": 0,
+         "text": "\n    "
+        },
+        {
+         "range": [
+          2,
+          1,
+          2,
+          5
+         ],
+         "rangeOffset": 5,
+         "rangeLength": 4,
+         "text": ""
+        }
+       ],
+       "versionId": 3,
+       "isUndoing": false,
+       "isRedoing": false,
+       "isFlush": false,
+       "isEolChange": false
+      }
+     ]
+    }
+   ]
+  },
+  "disabled": {
+   "name": "trimAutoWhitespace: false keeps whitespace",
+   "stages": [
+    {
+     "label": "after enter 1",
+     "lines": [
+      "    ",
+      "    "
+     ]
+    },
+    {
+     "label": "after enter 2",
+     "lines": [
+      "    ",
+      "    ",
+      "    "
+     ]
+    }
+   ]
+  },
+  "cursorHeuristic": {
+   "name": "trimAutoWhitespace cursor heuristic",
+   "noCursorState": {
+    "beforeCursorState": null,
+    "lines": [
+     "    some  line abc  ",
+     "",
+     "line2",
+     "lineX3"
+    ],
+    "events": [
+     {
+      "changes": [
+       {
+        "range": [
+         4,
+         5,
+         4,
+         5
+        ],
+        "rangeOffset": 36,
+        "rangeLength": 0,
+        "text": "X"
+       },
+       {
+        "range": [
+         2,
+         1,
+         2,
+         5
+        ],
+        "rangeOffset": 21,
+        "rangeLength": 4,
+        "text": ""
+       }
+      ],
+      "versionId": 3,
+      "isUndoing": false,
+      "isRedoing": false,
+      "isFlush": false,
+      "isEolChange": false
+     }
+    ]
+   },
+   "cursorOnLine1": {
+    "beforeCursorState": [
+     {
+      "selection": [
+       1,
+       1,
+       1,
+       1
+      ]
+     }
+    ],
+    "lines": [
+     "    some  line abc  ",
+     "    ",
+     "line2",
+     "lineX3"
+    ],
+    "events": [
+     {
+      "changes": [
+       {
+        "range": [
+         4,
+         5,
+         4,
+         5
+        ],
+        "rangeOffset": 36,
+        "rangeLength": 0,
+        "text": "X"
+       }
+      ],
+      "versionId": 3,
+      "isUndoing": false,
+      "isRedoing": false,
+      "isFlush": false,
+      "isEolChange": false
+     }
+    ]
+   },
+   "cursorOnEditedLine": {
+    "beforeCursorState": [
+     {
+      "selection": [
+       4,
+       1,
+       4,
+       1
+      ]
+     }
+    ],
+    "lines": [
+     "    some  line abc  ",
+     "",
+     "line2",
+     "lineX3"
+    ],
+    "events": [
+     {
+      "changes": [
+       {
+        "range": [
+         4,
+         5,
+         4,
+         5
+        ],
+        "rangeOffset": 36,
+        "rangeLength": 0,
+        "text": "X"
+       },
+       {
+        "range": [
+         2,
+         1,
+         2,
+         5
+        ],
+        "rangeOffset": 21,
+        "rangeLength": 4,
+        "text": ""
+       }
+      ],
+      "versionId": 3,
+      "isUndoing": false,
+      "isRedoing": false,
+      "isFlush": false,
+      "isEolChange": false
+     }
+    ]
+   }
+  },
+  "applyEditsRecordsCandidates": {
+   "name": "applyEdits records trim candidates",
+   "stages": [
+    {
+     "label": "after applyEdits auto whitespace",
+     "lines": [
+      "    some  line abc  ",
+      "    ",
+      "line2"
+     ],
+     "events": [
+      {
+       "changes": [
+        {
+         "range": [
+          1,
+          21,
+          1,
+          21
+         ],
+         "rangeOffset": 20,
+         "rangeLength": 0,
+         "text": "\n    "
+        }
+       ],
+       "versionId": 2,
+       "isUndoing": false,
+       "isRedoing": false,
+       "isFlush": false,
+       "isEolChange": false
+      }
+     ]
+    },
+    {
+     "label": "after pushEditOperations",
+     "lines": [
+      "    some  line abc  ",
+      "",
+      "    ",
+      "line2"
+     ],
+     "events": [
+      {
+       "changes": [
+        {
+         "range": [
+          2,
+          5,
+          2,
+          5
+         ],
+         "rangeOffset": 25,
+         "rangeLength": 0,
+         "text": "\n    "
+        },
+        {
+         "range": [
+          2,
+          1,
+          2,
+          5
+         ],
+         "rangeOffset": 21,
+         "rangeLength": 4,
+         "text": ""
+        }
+       ],
+       "versionId": 3,
+       "isUndoing": false,
+       "isRedoing": false,
+       "isFlush": false,
+       "isEolChange": false
+      }
+     ]
+    }
+   ]
+  },
+  "conflictAndNewlineExceptions": {
+   "name": "trimAutoWhitespace conflict and newline exceptions",
+   "conflictLines": [
+    "    some  line abc  ",
+    "text",
+    "line2"
+   ],
+   "newlineAfterLines": [
+    "    some  line abc  ",
+    "",
+    "X",
+    "line2"
+   ],
+   "newlineBeforeLines": [
+    "    some  line abc  ",
+    "",
+    "",
+    "line2"
+   ]
+  },
+  "optionsToggled": {
+   "name": "trimAutoWhitespace option toggled between edits",
+   "stages": [
+    {
+     "label": "after enter 1",
+     "lines": [
+      "    some  line abc  ",
+      "    ",
+      "line2"
+     ]
+    },
+    {
+     "label": "after edit with trim off",
+     "lines": [
+      "    some  line abc  ",
+      "    ",
+      "",
+      "line2"
+     ]
+    },
+    {
+     "label": "after edit with trim back on",
+     "lines": [
+      "    some  line abc  ",
+      "    ",
+      "",
+      "",
+      "line2"
+     ]
+    }
+   ]
+  }
+ }
+}

@@ -16,6 +16,19 @@
 // build a [DocumentSymbolBreadcrumbsSource]. Until the symbols are available,
 // or when no provider is configured, the source reports no items and the UI
 // simply omits the breadcrumb trail.
+//
+// Global factory: upstream `contribution.ts` registers a factory through
+// `HideUnchangedRegionsFeature.setBreadcrumbsSourceFactory(...)`, so every diff
+// editor gets its source without per-widget wiring. [setBreadcrumbsSourceFactory]
+// is that hook. It is consulted only when a widget has no explicit
+// `breadcrumbsSource` / `symbolProvider` / `symbolService` (those are
+// port-specific per-widget conveniences; upstream has only the global hook).
+// The factory receives the **modified** document, matching upstream's
+// `_modifiedOutlineSource` (built from `_editors.modifiedModel` for both panes).
+
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show Listenable, ValueNotifier;
 
 import '../../controller/monaco_editor_controller.dart';
 import '../../language/document_symbol.dart';
@@ -224,6 +237,114 @@ Future<DiffEditorBreadcrumbsSource?> loadDiffBreadcrumbsFromService({
   } catch (_) {
     return null;
   }
+}
+
+/// Signature of the global breadcrumb source factory.
+///
+/// 1:1 in role with upstream
+/// `HideUnchangedRegionsFeature._breadcrumbsSourceFactory`:
+/// `(textModel, instantiationService) => IDiffEditorBreadcrumbsSource`.
+/// The Dart port has no instantiation service, so it passes the **modified**
+/// [Document] and the diff editor's `languageId` instead. The language is
+/// needed because [Document] does not carry one, while a host factory that
+/// dispatches to language providers does.
+///
+/// The return type accepts a `FutureOr` so a host can either hand back a
+/// prepared [DocumentSymbolBreadcrumbsSource] synchronously or load symbols
+/// asynchronously through [loadDiffBreadcrumbsFromProvider] /
+/// [loadDiffBreadcrumbsFromService] (see the ready-made
+/// [diffBreadcrumbsSourceFactoryForProvider] /
+/// [diffBreadcrumbsSourceFactoryForService] helpers). Returning `null` means
+/// "no trail" for that document.
+typedef DiffBreadcrumbsSourceFactory =
+    FutureOr<DiffEditorBreadcrumbsSource?> Function(
+      Document modifiedDocument,
+      String languageId,
+    );
+
+DiffBreadcrumbsSourceFactory? _breadcrumbsSourceFactory;
+final ValueNotifier<int> _breadcrumbsSourceFactoryRevision =
+    ValueNotifier<int>(0);
+
+/// The globally registered breadcrumb source factory, or `null` when none is
+/// registered.
+///
+/// With no factory the diff editors behave like upstream's default factory: the
+/// collapsed bands render their "N hidden lines" label without a trail.
+DiffBreadcrumbsSourceFactory? get diffBreadcrumbsSourceFactory =>
+    _breadcrumbsSourceFactory;
+
+/// Notified whenever [setBreadcrumbsSourceFactory] changes the factory.
+///
+/// Mounted diff editors listen to this so setting the factory after a widget
+/// was built refreshes its breadcrumbs, mirroring upstream's observable
+/// `_breadcrumbsSourceFactory` read inside `_modifiedOutlineSource`.
+Listenable get diffBreadcrumbsSourceFactoryListenable =>
+    _breadcrumbsSourceFactoryRevision;
+
+/// 1:1 with upstream
+/// `HideUnchangedRegionsFeature.setBreadcrumbsSourceFactory(factory)`.
+///
+/// Registers the factory every diff editor uses when it has no per-widget
+/// breadcrumb source / symbol provider / symbol service. Passing `null`
+/// restores the default (no trail).
+///
+/// Example (the equivalent of the upstream `diffEditorBreadcrumbs`
+/// contribution):
+///
+/// ```dart
+/// setBreadcrumbsSourceFactory(
+///   diffBreadcrumbsSourceFactoryForService(documentSymbolService),
+/// );
+/// ```
+void setBreadcrumbsSourceFactory(DiffBreadcrumbsSourceFactory? factory) {
+  if (identical(_breadcrumbsSourceFactory, factory)) return;
+  _breadcrumbsSourceFactory = factory;
+  _breadcrumbsSourceFactoryRevision.value++;
+}
+
+/// Builds a [DiffBreadcrumbsSourceFactory] backed by a
+/// [DocumentSymbolProvider].
+///
+/// The provider receives the modified document passed to the factory, exactly
+/// like [SemiDiffEditor.symbolProvider] / [EditableDiffEditor.symbolProvider]
+/// do; the returned source is `null` when the provider fails or returns
+/// `null`.
+DiffBreadcrumbsSourceFactory diffBreadcrumbsSourceFactoryForProvider(
+  DocumentSymbolProvider provider,
+) {
+  return (Document modifiedDocument, String languageId) =>
+      loadDiffBreadcrumbsFromProvider(
+        provider: provider,
+        document: modifiedDocument,
+      );
+}
+
+/// Builds a [DiffBreadcrumbsSourceFactory] backed by a
+/// [DocumentSymbolService].
+///
+/// Mirrors `diffEditorBreadcrumbs/browser/contribution.ts`, which resolves the
+/// modified model's symbols through the outline/symbol service. The service
+/// needs a controller to select providers by language, so a throwaway
+/// controller is built for the query; the returned source only keeps the
+/// flattened symbols.
+DiffBreadcrumbsSourceFactory diffBreadcrumbsSourceFactoryForService(
+  DocumentSymbolService service,
+) {
+  return (Document modifiedDocument, String languageId) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: modifiedDocument.getValue(),
+      languageId: languageId,
+    );
+    try {
+      return await loadDiffBreadcrumbsFromService(
+        service: service,
+        controller: controller,
+      );
+    } finally {
+      controller.dispose();
+    }
+  };
 }
 
 List<DiffBreadcrumbItem> _breadcrumbItemsForRange(

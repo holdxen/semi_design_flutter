@@ -32,6 +32,8 @@
 
 import 'dart:ui' show Color;
 
+import 'package:flutter/foundation.dart' show ChangeNotifier, listEquals;
+
 import '../textbuffer/range.dart';
 
 /// What a decoration paints.
@@ -181,4 +183,97 @@ class EditorDecoration {
 
   @override
   String toString() => 'EditorDecoration(${kind.name}, $range, $color)';
+}
+
+/// A host-owned, mutable set of visual decorations with a lifecycle.
+///
+/// Dart equivalent of upstream `ICodeEditor.createDecorationsCollection` /
+/// `IEditorDecorationsCollection`: a host creates one collection, passes it to
+/// [`SemiCodeEditor.decorationCollections`], and updates it (`set`, `append`,
+/// `clear`) without rebuilding the widget from above. The collection is a
+/// [ChangeNotifier]; the editor subscribes and repaints on every change.
+///
+/// Model-space decorations still live on the document
+/// (`Document.deltaDecorations` / `changeDecorations` / `getLineDecorations`).
+/// This collection owns the *view* decorations of the same editor (the same
+/// role `EditorDecoration` plays when supplied through the widget's
+/// `decorations` list), so a host can add/remove highlights, underlines or
+/// whole-line backgrounds while the editor is mounted.
+///
+/// Disposing the collection releases its listeners and drops its decorations;
+/// the hosting editor removes its listener on dispose/didUpdateWidget.
+class EditorDecorationCollection extends ChangeNotifier {
+  EditorDecorationCollection([
+    Iterable<EditorDecoration> decorations = const <EditorDecoration>[],
+  ]) : _decorations = List<EditorDecoration>.unmodifiable(decorations);
+
+  List<EditorDecoration> _decorations;
+  bool _disposed = false;
+
+  /// Current decorations, in paint order.
+  List<EditorDecoration> get decorations => _decorations;
+
+  bool get isEmpty => _decorations.isEmpty;
+  bool get isNotEmpty => _decorations.isNotEmpty;
+  int get length => _decorations.length;
+
+  /// Whether this collection has been disposed.
+  bool get isDisposed => _disposed;
+
+  /// Replaces the decoration set. No notification is sent when the new list
+  /// equals the current one.
+  void set(Iterable<EditorDecoration> decorations) {
+    if (_disposed) return;
+    final List<EditorDecoration> next = List<EditorDecoration>.unmodifiable(
+      decorations,
+    );
+    if (listEquals(_decorations, next)) return;
+    _decorations = next;
+    notifyListeners();
+  }
+
+  /// Appends [decorations] after the current ones.
+  void append(Iterable<EditorDecoration> decorations) {
+    if (_disposed) return;
+    final List<EditorDecoration> additions = List<EditorDecoration>.of(
+      decorations,
+    );
+    if (additions.isEmpty) return;
+    _decorations = List<EditorDecoration>.unmodifiable(<EditorDecoration>[
+      ..._decorations,
+      ...additions,
+    ]);
+    notifyListeners();
+  }
+
+  /// Removes every decoration equal (identical, since [EditorDecoration] does
+  /// not override `==`) to one of [decorations].
+  void remove(Iterable<EditorDecoration> decorations) {
+    if (_disposed) return;
+    final Set<EditorDecoration> toRemove = Set<EditorDecoration>.identity()
+      ..addAll(decorations);
+    if (toRemove.isEmpty) return;
+    final List<EditorDecoration> next = <EditorDecoration>[
+      for (final EditorDecoration decoration in _decorations)
+        if (!toRemove.contains(decoration)) decoration,
+    ];
+    if (next.length == _decorations.length) return;
+    _decorations = List<EditorDecoration>.unmodifiable(next);
+    notifyListeners();
+  }
+
+  /// Removes every decoration.
+  void clear() {
+    if (_disposed || _decorations.isEmpty) return;
+    _decorations = const <EditorDecoration>[];
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    _decorations = const <EditorDecoration>[];
+    super.dispose();
+  }
 }

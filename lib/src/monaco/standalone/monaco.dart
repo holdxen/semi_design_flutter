@@ -788,6 +788,12 @@ class Monaco {
   final List<MonacoEditorController> _editors = <MonacoEditorController>[];
   final Set<MonacoEditorController> _attachedEditors =
       <MonacoEditorController>{};
+
+  /// Commands this facade registered on each attached controller through
+  /// [attachEditor]; [detachEditor] removes exactly those so a widget that
+  /// detaches does not leave global commands behind on a host-owned controller.
+  final Map<MonacoEditorController, Set<String>> _attachedCommandIds =
+      <MonacoEditorController, Set<String>>{};
   final List<MonacoDiffEditor> _diffEditors = <MonacoDiffEditor>[];
   final List<MonacoLinkOpener> _linkOpeners = <MonacoLinkOpener>[];
   final List<MonacoCodeEditorOpener> _editorOpeners =
@@ -909,6 +915,28 @@ class Monaco {
     }) {
       controller.registerCommand(id, handler, allowReadOnly: allowReadOnly);
     }
+    // Attached widgets own their controller's command set; remember which ids
+    // the facade pushed so detaching can take them back out.
+    for (final MonacoEditorController controller in _attachedEditors) {
+      (_attachedCommandIds[controller] ??= <String>{}).add(id);
+    }
+  }
+
+  /// Removes a facade command from the registry and from every live controller.
+  ///
+  /// Mirrors disposing the registration returned by upstream `addCommand`:
+  /// after this call no editor can run [id] through the facade registration.
+  void _unregisterCommand(String id) {
+    _commands.remove(id);
+    for (final MonacoEditorController controller in <MonacoEditorController>{
+      ..._editors,
+      ..._attachedEditors,
+    }) {
+      controller.unregisterCommand(id);
+    }
+    for (final Set<String> ids in _attachedCommandIds.values) {
+      ids.remove(id);
+    }
   }
 
   /// Registers a command and optionally its keybindings in one call.
@@ -919,9 +947,12 @@ class Monaco {
     Iterable<KeybindingRule>? keybindings,
   }) {
     registerCommand(id, handler, allowReadOnly: allowReadOnly);
-    if (keybindings != null) addKeybindingRules(keybindings);
+    final MonacoSubscription? keybindingSubscription = keybindings == null
+        ? null
+        : addKeybindingRules(keybindings);
     return MonacoSubscription(() {
-      _commands.remove(id);
+      _unregisterCommand(id);
+      keybindingSubscription?.dispose();
     });
   }
 
@@ -933,7 +964,7 @@ class Monaco {
       allowReadOnly: descriptor.allowReadOnly,
     );
     return MonacoSubscription(() {
-      _commands.remove(descriptor.id);
+      _unregisterCommand(descriptor.id);
     });
   }
 
@@ -972,6 +1003,8 @@ class Monaco {
   /// Connect a widget-owned or host-owned controller to this facade's globals.
   void attachEditor(MonacoEditorController controller) {
     _attachedEditors.add(controller);
+    final Set<String> attachedIds =
+        _attachedCommandIds[controller] ??= <String>{};
     for (final MapEntry<
           String,
           ({MonacoEditorCommandHandler handler, bool allowReadOnly})
@@ -983,6 +1016,7 @@ class Monaco {
         entry.value.handler,
         allowReadOnly: entry.value.allowReadOnly,
       );
+      attachedIds.add(entry.key);
     }
     MonacoModel? model;
     for (final MonacoModel candidate in models.models) {
@@ -996,6 +1030,12 @@ class Monaco {
 
   void detachEditor(MonacoEditorController controller) {
     _attachedEditors.remove(controller);
+    final Set<String>? attachedIds = _attachedCommandIds.remove(controller);
+    if (attachedIds != null) {
+      for (final String id in attachedIds) {
+        controller.unregisterCommand(id);
+      }
+    }
   }
 
   MonacoModel createModel({
@@ -1455,6 +1495,7 @@ class Monaco {
     }
     _editors.clear();
     _attachedEditors.clear();
+    _attachedCommandIds.clear();
     for (final MonacoDiffEditor editor in List<MonacoDiffEditor>.of(
       _diffEditors,
     )) {

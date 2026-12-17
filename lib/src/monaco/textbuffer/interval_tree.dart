@@ -114,6 +114,10 @@ class DecorationOptionsLike {
     this.after,
     this.before,
     this.lineHeight,
+    this.fontSize,
+    this.fontFamily,
+    this.fontWeight,
+    this.fontStyle,
   });
 
   /// 1:1: `description` — debug label for the decoration.
@@ -159,6 +163,27 @@ class DecorationOptionsLike {
 
   /// 1:1: `lineHeight` — multiplier for custom line heights.
   final double? lineHeight;
+
+  /// 1:1: `IModelDecorationOptions.fontSize` — the one font property
+  /// `ModelDecorationOptions` stores (the others only feed `affectsFont`).
+  final String? fontSize;
+
+  /// 1:1: `IModelDecorationOptions.fontFamily` / `fontWeight` / `fontStyle`.
+  ///
+  /// Upstream's `ModelDecorationOptions` does not retain these three: it reads
+  /// them only to decide `affectsFont`. The port keeps them on the carrier so
+  /// callers can express them; `_normalizeOptions` computes `affectsFont` from
+  /// all four and drops them (see `decorations.dart`).
+  final String? fontFamily;
+  final String? fontWeight;
+  final String? fontStyle;
+
+  /// Whether any of the four font options is set.
+  bool get hasFontOptions =>
+      (fontSize != null && fontSize!.isNotEmpty) ||
+      (fontFamily != null && fontFamily!.isNotEmpty) ||
+      (fontWeight != null && fontWeight!.isNotEmpty) ||
+      (fontStyle != null && fontStyle!.isNotEmpty);
 
   /// Whether this decoration contributes injected text.
   bool get hasInjectedText => after != null || before != null;

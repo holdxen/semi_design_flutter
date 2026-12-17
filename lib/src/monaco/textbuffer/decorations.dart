@@ -193,16 +193,48 @@ Range _toRange(IRange range) => range is Range
     : Range(range.startLineNumber, range.startColumn, range.endLineNumber,
         range.endColumn);
 
-/// 1:1: `_normalizeOptions(options)` — normalises injected-text options.
+/// 1:1: `LINE_HEIGHT_CEILING` in `textModel.ts`.
+const double _lineHeightCeiling = 300;
+
+/// 1:1: `_normalizeOptions(options)` — `ModelDecorationOptions` normalisation.
 ///
-/// Non-injected options are already normalised by [DecorationOptionsLike]'s
-/// defaults, so the same instance can be returned.
+/// Mirrors the parts of `ModelDecorationOptions`'s constructor that the model
+/// surface observes:
+///  * `after` / `before` are normalised to [ModelDecorationInjectedTextOptions];
+///  * `affectsFont` is derived from `fontSize` / `fontFamily` / `fontWeight` /
+///    `fontStyle` (an explicit `affectsFont: true` is not honoured upstream);
+///  * only `fontSize` survives on the options object — upstream's
+///    `ModelDecorationOptions` drops `fontFamily` / `fontWeight` / `fontStyle`
+///    after using them for `affectsFont`;
+///  * `lineHeight` uses upstream's truthiness + ceiling: `0`/null become `null`
+///    and values above 300 clamp to 300.
+///
+/// When the incoming options already have this normal form the same instance is
+/// returned, so hot paths do not allocate.
 DecorationOptionsLike _normalizeOptions(DecorationOptionsLike options) {
   final Object? after = options.after;
   final Object? before = options.before;
-  if (after == null && before == null) return options;
-  if (after is ModelDecorationInjectedTextOptions &&
-      before is ModelDecorationInjectedTextOptions) {
+  final bool injectedAlreadyNormalized = (after == null ||
+          after is ModelDecorationInjectedTextOptions) &&
+      (before == null || before is ModelDecorationInjectedTextOptions);
+  final bool affectsFont = options.hasFontOptions;
+  final double? rawLineHeight = options.lineHeight;
+  final double? lineHeight = rawLineHeight == null || rawLineHeight == 0
+      ? null
+      : (rawLineHeight > _lineHeightCeiling
+          ? _lineHeightCeiling
+          : rawLineHeight);
+  final String? fontSize =
+      options.fontSize == null || options.fontSize!.isEmpty
+          ? null
+          : options.fontSize;
+  if (injectedAlreadyNormalized &&
+      affectsFont == options.affectsFont &&
+      lineHeight == options.lineHeight &&
+      fontSize == options.fontSize &&
+      options.fontFamily == null &&
+      options.fontWeight == null &&
+      options.fontStyle == null) {
     return options;
   }
   return DecorationOptionsLike(
@@ -211,7 +243,7 @@ DecorationOptionsLike _normalizeOptions(DecorationOptionsLike options) {
     glyphMarginClassName: options.glyphMarginClassName,
     stickiness: options.stickiness,
     collapseOnReplaceEdit: options.collapseOnReplaceEdit,
-    affectsFont: options.affectsFont,
+    affectsFont: affectsFont,
     overviewRuler: options.overviewRuler,
     minimap: options.minimap,
     lineNumberClassName: options.lineNumberClassName,
@@ -226,7 +258,8 @@ DecorationOptionsLike _normalizeOptions(DecorationOptionsLike options) {
     before: before == null
         ? null
         : ModelDecorationInjectedTextOptions.from(before),
-    lineHeight: options.lineHeight,
+    lineHeight: lineHeight,
+    fontSize: fontSize,
   );
 }
 
@@ -364,6 +397,80 @@ class DecorationsTrees {
     return nodes
         .where((IntervalNode node) =>
             node.options.showIfCollapsed || !node.range!.isEmptyRange())
+        .toList();
+  }
+
+  /// 1:1: `getFontDecorationsInInterval(host, start, end, filterOwnerId)`.
+  ///
+  /// Upstream searches only the plain tree (`tree0`) and then filters
+  /// `affectsFont`, so a font decoration carrying an overview-ruler colour or
+  /// injected text is not returned here (it lives in `tree1` /
+  /// `injectedTextTree`). The port keeps that quirk for parity.
+  List<ModelDecoration> getFontDecorationsInInterval(
+      DecorationHost host, int startOffset, int endOffset,
+      [int ownerId = 0]) {
+    final int versionId = host.getVersionId();
+    final List<IntervalNode> nodes = tree0.intervalSearch(
+        startOffset, endOffset, ownerId, false, false, versionId, false);
+    for (final IntervalNode node in nodes) {
+      _resolveNodeRange(host, node, versionId);
+    }
+    final List<ModelDecoration> result = <ModelDecoration>[];
+    for (final IntervalNode node in nodes) {
+      if (node.options.affectsFont) {
+        result.add(ModelDecoration.fromNode(node));
+      }
+    }
+    return result;
+  }
+
+  /// 1:1: `getAllCustomLineHeights(host, filterOwnerId)`.
+  ///
+  /// Searches all three trees and keeps decorations whose normalized
+  /// `lineHeight` is a number (upstream: `typeof lineHeight === 'number'`).
+  List<ModelDecoration> getAllCustomLineHeights(DecorationHost host,
+      [int ownerId = 0]) {
+    final int versionId = host.getVersionId();
+    final List<IntervalNode> nodes = <IntervalNode>[];
+    for (final IntervalTree tree in <IntervalTree>[
+      tree0,
+      tree1,
+      injectedTextTree,
+    ]) {
+      final List<IntervalNode> found =
+          tree.search(ownerId, false, false, versionId, false);
+      for (final IntervalNode node in found) {
+        _resolveNodeRange(host, node, versionId);
+      }
+      nodes.addAll(found);
+    }
+    return nodes
+        .where((IntervalNode node) => node.options.lineHeight != null)
+        .map(ModelDecoration.fromNode)
+        .toList();
+  }
+
+  /// 1:1: `getCustomLineHeightsInInterval(host, start, end, filterOwnerId)`.
+  List<ModelDecoration> getCustomLineHeightsInInterval(
+      DecorationHost host, int startOffset, int endOffset,
+      [int ownerId = 0]) {
+    final int versionId = host.getVersionId();
+    final List<IntervalNode> nodes = <IntervalNode>[];
+    for (final IntervalTree tree in <IntervalTree>[
+      tree0,
+      tree1,
+      injectedTextTree,
+    ]) {
+      final List<IntervalNode> found = tree.intervalSearch(
+          startOffset, endOffset, ownerId, false, false, versionId, false);
+      for (final IntervalNode node in found) {
+        _resolveNodeRange(host, node, versionId);
+      }
+      nodes.addAll(found);
+    }
+    return nodes
+        .where((IntervalNode node) => node.options.lineHeight != null)
+        .map(ModelDecoration.fromNode)
         .toList();
   }
 
@@ -742,6 +849,42 @@ class DecorationManager {
         .getAllInjectedText(_host, ownerId)
         .map(ModelDecoration.fromNode)
         .toList();
+  }
+
+  /// 1:1: `getInjectedTextInInterval(host, start, end, ownerId)` — raw-offset
+  /// injected-text query used by `getLineInjectedText`.
+  List<ModelDecoration> getInjectedTextInInterval(
+      int startOffset, int endOffset, [int ownerId = 0]) {
+    return trees
+        .getInjectedTextInInterval(_host, startOffset, endOffset, ownerId)
+        .map(ModelDecoration.fromNode)
+        .toList();
+  }
+
+  /// 1:1: `getFontDecorationsInRange(range, ownerId)`.
+  List<ModelDecoration> getFontDecorationsInRange(Range range,
+      [int ownerId = 0]) {
+    final int startOffset =
+        _host.getOffsetAt(range.startLineNumber, range.startColumn);
+    final int endOffset =
+        _host.getOffsetAt(range.endLineNumber, range.endColumn);
+    return trees.getFontDecorationsInInterval(
+        _host, startOffset, endOffset, ownerId);
+  }
+
+  /// 1:1: `getCustomLineHeightsDecorations(ownerId)`.
+  List<ModelDecoration> getCustomLineHeightsDecorations([int ownerId = 0]) =>
+      trees.getAllCustomLineHeights(_host, ownerId);
+
+  /// 1:1: `getCustomLineHeightsDecorationsInRange(range, ownerId)`.
+  List<ModelDecoration> getCustomLineHeightsDecorationsInRange(Range range,
+      [int ownerId = 0]) {
+    final int startOffset =
+        _host.getOffsetAt(range.startLineNumber, range.startColumn);
+    final int endOffset =
+        _host.getOffsetAt(range.endLineNumber, range.endColumn);
+    return trees.getCustomLineHeightsInInterval(
+        _host, startOffset, endOffset, ownerId);
   }
 
   /// 1:1: `getLineDecorations(lineNumber, ownerId, filterOutValidation,

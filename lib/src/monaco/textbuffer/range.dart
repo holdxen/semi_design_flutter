@@ -341,8 +341,20 @@ class Range implements IRange {
   }
 
   /// 1:1: `static compareRangesUsingEnds(a, b)`.
+  ///
+  /// Ends decide first; equal ends fall back to the start position. That
+  /// tie-break is load-bearing for the buffer's operation sort: it orders the
+  /// auto-whitespace trim range (`[2,1 -> 2,5]`) before an insertion at the
+  /// same end (`[2,5 -> 2,5]`), which keeps them touching instead of
+  /// overlapping.
   static int compareRangesUsingEnds(IRange a, IRange b) {
     if (a.endLineNumber == b.endLineNumber) {
+      if (a.endColumn == b.endColumn) {
+        if (a.startLineNumber == b.startLineNumber) {
+          return a.startColumn - b.startColumn;
+        }
+        return a.startLineNumber - b.startLineNumber;
+      }
       return a.endColumn - b.endColumn;
     }
     return a.endLineNumber - b.endLineNumber;

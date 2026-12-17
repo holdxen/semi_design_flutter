@@ -1,0 +1,55 @@
+// CSS built-in language core (WP8-I, first slice).
+//
+// Pure-Dart language features for `css`, independent of the controller, UI and
+// worker:
+//
+//   css_language_metadata.dart   registration metadata + LanguageConfiguration
+//   css_scanner.dart             CSS tokenizer (comments, strings, offsets)
+//   css_parser.dart              AST + parse errors (rules/selectors/at-rules)
+//   css_diagnostics.dart         options, diagnostic records, codes
+//   css_validator.dart           parse + lint validation
+//   css_formatter.dart           document/range formatting (upstream port)
+//   css_document_symbols.dart    hierarchical + flat document symbols
+//   css_folding.dart             folding ranges (blocks/comments/regions)
+//   css_selection_ranges.dart    selection-range chains
+//   css_colors.dart              document colors + presentations
+//   css_data.dart                generated property/at-rule/color names
+//   css_text_document.dart       offset <-> position helpers
+//   css_language_service.dart    facade over the above (text in, values out)
+//   css_provider_bindings.dart   adapters to the existing provider interfaces,
+//                                MarkerService and debounced diagnostics
+//   css_bindings.dart            explicit integration import
+//
+// This barrel is pure Dart (no `package:flutter`, no controller, no
+// `Document`): the parser, formatter, symbols, folding, selection, colors and
+// validation operate on plain `String` text and 1-based `Range`/`Position`
+// values. `css_provider_bindings.dart` is the integration seam that adapts
+// results to the existing provider types; import `css_bindings.dart`
+// explicitly so the pure core stays isolate-safe without Flutter/Document.
+//
+// Upstream baseline: Monaco 0.57.0 `src/languages/features/css` +
+// `src/languages/definitions/css` + `vscode-css-languageservice@6.2.14` (the
+// package in the Monaco checkout's node_modules) + VS Code CSS
+// `language-configuration.json`. Canonical expectations captured from that
+// implementation live in
+// `test/monaco/languages/css/reference/upstream_css_reference.json`
+// (regenerate with `test/monaco/languages/css/tools/capture_upstream.mjs`).
+//
+// Not in this slice: completion, hover, definitions/references/highlights,
+// rename, code actions, document links, on-type formatting, SCSS/LESS,
+// tokenization (existing `css_tokenizer.dart`), a real worker/isolate
+// transport, controller/UI wiring, and the unimplemented lint rules listed in
+// `css_diagnostics.dart`.
+
+export 'css_colors.dart';
+export 'css_data.dart';
+export 'css_diagnostics.dart';
+export 'css_document_symbols.dart';
+export 'css_folding.dart';
+export 'css_formatter.dart';
+export 'css_language_metadata.dart';
+export 'css_language_service.dart';
+export 'css_parser.dart';
+export 'css_scanner.dart';
+export 'css_selection_ranges.dart';
+export 'css_text_document.dart';

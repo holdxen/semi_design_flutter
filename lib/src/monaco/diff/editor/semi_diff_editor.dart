@@ -56,6 +56,16 @@
 // this read-only renderer draws fixed rows through `DiffPane` without a wrap
 // projection, so it does not visually wrap long lines yet.
 //
+// Hidden-region breadcrumbs follow upstream `diffEditorBreadcrumbs` +
+// `CollapsedCodeOverlayWidget`:
+//   * the trail is rendered inside the collapsed band's own placeholder row
+//     (never as an overlay on the anchor line);
+//   * both panes query the modified hidden range against the modified outline;
+//   * clicking an item runs `showModifiedLine(line, FromBottom)` only — it
+//     reveals rows and does not scroll either pane;
+//   * a source can come from `breadcrumbsSource`, `symbolProvider` /
+//     `symbolService`, or the global `setBreadcrumbsSourceFactory` hook.
+//
 // 1:1 reference: `DiffEditorWidget` + `DiffEditorViewModel` in
 // `src/vs/editor/browser/widget/diffEditor/`.
 
@@ -253,8 +263,9 @@ class SemiDiffEditor extends StatefulWidget {
 
   /// Optional breadcrumb source for collapsed unchanged regions.
   ///
-  /// When `null`, [symbolProvider] / [symbolService] are consulted; when those
-  /// are also `null`, the bands show their "N hidden lines" label only.
+  /// When `null`, [symbolProvider] / [symbolService] are consulted, then the
+  /// global [diffBreadcrumbsSourceFactory] (`setBreadcrumbsSourceFactory`);
+  /// when none is configured, the bands show their "N hidden lines" label only.
   final DiffEditorBreadcrumbsSource? breadcrumbsSource;
 
   /// Optional document-symbol provider for the modified document. The provider
@@ -342,15 +353,28 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   final FocusNode _focusNode = FocusNode(debugLabel: 'SemiDiffEditor');
 
   /// Symbol-derived breadcrumbs loaded from [SemiDiffEditor.symbolProvider] /
-  /// [SemiDiffEditor.symbolService]. Replaced asynchronously; `null` until the
-  /// symbols arrive (or forever when no provider is configured).
+  /// [SemiDiffEditor.symbolService], or from the global
+  /// [diffBreadcrumbsSourceFactory] when neither per-widget provider is set.
+  /// Replaced asynchronously; `null` until the source arrives (or forever when
+  /// no provider / factory is configured).
   DiffEditorBreadcrumbsSource? _loadedBreadcrumbs;
   int _breadcrumbRequest = 0;
   CancellationTokenSource? _breadcrumbToken;
   MonacoEditorController? _symbolController;
 
+  /// Owned snapshot of the modified text handed to the global breadcrumb
+  /// factory. The factory may keep a reference to the [Document], so it lives
+  /// until the next resolution / dispose.
+  Document? _breadcrumbDocument;
+
   DiffEditorBreadcrumbsSource? get _breadcrumbs =>
       widget.breadcrumbsSource ?? _loadedBreadcrumbs;
+
+  /// Upstream's `_breadcrumbsSourceFactory` is observable: a factory registered
+  /// after the editor mounted re-creates its source. Mirror that here.
+  void _onBreadcrumbsFactoryChanged() {
+    if (mounted) _resolveBreadcrumbs();
+  }
 
   EditorScrollState? _ownedScroll;
   EditorScrollState get _scroll =>
@@ -457,6 +481,9 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     _attachLayout(widget.layoutController ?? DiffEditorLayoutController());
     _measure();
     _rebuild();
+    diffBreadcrumbsSourceFactoryListenable.addListener(
+      _onBreadcrumbsFactoryChanged,
+    );
     _resolveBreadcrumbs();
   }
 
@@ -496,6 +523,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     final bool breadcrumbInputChanged =
         oldWidget.symbolProvider != widget.symbolProvider ||
         oldWidget.symbolService != widget.symbolService ||
+        oldWidget.breadcrumbsSource != widget.breadcrumbsSource ||
         oldWidget.modifiedText != widget.modifiedText ||
         oldWidget.languageId != widget.languageId;
 
@@ -560,6 +588,11 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     _breadcrumbToken = null;
     _symbolController?.dispose();
     _symbolController = null;
+    diffBreadcrumbsSourceFactoryListenable.removeListener(
+      _onBreadcrumbsFactoryChanged,
+    );
+    _breadcrumbDocument?.dispose();
+    _breadcrumbDocument = null;
     _loadedBreadcrumbs?.dispose();
     _loadedBreadcrumbs = null;
     super.dispose();
@@ -726,23 +759,38 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
 
   String _normalizedModifiedText() => _toLines(widget.modifiedText).join('\n');
 
-  /// Loads breadcrumbs for the modified document from the configured symbol
-  /// provider/service. The visible source stays `null` until symbols arrive,
-  /// matching upstream's `_currentModel` being `undefined` before the outline
-  /// resolves.
+  /// Loads breadcrumbs for the modified document.
+  ///
+  /// Precedence:
+  ///   1. an explicit [SemiDiffEditor.breadcrumbsSource] (used directly by the
+  ///      build, so nothing is loaded here);
+  ///   2. the per-widget [SemiDiffEditor.symbolService] / [symbolProvider];
+  ///   3. the global [diffBreadcrumbsSourceFactory] (`setBreadcrumbsSourceFactory`).
+  ///
+  /// The visible source stays `null` until it arrives, matching upstream's
+  /// `_currentModel` being `undefined` before the outline resolves. The global
+  /// factory receives the modified document: upstream builds
+  /// `_modifiedOutlineSource` from `_editors.modifiedModel` and queries the
+  /// modified hidden range for both panes.
   void _resolveBreadcrumbs() {
     final DocumentSymbolProvider? provider = widget.symbolProvider;
     final DocumentSymbolService? service = widget.symbolService;
+    final DiffBreadcrumbsSourceFactory? factory = diffBreadcrumbsSourceFactory;
     _breadcrumbToken?.cancel();
     _breadcrumbToken = null;
     final int request = ++_breadcrumbRequest;
-    if (provider == null && service == null) {
-      _loadedBreadcrumbs = null;
-      _symbolController?.dispose();
-      _symbolController = null;
+    _loadedBreadcrumbs?.dispose();
+    _loadedBreadcrumbs = null;
+    _symbolController?.dispose();
+    _symbolController = null;
+    _breadcrumbDocument?.dispose();
+    _breadcrumbDocument = null;
+    // A per-widget source is read directly by `_breadcrumbs`; like upstream's
+    // `!factory` case there is nothing to create.
+    if (widget.breadcrumbsSource != null) return;
+    if (provider == null && service == null && factory == null) {
       return;
     }
-    _loadedBreadcrumbs = null;
     final CancellationTokenSource tokenSource = CancellationTokenSource();
     _breadcrumbToken = tokenSource;
     final Future<DiffEditorBreadcrumbsSource?> future;
@@ -757,15 +805,26 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         controller: controller,
         token: tokenSource.token,
       );
-    } else {
+    } else if (provider != null) {
       final Document symbolsDocument = Document.create(
         _normalizedModifiedText(),
       );
       future = loadDiffBreadcrumbsFromProvider(
-        provider: provider!,
+        provider: provider,
         document: symbolsDocument,
         token: tokenSource.token,
       ).whenComplete(symbolsDocument.dispose);
+    } else {
+      // Global factory: hand it the raw modified model (not the display
+      // document, whose rows include collapsed placeholders). The editor owns
+      // the snapshot until the next resolution / dispose because the source may
+      // keep reading it.
+      final Document symbolsDocument = _breadcrumbDocument = Document.create(
+        _normalizedModifiedText(),
+      );
+      future = Future<DiffEditorBreadcrumbsSource?>.sync(
+        () => factory!(symbolsDocument, widget.languageId),
+      );
     }
     future
         .then<void>((DiffEditorBreadcrumbsSource? source) {
@@ -790,19 +849,19 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   /// 1:1 with upstream breadcrumb reveal: clicking a breadcrumb calls
   /// `ensureModifiedLineIsVisible(line, RevealPreference.FromBottom)`, which
   /// runs `UnchangedRegion.showModifiedLine` and therefore reveals just enough
-  /// hidden rows from the bottom of the region to show the target line.
+  /// hidden rows from the bottom of the region to show the target line. Like
+  /// upstream's `CollapsedCodeOverlayWidget` handler, that is the *only* effect:
+  /// the editor does not scroll, and the original pane uses the same modified
+  /// line (the overlay always calls `_revealModifiedHiddenLine`), not a line
+  /// mapped to original coordinates.
   ///
   /// The breadcrumb item is in modified coordinates (the outline is always the
   /// modified one). `k` is the item's offset inside the *currently hidden*
   /// modified range; rows `k..hiddenCount-1` become visible, the rows before
   /// `k` stay collapsed and the band stays visible until the whole window is
-  /// consumed. The original pane maps the same row offset to its paired
-  /// original range, so both panes keep the same hidden row count.
-  void _revealBreadcrumb(
-    DiffCollapsedBand band,
-    DiffBreadcrumbItem item, {
-    required bool originalPane,
-  }) {
+  /// consumed. Because both panes share the row-aligned hidden window, both
+  /// keep the same hidden row count.
+  void _revealBreadcrumb(DiffCollapsedBand band, DiffBreadcrumbItem item) {
     final LineRange? modifiedHidden = band.hiddenModifiedRange;
     if (modifiedHidden == null || band.hiddenLineCount <= 0) return;
     final int hiddenCount = band.hiddenLineCount;
@@ -821,30 +880,6 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         _revealed[band.expandId] = DiffCollapseReveal(top: top, bottom: bottom);
       }
       _applyRender();
-    });
-    final LineRange? originalHidden = band.hiddenOriginalRange;
-    final int targetOriginalLine =
-        originalHidden != null && originalHidden.length == modifiedHidden.length
-        ? originalHidden.startLineNumber + k
-        : modifiedHidden.startLineNumber + k;
-    final List<DiffRow> rows = _currentRows;
-    int targetRow = -1;
-    for (int i = 0; i < rows.length; i++) {
-      final bool matches = originalPane && _lastSideBySide
-          ? rows[i].originalLine == targetOriginalLine
-          : rows[i].modifiedLine == item.startLineNumber;
-      if (matches) {
-        targetRow = i;
-        break;
-      }
-    }
-    if (targetRow < 0) return;
-    final int displayLine = targetRow + 1;
-    // Reveal after layout so scroll metrics reflect the new content height;
-    // otherwise the clamp uses the pre-reveal maximum.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _scroll.revealLineMinimal(displayLine, _metrics);
     });
   }
 
@@ -1303,7 +1338,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
             onBreadcrumbTap: (
               DiffCollapsedBand band,
               DiffBreadcrumbItem item,
-            ) => _revealBreadcrumb(band, item, originalPane: true),
+            ) => _revealBreadcrumb(band, item),
             isOriginal: true,
             theme: diffTheme,
             showLineNumbers: widget.showLineNumbers,
@@ -1338,7 +1373,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
             onBreadcrumbTap: (
               DiffCollapsedBand band,
               DiffBreadcrumbItem item,
-            ) => _revealBreadcrumb(band, item, originalPane: false),
+            ) => _revealBreadcrumb(band, item),
             isOriginal: false,
             theme: diffTheme,
             showLineNumbers: widget.showLineNumbers,
@@ -1401,7 +1436,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
             onBreadcrumbTap: (
               DiffCollapsedBand band,
               DiffBreadcrumbItem item,
-            ) => _revealBreadcrumb(band, item, originalPane: false),
+            ) => _revealBreadcrumb(band, item),
             isOriginal: true,
             unified: true,
             sideLabel: 'unified',

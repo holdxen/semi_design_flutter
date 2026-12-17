@@ -151,6 +151,19 @@ class Document
   /// The `DefaultEndOfLine` used as the fallback for [setValue] replacements.
   int get defaultEOL => _defaultEOL;
 
+  /// 1:1: `TextModel._options.trimAutoWhitespace` passed down to the buffer so
+  /// auto-whitespace edits record their trim candidates.
+  ///
+  /// Defaults to `false`: a bare [Document] (the buffer-level API used by tests
+  /// and the controller) keeps the historical "record nothing" behaviour, and
+  /// [TextModel] turns it on according to its resolved options.
+  bool trimAutoWhitespace = false;
+
+  /// 1:1: `TextModel._trimAutoWhitespaceLines` — the lines the *last* buffer
+  /// edit marked as auto-whitespace removal candidates, or `null` when that
+  /// edit recorded none.
+  List<int>? trimAutoWhitespaceLineNumbers;
+
   late DecorationManager _decorations = _newDecorationManager();
   late EditStack _undoStack = EditStack(this);
 
@@ -378,6 +391,7 @@ class Document
 
     // Destroy the edit history and settings.
     _undoStack = EditStack(this);
+    trimAutoWhitespaceLineNumbers = null;
 
     _versionId++;
     _alternativeVersionId = _versionId;
@@ -438,7 +452,8 @@ class Document
       );
 
       final ApplyEditsResult result =
-          _buffer.applyEdits(operations, false, true);
+          _buffer.applyEdits(operations, trimAutoWhitespace, true);
+      trimAutoWhitespaceLineNumbers = result.trimAutoWhitespaceLineNumbers;
 
       afterCursorState = cursorStateComputer
           ?.call(result.reverseEdits ?? const <IValidEditOperation>[]);
@@ -472,7 +487,8 @@ class Document
     _beginDeferredContentEmit();
     try {
       final ApplyEditsResult result =
-          _buffer.applyEdits(operations, false, computeUndoEdits);
+          _buffer.applyEdits(operations, trimAutoWhitespace, computeUndoEdits);
+      trimAutoWhitespaceLineNumbers = result.trimAutoWhitespaceLineNumbers;
       final List<IValidEditOperation> reverse =
           result.reverseEdits ?? const <IValidEditOperation>[];
       _afterEdits(result, null);
@@ -683,7 +699,8 @@ class Document
 
       // Undo/redo must not create a new history entry.
       final ApplyEditsResult result =
-          _buffer.applyEdits(operations, false, false);
+          _buffer.applyEdits(operations, trimAutoWhitespace, false);
+      trimAutoWhitespaceLineNumbers = result.trimAutoWhitespaceLineNumbers;
       _afterEdits(result, resultingSelection);
       // 1:1: `_applyUndoRedoEdits` restores the stack element's EOL, then
       // overwrites the alternative version with the element's recorded
@@ -771,6 +788,26 @@ class Document
   /// 1:1: `getInjectedTextDecorations(ownerId)`.
   List<ModelDecoration> getInjectedTextDecorations([int ownerId = 0]) =>
       _decorations.getInjectedTextDecorations(ownerId);
+
+  /// 1:1: `getInjectedTextInInterval(host, start, end, ownerId)` — raw-offset
+  /// injected-text query used by `TextModel.getLineInjectedText`.
+  List<ModelDecoration> getInjectedTextInInterval(
+          int startOffset, int endOffset, [int ownerId = 0]) =>
+      _decorations.getInjectedTextInInterval(startOffset, endOffset, ownerId);
+
+  /// 1:1: `getFontDecorationsInRange(range, ownerId)`.
+  List<ModelDecoration> getFontDecorationsInRange(Range range,
+          [int ownerId = 0]) =>
+      _decorations.getFontDecorationsInRange(range, ownerId);
+
+  /// 1:1: `getCustomLineHeightsDecorations(ownerId)`.
+  List<ModelDecoration> getCustomLineHeightsDecorations([int ownerId = 0]) =>
+      _decorations.getCustomLineHeightsDecorations(ownerId);
+
+  /// 1:1: `getCustomLineHeightsDecorationsInRange(range, ownerId)`.
+  List<ModelDecoration> getCustomLineHeightsDecorationsInRange(Range range,
+          [int ownerId = 0]) =>
+      _decorations.getCustomLineHeightsDecorationsInRange(range, ownerId);
 
   /// 1:1: `getLineDecorations(lineNumber, ownerId, filterOutValidation,
   /// filterFontDecorations)`.

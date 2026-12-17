@@ -21,12 +21,22 @@
 //     bottom anchors the scroll so content below stays put. Tapping the band
 //     unfolds the whole run (`showAll`). Clicking a breadcrumb reveals the
 //     hidden target line from the bottom (`showModifiedLine` with
-//     `RevealPreference.FromBottom`) and scrolls it into view.
+//     `RevealPreference.FromBottom`); like upstream's
+//     `CollapsedCodeOverlayWidget` handler it does not scroll either pane (the
+//     revealed target row appears directly below the band).
+//   * The trail is rendered inside the band's own `diffCollapsed` view-zone row
+//     (the placeholder row after the anchor line), so it never overlays the
+//     anchor line's text. (An earlier implementation used a 220px content
+//     widget anchored at the fold's first visible line; that bubble is gone.)
 //   * `SemiCodeEditor` folds anchor on a visible head line, so a hidden window
 //     that would start at model line 1 keeps its first row visible on both
 //     panes. The window is trimmed by that row on both panes so the hidden
 //     counts stay equal; this is the one documented deviation from upstream
 //     `getHiddenModifiedRange`, whose range may start at line 1.
+//   * Breadcrumb sources: an explicit `breadcrumbsSource`, then
+//     `symbolProvider` / `symbolService`, then the global
+//     `setBreadcrumbsSourceFactory` hook (upstream's contribution registers a
+//     global factory; see `diff_breadcrumbs.dart`).
 //
 // Commands (registered on the two controllers, matching upstream ids):
 //   `diffEditor.revert`, `diffEditor.toggleCollapseUnchangedRegions`,
@@ -116,6 +126,10 @@ class EditableDiffEditor extends StatefulWidget {
   final int revealLineCount;
 
   /// Optional breadcrumb source for collapsed unchanged regions.
+  ///
+  /// When `null`, [symbolProvider] / [symbolService] are consulted, then the
+  /// global [diffBreadcrumbsSourceFactory] (`setBreadcrumbsSourceFactory`);
+  /// when none is configured, the bands show their "N hidden lines" label only.
   final DiffEditorBreadcrumbsSource? breadcrumbsSource;
 
   /// Optional document-symbol provider for the modified controller's model.
@@ -187,16 +201,12 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
   MonacoEditorController? _lastAppliedController;
 
   /// Breadcrumb source loaded from [EditableDiffEditor.symbolProvider] /
-  /// [EditableDiffEditor.symbolService]; `null` until symbols arrive or when
-  /// no provider is configured.
+  /// [EditableDiffEditor.symbolService], or from the global
+  /// [diffBreadcrumbsSourceFactory] when neither per-widget provider is set;
+  /// `null` until the source arrives or when nothing is configured.
   DiffEditorBreadcrumbsSource? _loadedBreadcrumbs;
   int _breadcrumbRequest = 0;
   CancellationTokenSource? _breadcrumbToken;
-
-  /// One-shot reveal targets set by a breadcrumb click and consumed by the
-  /// next build; cleared by hunk navigation and text changes.
-  int? _revealOriginalLine;
-  int? _revealModifiedLine;
 
   /// Text last used to resolve breadcrumbs and reset fold/reveal state. Kept
   /// separate from [_lastOriginal] / [_lastModified] so a theme or option
@@ -204,9 +214,16 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
   /// provider or re-collapse a fold the user expanded.
   String _lastBreadcrumbOriginal = '\u0000';
   String _lastBreadcrumbModified = '\u0000';
+  String _lastBreadcrumbLanguage = '\u0000';
 
   DiffEditorBreadcrumbsSource? get _breadcrumbs =>
       widget.breadcrumbsSource ?? _loadedBreadcrumbs;
+
+  /// Upstream's `_breadcrumbsSourceFactory` is observable: a factory registered
+  /// after the editor mounted re-creates its source. Mirror that here.
+  void _onBreadcrumbsFactoryChanged() {
+    if (mounted) _resolveBreadcrumbs();
+  }
 
   /// Per-pane view zones: alignment spacers plus `diffCollapsed` bands for
   /// hidden unchanged runs. Both panes receive the same band heights, so their
@@ -245,6 +262,9 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
     // the symbol provider is queried.
     _lastOriginal = '\u0000';
     _lastModified = '\u0000';
+    diffBreadcrumbsSourceFactoryListenable.addListener(
+      _onBreadcrumbsFactoryChanged,
+    );
     _recompute();
   }
 
@@ -263,6 +283,7 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
       widget.modifiedController.addListener(_onControllerChanged);
       _lastModified = '\u0000';
       _lastBreadcrumbModified = '\u0000';
+      _lastBreadcrumbLanguage = '\u0000';
       _lastAppliedController = null;
     }
     if (!identical(oldWidget.originalController, widget.originalController) ||
@@ -300,7 +321,8 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
     }
     final bool breadcrumbConfigChanged =
         oldWidget.symbolProvider != widget.symbolProvider ||
-        oldWidget.symbolService != widget.symbolService;
+        oldWidget.symbolService != widget.symbolService ||
+        oldWidget.breadcrumbsSource != widget.breadcrumbsSource;
     final bool willRecomputeText =
         widget.originalController.value != _lastOriginal ||
         widget.modifiedController.value != _lastModified;
@@ -325,6 +347,9 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
     }
     _breadcrumbToken?.cancel();
     _breadcrumbToken = null;
+    diffBreadcrumbsSourceFactoryListenable.removeListener(
+      _onBreadcrumbsFactoryChanged,
+    );
     _loadedBreadcrumbs?.dispose();
     _loadedBreadcrumbs = null;
     super.dispose();
@@ -453,16 +478,29 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
   void _recompute() {
     final String original = widget.originalController.value;
     final String modified = widget.modifiedController.value;
-    if (original == _lastOriginal && modified == _lastModified) return;
+    final String languageId = widget.modifiedController.languageId;
+    final bool textChanged =
+        original != _lastOriginal || modified != _lastModified;
+    final bool languageChanged = languageId != _lastBreadcrumbLanguage;
+    if (!textChanged && !languageChanged) return;
+    if (!textChanged) {
+      // A language switch does not change the diff; it only changes which
+      // symbols / providers the breadcrumb source resolves. Re-query it and
+      // leave the rows and folds untouched.
+      _lastBreadcrumbLanguage = languageId;
+      _resolveBreadcrumbs();
+      return;
+    }
     _lastOriginal = original;
     _lastModified = modified;
     final bool contentChanged =
         original != _lastBreadcrumbOriginal ||
         modified != _lastBreadcrumbModified;
-    if (contentChanged) {
+    if (contentChanged || languageChanged) {
       _lastBreadcrumbOriginal = original;
       _lastBreadcrumbModified = modified;
-      _resetCollapseState();
+      _lastBreadcrumbLanguage = languageId;
+      if (contentChanged) _resetCollapseState();
       _resolveBreadcrumbs();
     }
     final SemiDiffTheme diffTheme =
@@ -568,8 +606,6 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
   void _resetCollapseState() {
     _expandedRegions.clear();
     _revealedRegions.clear();
-    _revealOriginalLine = null;
-    _revealModifiedLine = null;
   }
 
   /// Every collapsible unchanged run of the current diff, before reveal state.
@@ -1068,7 +1104,6 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
                                 side: side,
                                 keyLine: keyLine,
                                 labelStyle: labelStyle,
-                                originalSide: originalSide,
                                 focusable: disclosure,
                               ),
                               if (i != items.length - 1)
@@ -1168,7 +1203,6 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
     required String side,
     required int keyLine,
     required TextStyle labelStyle,
-    required bool originalSide,
     bool focusable = false,
   }) {
     final double iconSize = (labelStyle.fontSize ?? 11) + 2;
@@ -1183,13 +1217,12 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
     final Widget tappable = GestureDetector(
       key: ValueKey<String>('editable-diff-breadcrumb-$side-$keyLine-$index'),
       behavior: HitTestBehavior.opaque,
-      onTap: () => _revealBreadcrumb(region, item, originalSide: originalSide),
+      onTap: () => _revealBreadcrumb(region, item),
       child: Semantics(
         button: true,
         label: 'Go to ${item.name}',
         excludeSemantics: true,
-        onTap: () =>
-            _revealBreadcrumb(region, item, originalSide: originalSide),
+        onTap: () => _revealBreadcrumb(region, item),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 2),
           child: Row(
@@ -1218,7 +1251,7 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
         if (key == LogicalKeyboardKey.enter ||
             key == LogicalKeyboardKey.numpadEnter ||
             key == LogicalKeyboardKey.space) {
-          _revealBreadcrumb(region, item, originalSide: originalSide);
+          _revealBreadcrumb(region, item);
           return KeyEventResult.handled;
         }
         return KeyEventResult.ignored;
@@ -1228,17 +1261,17 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
   }
 
   /// Reveals the region up to the breadcrumb's hidden line from the bottom
-  /// (`UnchangedRegion.showModifiedLine` with `RevealPreference.FromBottom`) and
-  /// scrolls it into view.
+  /// (`UnchangedRegion.showModifiedLine` with `RevealPreference.FromBottom`).
   ///
-  /// The breadcrumb item is in modified coordinates. Both panes share the
-  /// region, so both folds shrink; the original pane scrolls to the mapped
-  /// original line, the modified pane to the item line.
+  /// The breadcrumb item is in modified coordinates and the click behaves like
+  /// upstream's `CollapsedCodeOverlayWidget` on both panes: it only changes the
+  /// shared hidden areas. Neither pane is scrolled and the original pane is not
+  /// given a mapped original reveal line; the revealed target row appears
+  /// directly below the band.
   void _revealBreadcrumb(
     _EditableUnchangedRegion region,
-    DiffBreadcrumbItem item, {
-    required bool originalSide,
-  }) {
+    DiffBreadcrumbItem item,
+  ) {
     final int hs = region.hiddenStartRow;
     final int he = region.hiddenEndRowExclusive;
     int? targetRow;
@@ -1265,10 +1298,6 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
       bottom = he - targetRow;
     }
     final bool fullyRevealed = top + bottom >= baseCount;
-    final int targetOriginalLine =
-        _rows[targetRow].originalLine ??
-        _originalLineForModifiedLine(item.startLineNumber) ??
-        region.originalHiddenRange.startLineNumber;
     setState(() {
       if (fullyRevealed) {
         _expandedRegions.add(region.id);
@@ -1279,43 +1308,8 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
           bottom: bottom,
         );
       }
-      _revealOriginalLine = targetOriginalLine;
-      _revealModifiedLine = item.startLineNumber;
       _applyViewZones();
     });
-  }
-
-  /// Maps a modified-model line back to the original model through [_changes].
-  ///
-  /// Lines inside an unchanged gap shift by the accumulated
-  /// `originalLength - modifiedLength` delta of the changes before them. A line
-  /// inside a change maps positionally when the hunk has enough original lines;
-  /// a line in an inserted block has no original counterpart and returns `null`.
-  int? _originalLineForModifiedLine(int modifiedLine) {
-    final int originalLineCount = widget.originalController.model
-        .getLineCount();
-    if (originalLineCount <= 0) return null;
-    int delta = 0;
-    for (final DetailedLineRangeMapping change in _changes) {
-      final int start = change.modified.startLineNumber;
-      final int endExclusive = change.modified.endLineNumberExclusive;
-      if (modifiedLine >= endExclusive) {
-        delta += change.original.length - change.modified.length;
-        continue;
-      }
-      if (modifiedLine >= start) {
-        final int offset = modifiedLine - start;
-        if (offset < change.original.length) {
-          return (change.original.startLineNumber + offset).clamp(
-            1,
-            originalLineCount,
-          );
-        }
-        return null;
-      }
-      break;
-    }
-    return (modifiedLine + delta).clamp(1, originalLineCount);
   }
 
   // ---------------------------------------------------------------------------
@@ -1475,8 +1469,6 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
     if (_changes.isEmpty || !mounted) return;
     setState(() {
       _hunkIndex = (_hunkIndex + delta + _changes.length) % _changes.length;
-      _revealOriginalLine = null;
-      _revealModifiedLine = null;
     });
   }
 
@@ -1583,20 +1575,30 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
   // Breadcrumbs
   // ---------------------------------------------------------------------------
 
-  /// Loads symbols for the modified controller from the configured provider /
-  /// service. The visible source stays `null` until symbols arrive.
+  /// Loads breadcrumbs for the modified controller.
+  ///
+  /// Precedence:
+  ///   1. an explicit [EditableDiffEditor.breadcrumbsSource] (read directly by
+  ///      `_breadcrumbs`, so nothing is loaded here);
+  ///   2. the per-widget [EditableDiffEditor.symbolService] /
+  ///      [EditableDiffEditor.symbolProvider];
+  ///   3. the global [diffBreadcrumbsSourceFactory] (`setBreadcrumbsSourceFactory`).
+  ///
+  /// The visible source stays `null` until it arrives.
   void _resolveBreadcrumbs() {
     final DocumentSymbolProvider? provider = widget.symbolProvider;
     final DocumentSymbolService? service = widget.symbolService;
+    final DiffBreadcrumbsSourceFactory? factory = diffBreadcrumbsSourceFactory;
     _breadcrumbToken?.cancel();
     _breadcrumbToken = null;
     final int request = ++_breadcrumbRequest;
     _loadedBreadcrumbs?.dispose();
-    if (provider == null && service == null) {
-      _loadedBreadcrumbs = null;
-      return;
-    }
     _loadedBreadcrumbs = null;
+    _lastBreadcrumbLanguage = widget.modifiedController.languageId;
+    // A per-widget source wins; like upstream's `!factory` case there is
+    // nothing to create.
+    if (widget.breadcrumbsSource != null) return;
+    if (provider == null && service == null && factory == null) return;
     final CancellationTokenSource tokenSource = CancellationTokenSource();
     _breadcrumbToken = tokenSource;
     final Future<DiffEditorBreadcrumbsSource?> future;
@@ -1606,11 +1608,19 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
         controller: widget.modifiedController,
         token: tokenSource.token,
       );
-    } else {
+    } else if (provider != null) {
       future = loadDiffBreadcrumbsFromProvider(
-        provider: provider!,
+        provider: provider,
         document: widget.modifiedController.model,
         token: tokenSource.token,
+      );
+    } else {
+      // Global factory: upstream builds `_modifiedOutlineSource` from
+      // `_editors.modifiedModel`, so hand it the live modified model and the
+      // current language.
+      final MonacoEditorController controller = widget.modifiedController;
+      future = Future<DiffEditorBreadcrumbsSource?>.sync(
+        () => factory!(controller.model, controller.languageId),
       );
     }
     future
@@ -1698,10 +1708,12 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
       regions,
       originalSide: false,
     );
-    final int? originalRevealLine =
-        _revealOriginalLine ?? currentHunk?.original.startLineNumber;
-    final int? modifiedRevealLine =
-        _revealModifiedLine ?? currentHunk?.modified.startLineNumber;
+    // Hunk navigation is the only programmatic reveal target: stepping changes
+    // `_hunkIndex`, so both panes scroll to the new hunk's start lines. A
+    // breadcrumb click does not set a reveal target (upstream only changes the
+    // hidden areas), so it never scrolls either pane.
+    final int? originalRevealLine = currentHunk?.original.startLineNumber;
+    final int? modifiedRevealLine = currentHunk?.modified.startLineNumber;
     return Focus(
       onKeyEvent: _handleHunkKey,
       child: Column(

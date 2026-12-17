@@ -632,6 +632,16 @@ abstract interface class MonacoEditorController {
     MonacoCommandMetadata? metadata,
   });
 
+  /// Removes a command previously registered with [registerCommand] (or via
+  /// `Monaco.registerCommand`/`Monaco.addCommand`).
+  ///
+  /// Returns true when [id] had a handler. Built-in commands can be removed
+  /// too; a view that stops hosting the editor uses this to remove the
+  /// view-level actions it registered (fold/unfold, pickers, ...) so a
+  /// host-owned controller no longer advertises commands whose widget is
+  /// gone. Upstream command registrations are disposable in the same way.
+  bool unregisterCommand(String id);
+
   void addListener(MonacoEditorListener listener);
   void removeListener(MonacoEditorListener listener);
 
@@ -1511,6 +1521,9 @@ class _MonacoEditorController implements MonacoEditorController {
       'editorTabMovesFocus': tabMovesFocus,
       'tabDoesNotMoveFocus': tabDoesNotMoveFocus,
       'editorLangId': _languageId,
+      // `contrib/folding` binds `foldingEnabled` from the `editor.folding`
+      // option; fold/unfold commands and their keybindings are gated on it.
+      'foldingEnabled': _options.folding,
       'selectionAnchorSet': selectionAnchorSet,
       'hasWordHighlights': hasWordHighlights,
       // Upstream `EditorContextKeys.hasRenameProvider` is the RawContextKey
@@ -8907,6 +8920,14 @@ class _MonacoEditorController implements MonacoEditorController {
     if (metadata != null) {
       _customMetadata[id] = metadata;
     }
+  }
+
+  @override
+  bool unregisterCommand(String id) {
+    if (_disposed) return false;
+    final bool removed = _commands.remove(id) != null;
+    _customMetadata.remove(id);
+    return removed;
   }
 
   void _register(

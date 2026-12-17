@@ -1,0 +1,187 @@
+// CssLanguageService: the pure-Dart CSS language core.
+//
+// Mirrors the CSS worker surface Monaco's CSS feature delegates to
+// `vscode-css-languageservice` (`src/languages/features/css/cssWorker.ts`):
+//
+//   validation          -> validate / validateMarkers
+//   formatting          -> format
+//   range formatting    -> formatRange
+//   document symbols    -> documentSymbols (hierarchical) / symbolInformations
+//   folding ranges      -> foldingRanges
+//   selection ranges    -> selectionRanges
+//   document colors     -> documentColors
+//   color presentations -> colorPresentations
+//
+// Not in this slice: completion, hover, definitions/references/highlights,
+// rename, code actions, links, on-type formatting, language data
+// descriptions, worker/isolate transport, diagnostics debounce binding (the
+// provider binding exposes a synchronous publisher; a caller can debounce
+// around it). Tokenization already lives in
+// `lib/src/monaco/languages/css_tokenizer.dart`.
+//
+// The service takes plain `String` text and returns pure-Dart value objects
+// (this package's `Range`/`Position`/`MarkerData` plus the `Css*` types in
+// this directory). It never touches `Document`, the controller, Flutter or a
+// worker, so it can run inside an isolate and be bound to the existing
+// provider registries (see `css_provider_bindings.dart`).
+//
+// Deviations from upstream: see `css_diagnostics.dart` (validation covered /
+// not covered), `css_formatter.dart` (ported upstream formatter), and
+// `css_document_symbols.dart` (hierarchical symbols while the upstream CSS
+// worker returns flat SymbolInformation).
+
+import '../../language/marker_service.dart';
+import '../../textbuffer/position.dart';
+import '../../textbuffer/range.dart';
+import 'css_colors.dart';
+import 'css_diagnostics.dart';
+import 'css_document_symbols.dart';
+import 'css_folding.dart';
+import 'css_formatter.dart';
+import 'css_language_metadata.dart';
+import 'css_parser.dart';
+import 'css_selection_ranges.dart';
+import 'css_validator.dart';
+
+class CssLanguageService {
+  CssLanguageService({
+    this.languageId = 'css',
+    this.diagnosticsOptions = const CssDiagnosticsOptions(),
+    this.formattingOptions = const CssFormattingOptions(),
+  });
+
+  /// Language id used as diagnostic source (`css`).
+  final String languageId;
+
+  /// Default diagnostics options; per-call overrides can be passed to
+  /// [validate].
+  final CssDiagnosticsOptions diagnosticsOptions;
+
+  /// Default formatting options.
+  final CssFormattingOptions formattingOptions;
+
+  /// Registration metadata for [languageId]; unknown ids fall back to `css`.
+  CssLanguageDefinition get language =>
+      cssLanguageDefinitionFor(languageId) ?? cssLanguage;
+
+  /// Parses [text] into the tolerant CSS AST plus lexical/parse errors.
+  CssParseResult parse(String text) => CssParser(text).parse();
+
+  // -------------------------------------------------------------------------
+  // Validation.
+  // -------------------------------------------------------------------------
+
+  /// Validates [text], mirroring upstream `CSSWorker.doValidation`.
+  ///
+  /// Returns lexical extensions (`css-unclosedstring`, `css-unclosedcomment`),
+  /// upstream-style parse errors and the implemented lint rules. See
+  /// `css_diagnostics.dart` for the exact coverage.
+  List<CssDiagnostic> validate(
+    String text, {
+    CssDiagnosticsOptions? options,
+    CssParseResult? parsed,
+  }) {
+    final CssDiagnosticsOptions effective = options ?? diagnosticsOptions;
+    if (!effective.validate) return <CssDiagnostic>[];
+    final CssParseResult parseResult = parsed ?? parse(text);
+    return CssValidator.validate(parseResult, options: effective);
+  }
+
+  /// [validate] converted to [MarkerData] the way Monaco's diagnostics adapter
+  /// does (string codes are kept as-is, ranges stay 1-based).
+  List<MarkerData> validateMarkers(
+    String text, {
+    CssDiagnosticsOptions? options,
+    CssParseResult? parsed,
+  }) {
+    return <MarkerData>[
+      for (final CssDiagnostic diagnostic in validate(
+        text,
+        options: options,
+        parsed: parsed,
+      ))
+        diagnostic.toMarkerData(),
+    ];
+  }
+
+  // -------------------------------------------------------------------------
+  // Formatting.
+  // -------------------------------------------------------------------------
+
+  /// Formats the whole document (upstream `format(uri, null, options)`).
+  List<CssTextEdit> format(String text, {CssFormattingOptions? options}) {
+    return CssFormatter.format(
+      text,
+      options: options ?? formattingOptions,
+    );
+  }
+
+  /// Formats the lines touched by [range] (upstream `format(uri, range,
+  /// options)`).
+  List<CssTextEdit> formatRange(
+    String text,
+    Range range, {
+    CssFormattingOptions? options,
+  }) {
+    return CssFormatter.formatRange(
+      text,
+      range,
+      options: options ?? formattingOptions,
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // Language features.
+  // -------------------------------------------------------------------------
+
+  /// Hierarchical document symbols (`findDocumentSymbols2` upstream).
+  List<CssDocumentSymbol> documentSymbols(String text, {CssParseResult? parsed}) {
+    return CssDocumentSymbols.find(parsed ?? parse(text));
+  }
+
+  /// Flat symbol information (`findDocumentSymbols` upstream worker output).
+  List<CssSymbolInformation> symbolInformations(
+    String text, {
+    CssParseResult? parsed,
+  }) {
+    return CssDocumentSymbols.findFlat(parsed ?? parse(text));
+  }
+
+  /// Folding ranges with 1-based inclusive lines.
+  List<CssFoldingRange> foldingRanges(
+    String text, {
+    int? rangeLimit,
+    CssParseResult? parsed,
+  }) {
+    return CssFoldingRangeComputer.compute(
+      parsed ?? parse(text),
+      rangeLimit: rangeLimit,
+    );
+  }
+
+  /// Selection-range chains, one per queried position (innermost first).
+  List<CssSelectionRange> selectionRanges(
+    String text,
+    List<Position> positions, {
+    CssParseResult? parsed,
+  }) {
+    return CssSelectionRanges.find(parsed ?? parse(text), positions);
+  }
+
+  /// Document colors found in declaration values (hex, rgb/rgba, hsl/hsla,
+  /// hwb, named colors).
+  List<CssColorInformation> documentColors(
+    String text, {
+    CssParseResult? parsed,
+  }) {
+    return CssDocumentColors.find(parsed ?? parse(text));
+  }
+
+  /// Color presentations for a color/range pair (rgb, hex, hsl, hwb).
+  List<CssColorPresentation> colorPresentations(
+    CssColor color,
+    Range range,
+  ) {
+    return CssDocumentColors.presentations(color, range);
+  }
+}
