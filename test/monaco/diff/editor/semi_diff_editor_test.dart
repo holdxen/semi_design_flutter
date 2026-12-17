@@ -2,6 +2,10 @@ import 'package:flutter/services.dart' show SystemMouseCursors;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
+import 'package:semi_design_flutter/src/monaco/diff/editor/diff_overview_ruler.dart';
+import 'package:semi_design_flutter/src/monaco/diff/editor/diff_theme.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/semi_code_view.dart'
+    show SemiCodeTheme;
 
 Widget _host(Widget child, {double height = 400}) => Directionality(
   textDirection: TextDirection.ltr,
@@ -555,4 +559,88 @@ void main() {
     expect(view().document.getLineCount(), 44);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'bands, labels and overview ruler follow the resolved diff theme',
+    (WidgetTester tester) async {
+      final List<String> original = <String>[
+        'A',
+        for (int i = 0; i < 22; i++) 'same',
+        'Z',
+      ];
+      final List<String> modified = <String>[
+        'A2',
+        for (int i = 0; i < 22; i++) 'same',
+        'Z2',
+      ];
+      Future<void> pump({SemiCodeTheme? theme, SemiDiffTheme? diffTheme}) async {
+        await tester.pumpWidget(
+          _host(
+            SemiDiffEditor(
+              originalText: _text(original),
+              modifiedText: _text(modified),
+              hideUnchangedRegions: true,
+              theme: theme ?? SemiCodeTheme.vs,
+              diffTheme: diffTheme,
+            ),
+          ),
+        );
+        await tester.pump();
+      }
+
+      Color bandColor(String side) {
+        final Container container = tester.widget<Container>(
+          find.byKey(ValueKey<String>('diff-unchanged-band-$side')),
+        );
+        return (container.decoration! as BoxDecoration).color!;
+      }
+
+      Color labelColor() => tester
+          .widget<Text>(find.text('16 unchanged lines').first)
+          .style!
+          .color!;
+
+      DiffOverviewRuler ruler() =>
+          tester.widget<DiffOverviewRuler>(find.byType(DiffOverviewRuler));
+
+      // Default `vs`: resolved upstream defaults — sideBar.background for the
+      // band, `foreground` (#616161) for the label, and overview marks derived
+      // from the inserted/removed text colours (alpha * 2).
+      await pump();
+      expect(bandColor('original'), const Color(0xFFF3F3F3));
+      expect(bandColor('modified'), const Color(0xFFF3F3F3));
+      expect(labelColor(), const Color(0xFF616161));
+      expect(ruler().theme.overviewInserted, const Color(0x809CCC2C));
+      expect(ruler().theme.overviewRemoved, const Color(0x66FF0000));
+
+      // `vs-dark`: #252526 band, #CCCCCC label.
+      await pump(theme: SemiCodeTheme.vsDark);
+      expect(bandColor('original'), const Color(0xFF252526));
+      expect(labelColor(), const Color(0xFFCCCCCC));
+      expect(ruler().theme.overviewInserted, const Color(0x669CCC2C));
+      expect(ruler().theme.overviewRemoved, const Color(0x66FF0000));
+
+      // An explicit diffTheme wins over the editor theme's resolved colours.
+      const SemiDiffTheme custom = SemiDiffTheme(
+        insertedLine: Color(0x11000001),
+        removedLine: Color(0x11000002),
+        insertedText: Color(0x11000003),
+        removedText: Color(0x11000004),
+        diagonalFill: Color(0x11000005),
+        gutterInserted: Color(0x11000006),
+        gutterRemoved: Color(0x11000007),
+        unchangedRegionBackground: Color(0xFF010203),
+        unchangedRegionForeground: Color(0xFF040506),
+        overviewInserted: Color(0xFF070809),
+        overviewRemoved: Color(0xFF0A0B0C),
+        border: Color(0xFF0D0E0F),
+      );
+      await pump(theme: SemiCodeTheme.vsDark, diffTheme: custom);
+      expect(bandColor('original'), const Color(0xFF010203));
+      expect(labelColor(), const Color(0xFF040506));
+      expect(ruler().theme.overviewInserted, const Color(0xFF070809));
+      expect(ruler().theme.overviewRemoved, const Color(0xFF0A0B0C));
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

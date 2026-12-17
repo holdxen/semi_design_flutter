@@ -37,6 +37,7 @@ import '../controller/inline_progress.dart';
 import '../controller/inspect_tokens.dart';
 import '../controller/marker_navigation.dart';
 import '../controller/monaco_editor_controller.dart';
+import '../controller/read_only_message.dart';
 import '../controller/tab_focus_mode.dart';
 import '../controller/unusual_line_terminators.dart';
 import '../find/find_controller.dart';
@@ -44,6 +45,8 @@ import '../input/flutter_keymap.dart';
 import '../input/tab_key_bridge.dart';
 import '../language/code_action.dart';
 import '../language/code_lens.dart';
+import '../language/language_features.dart'
+    show CancellationToken, CancellationTokenSource, MonacoDisposable;
 import '../language/color.dart';
 import '../language/completion.dart';
 import '../language/document_highlight.dart';
@@ -536,6 +539,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   Timer? _lensTimer;
   List<MonacoCodeLens> _codeLenses = const <MonacoCodeLens>[];
   int _lensRequest = 0;
+  CancellationTokenSource? _lensToken;
+  MonacoDisposable? _codeLensRegistrySubscription;
+  bool _lastCodeLensEnabled = true;
   Timer? _semanticTimer;
   List<SemanticToken> _semanticTokens = const <SemanticToken>[];
   int _semanticRequest = 0;
@@ -749,6 +755,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _lastPrimary = _controller.primarySelection;
     _suggestBaseValue = _controller.value;
     _controller.addListener(_onControllerChanged);
+    // `contrib/message`: the view renders the inline message the controller
+    // owns (`ReadOnlyMessageController` -> `MessageController`).
+    _controller.messageController.addListener(_onMessageChanged);
     _monaco.attachEditor(_controller);
     _syncInlineProgressManagers();
     unawaited(_controller.refreshWordHighlights());
@@ -774,6 +783,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     widget.viewZoneController?.addListener(_syncMergedZones);
     _syncMergedZones();
     _mergedViewZones.addListener(_onViewZonesChanged);
+    _lastCodeLensEnabled = _options.codeLens;
+    _subscribeCodeLensProviderChanges();
     _createInputBridge();
     _createFindController();
     _markerService.addListener(_onMarkersChanged);
@@ -945,6 +956,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       (oldWidget.controller ?? _ownedController)?.removeListener(
         _onControllerChanged,
       );
+      (oldWidget.controller ??
+              _ownedController)
+          ?.messageController
+          .removeListener(_onMessageChanged);
       (oldWidget.controller ?? _ownedController)?.attachViewModel(null);
       (oldWidget.controller ??
               _ownedController)
@@ -976,6 +991,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         );
       }
       _controller.addListener(_onControllerChanged);
+      _controller.messageController.addListener(_onMessageChanged);
       _monaco.attachEditor(_controller);
       unawaited(_controller.refreshWordHighlights());
       _lastSelections = _controller.selections;
@@ -986,6 +1002,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       // and the handler maps the marker position through `_viewModel`).
       _controller.attachMarkerService(_markerService);
       _attachCursorHistoryScroll();
+      // A different model/language may have different CodeLens providers;
+      // upstream `_onModelChange` re-queries the lenses for the new model.
+      _subscribeCodeLensProviderChanges();
+      _scheduleCodeLenses();
     }
 
     if (controllerChanged ||
@@ -1041,6 +1061,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       oldMonaco.keybindingRevision.removeListener(_onGlobalKeybindingsChanged);
       _monaco.keybindingRevision.addListener(_onGlobalKeybindingsChanged);
     }
+    if (!identical(oldWidget.codeLensService, widget.codeLensService)) {
+      _subscribeCodeLensProviderChanges();
+      _scheduleCodeLenses();
+    }
 
     if (!identical(oldWidget.focusNode, widget.focusNode)) {
       (oldWidget.focusNode ?? _ownedFocus)?.removeListener(_onFocusChanged);
@@ -1079,6 +1103,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       _applyWrap();
       _createInputBridge();
       if (previous.codeLens != _options.codeLens) {
+        _lastCodeLensEnabled = _options.codeLens;
         _scheduleCodeLenses();
       }
       if (previous.folding != _options.folding) {
@@ -1282,6 +1307,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _inlayTimer?.cancel();
     _colorTimer?.cancel();
     _lensTimer?.cancel();
+    _lensToken?.cancel();
+    _lensToken = null;
+    _codeLensRegistrySubscription?.call();
+    _codeLensRegistrySubscription = null;
     _semanticTimer?.cancel();
     _unicodeTimer?.cancel();
     _detachUnusualLineTerminatorsHost();
@@ -1297,6 +1326,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _codeLensZones.dispose();
     _mergedViewZones.dispose();
     _controller.removeListener(_onControllerChanged);
+    _controller.messageController.removeListener(_onMessageChanged);
     // The word highlighter is a view contribution upstream: disposing the
     // editor drops its decorations even when the controller is host-owned.
     _controller.stopWordHighlighting();
@@ -1528,6 +1558,12 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     });
   }
 
+  /// `MessageController.showMessage` / `closeMessage` notify listeners; the
+  /// view rebuilds the inline message overlay from the controller state.
+  void _onMessageChanged() {
+    if (mounted) setState(() {});
+  }
+
   void _onFocusChanged() {
     if (_focus.hasFocus == _hadFocus) return;
     _hadFocus = _focus.hasFocus;
@@ -1535,6 +1571,12 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       // 1:1: the editor hides suggest / signature help / inline completion /
       // rename / hover / context menu when it loses text focus.
       _pendingSequenceChord = null;
+      // `MessageController` closes on `onDidBlurEditorText` (upstream allows a
+      // click into the message via a mouse-over/focus exemption; this overlay
+      // is informational and does not take focus, so blur always closes it).
+      if (_controller.messageController.isVisible) {
+        _controller.messageController.closeMessage();
+      }
       // Upstream `WordHighlighter` stops occurrence highlighting on
       // `onDidBlurEditorWidget` and re-runs when text focus returns.
       _controller.stopWordHighlighting();
@@ -1632,7 +1674,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       _measureMetrics();
       _syncBracketColorizer();
       _applyWrap();
-      if (!_options.codeLens) _clearCodeLenses();
+      if (_lastCodeLensEnabled != _options.codeLens) {
+        _lastCodeLensEnabled = _options.codeLens;
+        _scheduleCodeLenses();
+      }
     }
     if (change.content && change.userInitiated) {
       widget.onChanged?.call(_controller.value);
@@ -1696,6 +1741,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       _scheduleDocumentColors();
       _scheduleCodeLenses();
       _scheduleSemanticTokens();
+    }
+    if (change.language) {
+      // Upstream `onDidChangeModelLanguage` -> `_onModelChange`, which
+      // re-queries the providers selected for the new language id.
+      _scheduleCodeLenses();
     }
     if (change.content || change.language || change.options) {
       _scheduleUnicodeHighlights();
@@ -5724,6 +5774,66 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         }
       }
     }
+    if (_controller.readOnly &&
+        (event is KeyDownEvent || event is KeyRepeatEvent)) {
+      final KeyEventResult readOnlyAttempt = _handleReadOnlyEditAttempt(event);
+      if (readOnlyAttempt != KeyEventResult.ignored) return readOnlyAttempt;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  /// Reports a read-only edit attempt from the key layer.
+  ///
+  /// Upstream fires `onDidAttemptReadOnlyEdit` when an edit reaches
+  /// `ViewModelImpl._executeCursorEdit` (`type`, `paste`, `executeEdits`), and
+  /// `ReadOnlyMessageController` turns that into the inline message. In this
+  /// port the text input connection is closed on a read-only editor and the
+  /// `writable` preconditions keep editing commands out of the keymap, so the
+  /// keys that would have edited the document never reach the controller.
+  /// Reporting them here gives the same user-visible message while leaving
+  /// navigation, selection, copy and Tab-focus keys alone.
+  KeyEventResult _handleReadOnlyEditAttempt(KeyEvent event) {
+    final Set<LogicalKeyboardKey> pressed =
+        HardwareKeyboard.instance.logicalKeysPressed;
+    final bool ctrl =
+        pressed.contains(LogicalKeyboardKey.controlLeft) ||
+        pressed.contains(LogicalKeyboardKey.controlRight);
+    final bool meta =
+        pressed.contains(LogicalKeyboardKey.metaLeft) ||
+        pressed.contains(LogicalKeyboardKey.metaRight);
+    final bool alt =
+        pressed.contains(LogicalKeyboardKey.altLeft) ||
+        pressed.contains(LogicalKeyboardKey.altRight);
+    final LogicalKeyboardKey key = event.logicalKey;
+    final bool chord = ctrl || meta;
+    // Cut/paste (`editor.action.clipboardCutAction` / paste). Upstream binds
+    // paste/cut without a `writable` precondition and rejects the edit in the
+    // cursor layer, which raises the message; match that on the key layer.
+    if (chord && !alt && (key == LogicalKeyboardKey.keyV || key == LogicalKeyboardKey.keyX)) {
+      _controller.reportReadOnlyEditAttempt();
+      return KeyEventResult.handled;
+    }
+    // Other accelerators (undo, find, select-all, ...) are not read-only
+    // edit attempts in upstream once the `writable` precondition filters them.
+    if (chord) return KeyEventResult.ignored;
+    // Delete/backspace and Enter would edit the model; upstream runs them
+    // through `executeCommands`/`type` and the cursor layer rejects them.
+    if (key == LogicalKeyboardKey.backspace ||
+        key == LogicalKeyboardKey.delete ||
+        key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter) {
+      _controller.reportReadOnlyEditAttempt();
+      return KeyEventResult.handled;
+    }
+    // Printable text (space, letters, punctuation, Option-generated characters
+    // on macOS). Control characters were handled above (Enter/backspace).
+    final String? character = event.character;
+    if (character != null &&
+        character.isNotEmpty &&
+        character.codeUnitAt(0) >= 0x20) {
+      _controller.reportReadOnlyEditAttempt();
+      return KeyEventResult.handled;
+    }
     return KeyEventResult.ignored;
   }
 
@@ -5893,7 +6003,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
 
   void _scheduleCodeLenses() {
     _lensTimer?.cancel();
-    _semanticTimer?.cancel();
+    // Cancel any request still in flight: upstream cancels the previous
+    // `getCodeLensModel` promise when a new provide pass starts.
+    _lensToken?.cancel();
+    _lensToken = null;
     if (widget.codeLensService == null || !_options.codeLens) {
       _clearCodeLenses();
       return;
@@ -5903,9 +6016,26 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     });
   }
 
+  /// Mirrors upstream `codeLensProvider.onDidChange`: adding or removing a
+  /// provider for the current language re-queries the lens model.
+  void _subscribeCodeLensProviderChanges() {
+    _codeLensRegistrySubscription?.call();
+    _codeLensRegistrySubscription = null;
+    final CodeLensService? service = widget.codeLensService;
+    if (service == null) return;
+    _codeLensRegistrySubscription = service.registry.onDidChange(() {
+      if (mounted) _scheduleCodeLenses();
+    });
+  }
+
   /// Drops the resolved lenses and their per-line zones (service removed or
   /// `editor.codeLens` turned off).
   void _clearCodeLenses() {
+    _lensToken?.cancel();
+    _lensToken = null;
+    // Invalidate an in-flight provide/resolve pass so it cannot repopulate
+    // the cleared state after the feature was turned off.
+    _lensRequest++;
     if (_codeLenses.isEmpty && _codeLensZones.isEmpty) return;
     _codeLenses = const <MonacoCodeLens>[];
     _syncCodeLensZones();
@@ -5917,15 +6047,33 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     if (service == null || !_options.codeLens) return;
     final int request = ++_lensRequest;
     final int version = _controller.model.getVersionId();
-    final List<MonacoCodeLens> lenses = await service.provideCodeLenses(
-      controller: _controller,
-    );
-    final List<MonacoCodeLens> resolved = await service.resolveCodeLenses(
-      controller: _controller,
-      lenses: lenses,
-    );
-    if (!mounted || request != _lensRequest) return;
-    if (_controller.model.getVersionId() != version) return;
+    final String languageId = _controller.languageId;
+    _lensToken?.cancel();
+    final CancellationTokenSource tokenSource = CancellationTokenSource();
+    _lensToken = tokenSource;
+    final CancellationToken token = tokenSource.token;
+    List<MonacoCodeLens> resolved;
+    try {
+      final List<MonacoCodeLens> lenses = await service.provideCodeLenses(
+        controller: _controller,
+        token: token,
+      );
+      resolved = await service.resolveCodeLenses(
+        controller: _controller,
+        lenses: lenses,
+        token: token,
+      );
+    } catch (_) {
+      // Providers are isolated inside the service; an unexpected failure must
+      // not leave the previous lens set on screen (upstream `onUnexpectedError`
+      // drops the resolved promise).
+      return;
+    }
+    if (!mounted || request != _lensRequest || token.isCancelled) return;
+    if (_controller.model.getVersionId() != version ||
+        _controller.languageId != languageId) {
+      return;
+    }
     _codeLenses = resolved;
     _syncCodeLensZones();
     if (mounted) setState(() {});
@@ -5954,7 +6102,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       for (int i = 0; i < _codeLenses.length; i++) {
         final MonacoCodeLens lens = _codeLenses[i];
         if (lens.command == null) continue;
-        final int line = lens.range.startLineNumber.clamp(1, lineCount);
+        final int line = lens.range.startLineNumber;
+        // 1:1 `_renderCodeLensSymbols`: invalid lenses outside the model are
+        // skipped instead of being clamped onto a real line.
+        if (line < 1 || line > lineCount) continue;
         (byLine[line] ??= <({int index, MonacoCodeLens lens})>[]).add((
           index: i,
           lens: lens,
@@ -8887,6 +9038,122 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     );
   }
 
+  /// Inline message overlay (`contrib/message/browser/messageController.ts`).
+  ///
+  /// Upstream anchors a `MessageWidget` content widget at the message position
+  /// with `ABOVE`/`BELOW` preferences, a `-6px` left margin, an 8px arrow and
+  /// the hover-widget colours, then announces the text through `aria.alert`.
+  /// This is the read-only message target of
+  /// `contrib/readOnlyMessage/browser/contribution.ts`.
+  Widget _buildMessageOverlay(BoxConstraints viewport) {
+    final MonacoMessageController messages = _controller.messageController;
+    final String? text = messages.message;
+    final Position? anchor = messages.position;
+    if (!messages.isVisible || text == null || anchor == null) {
+      return const SizedBox.shrink();
+    }
+    final Position viewPosition = _viewModel.modelToViewPosition(anchor);
+    final ViewLayout layout = _viewLayout();
+    final double viewportWidth = viewport.maxWidth.isFinite
+        ? viewport.maxWidth
+        : _scroll.viewportWidth;
+    final double viewportHeight = viewport.maxHeight.isFinite
+        ? viewport.maxHeight
+        : _scroll.viewportHeight;
+    final double rowTop =
+        layout.lineTop(viewPosition.lineNumber) - _scroll.scrollTop;
+    final double rowHeight = layout.lineHeightFor(viewPosition.lineNumber);
+    final double caretLeft =
+        (viewPosition.column - 1) * _metrics.charWidth - _scroll.scrollLeft;
+    final double left = math.max(
+      0.0,
+      math.min(caretLeft - 6, math.max(0.0, viewportWidth - 24)),
+    );
+    // Upstream CSS: 2px 4px padding + one text line, 8px anchor triangle and
+    // an 8px gap between the anchor and the line.
+    const double gap = 8;
+    const double arrowHeight = 6;
+    const double labelHeight = 22;
+    final bool fitsAbove = rowTop - gap - arrowHeight - labelHeight >= 0;
+    final bool placeBelow =
+        !fitsAbove &&
+        rowTop + rowHeight + gap + arrowHeight + labelHeight <=
+            viewportHeight;
+    final double top = placeBelow
+        ? rowTop + rowHeight + gap
+        : math.max(0.0, rowTop - gap - arrowHeight - labelHeight);
+    // Keep the arrow on the caret: upstream `.anchor { left: 2px }` inside a
+    // widget that starts 6px left of the content position.
+    final double arrowLeft = (caretLeft - left - 5).clamp(0.0, 24.0);
+
+    final Color background = _theme.color(
+      'editorHoverWidget.background',
+      fallback: _widgetBackground,
+    );
+    final Color foreground = _theme.color(
+      'editorHoverWidget.foreground',
+      fallback: _theme.colors.foreground,
+    );
+    final Color border = _theme.color(
+      'inputValidation.infoBorder',
+      fallback: _theme.color(
+        'focusBorder',
+        fallback: const Color(0xFF007ACC),
+      ),
+    );
+    final Widget panel = Container(
+      key: const ValueKey<String>('monaco-message-overlay'),
+      constraints: BoxConstraints(
+        maxWidth: math.max(80.0, viewportWidth - left - 8),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+      decoration: BoxDecoration(
+        color: background,
+        border: Border.all(color: border),
+        borderRadius: BorderRadius.circular(3),
+      ),
+      child: Text(
+        text,
+        key: const ValueKey<String>('monaco-message-text'),
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(color: foreground, fontSize: 12, height: 1.35),
+      ),
+    );
+    final Widget arrow = Padding(
+      padding: EdgeInsets.only(left: arrowLeft),
+      child: CustomPaint(
+        size: const Size(10, arrowHeight),
+        painter: _MessageArrowPainter(
+          color: border,
+          fill: background,
+          pointsDown: !placeBelow,
+        ),
+      ),
+    );
+    return Positioned(
+      left: left,
+      top: top,
+      child: Semantics(
+        key: const ValueKey<String>('monaco-message-live-region'),
+        container: true,
+        liveRegion: true,
+        label: text,
+        child: ExcludeSemantics(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              if (placeBelow) arrow,
+              panel,
+              if (!placeBelow) arrow,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     _syncLineHeightDecorations();
@@ -8985,9 +9252,21 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                                 Positioned.fill(
                                   child: DragTarget<String>(
                                     onWillAcceptWithDetails:
-                                        (DragTargetDetails<String> details) =>
-                                            details.data.isNotEmpty &&
-                                            !options.readOnly,
+                                        (DragTargetDetails<String> details) {
+                                          if (details.data.isEmpty) {
+                                            return false;
+                                          }
+                                          if (options.readOnly) {
+                                            // A drop on a read-only editor is
+                                            // an edit attempt; upstream rejects
+                                            // the edit in the cursor layer and
+                                            // raises the read-only message.
+                                            _controller
+                                                .reportReadOnlyEditAttempt();
+                                            return false;
+                                          }
+                                          return true;
+                                        },
                                     onAcceptWithDetails:
                                         (DragTargetDetails<String> details) {
                                           _controller.executeCommand(
@@ -9314,22 +9593,47 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                                 if (options.placeholder != null &&
                                     options.placeholder!.isNotEmpty &&
                                     _controller.value.isEmpty)
+                                  // `contrib/placeholderText`: an overlay at the
+                                  // content origin (`contentLeft`,
+                                  // `getTopForLineNumber(0)` = `padding.top`),
+                                  // as wide as the content minus the vertical
+                                  // scrollbar, single-line with ellipsis and
+                                  // pointer-events none. Font family/size/line
+                                  // height are the editor's (`_textStyle`), the
+                                  // colour is `editor.placeholder.foreground`.
                                   Positioned(
-                                    left: 8,
-                                    top: 6,
+                                    left: 0,
+                                    top: _viewLayout().lineTop(1),
+                                    width: math.max(
+                                      0.0,
+                                      constraints.maxWidth -
+                                          (options.showScrollbars ? 14 : 0),
+                                    ),
                                     child: IgnorePointer(
                                       child: Text(
                                         options.placeholder!,
+                                        key: const ValueKey<String>(
+                                          'monaco-placeholder',
+                                        ),
+                                        maxLines: 1,
+                                        softWrap: false,
+                                        overflow: TextOverflow.ellipsis,
                                         style: _textStyle.copyWith(
                                           color: _theme.color(
                                             'editor.placeholder.foreground',
-                                            fallback: _theme.colors.foreground
-                                                .withValues(alpha: 0.4),
+                                            fallback: _theme.color(
+                                              'editorGhostText.foreground',
+                                              fallback: _theme
+                                                  .colors
+                                                  .foreground
+                                                  .withValues(alpha: 0.4),
+                                            ),
                                           ),
                                         ),
                                       ),
                                     ),
                                   ),
+                                _buildMessageOverlay(constraints),
                                 for (final MonacoOverlayWidget overlay
                                     in widget.overlayWidgets)
                                   Positioned.fill(
@@ -9500,6 +9804,51 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       },
     );
   }
+}
+
+/// The little anchor triangle of the inline message (`messageController.css`).
+class _MessageArrowPainter extends CustomPainter {
+  const _MessageArrowPainter({
+    required this.color,
+    required this.fill,
+    required this.pointsDown,
+  });
+
+  final Color color;
+  final Color fill;
+  final bool pointsDown;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Path path = Path();
+    if (pointsDown) {
+      path
+        ..moveTo(0, 0)
+        ..lineTo(size.width, 0)
+        ..lineTo(size.width / 2, size.height)
+        ..close();
+    } else {
+      path
+        ..moveTo(0, size.height)
+        ..lineTo(size.width, size.height)
+        ..lineTo(size.width / 2, 0)
+        ..close();
+    }
+    canvas.drawPath(path, Paint()..color = fill);
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_MessageArrowPainter oldDelegate) =>
+      oldDelegate.color != color ||
+      oldDelegate.fill != fill ||
+      oldDelegate.pointsDown != pointsDown;
 }
 
 class _RulerPainter extends CustomPainter {

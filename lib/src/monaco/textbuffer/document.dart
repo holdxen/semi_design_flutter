@@ -57,6 +57,7 @@ class DocumentContentChangedEvent {
     required this.versionId,
     required this.isUndoing,
     required this.isRedoing,
+    this.isFlush = false,
     this.resultingSelection,
   });
 
@@ -64,12 +65,17 @@ class DocumentContentChangedEvent {
   final int versionId;
   final bool isUndoing;
   final bool isRedoing;
+
+  /// 1:1: `IModelContentChangedEvent.isFlush` — true when the whole model was
+  /// replaced (e.g. by [Document.setValue]).
+  final bool isFlush;
+
   final List<Selection>? resultingSelection;
 }
 
 /// A mutable text document with history and decorations.
 class Document implements DecorationHost, UndoRedoModelHost, SearchableModel {
-  Document._(this._buffer);
+  Document._(this._buffer, this._defaultEOL);
 
   /// 1:1: build from a builder so the EOL/BOM flags come from the content.
   factory Document.create(String text,
@@ -78,13 +84,28 @@ class Document implements DecorationHost, UndoRedoModelHost, SearchableModel {
       ..acceptChunk(text);
     final PieceTreeTextBuffer buffer =
         builder.finish().create(defaultEOL).textBuffer;
-    return Document._(buffer).._resetForBuffer();
+    return Document._(buffer, defaultEOL).._resetForBuffer();
   }
 
-  final PieceTreeTextBuffer _buffer;
+  PieceTreeTextBuffer _buffer;
 
-  late final DecorationManager _decorations = DecorationManager(this);
-  late final EditStack _undoStack = EditStack(this);
+  /// The `defaultEOL` the model was created with; [setValue] builds the
+  /// replacement buffer with the same fallback (1:1 with `TextModel`'s
+  /// `_options.defaultEOL`).
+  final int _defaultEOL;
+
+  late DecorationManager _decorations = _newDecorationManager();
+  late EditStack _undoStack = EditStack(this);
+
+  DecorationManager _newDecorationManager() {
+    final DecorationManager manager = DecorationManager(this);
+    manager.addChangeListener(() {
+      for (final void Function() listener in _decorationListeners) {
+        listener();
+      }
+    });
+    return manager;
+  }
 
   int _versionId = 0;
 
@@ -98,11 +119,6 @@ class Document implements DecorationHost, UndoRedoModelHost, SearchableModel {
   final List<void Function()> _decorationListeners = <void Function()>[];
 
   void _resetForBuffer() {
-    _decorations.addChangeListener(() {
-      for (final void Function() listener in _decorationListeners) {
-        listener();
-      }
-    });
     _versionId = 0;
   }
 
@@ -121,6 +137,19 @@ class Document implements DecorationHost, UndoRedoModelHost, SearchableModel {
   /// Total length in UTF-16 code units.
   int getLength() => _buffer.getLength();
 
+  /// 1:1: `mightContainRTL()`.
+  bool mightContainRTL() => _buffer.mightContainRTL();
+
+  /// 1:1: `mightContainNonBasicASCII()`.
+  bool mightContainNonBasicASCII() => _buffer.mightContainNonBasicASCII();
+
+  /// 1:1: `mightContainUnusualLineTerminators()`.
+  bool mightContainUnusualLineTerminators() =>
+      _buffer.mightContainUnusualLineTerminators();
+
+  /// 1:1: `getBOM()`.
+  String getBOM() => _buffer.getBOM();
+
   /// The whole text.
   String getValue() => _buffer.getValueInRange(
       Range(1, 1, getLineCount(), getLineMaxColumn(getLineCount())));
@@ -132,10 +161,21 @@ class Document implements DecorationHost, UndoRedoModelHost, SearchableModel {
   /// Line length without the terminator.
   int getLineLength(int lineNumber) => _buffer.getLineLength(lineNumber);
 
+  /// 1:1: `getLinesContent()`.
+  List<String> getLinesContent() => _buffer.getLinesContent();
+
   /// Highest valid column on a line (`length + 1`).
   @override
   int getLineMaxColumn(int lineNumber) =>
       _buffer.getLineMaxColumn(lineNumber);
+
+  /// 1:1: `getLineFirstNonWhitespaceColumn(lineNumber)`.
+  int getLineFirstNonWhitespaceColumn(int lineNumber) =>
+      _buffer.getLineFirstNonWhitespaceColumn(lineNumber);
+
+  /// 1:1: `getLineLastNonWhitespaceColumn(lineNumber)`.
+  int getLineLastNonWhitespaceColumn(int lineNumber) =>
+      _buffer.getLineLastNonWhitespaceColumn(lineNumber);
 
   /// The document's EOL (`'\n'` or `'\r\n'`).
   @override
@@ -157,6 +197,20 @@ class Document implements DecorationHost, UndoRedoModelHost, SearchableModel {
           [int eol = EndOfLinePreference.textDefined]) =>
       _buffer.getValueInRange(range, eol);
 
+  /// 1:1: `getValueLengthInRange(range, eol = TextDefined)`.
+  int getValueLengthInRange(Range range,
+          [int eol = EndOfLinePreference.textDefined]) =>
+      _buffer.getValueLengthInRange(range, eol);
+
+  /// 1:1: `getCharacterCountInRange(range, eol = TextDefined)`.
+  int getCharacterCountInRange(Range range,
+          [int eol = EndOfLinePreference.textDefined]) =>
+      _buffer.getCharacterCountInRange(range, eol);
+
+  /// 1:1: `createSnapshot(preserveBOM)`.
+  ITextSnapshot createSnapshot(bool preserveBOM) =>
+      _buffer.createSnapshot(preserveBOM);
+
   /// 1:1: `getRangeAt(startOffset, endOffset)`.
   @override
   Range? getRangeAt(int startOffset, int endOffset) {
@@ -169,6 +223,58 @@ class Document implements DecorationHost, UndoRedoModelHost, SearchableModel {
   Range getFullModelRange() {
     final int lastLine = getLineCount();
     return Range(1, 1, lastLine, getLineMaxColumn(lastLine));
+  }
+
+  // ---------------------------------------------------------------------------
+  // Whole-document replacement
+  // ---------------------------------------------------------------------------
+
+  /// 1:1: `TextModel.setValue` — replaces the whole text with a fresh buffer,
+  /// drops all decorations and undo history, increments the version, and emits
+  /// one flush content-change event.
+  ///
+  /// Upstream creates a new `ITextBuffer` with the model's `defaultEOL`; the
+  /// replacement buffer is built the same way, so the EOL and BOM of [value]
+  /// are re-detected rather than forced onto the old buffer's EOL.
+  void setValue(String value) {
+    final Range oldFullModelRange = getFullModelRange();
+    final int oldModelValueLength = getValueLengthInRange(oldFullModelRange);
+    final PieceTreeTextBuffer oldBuffer = _buffer;
+
+    final PieceTreeTextBufferBuilder builder = PieceTreeTextBufferBuilder()
+      ..acceptChunk(value);
+    _buffer = builder.finish().create(_defaultEOL).textBuffer;
+    oldBuffer.dispose();
+
+    // Destroy all decorations (1:1: upstream resets the decoration map and
+    // trees without firing a decoration-change event).
+    _decorations.dispose();
+    _decorations = _newDecorationManager();
+
+    // Destroy the edit history and settings.
+    _undoStack = EditStack(this);
+
+    _versionId++;
+
+    final DocumentContentChangedEvent event = DocumentContentChangedEvent(
+      changes: <DocumentContentChange>[
+        DocumentContentChange(
+          range: oldFullModelRange,
+          rangeOffset: 0,
+          rangeLength: oldModelValueLength,
+          text: getValue(),
+        ),
+      ],
+      versionId: _versionId,
+      isUndoing: false,
+      isRedoing: false,
+      isFlush: true,
+    );
+    for (final void Function(DocumentContentChangedEvent) listener
+        in List<void Function(DocumentContentChangedEvent)>.of(
+            _contentListeners)) {
+      listener(event);
+    }
   }
 
   // ---------------------------------------------------------------------------

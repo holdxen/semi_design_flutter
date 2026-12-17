@@ -28,6 +28,7 @@ export 'document.dart';
 export 'edit_stack.dart';
 export 'eol_counter.dart';
 export 'folding_model.dart';
+export 'indentation.dart';
 export 'interval_tree.dart';
 export 'model_types.dart';
 export 'piece_tree_base.dart' show LineStarts, createLineStarts, createLineStartsFast;

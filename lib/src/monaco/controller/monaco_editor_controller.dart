@@ -5001,33 +5001,77 @@ class _MonacoEditorController implements MonacoEditorController {
   }
 
   void _duplicateSelection() {
-    final List<Selection> selections = _cursors.selections;
-    if (selections.length == 1) {
-      final ({int start, int end}) offsets = _selectionOffsets(
-        selections.first,
-      );
-      if (offsets.start == offsets.end) {
-        _copySelectedLines(up: false);
-        return;
-      }
-    }
+    // `DuplicateSelectionAction`: every empty selection runs
+    // `CopyLinesCommand(selection, true)` (copy the line down); every non-empty
+    // selection inserts a copy at its end and selects that copy
+    // (`ReplaceCommandThatSelectsText`).
     final String value = _document.getValue();
-    final List<_EditPlan> plans = <_EditPlan>[];
+    final String eol = _document.getEOL();
+    final List<Selection> selections = _cursors.selections;
+    final List<({int start, String text, bool empty})> inserts =
+        <({int start, String text, bool empty})>[];
     for (final Selection selection in selections) {
       final ({int start, int end}) offsets = _selectionOffsets(selection);
-      if (offsets.start == offsets.end) continue;
-      final String selected = value.substring(offsets.start, offsets.end);
-      plans.add(
-        _EditPlan(
+      if (offsets.start == offsets.end) {
+        final int lineNumber = selection.startLineNumber;
+        inserts.add((
+          start: _document.getOffsetAt(lineNumber, 1),
+          text: '${_document.getLineContent(lineNumber)}$eol',
+          empty: true,
+        ));
+      } else {
+        inserts.add((
           start: offsets.end,
-          end: offsets.end,
-          text: selected,
-          caretBase: offsets.end,
-          caretExtentBase: offsets.end + selected.length,
-        ),
+          text: value.substring(offsets.start, offsets.end),
+          empty: false,
+        ));
+      }
+    }
+    // Command order is the original selection order; same-offset insertions
+    // keep that order because `executeCommands` runs commands sequentially.
+    final List<int> order = List<int>.generate(inserts.length, (int i) => i)
+      ..sort((int a, int b) {
+        final int cmp = inserts[a].start.compareTo(inserts[b].start);
+        return cmp != 0 ? cmp : a.compareTo(b);
+      });
+    final List<({int anchor, int extent})> resultingOffsets =
+        List<({int anchor, int extent})>.filled(
+      selections.length,
+      (anchor: 0, extent: 0),
+    );
+    final List<_EditPlan> plans = <_EditPlan>[];
+    int delta = 0;
+    for (int oi = 0; oi < order.length; oi++) {
+      final int index = order[oi];
+      final ({int start, String text, bool empty}) insert = inserts[index];
+      final Selection selection = selections[index];
+      plans.add(
+        _EditPlan(start: insert.start, end: insert.start, text: insert.text),
+      );
+      if (insert.empty) {
+        final ({int start, int end}) offsets = _selectionOffsets(selection);
+        int mapped = offsets.start;
+        for (final int other in order) {
+          if (inserts[other].start > offsets.start) continue;
+          mapped += inserts[other].text.length;
+        }
+        resultingOffsets[index] = (anchor: mapped, extent: mapped);
+      } else {
+        final int anchor = insert.start + delta;
+        resultingOffsets[index] = (
+          anchor: anchor,
+          extent: anchor + insert.text.length,
+        );
+      }
+      delta += insert.text.length;
+    }
+    if (plans.isNotEmpty) {
+      _applyUserEditPlans(
+        plans,
+        resultingOffsets: resultingOffsets,
+        groupType: 'editor.action.duplicateSelection',
       );
     }
-    if (plans.isNotEmpty) _applyUserEditPlans(plans);
   }
 
   void _transpose() {
@@ -5316,84 +5360,388 @@ class _MonacoEditorController implements MonacoEditorController {
   void _joinSelectedLines() {
     final int lineCount = _document.getLineCount();
     final String eol = _document.getEOL();
-    final List<_EditPlan> plans = <_EditPlan>[];
-    for (final ({int startLine, int endLine}) range in _selectedLineRanges()) {
-      int endLine = range.endLine;
-      if (range.startLine == range.endLine) {
-        if (range.startLine >= lineCount) continue;
-        endLine = range.startLine + 1;
-      }
-      String joined = _document.getLineContent(range.startLine);
-      for (int line = range.startLine + 1; line <= endLine; line++) {
-        final String trimmed = _document.getLineContent(line).trimLeft();
-        if (trimmed.isEmpty) continue;
-        if (joined.isEmpty || joined.endsWith(' ') || joined.endsWith('\t')) {
-          joined += trimmed;
+    final List<Selection> selections = List<Selection>.of(
+      _cursors.selections,
+    )..sort(_compareSelectionStarts);
+    if (selections.isEmpty) return;
+    Selection primaryCursor = _cursors.primarySelection;
+    final List<Selection> reducedSelections = <Selection>[];
+    Selection lastSelection = selections.first;
+    for (int i = 1; i < selections.length; i++) {
+      final Selection current = selections[i];
+      final bool lastEmpty =
+          lastSelection.startLineNumber == lastSelection.endLineNumber &&
+          lastSelection.startColumn == lastSelection.endColumn;
+      if (lastEmpty) {
+        if (lastSelection.endLineNumber == current.startLineNumber) {
+          if (primaryCursor.equalsSelection(lastSelection)) {
+            primaryCursor = current;
+          }
+          lastSelection = current;
+        } else if (current.startLineNumber > lastSelection.endLineNumber + 1) {
+          reducedSelections.add(lastSelection);
+          lastSelection = current;
         } else {
-          joined += ' $trimmed';
+          lastSelection = Selection(
+            lastSelection.startLineNumber,
+            lastSelection.startColumn,
+            current.endLineNumber,
+            current.endColumn,
+          );
+        }
+      } else {
+        if (current.startLineNumber > lastSelection.endLineNumber) {
+          reducedSelections.add(lastSelection);
+          lastSelection = current;
+        } else {
+          lastSelection = Selection(
+            lastSelection.startLineNumber,
+            lastSelection.startColumn,
+            current.endLineNumber,
+            current.endColumn,
+          );
         }
       }
-      final int rangeStart = _document.getOffsetAt(range.startLine, 1);
-      final int rangeEnd = endLine < lineCount
-          ? _document.getOffsetAt(endLine + 1, 1)
-          : _document.getValue().length;
-      final String replacement = joined + (endLine < lineCount ? eol : '');
-      plans.add(
-        _EditPlan(
-          start: rangeStart,
-          end: rangeEnd,
-          text: replacement,
-          caretBase: rangeStart + joined.length,
-        ),
-      );
     }
-    if (plans.isNotEmpty) _applyUserEditPlans(plans);
+    reducedSelections.add(lastSelection);
+
+    final List<_EditPlan> plans = <_EditPlan>[];
+    final List<Selection> otherResults = <Selection>[];
+    Selection? primaryResult;
+    int lineOffset = 0;
+    for (final Selection selection in reducedSelections) {
+      final int startLineNumber = selection.startLineNumber;
+      final bool selectionEmpty =
+          selection.startLineNumber == selection.endLineNumber &&
+          selection.startColumn == selection.endColumn;
+      int endLineNumber;
+      int endColumn;
+      final int selectionEndPositionOffset =
+          _document.getLineLength(selection.endLineNumber) -
+              selection.endColumn;
+      if (selectionEmpty ||
+          selection.startLineNumber == selection.endLineNumber) {
+        final Position position = selection.getStartPosition();
+        if (position.lineNumber < lineCount) {
+          endLineNumber = startLineNumber + 1;
+          endColumn = _document.getLineMaxColumn(endLineNumber);
+        } else {
+          endLineNumber = position.lineNumber;
+          endColumn = _document.getLineMaxColumn(position.lineNumber);
+        }
+      } else {
+        endLineNumber = selection.endLineNumber;
+        endColumn = _document.getLineMaxColumn(endLineNumber);
+      }
+
+      String trimmedLinesContent = _document.getLineContent(startLineNumber);
+      int columnDeltaOffset = 0;
+      for (int i = startLineNumber + 1; i <= endLineNumber; i++) {
+        final String lineText = _document.getLineContent(i);
+        final int firstNonWhitespaceIdx =
+            _document.getLineFirstNonWhitespaceColumn(i);
+        if (firstNonWhitespaceIdx >= 1) {
+          bool insertSpace = true;
+          if (trimmedLinesContent.isEmpty) insertSpace = false;
+          if (insertSpace &&
+              (trimmedLinesContent.endsWith(' ') ||
+                  trimmedLinesContent.endsWith('\t'))) {
+            insertSpace = false;
+            trimmedLinesContent = trimmedLinesContent.replaceAll(
+              RegExp(r'[\s\uFEFF\xA0]+$'),
+              ' ',
+            );
+          }
+          final String lineTextWithoutIndent = lineText.substring(
+            firstNonWhitespaceIdx - 1,
+          );
+          trimmedLinesContent +=
+              (insertSpace ? ' ' : '') + lineTextWithoutIndent;
+          columnDeltaOffset =
+              lineTextWithoutIndent.length + (insertSpace ? 1 : 0);
+        } else {
+          columnDeltaOffset = 0;
+        }
+      }
+
+      final bool deleteSelectionEmpty =
+          startLineNumber == endLineNumber && endColumn == 1;
+      late final Selection resultSelection;
+      if (!deleteSelectionEmpty) {
+        plans.add(
+          _EditPlan(
+            start: _document.getOffsetAt(startLineNumber, 1),
+            end: _document.getOffsetAt(endLineNumber, endColumn),
+            text: trimmedLinesContent,
+          ),
+        );
+        if (selectionEmpty) {
+          final int column =
+              trimmedLinesContent.length - columnDeltaOffset + 1;
+          resultSelection = Selection(
+            startLineNumber - lineOffset,
+            column,
+            startLineNumber - lineOffset,
+            column,
+          );
+        } else if (selection.startLineNumber == selection.endLineNumber) {
+          resultSelection = Selection(
+            selection.startLineNumber - lineOffset,
+            selection.startColumn,
+            selection.endLineNumber - lineOffset,
+            selection.endColumn,
+          );
+        } else {
+          resultSelection = Selection(
+            selection.startLineNumber - lineOffset,
+            selection.startColumn,
+            selection.startLineNumber - lineOffset,
+            trimmedLinesContent.length - selectionEndPositionOffset,
+          );
+        }
+      } else {
+        final int column = trimmedLinesContent.length - columnDeltaOffset + 1;
+        resultSelection = Selection(
+          startLineNumber - lineOffset,
+          column,
+          startLineNumber - lineOffset,
+          column,
+        );
+      }
+
+      final Range deleteRange = Range(
+        startLineNumber,
+        1,
+        endLineNumber,
+        endColumn,
+      );
+      if (_rangeIntersectsSelection(deleteRange, primaryCursor)) {
+        primaryResult = resultSelection;
+      } else {
+        otherResults.add(resultSelection);
+      }
+      lineOffset += endLineNumber - startLineNumber;
+    }
+    if (plans.isEmpty) return;
+    final List<_EditPlan> sortedPlans = List<_EditPlan>.of(plans)
+      ..sort((_EditPlan a, _EditPlan b) => a.start.compareTo(b.start));
+    final List<Selection> resulting = <Selection>[
+      primaryResult ?? primaryCursor,
+      ...otherResults,
+    ];
+    _applyUserEditPlans(
+      sortedPlans,
+      resultingSelections: resulting,
+      groupType: 'editor.action.joinLines',
+    );
   }
 
   void _sortSelectedLines({required bool ascending}) {
-    final List<_EditPlan> plans = <_EditPlan>[];
-    for (final ({int startLine, int endLine}) range in _selectedLineRanges(
-      wholeDocumentOnSingleLine: true,
-    )) {
-      final List<String> lines = _lineContents(range.startLine, range.endLine);
-      lines.sort();
-      if (!ascending) {
-        lines.setAll(0, lines.reversed.toList());
-      }
-      plans.add(_replaceLineRangePlan(range, lines));
+    final int lineCount = _document.getLineCount();
+    final String eol = _document.getEOL();
+    final List<Selection> original = _cursors.selections;
+    List<Selection> selections = original;
+    if (original.length == 1 &&
+        original.first.startLineNumber == original.first.endLineNumber) {
+      selections = <Selection>[
+        Selection(1, 1, lineCount, _document.getLineMaxColumn(lineCount)),
+      ];
     }
-    if (plans.isNotEmpty) _applyUserEditPlans(plans);
+    final List<({int startLine, int endLine, List<String> after})> data =
+        <({int startLine, int endLine, List<String> after})>[];
+    bool changed = false;
+    for (final Selection selection in selections) {
+      int endLine = selection.endLineNumber;
+      if (selection.endColumn == 1) endLine--;
+      if (selection.startLineNumber >= endLine) return;
+      final List<String> before = _lineContents(
+        selection.startLineNumber,
+        endLine,
+      );
+      final List<String> sorted = List<String>.of(before)
+        ..sort(_compareSortLines);
+      final List<String> after = ascending
+          ? sorted
+          : sorted.reversed.toList();
+      for (int i = 0; i < before.length; i++) {
+        if (before[i] != after[i]) changed = true;
+      }
+      data.add((
+        startLine: selection.startLineNumber,
+        endLine: endLine,
+        after: after,
+      ));
+    }
+    if (!changed) return;
+    final List<_EditPlan> plans = <_EditPlan>[
+      for (final ({int startLine, int endLine, List<String> after}) entry
+          in data)
+        _EditPlan(
+          start: _document.getOffsetAt(entry.startLine, 1),
+          end: _document.getOffsetAt(
+            entry.endLine,
+            _document.getLineMaxColumn(entry.endLine),
+          ),
+          text: entry.after.join(eol),
+        ),
+    ];
+    final List<_EditPlan> sortedPlans = List<_EditPlan>.of(plans)
+      ..sort((_EditPlan a, _EditPlan b) => a.start.compareTo(b.start));
+    final List<({int anchor, int extent})> offsets =
+        _mapTrackedOffsetsThroughPlans(sortedPlans);
+    _applyUserEditPlans(
+      sortedPlans,
+      resultingOffsets: offsets,
+      groupType: ascending
+          ? 'editor.action.sortLinesAscending'
+          : 'editor.action.sortLinesDescending',
+    );
   }
 
   void _removeDuplicateLines() {
-    final List<_EditPlan> plans = <_EditPlan>[];
-    for (final ({int startLine, int endLine}) range in _selectedLineRanges(
-      wholeDocumentOnSingleLine: true,
-    )) {
-      final List<String> lines = _lineContents(range.startLine, range.endLine);
-      final Set<String> seen = <String>{};
-      final List<String> unique = <String>[
-        for (final String line in lines)
-          if (seen.add(line)) line,
+    final int lineCount = _document.getLineCount();
+    if (lineCount == 1 && _document.getLineMaxColumn(1) == 1) return;
+    final String eol = _document.getEOL();
+    List<Selection> selections = _cursors.selections;
+    bool updateSelection = true;
+    if (selections.length == 1 &&
+        selections.first.startLineNumber == selections.first.endLineNumber) {
+      selections = <Selection>[
+        Selection(1, 1, lineCount, _document.getLineMaxColumn(lineCount)),
       ];
-      if (unique.length == lines.length) continue;
-      plans.add(_replaceLineRangePlan(range, unique));
+      updateSelection = false;
     }
-    if (plans.isNotEmpty) _applyUserEditPlans(plans);
+    final List<_EditPlan> plans = <_EditPlan>[];
+    final List<Selection> endCursorState = <Selection>[];
+    int linesDeleted = 0;
+    for (final Selection selection in selections) {
+      final List<String> uniqueLines = <String>[];
+      final Set<String> uniqueLineSet = <String>{};
+      for (int i = selection.startLineNumber; i <= selection.endLineNumber; i++) {
+        final String line = _document.getLineContent(i);
+        if (uniqueLineSet.add(line)) uniqueLines.add(line);
+      }
+      final String lastLine = uniqueLines.last;
+      final int adjustedStart = selection.startLineNumber - linesDeleted;
+      endCursorState.add(
+        Selection(
+          adjustedStart,
+          1,
+          adjustedStart + uniqueLines.length - 1,
+          lastLine.length + 1,
+        ),
+      );
+      plans.add(
+        _EditPlan(
+          start: _document.getOffsetAt(selection.startLineNumber, 1),
+          end: _document.getOffsetAt(
+            selection.endLineNumber,
+            _document.getLineMaxColumn(selection.endLineNumber),
+          ),
+          text: uniqueLines.join(eol),
+        ),
+      );
+      linesDeleted +=
+          (selection.endLineNumber - selection.startLineNumber + 1) -
+              uniqueLines.length;
+    }
+    final List<_EditPlan> sortedPlans = List<_EditPlan>.of(plans)
+      ..sort((_EditPlan a, _EditPlan b) => a.start.compareTo(b.start));
+    if (updateSelection) {
+      _applyUserEditPlans(
+        sortedPlans,
+        resultingSelections: endCursorState,
+        groupType: 'editor.action.removeDuplicateLines',
+      );
+    } else {
+      final List<({int anchor, int extent})> offsets =
+          _mapTrackedOffsetsThroughPlans(sortedPlans);
+      _applyUserEditPlans(
+        sortedPlans,
+        resultingOffsets: offsets,
+        groupType: 'editor.action.removeDuplicateLines',
+      );
+    }
   }
 
   void _reverseLines() {
-    final List<_EditPlan> plans = <_EditPlan>[];
-    for (final ({int startLine, int endLine}) range in _selectedLineRanges(
-      wholeDocumentOnSingleLine: true,
-    )) {
-      final List<String> lines = _lineContents(
-        range.startLine,
-        range.endLine,
-      ).reversed.toList();
-      plans.add(_replaceLineRangePlan(range, lines));
+    final int lineCount = _document.getLineCount();
+    final String eol = _document.getEOL();
+    final List<Selection> originalSelections = _cursors.selections;
+    List<Selection> selections = originalSelections;
+    if (selections.length == 1 &&
+        selections.first.startLineNumber == selections.first.endLineNumber) {
+      selections = <Selection>[
+        Selection(1, 1, lineCount, _document.getLineMaxColumn(lineCount)),
+      ];
     }
-    if (plans.isNotEmpty) _applyUserEditPlans(plans);
+    final List<_EditPlan> plans = <_EditPlan>[];
+    final List<Selection> resulting = <Selection>[];
+    for (int i = 0; i < selections.length; i++) {
+      final Selection selection = selections[i];
+      final Selection originalSelection = originalSelections[i];
+      int endLineNumber = selection.endLineNumber;
+      if (selection.startLineNumber < selection.endLineNumber &&
+          selection.endColumn == 1) {
+        endLineNumber--;
+      }
+      if (endLineNumber == lineCount &&
+          _document.getLineContent(endLineNumber).isEmpty) {
+        endLineNumber--;
+      }
+      if (endLineNumber < selection.startLineNumber) {
+        resulting.add(originalSelection);
+        continue;
+      }
+      final List<String> lines = <String>[
+        for (int line = endLineNumber;
+            line >= selection.startLineNumber;
+            line--)
+          _document.getLineContent(line),
+      ];
+      plans.add(
+        _EditPlan(
+          start: _document.getOffsetAt(selection.startLineNumber, 1),
+          end: _document.getOffsetAt(
+            endLineNumber,
+            _document.getLineMaxColumn(endLineNumber),
+          ),
+          text: lines.join(eol),
+        ),
+      );
+      int updateLineNumber(int lineNumber) => lineNumber <= endLineNumber
+          ? endLineNumber - lineNumber + selection.startLineNumber
+          : lineNumber;
+      final bool empty =
+          originalSelection.startLineNumber ==
+              originalSelection.endLineNumber &&
+          originalSelection.startColumn == originalSelection.endColumn;
+      if (empty) {
+        final Position position = originalSelection.getPosition();
+        resulting.add(
+          Selection.collapsed(
+            Position(updateLineNumber(position.lineNumber), position.column),
+          ),
+        );
+      } else {
+        resulting.add(
+          Selection(
+            updateLineNumber(originalSelection.selectionStartLineNumber),
+            originalSelection.selectionStartColumn,
+            updateLineNumber(originalSelection.positionLineNumber),
+            originalSelection.positionColumn,
+          ),
+        );
+      }
+    }
+    if (plans.isEmpty) return;
+    final List<_EditPlan> sortedPlans = List<_EditPlan>.of(plans)
+      ..sort((_EditPlan a, _EditPlan b) => a.start.compareTo(b.start));
+    _applyUserEditPlans(
+      sortedPlans,
+      resultingSelections: resulting,
+      groupType: 'editor.action.reverseLines',
+    );
   }
 
   void _transformSelection(String Function(String) transform) {
@@ -7458,7 +7806,12 @@ class _MonacoEditorController implements MonacoEditorController {
   /// collapses every cursor onto [ _EditPlan.caretBase ] plus the delta of
   /// earlier edits. Used by delete/cut/paste; multi-cursor editing (M5) will
   /// reuse the same engine.
-  bool _applyUserEditPlans(List<_EditPlan> plans, {String? groupType}) {
+  bool _applyUserEditPlans(
+    List<_EditPlan> plans, {
+    String? groupType,
+    List<Selection>? resultingSelections,
+    List<({int anchor, int extent})>? resultingOffsets,
+  }) {
     if (plans.isEmpty) return false;
     final String resolvedGroupType = groupType ?? _activeCommandId ?? 'command';
     _prepareEditGroup(resolvedGroupType);
@@ -7501,10 +7854,19 @@ class _MonacoEditorController implements MonacoEditorController {
       _document.pushEditOperations(before, operations, (
         List<IValidEditOperation> inverse,
       ) {
-        final List<Selection> selections = <Selection>[
-          for (int i = 0; i < resultingAnchors.length; i++)
-            _selectionFromOffsets(resultingAnchors[i], resultingExtents[i]),
-        ];
+        final List<Selection> selections = resultingSelections ??
+            <Selection>[
+              if (resultingOffsets != null)
+                for (final ({int anchor, int extent}) offsets
+                    in resultingOffsets)
+                  _selectionFromOffsets(offsets.anchor, offsets.extent)
+              else
+                for (int i = 0; i < resultingAnchors.length; i++)
+                  _selectionFromOffsets(
+                    resultingAnchors[i],
+                    resultingExtents[i],
+                  ),
+            ];
         _cursors.setSelections(selections);
         after = _cursors.selections;
         return after;

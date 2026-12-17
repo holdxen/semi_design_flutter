@@ -1395,7 +1395,25 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   /// carrying data the transfer understands. A read-only editor never shows an
   /// indicator and never runs providers (upstream disables drop into read-only).
   bool _onDropWillAccept(DragTargetDetails<Object> details) {
-    if (_dropSuppressed || !_canAcceptDrop) return false;
+    if (_dropSuppressed) return false;
+    if (!_canAcceptDrop) {
+      // A drop over a read-only editor is an edit attempt: upstream
+      // `copyPasteController` disables the drop provider, and a text drag
+      // that still reaches `executeEdits` raises `onDidAttemptReadOnlyEdit`.
+      // Report it so the read-only message overlay appears.
+      final MonacoEditorController? controller = widget.controller;
+      if (controller != null &&
+          controller.readOnly &&
+          widget.dropIntoEditorEnabled) {
+        final EditorDataTransfer? transfer = EditorDataTransfer.tryFrom(
+          details.data,
+        );
+        if (transfer != null && transfer.isNotEmpty) {
+          controller.reportReadOnlyEditAttempt();
+        }
+      }
+      return false;
+    }
     if (_shouldDeferToHostDropTarget(details.data)) return false;
     final EditorDataTransfer? transfer = EditorDataTransfer.tryFrom(
       details.data,

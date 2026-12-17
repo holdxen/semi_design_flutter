@@ -149,7 +149,7 @@ class SemiDiffTheme {
       ),
       unchangedRegionForeground: c(
         'diffEditor.unchangedRegionForeground',
-        base.unchangedRegionForeground,
+        c('foreground', base.unchangedRegionForeground),
       ),
       overviewInserted: c(
         'diffEditorOverview.insertedForeground',

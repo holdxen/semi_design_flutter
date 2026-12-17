@@ -95,10 +95,29 @@ void main() {
     expect(resolved.overviewRemoved, const Color(0x400000FF));
     expect(resolved.unchangedRegionBackground, const Color(0xFFABCDEF));
 
+    // `diffEditor.unchangedRegionForeground` falls back to the theme's global
+    // `foreground` before the built-in default.
+    final SemiDiffTheme withForeground = SemiDiffTheme.of(
+      _theme(<String, int>{'foreground': 0xFF123456}),
+    );
+    expect(withForeground.unchangedRegionForeground, const Color(0xFF123456));
+
     // Doubling saturates at fully opaque.
     final SemiDiffTheme opaque = SemiDiffTheme.of(
       _theme(<String, int>{'diffEditor.insertedTextBackground': 0xFF00FF00}),
     );
     expect(opaque.overviewInserted, const Color(0xFF00FF00));
+  });
+
+  test('high-contrast themes resolve contrast border and foreground keys', () {
+    // upstream_theme_colors.dart: hc-black / hc-light set diffEditor.border to
+    // contrastBorder and diffEditor.unchangedRegionForeground explicitly.
+    final SemiDiffTheme hcBlack = SemiDiffTheme.of(SemiCodeTheme.hcBlack);
+    expect(hcBlack.border, const Color(0xFF6FC3DF));
+    expect(hcBlack.unchangedRegionForeground, const Color(0xFFFFFFFF));
+
+    final SemiDiffTheme hcLight = SemiDiffTheme.of(SemiCodeTheme.hcLight);
+    expect(hcLight.border, const Color(0xFF0F4A85));
+    expect(hcLight.unchangedRegionForeground, const Color(0xFF292929));
   });
 }
