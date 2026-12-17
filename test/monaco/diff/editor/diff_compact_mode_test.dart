@@ -1,0 +1,807 @@
+// `compactMode`, inline `hideOriginalLineNumbers`, `renderIndicators`,
+// `accessibilityVerbose` and the compact disclosure keyboard semantics.
+//
+// Upstream references:
+//   * `diffEditorOptions.ts`: `renderSideBySide` / `renderSideBySideInAutomaticMode`
+//     (`compactMode && shouldRenderInlineViewInSmartMode`), `inlineViewHideOriginalLineNumbers
+//     = hideOriginalLineNumbers || compactMode`;
+//   * `diffEditorViewModel.ts` `isSimpleDiff`: every mapping is a pure
+//     insertion or deletion;
+//   * `hideUnchangedRegionsFeature.ts`: `compactMode` skips the first and last
+//     unchanged regions and renders the inner runs with
+//     `CompactCollapsedCodeOverlayWidget` (a non-interactive "N hidden lines"
+//     overlay, no disclosure toggle / breadcrumbs / strips); the compact
+//     disclosure variant (`variant: 'compact'`, exposed here as
+//     `persistentCollapseControl`) makes the centre a focusable
+//     `role=button` with `aria-expanded` (`Show N hidden lines` /
+//     `Collapse unchanged lines`) and the breadcrumbs focusable buttons;
+//   * `diffEditorDecorations.ts`: `renderIndicators` selects the `WithIndicator`
+//     line-decoration variants; `false` removes the +/- markers;
+//   * `diffEditorEditors.ts` `_updateAriaLabel`: `accessibilityVerbose` appends
+//     the accessibility-help navigation tip.
+
+import 'dart:ui' show Tristate;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show SemanticsData;
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:semi_design_flutter/monaco_editor.dart';
+import 'package:semi_design_flutter/semi_design_flutter.dart';
+
+const SemiDiffEditor _simpleDiff = SemiDiffEditor(
+  originalText: 'a\nc',
+  modifiedText: 'a\nb\nc',
+);
+
+Widget _host(Widget child, {double width = 800, double height = 400}) =>
+    Directionality(
+      textDirection: TextDirection.ltr,
+      child: MediaQuery(
+        data: const MediaQueryData(),
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(width: width, height: height, child: child),
+        ),
+      ),
+    );
+
+Widget _editableHost(Widget child, {double height = 900}) => MaterialApp(
+  home: Align(
+    alignment: Alignment.topLeft,
+    child: SizedBox(width: 900, height: height, child: child),
+  ),
+);
+
+DiffGutterPainter _gutter(WidgetTester tester, String side) {
+  final CustomPaint paint = tester.widget<CustomPaint>(
+    find.byKey(ValueKey<String>('diff-gutter-$side')),
+  );
+  return paint.painter! as DiffGutterPainter;
+}
+
+SemanticsData _semanticsOf(WidgetTester tester, Finder finder) =>
+    tester.getSemantics(finder).getSemanticsData();
+
+// 40 lines: line 1 and line 40 changed; `same4`..`same35` hide as one run of
+// 32 rows (same corpus as diff_band_interaction_test.dart).
+List<String> _original40() => <String>[
+  'a',
+  for (int i = 1; i <= 38; i++) 'same$i',
+  'z',
+];
+
+List<String> _modified40() => <String>[
+  'a2',
+  for (int i = 1; i <= 38; i++) 'same$i',
+  'z2',
+];
+
+// 60 unchanged lines with insertions before lines 10, 35 and 55. Upstream
+// `UnchangedRegion.fromDiffs` (context 3, minimum 3) yields four collapsible
+// runs hiding 6, 19, 14 and 3 rows; compact mode skips the first and the last
+// (the 6-row and 3-row runs) and renders the two inner runs compactly.
+List<String> _compactOriginal() => <String>[
+  for (int i = 1; i <= 60; i++) 'line$i',
+];
+
+List<String> _compactModified() => <String>[
+  for (int i = 1; i <= 60; i++) ...<String>[
+    if (i == 10) 'inserted A',
+    if (i == 35) 'inserted B',
+    if (i == 55) 'inserted C',
+    'line$i',
+  ],
+];
+
+void main() {
+  setUp(() {
+    clearFontMeasurementCache();
+    final TestFlutterView view = TestWidgetsFlutterBinding.ensureInitialized()
+        .platformDispatcher
+        .views
+        .first;
+    view.physicalSize = const Size(1200, 1000);
+    view.devicePixelRatio = 1.0;
+  });
+  tearDown(() {
+    final TestFlutterView view = TestWidgetsFlutterBinding.ensureInitialized()
+        .platformDispatcher
+        .views
+        .first;
+    view.resetPhysicalSize();
+    view.resetDevicePixelRatio();
+    clearFontMeasurementCache();
+  });
+
+  group('compactMode', () {
+    testWidgets('a simple diff renders inline at any width, not side by side', (
+      WidgetTester tester,
+    ) async {
+      final DiffEditorLayoutController layout = DiffEditorLayoutController();
+      addTearDown(layout.dispose);
+
+      // 1000 > 900, but a pure insertion is a simple diff -> inline.
+      await tester.pumpWidget(
+        _host(
+          SemiDiffEditor(
+            originalText: _simpleDiff.originalText,
+            modifiedText: _simpleDiff.modifiedText,
+            compactMode: true,
+            layoutController: layout,
+          ),
+          width: 1000,
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(DiffPane), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('diff-gutter-unified')),
+        findsOneWidget,
+      );
+      expect(layout.renderSideBySide, isFalse);
+      expect(layout.renderSideBySideInAutomaticMode, isFalse);
+      // Not a temporary inline layout: it is the compact smart-mode choice.
+      expect(layout.temporaryInlineMode, isFalse);
+
+      // Turning compact mode off restores the width rule (side by side).
+      await tester.pumpWidget(
+        _host(
+          SemiDiffEditor(
+            originalText: _simpleDiff.originalText,
+            modifiedText: _simpleDiff.modifiedText,
+            layoutController: layout,
+          ),
+          width: 1000,
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(DiffPane), findsNWidgets(2));
+      expect(layout.renderSideBySide, isTrue);
+      expect(layout.renderSideBySideInAutomaticMode, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a replacement diff is not simple and keeps side by side', (
+      WidgetTester tester,
+    ) async {
+      final DiffEditorLayoutController layout = DiffEditorLayoutController();
+      addTearDown(layout.dispose);
+
+      const SemiDiffEditor editor = SemiDiffEditor(
+        originalText: 'a\nc',
+        modifiedText: 'b\nc',
+        compactMode: true,
+      );
+      await tester.pumpWidget(
+        _host(
+          SemiDiffEditor(
+            originalText: editor.originalText,
+            modifiedText: editor.modifiedText,
+            compactMode: true,
+            layoutController: layout,
+          ),
+          width: 1000,
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(DiffPane), findsNWidgets(2));
+      expect(layout.simpleDiff, isFalse);
+      expect(layout.renderSideBySide, isTrue);
+      expect(layout.renderSideBySideInAutomaticMode, isTrue);
+
+      // The normal width fallback still applies to a non-simple diff.
+      await tester.pumpWidget(
+        _host(
+          SemiDiffEditor(
+            originalText: editor.originalText,
+            modifiedText: editor.modifiedText,
+            compactMode: true,
+            layoutController: layout,
+          ),
+          width: 800,
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(DiffPane), findsOneWidget);
+      expect(layout.renderSideBySide, isFalse);
+      expect(layout.renderSideBySideInAutomaticMode, isFalse);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+      'inner unchanged regions collapse compactly; first/last stay visible',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+          _host(
+            SemiDiffEditor(
+              originalText: _compactOriginal().join('\n'),
+              modifiedText: _compactModified().join('\n'),
+              compactMode: true,
+              hideUnchangedRegions: true,
+            ),
+            width: 1000,
+            height: 900,
+          ),
+        );
+        await tester.pump();
+
+        // Simple diff -> forced inline at width 1000.
+        expect(find.byType(DiffPane), findsOneWidget);
+        // 63 base rows; runs 19 and 14 collapse to one row each -> 32 rows.
+        expect(
+          tester
+              .widget<MonacoEditorView>(find.byType(MonacoEditorView))
+              .document
+              .getLineCount(),
+          32,
+        );
+        // Only the two inner runs are collapsed; the first (6) and last (3)
+        // unchanged runs are not compacted in compact mode.
+        expect(find.text('19 hidden lines'), findsOneWidget);
+        expect(find.text('14 hidden lines'), findsOneWidget);
+        expect(find.text('6 hidden lines'), findsNothing);
+        expect(find.text('3 hidden lines'), findsNothing);
+        expect(
+          find.byKey(const ValueKey<String>('diff-unchanged-band-unified')),
+          findsNWidgets(2),
+        );
+        // Compact overlays have no controls: no chevron, no reveal strips, no
+        // disclosure focus target, no breadcrumbs.
+        expect(
+          find.byKey(const ValueKey<String>('diff-unchanged-chevron-unified')),
+          findsNothing,
+        );
+        expect(
+          find.byWidgetPredicate(
+            (Widget w) =>
+                w.key is ValueKey<String> &&
+                (w.key! as ValueKey<String>).value.startsWith('diff-reveal-'),
+          ),
+          findsNothing,
+        );
+        expect(
+          find.byWidgetPredicate(
+            (Widget w) =>
+                w.key is ValueKey<String> &&
+                (w.key! as ValueKey<String>).value.startsWith(
+                  'diff-unchanged-disclosure-',
+                ),
+          ),
+          findsNothing,
+        );
+
+        // Tapping a compact overlay does not expand it (upstream
+        // `CompactCollapsedCodeOverlayWidget` has no interaction handlers).
+        await tester.tap(find.text('19 hidden lines'));
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pump();
+        expect(find.text('19 hidden lines'), findsOneWidget);
+        expect(
+          tester
+              .widget<MonacoEditorView>(find.byType(MonacoEditorView))
+              .document
+              .getLineCount(),
+          32,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('without compactMode all four runs collapse with controls', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(
+          SemiDiffEditor(
+            originalText: _compactOriginal().join('\n'),
+            modifiedText: _compactModified().join('\n'),
+            hideUnchangedRegions: true,
+          ),
+          width: 800,
+          height: 900,
+        ),
+      );
+      await tester.pump();
+      // Inline at 800 (<= 900); all four runs collapse: 63 - (5+18+13+2) = 25.
+      expect(find.byType(DiffPane), findsOneWidget);
+      expect(
+        tester
+            .widget<MonacoEditorView>(find.byType(MonacoEditorView))
+            .document
+            .getLineCount(),
+        25,
+      );
+      for (final String label in <String>[
+        '6 hidden lines',
+        '19 hidden lines',
+        '14 hidden lines',
+        '3 hidden lines',
+      ]) {
+        expect(find.text(label), findsOneWidget, reason: label);
+      }
+      expect(
+        find.byKey(const ValueKey<String>('diff-unchanged-band-unified')),
+        findsNWidgets(4),
+      );
+      expect(
+        find.byKey(const ValueKey<String>('diff-unchanged-chevron-unified')),
+        findsNWidgets(4),
+      );
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('hideOriginalLineNumbers (inline view)', () {
+    const String original = 'a\nold\nc';
+    const String modified = 'a\nc';
+
+    testWidgets(
+      'removed rows hide their original line numbers in inline view',
+      (WidgetTester tester) async {
+        // The option alone (inline at 800).
+        await tester.pumpWidget(
+          _host(
+            const SemiDiffEditor(
+              originalText: original,
+              modifiedText: modified,
+              hideOriginalLineNumbers: true,
+            ),
+            width: 800,
+          ),
+        );
+        await tester.pump();
+        expect(
+          find.byKey(const ValueKey<String>('diff-gutter-unified')),
+          findsOneWidget,
+        );
+        DiffGutterPainter painter = _gutter(tester, 'unified');
+        expect(painter.rows.map((DiffRow r) => r.kind), <DiffRowKind>[
+          DiffRowKind.unchanged,
+          DiffRowKind.deleted,
+          DiffRowKind.unchanged,
+        ]);
+        // Removed row (`old`, original line 2) is 0; modified lines 1/2 remain.
+        expect(painter.lineNumbers, <int>[1, 0, 2]);
+
+        // compactMode implies the same hiding.
+        await tester.pumpWidget(
+          _host(
+            const SemiDiffEditor(
+              originalText: original,
+              modifiedText: modified,
+              compactMode: true,
+            ),
+            width: 800,
+          ),
+        );
+        await tester.pump();
+        painter = _gutter(tester, 'unified');
+        expect(painter.lineNumbers, <int>[1, 0, 2]);
+
+        // Default: the removed row shows its original line number (2).
+        await tester.pumpWidget(
+          _host(
+            const SemiDiffEditor(
+              originalText: original,
+              modifiedText: modified,
+            ),
+            width: 800,
+          ),
+        );
+        await tester.pump();
+        painter = _gutter(tester, 'unified');
+        expect(painter.lineNumbers, <int>[1, 2, 2]);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('side-by-side keeps the original pane line numbers', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(
+          const SemiDiffEditor(
+            originalText: original,
+            modifiedText: modified,
+            hideOriginalLineNumbers: true,
+          ),
+          width: 1000,
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(DiffPane), findsNWidgets(2));
+      // `inlineViewHideOriginalLineNumbers` only affects the inline layout.
+      expect(_gutter(tester, 'original').lineNumbers, <int>[1, 2, 3]);
+      expect(_gutter(tester, 'modified').lineNumbers, <int>[1, 0, 2]);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('renderIndicators', () {
+    testWidgets('true (default) draws markers, false drops them per pane', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(
+          const SemiDiffEditor(originalText: 'a\nc', modifiedText: 'a\nb\nc'),
+          width: 1000,
+        ),
+      );
+      await tester.pump();
+      expect(find.byType(DiffPane), findsNWidgets(2));
+      expect(_gutter(tester, 'original').renderIndicators, isTrue);
+      expect(_gutter(tester, 'modified').renderIndicators, isTrue);
+
+      await tester.pumpWidget(
+        _host(
+          const SemiDiffEditor(
+            originalText: 'a\nc',
+            modifiedText: 'a\nb\nc',
+            renderIndicators: false,
+          ),
+          width: 1000,
+        ),
+      );
+      await tester.pump();
+      expect(_gutter(tester, 'original').renderIndicators, isFalse);
+      expect(_gutter(tester, 'modified').renderIndicators, isFalse);
+      // The rows still carry the change so the background/sign gating is the
+      // only difference.
+      expect(
+        _gutter(tester, 'modified').rows.map((DiffRow r) => r.kind),
+        contains(DiffRowKind.inserted),
+      );
+
+      // Inline layout passes the flag to the unified gutter too.
+      await tester.pumpWidget(
+        _host(
+          const SemiDiffEditor(
+            originalText: 'a\nc',
+            modifiedText: 'a\nb\nc',
+            renderIndicators: false,
+            compactMode: true,
+          ),
+          width: 1000,
+        ),
+      );
+      await tester.pump();
+      final DiffGutterPainter unified = _gutter(tester, 'unified');
+      expect(unified.renderIndicators, isFalse);
+      expect(unified.unified, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('accessibilityVerbose', () {
+    testWidgets('appends the upstream navigation tip to the semantic label', (
+      WidgetTester tester,
+    ) async {
+      final SemanticsHandle handle = tester.ensureSemantics();
+
+      await tester.pumpWidget(
+        _host(
+          const SemiDiffEditor(
+            originalText: 'a\nc',
+            modifiedText: 'a\nb\nc',
+            semanticLabel: 'Compare',
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(
+        _semanticsOf(tester, find.byType(SemiDiffEditor)).label,
+        'Compare',
+      );
+
+      await tester.pumpWidget(
+        _host(
+          const SemiDiffEditor(
+            originalText: 'a\nc',
+            modifiedText: 'a\nb\nc',
+            semanticLabel: 'Compare',
+            accessibilityVerbose: true,
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(
+        _semanticsOf(tester, find.byType(SemiDiffEditor)).label,
+        'Compare use Alt+F1 to open the accessibility help.',
+      );
+      handle.dispose();
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('temporaryInlineMode (widget smooth resize)', () {
+    testWidgets(
+      'a pointer-driven resize across the breakpoint stays inline until reset',
+      (WidgetTester tester) async {
+        final DiffEditorLayoutController layout = DiffEditorLayoutController();
+        addTearDown(layout.dispose);
+        final SemiDiffEditor editor = SemiDiffEditor(
+          originalText: _simpleDiff.originalText,
+          modifiedText: _simpleDiff.modifiedText,
+          layoutController: layout,
+        );
+
+        // Start below the breakpoint: width-based inline.
+        await tester.pumpWidget(_host(editor, width: 700));
+        await tester.pump();
+        expect(find.byType(DiffPane), findsOneWidget);
+        expect(layout.temporaryInlineMode, isFalse);
+        expect(layout.renderSideBySideInAutomaticMode, isFalse);
+
+        // Hold a pointer down anywhere (like dragging a sash) and resize to
+        // 1000: the smooth resize started at 700 and crossed the breakpoint.
+        final TestGesture gesture = await tester.startGesture(
+          const Offset(1150, 950),
+        );
+        await tester.pump();
+        await tester.pumpWidget(_host(editor, width: 1000));
+        await tester.pump();
+
+        expect(find.byType(DiffPane), findsOneWidget);
+        expect(layout.temporaryInlineMode, isTrue);
+        expect(layout.renderSideBySideInAutomaticMode, isTrue);
+        expect(layout.renderSideBySide, isFalse);
+
+        // Releasing the pointer ends the smooth resize but does not drop the
+        // temporary layout (upstream `finishSmoothResize` only clears tracking).
+        await gesture.up();
+        await tester.pump();
+        expect(find.byType(DiffPane), findsOneWidget);
+        expect(layout.temporaryInlineMode, isTrue);
+
+        // `resetWidthBasedLayout()` returns to automatic layout -> side by side.
+        layout.resetWidthBasedLayout();
+        await tester.pump();
+        expect(find.byType(DiffPane), findsNWidgets(2));
+        expect(layout.temporaryInlineMode, isFalse);
+        expect(layout.renderSideBySide, isTrue);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('a one-shot (programmatic) resize above the breakpoint flips', (
+      WidgetTester tester,
+    ) async {
+      final DiffEditorLayoutController layout = DiffEditorLayoutController();
+      addTearDown(layout.dispose);
+      final SemiDiffEditor editor = SemiDiffEditor(
+        originalText: _simpleDiff.originalText,
+        modifiedText: _simpleDiff.modifiedText,
+        layoutController: layout,
+      );
+
+      await tester.pumpWidget(_host(editor, width: 700));
+      await tester.pump();
+      expect(find.byType(DiffPane), findsOneWidget);
+
+      // No pointer down, one resize event: not a smooth resize.
+      await tester.pumpWidget(_host(editor, width: 1000));
+      await tester.pump();
+      expect(find.byType(DiffPane), findsNWidgets(2));
+      expect(layout.temporaryInlineMode, isFalse);
+      expect(layout.renderSideBySide, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets(
+      'repeated window resizes within 200 ms count as a smooth resize',
+      (WidgetTester tester) async {
+        final DiffEditorLayoutController layout = DiffEditorLayoutController();
+        addTearDown(layout.dispose);
+        final SemiDiffEditor editor = SemiDiffEditor(
+          originalText: _simpleDiff.originalText,
+          modifiedText: _simpleDiff.modifiedText,
+          layoutController: layout,
+        );
+
+        // Full-screen host so window metrics changes drive the diff width.
+        Widget fullScreen() => Directionality(
+          textDirection: TextDirection.ltr,
+          child: MediaQuery(
+            data: MediaQueryData(
+              size: tester.view.physicalSize / tester.view.devicePixelRatio,
+            ),
+            child: editor,
+          ),
+        );
+
+        tester.view.physicalSize = const Size(700, 600);
+        await tester.pumpWidget(fullScreen());
+        await tester.pump();
+        expect(find.byType(DiffPane), findsOneWidget);
+        expect(layout.temporaryInlineMode, isFalse);
+
+        // First window resize event (700 -> 750): not smooth yet.
+        tester.view.physicalSize = const Size(750, 600);
+        await tester.pump();
+        await tester.pump();
+        expect(find.byType(DiffPane), findsOneWidget);
+
+        // Second event within 200 ms (750 -> 1000): smooth resize started at
+        // 700, crossed the breakpoint -> temporary inline.
+        tester.view.physicalSize = const Size(1000, 600);
+        await tester.pump();
+        await tester.pump();
+        expect(find.byType(DiffPane), findsOneWidget);
+        expect(layout.temporaryInlineMode, isTrue);
+        expect(layout.renderSideBySideInAutomaticMode, isTrue);
+
+        layout.resetWidthBasedLayout();
+        await tester.pump();
+        expect(find.byType(DiffPane), findsNWidgets(2));
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
+
+  group('compact disclosure keyboard target (persistentCollapseControl)', () {
+    testWidgets(
+      'SemiDiffEditor: focusable toggle, aria-expanded and retained focus',
+      (WidgetTester tester) async {
+        final SemanticsHandle handle = tester.ensureSemantics();
+        addTearDown(handle.dispose);
+
+        await tester.pumpWidget(
+          _host(
+            SemiDiffEditor(
+              originalText: _original40().join('\n'),
+              modifiedText: _modified40().join('\n'),
+              hideUnchangedRegions: true,
+              persistentCollapseControl: true,
+              useInlineViewWhenSpaceIsLimited: false,
+            ),
+            width: 800,
+            height: 900,
+          ),
+        );
+        await tester.pump();
+        expect(find.text('32 hidden lines'), findsNWidgets(2));
+
+        // Collapsed: button, aria-expanded=false, label "Show N hidden lines".
+        final SemanticsData collapsed = _semanticsOf(
+          tester,
+          find.text('32 hidden lines').first,
+        );
+        expect(collapsed.label, 'Show 32 hidden lines');
+        expect(collapsed.flagsCollection.isButton, isTrue);
+        expect(collapsed.flagsCollection.isExpanded, Tristate.isFalse);
+
+        // The disclosure is a real focus target; keyboard focus stays on it
+        // across expand/collapse.
+        final Focus disclosure = tester.widget<Focus>(
+          find.byKey(
+            const ValueKey<String>('diff-unchanged-disclosure-original'),
+          ),
+        );
+        final FocusNode node = disclosure.focusNode!;
+        node.requestFocus();
+        await tester.pump();
+        expect(node.hasFocus, isTrue);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        await tester.pump();
+        expect(find.textContaining('hidden lines'), findsNothing);
+        expect(find.text('Collapse unchanged lines'), findsNWidgets(2));
+        expect(node.hasFocus, isTrue);
+        expect(tester.binding.focusManager.primaryFocus, same(node));
+
+        final SemanticsData expanded = _semanticsOf(
+          tester,
+          find.text('Collapse unchanged lines').first,
+        );
+        expect(expanded.label, 'Collapse unchanged lines');
+        expect(expanded.flagsCollection.isButton, isTrue);
+        expect(expanded.flagsCollection.isExpanded, Tristate.isTrue);
+
+        // Space toggles too, back to collapsed, and keeps focus.
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pump();
+        await tester.pump();
+        expect(find.text('32 hidden lines'), findsNWidgets(2));
+        expect(node.hasFocus, isTrue);
+        expect(
+          _semanticsOf(
+            tester,
+            find.text('32 hidden lines').first,
+          ).flagsCollection.isExpanded,
+          Tristate.isFalse,
+        );
+
+        // A pointer tap on the disclosure also focuses it and expands.
+        await tester.tap(
+          find.byKey(const ValueKey<String>('diff-unchanged-band-original')),
+        );
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pump();
+        await tester.pump();
+        expect(find.text('Collapse unchanged lines'), findsNWidgets(2));
+        expect(node.hasFocus, isTrue);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'EditableDiff: focusable toggle, aria-expanded and retained focus',
+      (WidgetTester tester) async {
+        final SemanticsHandle handle = tester.ensureSemantics();
+        addTearDown(handle.dispose);
+        final MonacoEditorController original = MonacoEditorController(
+          text: _original40().join('\n'),
+        );
+        final MonacoEditorController modified = MonacoEditorController(
+          text: _modified40().join('\n'),
+        );
+        addTearDown(original.dispose);
+        addTearDown(modified.dispose);
+
+        await tester.pumpWidget(
+          _editableHost(
+            EditableDiffEditor(
+              originalController: original,
+              modifiedController: modified,
+              hideUnchangedRegions: true,
+              persistentCollapseControl: true,
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(find.text('32 hidden lines'), findsNWidgets(2));
+
+        final SemanticsData collapsed = _semanticsOf(
+          tester,
+          find.text('32 hidden lines').first,
+        );
+        expect(collapsed.label, 'Show 32 hidden lines');
+        expect(collapsed.flagsCollection.isButton, isTrue);
+        expect(collapsed.flagsCollection.isExpanded, Tristate.isFalse);
+
+        final Focus disclosure = tester.widget<Focus>(
+          find.byKey(
+            const ValueKey<String>(
+              'editable-diff-unchanged-disclosure-original',
+            ),
+          ),
+        );
+        final FocusNode node = disclosure.focusNode!;
+        node.requestFocus();
+        await tester.pump();
+        expect(node.hasFocus, isTrue);
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pump();
+        await tester.pump();
+        expect(find.textContaining('hidden lines'), findsNothing);
+        expect(find.text('Collapse unchanged lines'), findsNWidgets(2));
+        expect(node.hasFocus, isTrue);
+        expect(tester.binding.focusManager.primaryFocus, same(node));
+        expect(
+          _semanticsOf(
+            tester,
+            find.text('Collapse unchanged lines').first,
+          ).flagsCollection.isExpanded,
+          Tristate.isTrue,
+        );
+
+        await tester.sendKeyEvent(LogicalKeyboardKey.space);
+        await tester.pump();
+        await tester.pump();
+        expect(find.text('32 hidden lines'), findsNWidgets(2));
+        expect(node.hasFocus, isTrue);
+        expect(
+          _semanticsOf(
+            tester,
+            find.text('32 hidden lines').first,
+          ).flagsCollection.isExpanded,
+          Tristate.isFalse,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
+}

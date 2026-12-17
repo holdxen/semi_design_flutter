@@ -400,9 +400,9 @@ class MoveLinesIndentSupport {
   }
 
   static String _escapeRegExpCharacters(String value) {
-    return value.replaceAll(
+    return value.replaceAllMapped(
       RegExp(r'[\\\{\}\*\+\?\|\^\$\.\[\]\(\)]'),
-      r'\$&',
+      (Match match) => '\\${match[0]}',
     );
   }
 

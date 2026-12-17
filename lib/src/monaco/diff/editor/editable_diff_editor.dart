@@ -988,6 +988,7 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
           expanded: persistent,
           label: semanticLabel,
           excludeSemantics: true,
+          onTap: activate,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onDoubleTap: activate,
@@ -1003,6 +1004,7 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
         button: true,
         label: semanticLabel,
         excludeSemantics: true,
+        onTap: activate,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onDoubleTap: activate,

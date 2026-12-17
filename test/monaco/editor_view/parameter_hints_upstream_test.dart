@@ -19,6 +19,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:semi_design_flutter/src/monaco/commands/command_catalog.dart';
+import 'package:semi_design_flutter/src/monaco/commands/context_key_service.dart';
+import 'package:semi_design_flutter/src/monaco/commands/default_keybindings.dart';
+import 'package:semi_design_flutter/src/monaco/commands/keybinding.dart';
+import 'package:semi_design_flutter/src/monaco/commands/keybinding_label.dart';
 import 'package:semi_design_flutter/src/monaco/controller/editor_options.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/semi_code_editor.dart';
@@ -497,6 +502,296 @@ void main() {
     expect(find.byKey(_overlayKey), findsOneWidget);
     expect(find.text('2/2'), findsOneWidget);
   });
+  testWidgets(
+    'SignatureInformation.activeParameter overrides the top-level value',
+    (WidgetTester tester) async {
+      final SignatureHelpService service = SignatureHelpService();
+      final _RecordingProvider provider = _RecordingProvider(
+        help: const SignatureHelp(
+          signatures: <SignatureInformation>[
+            SignatureInformation(
+              label: 'foo(int a, String b)',
+              parameters: <ParameterInformation>[
+                ParameterInformation(label: 'int a'),
+                ParameterInformation(label: 'String b'),
+              ],
+              activeParameter: 0,
+            ),
+            SignatureInformation(
+              label: 'foo(double c, int d)',
+              parameters: <ParameterInformation>[
+                ParameterInformation(label: 'double c'),
+                ParameterInformation(label: 'int d'),
+              ],
+              activeParameter: 1,
+            ),
+          ],
+          activeSignature: 1,
+          activeParameter: 0,
+        ),
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('plaintext'),
+        provider: provider,
+      );
+      await _pump(tester, text: 'foo(a, ', service: service);
+      await pressShortcut(tester, <LogicalKeyboardKey>[
+        LogicalKeyboardKey.controlLeft,
+        LogicalKeyboardKey.shiftLeft,
+      ], command: LogicalKeyboardKey.space);
+      await tester.pump(const Duration(milliseconds: 10));
+      // Signature 1 declares activeParameter 1 -> `int d` is bold even though
+      // the top-level `activeParameter` is 0.
+      expect(_boldSpans(tester), <String>['int d']);
+      // Moving to signature 0 uses that signature's own activeParameter (0).
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump();
+      expect(_boldSpans(tester), <String>['int a']);
+    },
+  );
+
+  testWidgets(
+    'the overlay is interactive: next/previous buttons cycle signatures',
+    (WidgetTester tester) async {
+      final SignatureHelpService service = SignatureHelpService();
+      final _RecordingProvider provider = _RecordingProvider(
+        help: _twoSignatures(),
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('plaintext'),
+        provider: provider,
+      );
+      await _pump(tester, text: 'foo(a, ', service: service);
+      await pressShortcut(tester, <LogicalKeyboardKey>[
+        LogicalKeyboardKey.controlLeft,
+        LogicalKeyboardKey.shiftLeft,
+      ], command: LogicalKeyboardKey.space);
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(find.text('1/2'), findsOneWidget);
+
+      // The overlay is no longer wrapped in an IgnorePointer: the buttons are
+      // tappable and cycle through the overloads.
+      await tester.tap(
+        find.byKey(const ValueKey<String>('monaco-signature-help-next')),
+      );
+      await tester.pump();
+      expect(find.text('2/2'), findsOneWidget);
+      expect(_boldSpans(tester), <String>['double c']);
+
+      await tester.tap(
+        find.byKey(const ValueKey<String>('monaco-signature-help-prev')),
+      );
+      await tester.pump();
+      expect(find.text('1/2'), findsOneWidget);
+      expect(_boldSpans(tester), <String>['int a']);
+    },
+  );
+
+  testWidgets(
+    'keyboard cursor movement retriggers; a mouse selection cancels',
+    (WidgetTester tester) async {
+      final SignatureHelpService service = SignatureHelpService();
+      final _RecordingProvider provider = _RecordingProvider(
+        help: _twoSignatures(),
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('plaintext'),
+        provider: provider,
+      );
+      final ({MonacoEditorController controller, FocusNode focus}) env =
+          await _pump(tester, text: 'foo(a, ', service: service);
+      await pressShortcut(tester, <LogicalKeyboardKey>[
+        LogicalKeyboardKey.controlLeft,
+        LogicalKeyboardKey.shiftLeft,
+      ], command: LogicalKeyboardKey.space);
+      await tester.pump(const Duration(milliseconds: 10));
+      expect(find.byKey(_overlayKey), findsOneWidget);
+      expect(provider.contexts, hasLength(1));
+      expect(provider.contexts.single.triggerKind, SignatureHelpTriggerKind.invoke);
+
+      // Keyboard cursor movement (`userInitiated` selection change): upstream
+      // `onCursorChange` retriggers with ContentChange.
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pump();
+      expect(provider.contexts, hasLength(2));
+      expect(
+        provider.contexts.last.triggerKind,
+        SignatureHelpTriggerKind.contentChange,
+      );
+      expect(provider.contexts.last.isRetrigger, isTrue);
+      expect(find.byKey(_overlayKey), findsOneWidget);
+
+      // Clicking in the text changes the selection from the mouse:
+      // `onCursorChange` cancels the widget instead of re-querying.
+      final MonacoEditorView view = tester.widget<MonacoEditorView>(
+        find.byType(MonacoEditorView),
+      );
+      final Offset origin = tester.getTopLeft(find.byType(MonacoEditorView));
+      await tester.tapAt(
+        origin +
+            Offset(
+              view.metrics.charWidth * 0.5,
+              view.metrics.lineHeight / 2,
+            ),
+      );
+      await tester.pump();
+      expect(find.byKey(_overlayKey), findsNothing);
+      expect(env.controller.primarySelection.startColumn, 1);
+      expect(provider.contexts, hasLength(2));
+    },
+  );
+
+  testWidgets(
+    'trigger/close/next/prev commands have keybinding metadata and context keys',
+    (WidgetTester tester) async {
+      // Upstream `ParameterHintsController` / `provideSignatureHelp.Context`:
+      //   triggerParameterHints  CtrlCmd+Shift+Space (editorHasSignatureHelpProvider)
+      //   closeParameterHints    Escape / Shift+Escape (parameterHintsVisible)
+      //   showPrev/NextParameterHint Up/Down / Alt+Up/Down
+      //                           (parameterHintsVisible &&
+      //                            parameterHintsMultipleSignatures)
+      final KeybindingResolver linux = KeybindingResolver(
+        defaultMonacoKeybindings(os: MonacoOperatingSystem.linux),
+      );
+      final KeybindingResolver mac = KeybindingResolver(
+        defaultMonacoKeybindings(os: MonacoOperatingSystem.mac),
+      );
+      ContextKeyService hints(bool visible, {bool multiple = false}) =>
+          ContextKeyService(<String, Object?>{
+            'editorTextFocus': true,
+            'parameterHintsVisible': visible,
+            'parameterHintsMultipleSignatures': multiple,
+          });
+
+      const EditorKeyChord ctrlShiftSpace = EditorKeyChord(
+        EditorKey.space,
+        ctrl: true,
+        shift: true,
+      );
+      expect(
+        linux.resolve(ctrlShiftSpace, hints(false)),
+        'editor.action.triggerParameterHints',
+      );
+      expect(
+        mac.resolve(
+          const EditorKeyChord(EditorKey.space, meta: true, shift: true),
+          hints(false),
+        ),
+        'editor.action.triggerParameterHints',
+      );
+      expect(
+        linux.resolve(
+          const EditorKeyChord(EditorKey.escape),
+          hints(true),
+        ),
+        'closeParameterHints',
+      );
+      expect(
+        linux.resolve(
+          const EditorKeyChord(EditorKey.escape, shift: true),
+          hints(true),
+        ),
+        'closeParameterHints',
+      );
+      expect(
+        linux.resolve(
+          const EditorKeyChord(EditorKey.arrowDown),
+          hints(true, multiple: true),
+        ),
+        'showNextParameterHint',
+      );
+      expect(
+        linux.resolve(
+          const EditorKeyChord(EditorKey.arrowUp),
+          hints(true, multiple: true),
+        ),
+        'showPrevParameterHint',
+      );
+      expect(
+        linux.resolve(
+          const EditorKeyChord(EditorKey.arrowDown, alt: true),
+          hints(true, multiple: true),
+        ),
+        'showNextParameterHint',
+      );
+      // Without multiple signatures the arrow rules do not fire; the core
+      // cursor command wins.
+      expect(
+        linux.resolve(
+          const EditorKeyChord(EditorKey.arrowDown),
+          hints(true),
+        ),
+        'cursorDown',
+      );
+      // Without visible hints Escape is not the parameter-hints command.
+      expect(
+        linux.resolve(
+          const EditorKeyChord(EditorKey.escape),
+          hints(false),
+        ),
+        isNot('closeParameterHints'),
+      );
+
+      // Catalog metadata and quick-command labels.
+      final MonacoCommandCatalog catalog = MonacoCommandCatalog.builtIn;
+      expect(
+        catalog.metadataFor('editor.action.triggerParameterHints')!.when,
+        'editorHasSignatureHelpProvider',
+      );
+      expect(
+        catalog.metadataFor('closeParameterHints')!.when,
+        'parameterHintsVisible',
+      );
+      expect(
+        catalog.metadataFor('showNextParameterHint')!.when,
+        'parameterHintsVisible && parameterHintsMultipleSignatures',
+      );
+      expect(
+        monacoCommandKeybindingLabel(
+          'editor.action.triggerParameterHints',
+          os: MonacoOperatingSystem.linux,
+        ),
+        'Ctrl+Shift+Space',
+      );
+      for (final String id in <String>[
+        'editor.action.triggerParameterHints',
+        'closeParameterHints',
+        'showPrevParameterHint',
+        'showNextParameterHint',
+      ]) {
+        expect(MonacoQuickAccessCommands.uiActionIds, contains(id));
+        expect(catalog.metadataFor(id), isNotNull);
+      }
+
+      // `availableCommands` hides the context-key-gated commands while the
+      // hints are not visible and shows them while they are.
+      final List<String> ids({
+        required bool visible,
+        bool multiple = false,
+      }) => catalog
+          .availableCommands(
+            catalog.descriptors,
+            availableIds: MonacoQuickAccessCommands.uiActionIds.toSet(),
+            context: ContextKeyService(<String, Object?>{
+              'editorTextFocus': true,
+              'editorHasSignatureHelpProvider': true,
+              'parameterHintsVisible': visible,
+              'parameterHintsMultipleSignatures': multiple,
+            }),
+          )
+          .map((MonacoCommandMetadata d) => d.id)
+          .toList();
+      expect(ids(visible: false), isNot(contains('closeParameterHints')));
+      expect(ids(visible: true), contains('closeParameterHints'));
+      expect(ids(visible: true), isNot(contains('showNextParameterHint')));
+      expect(
+        ids(visible: true, multiple: true),
+        containsAll(<String>['showNextParameterHint', 'showPrevParameterHint']),
+      );
+    },
+  );
+
 }
 
 /// Provider that hands out a fresh completer for every call so tests can

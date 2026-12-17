@@ -353,6 +353,13 @@ void main() {
         find.byKey(const ValueKey<String>('monaco-location-picker')),
         findsNothing,
       );
+      // Upstream `openLinkOccurrence` error handler (`missing`): warn that the
+      // link's target is missing. The port renders it as an inline message.
+      expect(env.controller.messageController.isVisible, isTrue);
+      expect(
+        env.controller.messageController.message,
+        contains('target is missing'),
+      );
     },
   );
 
@@ -479,4 +486,227 @@ void main() {
     expect(_underlines(tester), hasLength(1));
     expect(_underlines(tester).single.range, Range(1, 2, 1, 5));
   });
+
+  testWidgets(
+    'editor.action.openLink opens the link occurrence at the selection end',
+    (WidgetTester tester) async {
+      final DocumentLinkService service = DocumentLinkService();
+      service.registry.register(
+        selector: const LanguageSelector.language('plaintext'),
+        provider: _LinkProvider(<MonacoDocumentLink>[
+          MonacoDocumentLink(
+            range: Range(1, 1, 1, 10),
+            target: 'https://openLink.example',
+          ),
+        ]),
+      );
+      final List<String> opened = <String>[];
+      final ({MonacoEditorController controller, FocusNode focus}) env =
+          await _pump(tester, linkService: service, onOpenLink: opened.add);
+      await _waitLinks(tester);
+      env.controller.setSelections(<Selection>[
+        Selection.collapsed(const Position(1, 3)),
+      ]);
+      await tester.pump();
+
+      // Upstream OpenLinkAction has no default keybinding; it is reachable
+      // through the command palette.
+      await tester.sendKeyEvent(LogicalKeyboardKey.f1);
+      await tester.pump();
+      await tester.pump();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('monaco-quick-command-input')),
+        'Open Link',
+      );
+      await tester.pump();
+      expect(
+        find.byKey(
+          const ValueKey<String>(
+            'monaco-quick-command-item-editor.action.openLink',
+          ),
+        ),
+        findsOneWidget,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      await tester.pump();
+      expect(opened, <String>['https://openLink.example']);
+    },
+  );
+
+  testWidgets(
+    'openLink also works on a read-only editor (no precondition upstream)',
+    (WidgetTester tester) async {
+      final DocumentLinkService service = DocumentLinkService();
+      service.registry.register(
+        selector: const LanguageSelector.language('plaintext'),
+        provider: _LinkProvider(<MonacoDocumentLink>[
+          MonacoDocumentLink(
+            range: Range(1, 1, 1, 10),
+            target: 'https://readonly.example',
+          ),
+        ]),
+      );
+      final List<String> opened = <String>[];
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'abcdefghij',
+      );
+      controller.options = controller.options.copyWith(readOnly: true);
+      addTearDown(controller.dispose);
+      final FocusNode focus = FocusNode();
+      addTearDown(focus.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Directionality(
+            textDirection: TextDirection.ltr,
+            child: SizedBox(
+              width: 520,
+              height: 200,
+              child: SemiCodeEditor(
+                controller: controller,
+                documentLinkService: service,
+                onOpenLink: opened.add,
+                focusNode: focus,
+                autofocus: true,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      focus.requestFocus();
+      await tester.pump();
+      await _waitLinks(tester);
+      controller.setSelections(<Selection>[
+        Selection.collapsed(const Position(1, 3)),
+      ]);
+      await tester.pump();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.f1);
+      await tester.pump();
+      await tester.pump();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('monaco-quick-command-input')),
+        'Open Link',
+      );
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      await tester.pump();
+      expect(opened, <String>['https://readonly.example']);
+    },
+  );
+
+  testWidgets(
+    'a command: link URI executes the command with JSON arguments',
+    (WidgetTester tester) async {
+      final DocumentLinkService service = DocumentLinkService();
+      service.registry.register(
+        selector: const LanguageSelector.language('plaintext'),
+        provider: _LinkProvider(<MonacoDocumentLink>[
+          // `command:host.cmd?["hello"]`
+          MonacoDocumentLink(
+            range: Range(1, 1, 1, 4),
+            target: 'command:host.cmd?%5B%22hello%22%5D',
+          ),
+          // `command:host.obj?{"a":1}` (a non-array value is wrapped upstream)
+          MonacoDocumentLink(
+            range: Range(1, 6, 1, 9),
+            target: 'command:host.obj?%7B%22a%22%3A1%7D',
+          ),
+          // No query: the command receives no argument.
+          MonacoDocumentLink(
+            range: Range(1, 10, 1, 13),
+            target: 'command:host.noargs',
+          ),
+        ]),
+      );
+      final List<Object?> arguments = <Object?>[];
+      final List<String> opened = <String>[];
+      final ({MonacoEditorController controller, FocusNode focus}) env =
+          await _pump(
+            tester,
+            text: 'abcdefghijklmnop',
+            linkService: service,
+            onOpenLink: opened.add,
+          );
+      env.controller.registerCommand(
+        'host.cmd',
+        (Object? argument) => arguments.add(argument),
+      );
+      env.controller.registerCommand(
+        'host.obj',
+        (Object? argument) => arguments.add(argument),
+      );
+      env.controller.registerCommand(
+        'host.noargs',
+        (Object? argument) => arguments.add(argument),
+      );
+      await _waitLinks(tester);
+      final MonacoEditorView view = tester.widget<MonacoEditorView>(
+        find.byType(MonacoEditorView),
+      );
+      final Offset origin = tester.getTopLeft(find.byType(MonacoEditorView));
+
+      // Column 2..3 of the first link.
+      await _ctrlClick(
+        tester,
+        origin +
+            Offset(view.metrics.charWidth * 1.5, view.metrics.lineHeight / 2),
+      );
+      expect(arguments, <Object?>['hello']);
+      expect(opened, isEmpty, reason: 'command links never call the opener');
+
+      await _ctrlClick(
+        tester,
+        origin +
+            Offset(view.metrics.charWidth * 6.5, view.metrics.lineHeight / 2),
+      );
+      expect(arguments.last, <String, Object?>{'a': 1});
+
+      await _ctrlClick(
+        tester,
+        origin +
+            Offset(view.metrics.charWidth * 10.5, view.metrics.lineHeight / 2),
+      );
+      expect(arguments, hasLength(3));
+      expect(arguments.last, isNull);
+    },
+  );
+
+  testWidgets(
+    'a failing command: link reports the error instead of opening',
+    (WidgetTester tester) async {
+      final DocumentLinkService service = DocumentLinkService();
+      service.registry.register(
+        selector: const LanguageSelector.language('plaintext'),
+        provider: _LinkProvider(<MonacoDocumentLink>[
+          MonacoDocumentLink(
+            range: Range(1, 1, 1, 10),
+            target: 'command:does.not.exist',
+          ),
+        ]),
+      );
+      final List<String> opened = <String>[];
+      final ({MonacoEditorController controller, FocusNode focus}) env =
+          await _pump(tester, linkService: service, onOpenLink: opened.add);
+      await _waitLinks(tester);
+      final MonacoEditorView view = tester.widget<MonacoEditorView>(
+        find.byType(MonacoEditorView),
+      );
+      final Offset origin = tester.getTopLeft(find.byType(MonacoEditorView));
+      await _ctrlClick(
+        tester,
+        origin +
+            Offset(view.metrics.charWidth * 2, view.metrics.lineHeight / 2),
+      );
+      await tester.pump();
+      expect(opened, isEmpty);
+      expect(env.controller.messageController.isVisible, isTrue);
+      expect(
+        env.controller.messageController.message,
+        'Failed to execute command: does.not.exist',
+      );
+    },
+  );
 }

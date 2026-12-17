@@ -19,6 +19,7 @@ import 'dart:math' as math;
 import '../commands/command_catalog.dart';
 import '../commands/context_key_service.dart';
 import '../language/auto_closing.dart' as auto_closing;
+import '../language/collation.dart';
 import '../language/document_highlight.dart';
 import '../language/formatting.dart';
 import '../language/language_features.dart';
@@ -5747,9 +5748,31 @@ class _MonacoEditorController implements MonacoEditorController {
         Selection(1, 1, lineCount, _document.getLineMaxColumn(lineCount)),
       ];
     }
-    final List<({int startLine, int endLine, List<String> after})> data =
-        <({int startLine, int endLine, List<String> after})>[];
-    bool changed = false;
+
+    // Upstream `SortLinesCommand` uses a default `Intl.Collator` (en-US /
+    // variant, non-numeric, punctuation significant). See
+    // `lib/src/monaco/language/collation.dart` for the supported scope.
+    const MonacoCollator collator = MonacoCollator();
+
+    // `AbstractSortLinesAction.run` checks `SortLinesCommand.canRun` for every
+    // selection first: if any selection is not sortable, or its lines are
+    // already in the requested order, the whole action is a no-op.
+    final List<
+      ({
+        Selection selection,
+        int startLine,
+        int endLine,
+        List<String> after,
+      })
+    > data =
+        <
+          ({
+            Selection selection,
+            int startLine,
+            int endLine,
+            List<String> after,
+          })
+        >[];
     for (final Selection selection in selections) {
       int endLine = selection.endLineNumber;
       if (selection.endColumn == 1) endLine--;
@@ -5758,38 +5781,120 @@ class _MonacoEditorController implements MonacoEditorController {
         selection.startLineNumber,
         endLine,
       );
-      final List<String> sorted = List<String>.of(before)
-        ..sort(_compareSortLines);
+      final List<String> sorted = _stableSortLines(before, collator.compare);
       final List<String> after = ascending
           ? sorted
           : sorted.reversed.toList();
+      bool differs = false;
       for (int i = 0; i < before.length; i++) {
-        if (before[i] != after[i]) changed = true;
+        if (before[i] != after[i]) {
+          differs = true;
+          break;
+        }
       }
+      if (!differs) return;
       data.add((
+        selection: selection,
         startLine: selection.startLineNumber,
         endLine: endLine,
         after: after,
       ));
     }
-    if (!changed) return;
-    final List<_EditPlan> plans = <_EditPlan>[
-      for (final ({int startLine, int endLine, List<String> after}) entry
-          in data)
+
+    // One replace operation per command, exactly like `SortLinesCommand`.
+    final List<_EditPlan> plans = <_EditPlan>[];
+    final List<LinesOperationOp> logicalOps = <LinesOperationOp>[];
+    for (int i = 0; i < data.length; i++) {
+      final ({Selection selection, int startLine, int endLine, List<String> after})
+          entry = data[i];
+      final int start = _document.getOffsetAt(entry.startLine, 1);
+      final int end = _document.getOffsetAt(
+        entry.endLine,
+        _document.getLineMaxColumn(entry.endLine),
+      );
+      plans.add(
         _EditPlan(
-          start: _document.getOffsetAt(entry.startLine, 1),
-          end: _document.getOffsetAt(
-            entry.endLine,
-            _document.getLineMaxColumn(entry.endLine),
-          ),
+          start: start,
+          end: end,
           text: entry.after.join(eol),
-          caretBase: _document.getOffsetAt(entry.startLine, 1),
+          caretBase: start,
         ),
+      );
+      logicalOps.add(LinesOperationOp(i, start, end));
+    }
+    final Set<int> losers = computeLoserCursors(logicalOps);
+    // Upstream `CommandExecutor` ignores every command when cursor 0 loses.
+    if (losers.contains(0)) return;
+
+    final List<({_EditPlan plan, int index})> orderedEdits =
+        <({_EditPlan plan, int index})>[
+      for (int i = 0; i < plans.length; i++)
+        if (!losers.contains(i)) (plan: plans[i], index: i),
     ];
-    final List<_EditPlan> sortedPlans = List<_EditPlan>.of(plans)
-      ..sort((_EditPlan a, _EditPlan b) => a.start.compareTo(b.start));
+    orderedEdits.sort((
+      ({_EditPlan plan, int index}) a,
+      ({_EditPlan plan, int index}) b,
+    ) {
+      final int byStart = a.plan.start.compareTo(b.plan.start);
+      if (byStart != 0) return byStart;
+      return a.index.compareTo(b.index);
+    });
+    final List<_EditPlan> sortedPlans = <_EditPlan>[
+      for (final ({_EditPlan plan, int index}) entry in orderedEdits)
+        entry.plan,
+    ];
+
+    // Track every surviving selection through the combined edits, using the
+    // same stickiness as `CommandExecutor._getEditOperationsFromCommand`'s
+    // `trackSelection`.
+    final List<Selection> survivingSelections = <Selection>[];
+    final List<TrackedRange> tracked = <TrackedRange>[];
+    for (int i = 0; i < data.length; i++) {
+      if (losers.contains(i)) continue;
+      final Selection selection = data[i].selection;
+      survivingSelections.add(selection);
+      tracked.add(
+        TrackedRange.forSelection(
+          start: _document.getOffsetAt(
+            selection.startLineNumber,
+            selection.startColumn,
+          ),
+          end: _document.getOffsetAt(
+            selection.endLineNumber,
+            selection.endColumn,
+          ),
+          empty: selection.startLineNumber == selection.endLineNumber &&
+              selection.startColumn == selection.endColumn,
+          atLineMaxColumn: selection.startColumn ==
+              _document.getLineMaxColumn(selection.startLineNumber),
+        ),
+      );
+    }
+    int delta = 0;
+    for (final _EditPlan plan in sortedPlans) {
+      final int editStart = plan.start + delta;
+      final int editEnd = plan.end + delta;
+      final int textLength = plan.text.length;
+      for (final TrackedRange range in tracked) {
+        range.acceptEdit(
+          editStart: editStart,
+          editEnd: editEnd,
+          textLength: textLength,
+        );
+      }
+      delta += textLength - (plan.end - plan.start);
+    }
     final List<({int anchor, int extent})> offsets =
-        _mapTrackedOffsetsThroughPlans(sortedPlans);
+        <({int anchor, int extent})>[];
+    for (int i = 0; i < tracked.length; i++) {
+      final TrackedRange range = tracked[i];
+      offsets.add(
+        survivingSelections[i].isReversed()
+            ? (anchor: range.end, extent: range.start)
+            : (anchor: range.start, extent: range.end),
+      );
+    }
+
     _applyUserEditPlans(
       sortedPlans,
       resultingOffsets: offsets,
@@ -5797,6 +5902,28 @@ class _MonacoEditorController implements MonacoEditorController {
           ? 'editor.action.sortLinesAscending'
           : 'editor.action.sortLinesDescending',
     );
+  }
+
+  /// Stable sort matching `Array.prototype.sort` in modern JS engines: equal
+  /// comparator results keep their original relative order. This is observable
+  /// for canonically equivalent lines (`"é"` vs `"e\u0301"`) where the
+  /// collator returns 0.
+  static List<String> _stableSortLines(
+    List<String> lines,
+    int Function(String, String) compare,
+  ) {
+    final List<({int index, String value})> indexed =
+        <({int index, String value})>[
+      for (int i = 0; i < lines.length; i++) (index: i, value: lines[i]),
+    ];
+    indexed.sort((({int index, String value}) a, ({int index, String value}) b) {
+      final int result = compare(a.value, b.value);
+      if (result != 0) return result;
+      return a.index.compareTo(b.index);
+    });
+    return <String>[
+      for (final ({int index, String value}) entry in indexed) entry.value,
+    ];
   }
 
   void _removeDuplicateLines() {
@@ -7685,28 +7812,6 @@ class _MonacoEditorController implements MonacoEditorController {
       );
     }
     return result;
-  }
-
-  /// Approximation of `Intl.Collator().compare` (upstream `SortLinesCommand`):
-  /// case-insensitive primary order with lowercase before uppercase on ties.
-  /// Locale-specific/accent ordering of `Intl.Collator` is not reproduced.
-  static int _compareSortLines(String a, String b) {
-    final String lowerA = a.toLowerCase();
-    final String lowerB = b.toLowerCase();
-    final int primary = lowerA.compareTo(lowerB);
-    if (primary != 0) return primary;
-    if (a == b) return 0;
-    final int length = a.length < b.length ? a.length : b.length;
-    for (int i = 0; i < length; i++) {
-      final int ca = a.codeUnitAt(i);
-      final int cb = b.codeUnitAt(i);
-      if (ca == cb) continue;
-      final bool aLower = ca == a.toLowerCase().codeUnitAt(i);
-      final bool bLower = cb == b.toLowerCase().codeUnitAt(i);
-      if (aLower != bLower) return aLower ? -1 : 1;
-      return ca.compareTo(cb);
-    }
-    return a.length.compareTo(b.length);
   }
 
   static int _compareSelectionStarts(Selection a, Selection b) {

@@ -10,9 +10,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/monaco_editor.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_lines_viewport.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/editor_scroll_state.dart';
 
 const double _lineHeight = 20;
 // Upstream `_getLayoutInfo` with `fontSize: 14, lineHeight: 20`:
@@ -746,5 +748,304 @@ void main() {
     ]);
     await tester.pump();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'resolves only lenses in the viewport and resolves the rest on scroll',
+    (WidgetTester tester) async {
+      final String text = List<String>.generate(
+        80,
+        (int i) => 'line $i',
+      ).join('\n');
+      final MonacoEditorController controller = _controller(text);
+      addTearDown(controller.dispose);
+      final CodeLensService service = CodeLensService();
+      final _ResolveProvider provider = _ResolveProvider(<MonacoCodeLens>[
+        _lens(1),
+        _lens(70),
+      ]);
+      service.registry.register(
+        selector: const LanguageSelector.language('plaintext'),
+        provider: provider,
+      );
+      final EditorScrollState scrollState = EditorScrollState();
+      addTearDown(scrollState.dispose);
+
+      await tester.pumpWidget(
+        _host(
+          SemiCodeEditor(
+            controller: controller,
+            codeLensService: service,
+            scrollState: scrollState,
+          ),
+        ),
+      );
+      await _settleCodeLenses(tester);
+      // Only line 1's zone is in the viewport; line 70 stays unresolved.
+      expect(provider.resolveCalls, 1);
+      expect(find.text('resolved title'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('viewZone:codeLens:70')),
+        findsNothing,
+      );
+
+      // Scrolling to the bottom resolves the newly visible lens.
+      scrollState.setScrollPosition(top: 69 * _lineHeight);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pump();
+      expect(provider.resolveCalls, 2);
+      expect(
+        find.byKey(const ValueKey<String>('viewZone:codeLens:70')),
+        findsOneWidget,
+      );
+      expect(find.text('resolved title'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('viewZone:codeLens:1')),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
+    'codelens.showLensesInCurrentLine picks among the current line lenses',
+    (WidgetTester tester) async {
+      final MonacoEditorController controller = _controller('a\nb\nc');
+      addTearDown(controller.dispose);
+      final CodeLensService service = CodeLensService();
+      service.registry.register(
+        selector: const LanguageSelector.language('plaintext'),
+        provider: _StaticProvider(<MonacoCodeLens>[
+          _lens(1, id: 'refs', title: '1 reference'),
+          _lens(1, id: 'run', title: 'Run', column: 5),
+          _lens(2, id: 'other', title: 'Other line'),
+        ]),
+      );
+      final List<MonacoCommand> commands = <MonacoCommand>[];
+      final FocusNode focus = FocusNode();
+      addTearDown(focus.dispose);
+
+      await tester.pumpWidget(
+        _host(
+          SemiCodeEditor(
+            controller: controller,
+            codeLensService: service,
+            onCodeLensCommand: commands.add,
+            focusNode: focus,
+            autofocus: true,
+          ),
+        ),
+      );
+      await _settleCodeLenses(tester);
+      focus.requestFocus();
+      await tester.pump();
+
+      // The action is advertised through quick command (upstream registers it
+      // as an editor action without a default keybinding).
+      await tester.sendKeyEvent(LogicalKeyboardKey.f1);
+      await tester.pump();
+      await tester.pump();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('monaco-quick-command-input')),
+        'CodeLens',
+      );
+      await tester.pump();
+      expect(
+        find.byKey(
+          const ValueKey<String>(
+            'monaco-quick-command-item-codelens.showLensesInCurrentLine',
+          ),
+        ),
+        findsOneWidget,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('monaco-code-lens-picker')),
+        findsOneWidget,
+      );
+      // Only the two lenses of line 1 are offered by the picker.
+      final Finder picker = find.byKey(
+        const ValueKey<String>('monaco-code-lens-picker'),
+      );
+      expect(
+        find.descendant(of: picker, matching: find.text('Other line')),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: picker, matching: find.text('1 reference')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: picker, matching: find.text('Run')),
+        findsOneWidget,
+      );
+
+      // Arrow down selects the second command; Enter runs it.
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(commands.map((MonacoCommand c) => c.id), <String>['run']);
+      expect(
+        find.byKey(const ValueKey<String>('monaco-code-lens-picker')),
+        findsNothing,
+      );
+
+      // Escape closes the picker without executing anything.
+      await tester.sendKeyEvent(LogicalKeyboardKey.f1);
+      await tester.pump();
+      await tester.pump();
+      await tester.enterText(
+        find.byKey(const ValueKey<String>('monaco-quick-command-input')),
+        'CodeLens',
+      );
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('monaco-code-lens-picker')),
+        findsOneWidget,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('monaco-code-lens-picker')),
+        findsNothing,
+      );
+      expect(commands, hasLength(1));
+    },
+  );
+
+  testWidgets('codelens.showLensesInCurrentLine is a no-op on an empty line', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = _controller('a\nb');
+    addTearDown(controller.dispose);
+    final CodeLensService service = CodeLensService();
+    service.registry.register(
+      selector: const LanguageSelector.language('plaintext'),
+      provider: _StaticProvider(<MonacoCodeLens>[
+        _lens(1, id: 'refs', title: '1 reference'),
+      ]),
+    );
+    final List<MonacoCommand> commands = <MonacoCommand>[];
+    final FocusNode focus = FocusNode();
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(
+      _host(
+        SemiCodeEditor(
+          controller: controller,
+          codeLensService: service,
+          onCodeLensCommand: commands.add,
+          focusNode: focus,
+          autofocus: true,
+        ),
+      ),
+    );
+    await _settleCodeLenses(tester);
+    focus.requestFocus();
+    await tester.pump();
+    // Move the caret to line 2, which has no lens.
+    controller.setSelections(<Selection>[
+      Selection.collapsed(const Position(2, 1)),
+    ]);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.f1);
+    await tester.pump();
+    await tester.pump();
+    await tester.enterText(
+      find.byKey(const ValueKey<String>('monaco-quick-command-input')),
+      'CodeLens',
+    );
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.pump();
+    // Upstream never shows an empty picker.
+    expect(
+      find.byKey(const ValueKey<String>('monaco-code-lens-picker')),
+      findsNothing,
+    );
+    expect(commands, isEmpty);
+  });
+
+  testWidgets('renders cached lens titles before providers answer', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = _controller('a\nb');
+    addTearDown(controller.dispose);
+    final CodeLensService service = CodeLensService();
+    // Seed the cache the way a previous editor session would have.
+    service.cache.put(controller.model, <MonacoCodeLens>[
+      _lens(1, id: 'refs', title: 'Cached reference'),
+    ]);
+    final _ScriptedProvider provider = _ScriptedProvider();
+    service.registry.register(
+      selector: const LanguageSelector.language('plaintext'),
+      provider: provider,
+    );
+
+    await tester.pumpWidget(
+      _host(SemiCodeEditor(controller: controller, codeLensService: service)),
+    );
+    await tester.pump();
+    // Before the 150 ms debounce/provider answer the cached title is visible.
+    expect(find.text('Cached reference'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(provider.requests, hasLength(1));
+    expect(find.text('Cached reference'), findsOneWidget);
+    provider.requests[0].complete(<MonacoCodeLens>[
+      _lens(1, id: 'refs', title: 'Fresh reference'),
+    ]);
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Cached reference'), findsNothing);
+    expect(find.text('Fresh reference'), findsOneWidget);
+  });
+
+  testWidgets('editor.codeLensFontSize and codeLensFontFamily drive the lens row', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = _controller('a');
+    addTearDown(controller.dispose);
+    final CodeLensService service = CodeLensService();
+    service.registry.register(
+      selector: const LanguageSelector.language('plaintext'),
+      provider: _StaticProvider(<MonacoCodeLens>[
+        _lens(1, id: 'refs', title: '1 reference'),
+      ]),
+    );
+    await tester.pumpWidget(
+      _host(SemiCodeEditor(controller: controller, codeLensService: service)),
+    );
+    await _settleCodeLenses(tester);
+
+    controller.options = controller.options.copyWith(
+      extraOptions: <String, Object?>{
+        'codeLensFontSize': 20,
+        'codeLensFontFamily': 'Courier New',
+      },
+    );
+    await tester.pump();
+    // fontSize 20, lineHeight 20, editor.fontSize 14: factor = max(1.3, 20/14)
+    // -> height = (20 * 1.4286) | 0 = 28.
+    expect(_zoneSlot(tester, 1).height, 28);
+    final TextStyle style = tester.widget<Text>(find.text('1 reference')).style!;
+    expect(style.fontSize, 20);
+    expect(style.fontFamily, 'Courier New');
+
+    // A configured size below 5 falls back to 90% of editor.fontSize (12).
+    controller.options = controller.options.copyWith(
+      extraOptions: <String, Object?>{'codeLensFontSize': 3},
+    );
+    await tester.pump();
+    final TextStyle fallback = tester
+        .widget<Text>(find.text('1 reference'))
+        .style!;
+    expect(fallback.fontSize, 12);
+    expect(fallback.fontFamily, isNot('Courier New'));
   });
 }

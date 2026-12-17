@@ -456,4 +456,138 @@ void main() {
       );
     });
   });
+
+  group('accessibility announcements (aria.alert)', () {
+    test('setting the anchor announces "Anchor set at line:column"', () {
+      final MonacoEditorController controller = _controller(text: 'abc\ndef');
+      addTearDown(controller.dispose);
+      final List<String> announcements = <String>[];
+      controller.addAnnouncementListener(announcements.add);
+
+      controller.setSelections(<Selection>[
+        Selection.collapsed(const Position(2, 2)),
+      ]);
+      controller.setSelectionAnchor();
+      expect(announcements, <String>['Anchor set at 2:2']);
+
+      controller.setSelections(<Selection>[
+        Selection.collapsed(const Position(1, 1)),
+      ]);
+      controller.goToSelectionAnchor();
+      expect(announcements, <String>['Anchor set at 2:2', 'Anchor at 2:2']);
+    });
+
+    test('removed listeners stop receiving announcements', () {
+      final MonacoEditorController controller = _controller();
+      addTearDown(controller.dispose);
+      final List<String> announcements = <String>[];
+      void listener(String message) => announcements.add(message);
+      controller.addAnnouncementListener(listener);
+      controller.setSelections(<Selection>[
+        Selection.collapsed(const Position(1, 2)),
+      ]);
+      controller.setSelectionAnchor();
+      expect(announcements, hasLength(1));
+      controller.removeAnnouncementListener(listener);
+      controller.goToSelectionAnchor();
+      expect(announcements, hasLength(1));
+    });
+
+    test('non-anchor commands do not announce', () {
+      final MonacoEditorController controller = _controller();
+      addTearDown(controller.dispose);
+      final List<String> announcements = <String>[];
+      controller.addAnnouncementListener(announcements.add);
+      controller.executeCommand('cursorRight');
+      controller.executeCommand('editor.action.selectAll');
+      expect(announcements, isEmpty);
+    });
+  });
+
+  group('setModel (onDidChangeModel contract)', () {
+    test('switches document, resets cursor and anchor, emits model flag', () {
+      final MonacoEditorController controller = _controller(text: 'abc\ndef');
+      addTearDown(controller.dispose);
+      final Document next = Document.create('one\ntwo\nthree');
+      addTearDown(next.dispose);
+      controller.setSelections(<Selection>[
+        Selection.collapsed(const Position(2, 2)),
+      ]);
+      controller.setSelectionAnchor();
+      expect(controller.selectionAnchorSet, isTrue);
+
+      final List<MonacoEditorChange> changes = <MonacoEditorChange>[];
+      controller.addListener(changes.add);
+      controller.setModel(next);
+
+      expect(identical(controller.model, next), isTrue);
+      expect(controller.value, 'one\ntwo\nthree');
+      expect(controller.selectionAnchorSet, isFalse);
+      expect(controller.selectionAnchor, isNull);
+      expect(controller.primarySelection, Selection.collapsed(const Position(1, 1)));
+      final MonacoEditorChange change = changes.lastWhere(
+        (MonacoEditorChange c) => c.model,
+      );
+      expect(change.content, isTrue);
+      expect(change.selection, isTrue);
+      expect(change.decorations, isTrue);
+    });
+
+    test('removes the old anchor decoration from the replaced model', () {
+      final Document old = Document.create('abc\ndef');
+      addTearDown(old.dispose);
+      final MonacoEditorController controller = MonacoEditorController(
+        model: old,
+      );
+      addTearDown(controller.dispose);
+      controller.setSelections(<Selection>[
+        Selection.collapsed(const Position(1, 2)),
+      ]);
+      controller.setSelectionAnchor();
+      expect(_anchorDecorations(controller), hasLength(1));
+      final Document next = Document.create('x');
+      addTearDown(next.dispose);
+      controller.setModel(next);
+      final List<IntervalNode> oldNodes = old
+          .getDecorationsInRange(old.getFullModelRange())
+          .whereType<IntervalNode>()
+          .where(
+            (IntervalNode node) => node.options.className == 'selection-anchor',
+          )
+          .toList();
+      expect(oldNodes, isEmpty);
+    });
+
+    test('the new model is caller-owned and its content listener is live', () {
+      final MonacoEditorController controller = _controller(text: 'abc');
+      final Document next = Document.create('x\ny');
+      controller.setModel(next);
+      // The external model is still usable after the controller is disposed.
+      controller.value = 'x\ny\nz';
+      expect(next.getValue(), 'x\ny\nz');
+      expect(controller.model.getLineCount(), 3);
+      controller.dispose();
+      expect(next.getValue(), 'x\ny\nz');
+      next.dispose();
+    });
+
+    test('switching to the same model is a no-op; languageId updates', () {
+      final MonacoEditorController controller = _controller(text: 'abc');
+      addTearDown(controller.dispose);
+      final Document current = controller.model;
+      final List<MonacoEditorChange> changes = <MonacoEditorChange>[];
+      controller.addListener(changes.add);
+      controller.setModel(current);
+      expect(changes, isEmpty);
+
+      final Document next = Document.create('dart');
+      addTearDown(next.dispose);
+      controller.setModel(next, languageId: 'dart');
+      expect(controller.languageId, 'dart');
+      expect(
+        changes.any((MonacoEditorChange c) => c.model && c.language),
+        isTrue,
+      );
+    });
+  });
 }

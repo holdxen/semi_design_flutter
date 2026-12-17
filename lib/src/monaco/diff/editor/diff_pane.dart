@@ -464,6 +464,7 @@ class _DiffPaneState extends State<DiffPane> {
           expanded: persistent,
           label: semanticLabel,
           excludeSemantics: true,
+          onTap: activate,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onDoubleTap: activate,
@@ -479,6 +480,7 @@ class _DiffPaneState extends State<DiffPane> {
         button: true,
         label: semanticLabel,
         excludeSemantics: true,
+        onTap: activate,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onDoubleTap: activate,
