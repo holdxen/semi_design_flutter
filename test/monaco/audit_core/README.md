@@ -66,7 +66,7 @@
 - NEEDS_HARNESS：browser/DOM 33 个 + `fixtures.test.ts` 1 个（需 Flutter widget/fs harness）。
 - N_A：114 快照 + 5 GPU + 22 helper + 1 README。
 - 映射到 feature/core 条目：**0 / 485**（全部只有 MON-CORE-21 机械持有）。
-- 已有 Dart 对照测试的文件：23 个；其中 235 个差分语料经 `test/monaco/diff/upstream_diff_fixtures_test.dart`（MON-CORE-10）事实上消费但 manifest 未链接。
+- 已有 Dart 对照测试的文件：23 个（11 个来自 Dart 测试注释里的显式上游 test 引用，其余 12 个仅按文件名匹配，置信度较低）；其中 235 个差分语料经 `test/monaco/diff/upstream_diff_fixtures_test.dart`（MON-CORE-10）事实上消费但 manifest 未链接。
 - 归属缺口：140 个测试文件的 impl 目录（common/core、common/modes、common/viewLayout、browser/gpu、browser/viewModel 等）**没有任何 manifest 条目索引其实现文件**。
 
 ### 目录聚合（28 类，统计自 JSON）
@@ -118,7 +118,7 @@
 见 `AUDIT_CORE_SUMMARY.json` 的 `recommended_manifest_text`。要点：
 
 - MON-CORE-19 → `status: PARTIAL`，补 `MON-CORE-19-D2/D3`，`open_issues` 改为 structuralDiff/peekView/editorState/zoneWidget 四项，evidence 指向本目录 JSON。
-- MON-CORE-21 → **保持 UNVERIFIED**，`differences` 更新为「485 文件已分类 + 23 个已有对照 + 0 个映射」，`open_issues` 收窄为「72 common 直译 / 33 browser harness / N_A 确认 / file_index 修正」，evidence 指向本目录 JSON。
+- MON-CORE-21 → **保持 UNVERIFIED**，`differences` 更新为「485 文件已分类 + 23 个已有对照（11 显式引用 + 12 同名匹配）+ 0 个映射」，`open_issues` 收窄为「72 common 直译 / 33 browser harness / N_A 确认 / file_index 修正」，evidence 指向本目录 JSON。
 - 注意：两条都**不满足 VERIFIED**；不要把 MON-CORE-21 升级为 PARTIAL（它没有产品行为，分类完成不等于行为验证）。
 
 ## 复现

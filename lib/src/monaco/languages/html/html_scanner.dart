@@ -116,9 +116,10 @@ const int _tab = 9; // \t
 
 final RegExp _elementNamePattern = RegExp(r'^[_:\w][_:\w-.\d]*');
 final RegExp _attributeNamePattern =
-    RegExp(r'^[^\s"'"></=\x00-\x0F\x7F\x80-\x9F]*');
+    RegExp("^[^\\s\"'><=/\\x00-\\x0F\\x7F\\x80-\\x9F]*");
 final RegExp _doctypePattern = RegExp(r'^!doctype', caseSensitive: false);
-final RegExp _unquotedAttributeValuePattern = RegExp(r'^[^\s"'`=<>]+');
+final RegExp _unquotedAttributeValuePattern =
+    RegExp("^[^\\s\"'`=<>]+");
 final RegExp _scriptContentPattern = RegExp(
   r'<!--|-->|<\/?script\s*\/?>?',
   caseSensitive: false,

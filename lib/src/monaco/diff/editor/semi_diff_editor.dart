@@ -1,4 +1,25 @@
-// A read-only, side-by-side diff editor.
+// The port's single diff editor widget (`DiffEditorWidget`).
+//
+// Editability is an option on the one widget, as upstream models it: upstream's
+// `DiffEditorWidget` composes two `CodeEditorWidget`s and applies
+// `originalEditable` / `readOnly` to them through `DiffEditorEditors`
+// (`components/diffEditorEditors.ts`: original `readOnly = !originalEditable`,
+// modified keeps the editor `readOnly`). The port keeps the same single-widget
+// model but splits the responsibilities the same way upstream splits them:
+//
+//   * the two editable panes are `MonacoEditorController`s owned by
+//     `MonacoDiffEditor` (`lib/src/monaco/standalone/monaco.dart`), which applies
+//     the upstream `DiffEditorEditors` projection (including the `readOnly` /
+//     `originalEditable` gating and the resulting
+//     `diffEditorOriginalWritable` / `diffEditorModifiedWritable` context keys);
+//   * this widget is the aligned row renderer (two `DiffPane`s over
+//     `MonacoEditorView`) and therefore renders no text input of its own.
+//
+// Remaining gap: typing *inside* this widget's panes. Upstream's inner editors
+// own the text input; the port's panes are read-only projections of the model,
+// so an in-widget editable diff needs the inner-editor surface (view zones for
+// the alignment spacers) rather than another diff widget. Recorded in the
+// manifest as the editable-diff gap; do not reintroduce `EditableDiffEditor`.
 //
 // Layout:
 //
@@ -617,9 +638,11 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     if (!mounted || !widget.hideUnchangedRegions) return;
     final List<LineRange> ranges =
         state?.collapsedLineRanges ?? const <LineRange>[];
+    // 1:1: `restoreSerializedState` returns early without `regions`, and applies
+    // only the serialized ranges — every region that does not intersect one of
+    // them keeps its current hidden range (an empty list is therefore a no-op).
+    if (ranges.isEmpty) return;
     setState(() {
-      _expanded.clear();
-      _revealed.clear();
       for (final bool unified in <bool>[false, true]) {
         for (final DiffHiddenRun hidden in _model.hiddenRuns(
           contextLineCount: widget.contextLineCount,
@@ -663,6 +686,10 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       _expanded.add(hidden.run.id);
       _revealed.remove(hidden.run.id);
     } else {
+      // The run is expanded in the widget's default state; a partial hidden
+      // window has to leave that set again (upstream's region list drops a
+      // fully revealed region, this port keeps it in `_expanded`).
+      _expanded.remove(hidden.run.id);
       _revealed[hidden.run.id] = DiffCollapseReveal(top: top, bottom: bottom);
     }
   }

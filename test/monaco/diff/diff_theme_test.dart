@@ -25,6 +25,7 @@ void main() {
         'diffEditor.border': 0xFF998877,
         'diffEditor.unchangedRegionBackground': 0xFF202122,
         'diffEditor.unchangedRegionForeground': 0xFFADBEEF,
+        'diffEditor.unchangedRegionShadow': 0x66010203,
         'diffEditorGutter.insertedLineBackground': 0x33456789,
         'diffEditorGutter.removedLineBackground': 0x33432109,
         'diffEditorOverview.insertedForeground': 0xFF123456,
@@ -41,6 +42,7 @@ void main() {
     expect(resolved.border, const Color(0xFF998877));
     expect(resolved.unchangedRegionBackground, const Color(0xFF202122));
     expect(resolved.unchangedRegionForeground, const Color(0xFFADBEEF));
+    expect(resolved.unchangedRegionShadow, const Color(0x66010203));
     expect(resolved.gutterInserted, const Color(0x33456789));
     expect(resolved.gutterRemoved, const Color(0x33432109));
     expect(resolved.overviewInserted, const Color(0xFF123456));
@@ -71,12 +73,19 @@ void main() {
     expect(SemiDiffTheme.light.overviewRemoved, const Color(0x66FF0000));
     expect(SemiDiffTheme.dark.overviewInserted, const Color(0x669CCC2C));
     expect(SemiDiffTheme.dark.overviewRemoved, const Color(0x66FF0000));
+
+    // `registrations.contribution.ts` `diffEditorUnchangedRegionShadow`:
+    // `{ dark: '#000000', light: '#737373BF', hcDark: '#000000',
+    //   hcLight: '#737373BF' }`.
+    expect(SemiDiffTheme.light.unchangedRegionShadow, const Color(0xBF737373));
+    expect(SemiDiffTheme.dark.unchangedRegionShadow, const Color(0xFF000000));
   });
 
   test('a theme without diff keys falls back to the light/dark defaults', () {
     final SemiDiffTheme light = SemiDiffTheme.of(_theme(const <String, int>{}));
     expect(light.unchangedRegionForeground, const Color(0xFF616161));
     expect(light.unchangedRegionBackground, const Color(0xFFF3F3F3));
+    expect(light.unchangedRegionShadow, const Color(0xBF737373));
     expect(light.overviewInserted, const Color(0x809CCC2C));
     expect(light.overviewRemoved, const Color(0x66FF0000));
 
@@ -85,6 +94,7 @@ void main() {
     );
     expect(dark.unchangedRegionForeground, const Color(0xFFCCCCCC));
     expect(dark.unchangedRegionBackground, const Color(0xFF252526));
+    expect(dark.unchangedRegionShadow, const Color(0xFF000000));
     expect(dark.overviewInserted, const Color(0x669CCC2C));
     expect(dark.overviewRemoved, const Color(0x66FF0000));
   });
@@ -130,10 +140,12 @@ void main() {
     final SemiDiffTheme hcBlack = SemiDiffTheme.of(SemiCodeTheme.hcBlack);
     expect(hcBlack.border, const Color(0xFF6FC3DF));
     expect(hcBlack.unchangedRegionForeground, const Color(0xFFFFFFFF));
+    expect(hcBlack.unchangedRegionShadow, const Color(0xFF000000));
 
     final SemiDiffTheme hcLight = SemiDiffTheme.of(SemiCodeTheme.hcLight);
     expect(hcLight.border, const Color(0xFF0F4A85));
     expect(hcLight.unchangedRegionForeground, const Color(0xFF292929));
+    expect(hcLight.unchangedRegionShadow, const Color(0xBF737373));
   });
 
   test('HC text borders are registered only by high-contrast themes', () {

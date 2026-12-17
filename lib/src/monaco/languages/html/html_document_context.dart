@@ -14,17 +14,17 @@
 //     the document's own scheme); non-hierarchical bases (e.g. a `<base
 //     href="command:...">`) resolve to `undefined`.
 //
-// Documented differences from upstream (vscode-uri vs Dart `Uri`):
-//   * upstream `Utils.resolvePath` drops a trailing slash of a `<base
-//     href="sub/">` resolution (so a later relative link resolves against the
-//     *parent* directory, captured as `links[base_tag].withContext`);
-//     [HtmlWorkspaceDocumentContext] keeps it (RFC 3986 behavior), so
-//     `sub/`-based targets differ — recorded in the reference and asserted
-//     explicitly by the link tests;
-//   * Dart `Uri` percent-encodes non-ASCII path segments in `toString()`;
-//     [HtmlWorkspaceDocumentContext] rebuilds the string from
-//     `Uri.pathSegments`/`Uri.path` so e.g. `😀.html` stays unencoded like
-//     upstream `toString(skipEncoding: true)`.
+// Fidelity notes (all captured in the reference `links[].withContext`):
+//   * `Utils.resolvePath` is ported with node-`path`-posix semantics: `.`/`..`
+//     segments are resolved, repeated separators collapse and **trailing
+//     separators are removed** — so a `<base href="sub/">` resolves to
+//     `file:///project/sub` and a following relative link resolves against
+//     `/project` (upstream behavior, reproduced here);
+//   * `Utils.dirname` keeps a base that already ends with `/` as-is
+//     (`https://example.com/dir/` stays a directory);
+//   * the URI string is built like `toString(skipEncoding: true)`: components
+//     are percent-decoded and only `#`/`?` are re-encoded, so non-ASCII paths
+//     (`😀.html`) and `a.html?v=1#top` keep upstream's exact targets.
 //
 // Pure Dart: `dart:core` `Uri` only; no Flutter, no controller, no `Document`.
 
@@ -80,54 +80,68 @@ class HtmlWorkspaceDocumentContext implements HtmlDocumentContext {
         baseScheme != documentScheme) {
       return null;
     }
-    final String basePath = parsedBase.path;
-    final String baseDir = basePath.endsWith('/')
-        ? basePath
-        : _dirname(basePath);
-    final Uri baseDirUri = parsedBase.replace(path: baseDir);
-    final Uri resolved = baseDirUri.resolve(reference);
-    return _skipEncodingString(resolved);
-  }
-
-  /// `vscode-uri` `Utils.dirname`: the path up to the last `/` (or `null`
-  /// behaviour replaced by an empty string).
-  static String _dirname(String path) {
-    final int index = path.lastIndexOf('/');
-    if (index < 0) return path;
-    return path.substring(0, index + 1);
-  }
-
-  /// Rebuilds the URI string the way `toString(skipEncoding: true)` does for
-  /// hierarchical file/http URIs: no percent-encoding of non-ASCII and only
-  /// `#`/`?` escaped in path/query components.
-  static String _skipEncodingString(Uri uri) {
+    final String basePath = _decodePath(parsedBase.path);
+    // Upstream: `baseUri.path.endsWith('/') ? baseUri : Utils.dirname(baseUri)`.
+    final String baseDir = basePath.endsWith('/') ? basePath : _dirname(basePath);
+    final String resolvedPath = _posixResolve(baseDir, reference);
     final StringBuffer buffer = StringBuffer();
-    if (uri.scheme.isNotEmpty) {
-      buffer
-        ..write(uri.scheme)
-        ..write(':');
-    }
-    if (uri.hasAuthority) {
+    buffer
+      ..write(parsedBase.scheme)
+      ..write(':');
+    if (parsedBase.hasAuthority) {
       buffer
         ..write('//')
-        ..write(uri.authority.toLowerCase());
-    } else if (uri.scheme == 'file') {
+        ..write(parsedBase.authority.toLowerCase());
+    } else {
       buffer.write('//');
     }
-    if (uri.path.isNotEmpty) {
-      buffer.write(_encodeMinimal(uri.path));
-    }
-    if (uri.hasQuery) {
-      buffer
-        ..write('?')
-        ..write(_encodeMinimal(uri.query));
-    }
-    if (uri.hasFragment) {
-      buffer
-        ..write('#')
-        ..write(uri.fragment);
-    }
+    buffer.write(_encodeMinimal(resolvedPath));
     return buffer.toString();
+  }
+
+  /// `vscode-uri` `Utils.dirname` (posix `path.dirname`): the parent directory
+  /// path, `'/'` for a top-level segment, unchanged for `/`.
+  static String _dirname(String path) {
+    if (path.isEmpty || path == '/') return path;
+    final String trimmed =
+        path.length > 1 && path.endsWith('/')
+        ? path.substring(0, path.length - 1)
+        : path;
+    final int index = trimmed.lastIndexOf('/');
+    if (index < 0) return '.';
+    if (index == 0) return '/';
+    return trimmed.substring(0, index);
+  }
+
+  /// `vscode-uri` `Utils.resolvePath` (node posix `path.resolve`): joins
+  /// [reference] onto the absolute [baseDir], resolves `.`/`..` segments,
+  /// collapses repeated separators and removes trailing separators.
+  static String _posixResolve(String baseDir, String reference) {
+    final String base = baseDir.isEmpty
+        ? '/'
+        : (baseDir.startsWith('/') ? baseDir : '/$baseDir');
+    final String combined = reference.startsWith('/')
+        ? reference
+        : (base.endsWith('/') ? '$base$reference' : '$base/$reference');
+    final List<String> segments = <String>[];
+    for (final String segment in combined.split('/')) {
+      if (segment.isEmpty || segment == '.') continue;
+      if (segment == '..') {
+        if (segments.isNotEmpty) segments.removeLast();
+        continue;
+      }
+      segments.add(segment);
+    }
+    return '/${segments.join('/')}';
+  }
+
+  static String _decodePath(String path) {
+    if (!path.contains('%')) return path;
+    try {
+      return Uri.decodeComponent(path);
+    } catch (_) {
+      return path;
+    }
   }
 
   static String _encodeMinimal(String value) {

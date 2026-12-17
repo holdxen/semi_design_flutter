@@ -649,6 +649,7 @@ void main() {
         gutterRemoved: Color(0x11000007),
         unchangedRegionBackground: Color(0xFF010203),
         unchangedRegionForeground: Color(0xFF040506),
+        unchangedRegionShadow: Color(0xFF040506),
         overviewInserted: Color(0xFF070809),
         overviewRemoved: Color(0xFF0A0B0C),
         border: Color(0xFF0D0E0F),

@@ -299,7 +299,7 @@ class HtmlParser {
             current.attributes = nodeAttributes;
           }
           // Valueless attributes such as `checked`.
-          nodeAttributes[pendingAttribute!] = null;
+          nodeAttributes[pendingAttribute] = null;
         }
         case HtmlTokenType.attributeValue: {
           final String value = scanner.getTokenText();

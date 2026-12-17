@@ -128,10 +128,11 @@ void main() {
       await tester.pump();
       final Size original = tester.getSize(find.byType(DiffPane).at(0));
       final Size modified = tester.getSize(find.byType(DiffPane).at(1));
-      // Content width 1200 - 12 px overview ruler = 1188; half is 594, and the
-      // 6 px sash sits between the panes.
-      expect(original.width, closeTo(594, 1));
-      expect(modified.width, closeTo(588, 1));
+      // Content width 1200 - 30 px overview ruler
+      // (`OverviewRulerFeature.ENTIRE_DIFF_OVERVIEW_WIDTH` = 2 * 15) = 1170;
+      // half is 585, and the 6 px sash sits between the panes.
+      expect(original.width, closeTo(585, 1));
+      expect(modified.width, closeTo(579, 1));
     });
 
     testWidgets('splitViewDefaultRatio drives the initial split', (
@@ -142,8 +143,8 @@ void main() {
       await tester.pumpWidget(editor(ratio: 0.3));
       await tester.pump();
       final Size original = tester.getSize(find.byType(DiffPane).at(0));
-      // `SashLayout._computeSashLeft`: 0.3 * 1188 = 356.4 -> 356.
-      expect(original.width, closeTo(356, 1));
+      // `SashLayout._computeSashLeft`: 0.3 * 1170 = 351.
+      expect(original.width, closeTo(351, 1));
       final Size modified = tester.getSize(find.byType(DiffPane).at(1));
       expect(modified.width, greaterThan(original.width * 2));
     });

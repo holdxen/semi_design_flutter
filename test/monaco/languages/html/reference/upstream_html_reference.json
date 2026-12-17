@@ -5840,6 +5840,162 @@
           "stateAfter": "WithinContent"
         }
       ]
+    },
+    {
+      "name": "end_tag_name_expected",
+      "text": "</->",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "EndTagOpen",
+          "offset": 0,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "Unknown",
+          "offset": 2,
+          "length": 1,
+          "text": "-",
+          "error": "End tag name expected.",
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 3,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "end_tag_name_expected_pseudo",
+      "text": "</->",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "EndTagOpen",
+          "offset": 0,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "Unknown",
+          "offset": 2,
+          "length": 1,
+          "text": "-",
+          "error": "End tag name expected.",
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 3,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "closing_bracket_expected",
+      "text": "</div x>",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "EndTagOpen",
+          "offset": 0,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 2,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 5,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "Unknown",
+          "offset": 6,
+          "length": 1,
+          "text": "x",
+          "error": "Closing bracket expected.",
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "Content",
+          "offset": 7,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "closing_bracket_expected_pseudo",
+      "text": "</div x>",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "EndTagOpen",
+          "offset": 0,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 2,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 5,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "Unknown",
+          "offset": 6,
+          "length": 1,
+          "text": "x",
+          "error": "Closing bracket expected.",
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "Content",
+          "offset": 7,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
     }
   ],
   "parser": [

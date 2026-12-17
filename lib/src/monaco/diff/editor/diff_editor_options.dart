@@ -123,6 +123,26 @@ class DiffExperimentalOptions {
   final bool showEmptyDecorations;
 
   /// `diffEditor.experimental.useTrueInlineView` (default `false`).
+  ///
+  /// Upstream consumes it through `DiffEditorOptions.trueInlineDiffRenderingEnabled`
+  /// and `useTrueInlineDiffRendering = !renderSideBySide && trueInlineDiffRenderingEnabled`
+  /// (`diffEditorOptions.ts`), then:
+  ///
+  ///   * `components/diffEditorDecorations.ts` emits a `deleted-text`
+  ///     decoration with `before: { content: deletedText, inlineClassName:
+  ///     'inline-deleted-text' }` on the modified range instead of a separate
+  ///     deleted view zone;
+  ///   * `components/diffEditorViewZones/diffEditorViewZones.ts` skips the
+  ///     ordinary inline delete view zone for a mapping that
+  ///     `allowsTrueInlineDiffRendering` (a single-line-range replacement);
+  ///   * `diffEditorOptions.ts` `isSimpleDiff` additionally accepts such
+  ///     mappings, which feeds compact mode.
+  ///
+  /// The port is **not wired**: its decoration primitives (`EditorDecoration`)
+  /// have no `before`/`after` inline content, so the deleted text cannot be
+  /// painted inside the modified line; the inline view still renders the deleted
+  /// rows above the inserted ones (`SemiDiffEditor.renderUnified`). Recorded as
+  /// the remaining `useTrueInlineView` gap.
   final bool useTrueInlineView;
 
   DiffExperimentalOptions copyWith({

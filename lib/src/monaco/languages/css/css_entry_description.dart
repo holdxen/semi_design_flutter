@@ -57,7 +57,7 @@ String? cssBrowserLabel(List<String> browsers) {
 String cssTextToMarkedString(String text) {
   final String escaped = text.replaceAllMapped(
     RegExp(r'[\\`*_{}\[\]()#+\-.!]'),
-    (RegExpMatch match) => '\\${match.group(0)}',
+    (Match match) => '\\${match.group(0)}',
   );
   return escaped.replaceAll('<', '&lt;').replaceAll('>', '&gt;');
 }

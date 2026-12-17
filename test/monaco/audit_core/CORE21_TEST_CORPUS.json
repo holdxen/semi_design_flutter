@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-17T09:24:39.766613+00:00",
+  "generated_at": "2026-12-17T09:26:25.182153+00:00",
   "audit_id": "MON-CORE-21",
   "manifest_name": "Upstream editor test corpus not mapped to a feature",
   "manifest_status_at_audit": "UNVERIFIED",
@@ -41,6 +41,8 @@
     "test_case_count_total": 1815,
     "suite_count_total": 216,
     "files_with_dart_counterpart": 23,
+    "files_with_explicit_upstream_ref_counterpart": 11,
+    "files_with_basename_only_counterpart": 12,
     "files_with_indexed_impl_dir": 345,
     "files_with_unindexed_impl_dir": 140
   },
@@ -586,7 +588,8 @@
       "impl_dir": "src/vs/editor/common/commands",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/commands/sideEditing.test.ts",
@@ -614,7 +617,8 @@
       "impl_dir": "src/vs/editor/common/commands",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/commands/trimTrailingWhitespaceCommand.test.ts",
@@ -629,7 +633,8 @@
       "impl_dir": "src/vs/editor/common/commands",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/config/editorConfiguration.test.ts",
@@ -648,7 +653,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-11"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/config/editorLayoutProvider.test.ts",
@@ -665,7 +671,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-11"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/config/fontMeasurements.test.ts",
@@ -682,7 +689,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-11"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/config/testConfiguration.ts",
@@ -697,7 +705,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-11"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/controller/clipboardUtils.test.ts",
@@ -714,7 +723,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-12"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/controller/columnSelectionPaste.test.ts",
@@ -732,7 +742,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-12"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/controller/cursor.integrationTest.ts",
@@ -749,7 +760,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-12"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/controller/cursor.test.ts",
@@ -774,7 +786,8 @@
         "test/monaco/controller/cursor_undo_test.dart",
         "test/monaco/editor_view/cursor_movement_test.dart",
         "test/monaco/editor_view/cursor_undo_scroll_test.dart"
-      ]
+      ],
+      "dart_counterpart_source": "basename_only"
     },
     {
       "path": "src/vs/editor/test/browser/controller/cursorMoveCommand.test.ts",
@@ -793,7 +806,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-12"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/controller/imeRecordedTypes.ts",
@@ -808,7 +822,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-12"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/controller/nativeEditContextUtils.test.ts",
@@ -825,7 +840,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-12"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/controller/textAreaInput.test.ts",
@@ -842,7 +858,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-12"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/controller/textAreaState.test.ts",
@@ -860,7 +877,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-12"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/diff/testDiffProviderFactoryService.ts",
@@ -877,7 +895,8 @@
         "MON-CORE-15",
         "MON-F-13"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/editorMarkdownSanitizer.test.ts",
@@ -902,7 +921,8 @@
         "MON-F-06",
         "MON-F-13"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/editorTestServices.ts",
@@ -925,7 +945,8 @@
         "MON-F-06",
         "MON-F-13"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/gpu/atlas/testUtil.ts",
@@ -938,7 +959,8 @@
       "impl_dir": "src/vs/editor/browser/gpu",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/gpu/atlas/textureAtlas.test.ts",
@@ -953,7 +975,8 @@
       "impl_dir": "src/vs/editor/browser/gpu",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/gpu/atlas/textureAtlasAllocator.test.ts",
@@ -971,7 +994,8 @@
       "impl_dir": "src/vs/editor/browser/gpu",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/gpu/bufferDirtyTracker.test.ts",
@@ -986,7 +1010,8 @@
       "impl_dir": "src/vs/editor/browser/gpu",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/gpu/decorationCssRulerExtractor.test.ts",
@@ -1001,7 +1026,8 @@
       "impl_dir": "src/vs/editor/browser/gpu",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/gpu/objectCollectionBuffer.test.ts",
@@ -1016,7 +1042,8 @@
       "impl_dir": "src/vs/editor/browser/gpu",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/services/decorationRenderOptions.test.ts",
@@ -1033,7 +1060,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-02"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/services/openerService.test.ts",
@@ -1050,7 +1078,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-02"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/testCodeEditor.ts",
@@ -1073,7 +1102,8 @@
         "MON-F-06",
         "MON-F-13"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/testCommand.ts",
@@ -1096,7 +1126,8 @@
         "MON-F-06",
         "MON-F-13"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/view/domLineBreaksComputer.test.ts",
@@ -1114,7 +1145,8 @@
         "MON-CORE-08",
         "MON-CORE-11"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/view/minimapCharRenderer.test.ts",
@@ -1132,7 +1164,8 @@
         "MON-CORE-08",
         "MON-CORE-11"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/view/minimapDirtyRows.test.ts",
@@ -1150,7 +1183,8 @@
         "MON-CORE-08",
         "MON-CORE-11"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/view/minimapLayout.test.ts",
@@ -1168,7 +1202,8 @@
         "MON-CORE-08",
         "MON-CORE-11"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/view/viewController.test.ts",
@@ -1187,7 +1222,8 @@
         "MON-CORE-08",
         "MON-CORE-11"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/view/viewLayer.test.ts",
@@ -1208,7 +1244,8 @@
         "MON-CORE-08",
         "MON-CORE-11"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/view/whitespace.test.ts",
@@ -1226,7 +1263,8 @@
         "MON-CORE-08",
         "MON-CORE-11"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/view/wordWrapIndicator.test.ts",
@@ -1244,7 +1282,8 @@
         "MON-CORE-08",
         "MON-CORE-11"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/viewModel/modelLineProjection.test.ts",
@@ -1262,7 +1301,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-11"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/viewModel/testViewModel.ts",
@@ -1277,7 +1317,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-11"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/viewModel/viewModelDecorations.test.ts",
@@ -1294,7 +1335,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-11"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/viewModel/viewModelImpl.test.ts",
@@ -1312,7 +1354,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-11"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/widget/codeEditorWidget.test.ts",
@@ -1335,7 +1378,8 @@
       ],
       "dart_counterparts": [
         "test/monaco/controller/toggle_tab_focus_mode_test.dart"
-      ]
+      ],
+      "dart_counterpart_source": "upstream_ref"
     },
     {
       "path": "src/vs/editor/test/browser/widget/compressedVirtualizedScrollLayout.test.ts",
@@ -1355,7 +1399,8 @@
         "MON-F-06",
         "MON-F-13"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/widget/diffEditorWidget.test.ts",
@@ -1379,7 +1424,8 @@
       ],
       "dart_counterparts": [
         "test/monaco/diff/editor/upstream_unchanged_region_test.dart"
-      ]
+      ],
+      "dart_counterpart_source": "upstream_ref"
     },
     {
       "path": "src/vs/editor/test/browser/widget/multiDiffEditorWidget.test.ts",
@@ -1399,7 +1445,8 @@
         "MON-F-06",
         "MON-F-13"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/widget/observableCodeEditor.test.ts",
@@ -1419,7 +1466,8 @@
         "MON-F-06",
         "MON-F-13"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/browser/widget/virtualizedItemManager.test.ts",
@@ -1439,7 +1487,8 @@
         "MON-F-06",
         "MON-F-13"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/controller/cursorAtomicMoveOperations.test.ts",
@@ -1454,7 +1503,8 @@
       "impl_dir": "src/vs/editor/common/cursor",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/core/characterClassifier.test.ts",
@@ -1469,7 +1519,8 @@
       "impl_dir": "src/vs/editor/common/core",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/core/cursorColumns.test.ts",
@@ -1484,7 +1535,8 @@
       "impl_dir": "src/vs/editor/common/core",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/core/lineRange.test.ts",
@@ -1500,7 +1552,8 @@
       "impl_dir": "src/vs/editor/common/core",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/core/lineTokens.test.ts",
@@ -1515,7 +1568,8 @@
       "impl_dir": "src/vs/editor/common/core",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/core/positionOffsetTransformer.test.ts",
@@ -1530,7 +1584,8 @@
       "impl_dir": "src/vs/editor/common/core",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/core/random.ts",
@@ -1543,7 +1598,8 @@
       "impl_dir": "src/vs/editor/common/core",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/core/range.test.ts",
@@ -1560,7 +1616,8 @@
       "candidate_manifest_entries": [],
       "dart_counterparts": [
         "test/monaco/textbuffer/position_range_test.dart"
-      ]
+      ],
+      "dart_counterpart_source": "basename_only"
     },
     {
       "path": "src/vs/editor/test/common/core/stringBuilder.test.ts",
@@ -1576,7 +1633,8 @@
       "impl_dir": "src/vs/editor/common/core",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/core/stringEdit.test.ts",
@@ -1597,7 +1655,8 @@
       "impl_dir": "src/vs/editor/common/core",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/core/testLineToken.ts",
@@ -1610,7 +1669,8 @@
       "impl_dir": "src/vs/editor/common/core",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/core/textEdit.test.ts",
@@ -1628,7 +1688,8 @@
       "impl_dir": "src/vs/editor/common/core",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/core/textLength.test.ts",
@@ -1643,7 +1704,8 @@
       "impl_dir": "src/vs/editor/common/core",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/diff/diffComputer.test.ts",
@@ -1662,7 +1724,8 @@
       ],
       "dart_counterparts": [
         "test/monaco/diff/upstream_diff_computer_test.dart"
-      ]
+      ],
+      "dart_counterpart_source": "upstream_ref"
     },
     {
       "path": "src/vs/editor/test/common/languages/defaultDocumentColorsComputer.test.ts",
@@ -1679,7 +1742,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-09"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/model/annotations.test.ts",
@@ -1697,7 +1761,8 @@
         "MON-CORE-03",
         "MON-CORE-04"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/model/bracketPairColorizer/beforeEditPositionMapper.test.ts",
@@ -1714,7 +1779,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-03"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/model/bracketPairColorizer/brackets.test.ts",
@@ -1731,7 +1797,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-03"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/model/bracketPairColorizer/combineTextEditInfos.test.ts",
@@ -1748,7 +1815,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-03"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/model/bracketPairColorizer/concat23Trees.test.ts",
@@ -1765,7 +1833,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-03"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/model/bracketPairColorizer/getBracketPairsInRange.test.ts",
@@ -1782,7 +1851,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-03"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/model/bracketPairColorizer/length.test.ts",
@@ -1799,7 +1869,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-03"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/model/bracketPairColorizer/smallImmutableSet.test.ts",
@@ -1816,7 +1887,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-03"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/model/bracketPairColorizer/tokenizer.test.ts",
@@ -1838,7 +1910,8 @@
         "test/monaco/languages/html_tokenizer_test.dart",
         "test/monaco/languages/json_tokenizer_test.dart",
         "test/monaco/languages/script_tokenizer_test.dart"
-      ]
+      ],
+      "dart_counterpart_source": "basename_only"
     },
     {
       "path": "src/vs/editor/test/common/model/editStack.test.ts",
@@ -1858,7 +1931,8 @@
       ],
       "dart_counterparts": [
         "test/monaco/textbuffer/edit_stack_test.dart"
-      ]
+      ],
+      "dart_counterpart_source": "basename_only"
     },
     {
       "path": "src/vs/editor/test/common/model/editableTextModel.test.ts",
@@ -1879,7 +1953,8 @@
         "MON-CORE-03",
         "MON-CORE-04"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/model/editableTextModelAuto.test.ts",
@@ -1897,7 +1972,8 @@
         "MON-CORE-03",
         "MON-CORE-04"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/model/editableTextModelTestUtils.ts",
@@ -1913,7 +1989,8 @@
         "MON-CORE-03",
         "MON-CORE-04"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/model/intervalTree.test.ts",
@@ -1936,7 +2013,8 @@
       ],
       "dart_counterparts": [
         "test/monaco/textbuffer/upstream_interval_tree_test.dart"
-      ]
+      ],
+      "dart_counterpart_source": "upstream_ref"
     },
     {
       "path": "src/vs/editor/test/common/model/linesTextBuffer/linesTextBuffer.test.ts",
@@ -1955,7 +2033,8 @@
         "MON-CORE-03",
         "MON-CORE-04"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/model/linesTextBuffer/linesTextBufferBuilder.test.ts",
@@ -1973,7 +2052,8 @@
         "MON-CORE-03",
         "MON-CORE-04"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/model/model.line.test.ts",
@@ -1992,7 +2072,8 @@
         "MON-CORE-03",
         "MON-CORE-04"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/model/model.modes.test.ts",
@@ -2011,7 +2092,8 @@
         "MON-CORE-03",
         "MON-CORE-04"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/model/model.test.ts",
@@ -2039,7 +2121,8 @@
         "test/monaco/standalone/model_service_upstream_test.dart",
         "test/monaco/textbuffer/folding_model_test.dart",
         "test/monaco/textbuffer/upstream_text_model_test.dart"
-      ]
+      ],
+      "dart_counterpart_source": "basename_only"
     },
     {
       "path": "src/vs/editor/test/common/model/modelDecorations.test.ts",
@@ -2074,7 +2157,8 @@
       "dart_counterparts": [
         "test/monaco/textbuffer/upstream_text_model_decorations_test.dart",
         "test/monaco/textbuffer/upstream_text_model_eol_options_test.dart"
-      ]
+      ],
+      "dart_counterpart_source": "upstream_ref"
     },
     {
       "path": "src/vs/editor/test/common/model/modelEditOperation.test.ts",
@@ -2092,7 +2176,8 @@
         "MON-CORE-03",
         "MON-CORE-04"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/model/modelInjectedText.test.ts",
@@ -2110,7 +2195,8 @@
         "MON-CORE-03",
         "MON-CORE-04"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/model/pieceTreeTextBuffer/pieceTreeTextBuffer.test.ts",
@@ -2140,7 +2226,8 @@
       ],
       "dart_counterparts": [
         "test/monaco/textbuffer/upstream_piece_tree_reference_test.dart"
-      ]
+      ],
+      "dart_counterpart_source": "upstream_ref"
     },
     {
       "path": "src/vs/editor/test/common/model/textChange.test.ts",
@@ -2161,7 +2248,8 @@
       ],
       "dart_counterparts": [
         "test/monaco/textbuffer/text_change_eol_test.dart"
-      ]
+      ],
+      "dart_counterpart_source": "basename_only"
     },
     {
       "path": "src/vs/editor/test/common/model/textModel.test.ts",
@@ -2185,7 +2273,8 @@
       "dart_counterparts": [
         "test/monaco/textbuffer/upstream_text_model_eol_options_test.dart",
         "test/monaco/textbuffer/upstream_text_model_test.dart"
-      ]
+      ],
+      "dart_counterpart_source": "upstream_ref"
     },
     {
       "path": "src/vs/editor/test/common/model/textModelSearch.test.ts",
@@ -2206,7 +2295,8 @@
       "dart_counterparts": [
         "test/monaco/textbuffer/upstream_text_model_eol_options_test.dart",
         "test/monaco/textbuffer/upstream_text_model_test.dart"
-      ]
+      ],
+      "dart_counterpart_source": "upstream_ref"
     },
     {
       "path": "src/vs/editor/test/common/model/textModelTokens.test.ts",
@@ -2224,7 +2314,8 @@
         "MON-CORE-03",
         "MON-CORE-04"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/model/textModelWithTokens.test.ts",
@@ -2246,7 +2337,8 @@
         "MON-CORE-03",
         "MON-CORE-04"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/model/tokenStore.test.ts",
@@ -2264,7 +2356,8 @@
         "MON-CORE-03",
         "MON-CORE-04"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/model/tokensStore.test.ts",
@@ -2282,7 +2375,8 @@
         "MON-CORE-03",
         "MON-CORE-04"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/modes/languageConfiguration.test.ts",
@@ -2301,7 +2395,8 @@
       ],
       "dart_counterparts": [
         "test/monaco/language/language_configuration_upstream_test.dart"
-      ]
+      ],
+      "dart_counterpart_source": "basename_only"
     },
     {
       "path": "src/vs/editor/test/common/modes/languageSelector.test.ts",
@@ -2318,7 +2413,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-09"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/modes/linkComputer.test.ts",
@@ -2335,7 +2431,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-09"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/modes/supports/autoClosingPairsRules.ts",
@@ -2350,7 +2447,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-09"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/modes/supports/bracketRules.ts",
@@ -2365,7 +2463,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-09"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/modes/supports/characterPair.test.ts",
@@ -2382,7 +2481,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-09"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/modes/supports/electricCharacter.test.ts",
@@ -2399,7 +2499,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-09"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/modes/supports/indentationRules.ts",
@@ -2414,7 +2515,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-09"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/modes/supports/onEnter.test.ts",
@@ -2431,7 +2533,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-09"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/modes/supports/onEnterRules.ts",
@@ -2446,7 +2549,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-09"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/modes/supports/richEditBrackets.test.ts",
@@ -2463,7 +2567,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-09"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/modes/supports/tokenization.test.ts",
@@ -2487,7 +2592,8 @@
         "test/monaco/behavior/tokenization_behavior_test.dart",
         "test/monaco/languages/tokenization_registry_test.dart",
         "test/monaco/textbuffer/text_model_tokenization_test.dart"
-      ]
+      ],
+      "dart_counterpart_source": "basename_only"
     },
     {
       "path": "src/vs/editor/test/common/modes/testLanguageConfigurationService.ts",
@@ -2502,7 +2608,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-09"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/modes/textToHtmlTokenizer.test.ts",
@@ -2519,7 +2626,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-09"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/modesTestUtils.ts",
@@ -2542,7 +2650,8 @@
         "MON-CORE-13",
         "MON-CORE-16"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/services/editorWebWorker.test.ts",
@@ -2561,7 +2670,8 @@
         "MON-CORE-03",
         "MON-CORE-16"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/services/findSectionHeaders.test.ts",
@@ -2581,7 +2691,8 @@
       ],
       "dart_counterparts": [
         "test/monaco/editor_view/section_headers_test.dart"
-      ]
+      ],
+      "dart_counterpart_source": "upstream_ref"
     },
     {
       "path": "src/vs/editor/test/common/services/languageService.test.ts",
@@ -2601,7 +2712,8 @@
       ],
       "dart_counterparts": [
         "test/monaco/languages/css/css_language_service_test.dart"
-      ]
+      ],
+      "dart_counterpart_source": "basename_only"
     },
     {
       "path": "src/vs/editor/test/common/services/languagesAssociations.test.ts",
@@ -2619,7 +2731,8 @@
         "MON-CORE-03",
         "MON-CORE-16"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/services/languagesRegistry.test.ts",
@@ -2637,7 +2750,8 @@
         "MON-CORE-03",
         "MON-CORE-16"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/services/markerDecorationsService.test.ts",
@@ -2655,7 +2769,8 @@
         "MON-CORE-03",
         "MON-CORE-16"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/services/modelService.test.ts",
@@ -2675,7 +2790,8 @@
       ],
       "dart_counterparts": [
         "test/monaco/standalone/model_service_upstream_test.dart"
-      ]
+      ],
+      "dart_counterpart_source": "basename_only"
     },
     {
       "path": "src/vs/editor/test/common/services/semanticTokensDto.test.ts",
@@ -2693,7 +2809,8 @@
         "MON-CORE-03",
         "MON-CORE-16"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/services/semanticTokensProviderStyling.test.ts",
@@ -2711,7 +2828,8 @@
         "MON-CORE-03",
         "MON-CORE-16"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/services/testEditorWorkerService.ts",
@@ -2727,7 +2845,8 @@
         "MON-CORE-03",
         "MON-CORE-16"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/services/testTextResourcePropertiesService.ts",
@@ -2743,7 +2862,8 @@
         "MON-CORE-03",
         "MON-CORE-16"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/services/testTreeSitterLibraryService.ts",
@@ -2759,7 +2879,8 @@
         "MON-CORE-03",
         "MON-CORE-16"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/services/textResourceConfigurationService.test.ts",
@@ -2777,7 +2898,8 @@
         "MON-CORE-03",
         "MON-CORE-16"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/services/unicodeTextModelHighlighter.test.ts",
@@ -2795,7 +2917,8 @@
         "MON-CORE-03",
         "MON-CORE-16"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/testTextModel.ts",
@@ -2822,7 +2945,8 @@
         "test/monaco/textbuffer/upstream_text_model_eol_options_test.dart",
         "test/monaco/textbuffer/upstream_text_model_remaining_test.dart",
         "test/monaco/textbuffer/upstream_text_model_test.dart"
-      ]
+      ],
+      "dart_counterpart_source": "upstream_ref"
     },
     {
       "path": "src/vs/editor/test/common/view/overviewZoneManager.test.ts",
@@ -2839,7 +2963,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-11"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-11485.0.html",
@@ -2852,7 +2977,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-11485.1.snap",
@@ -2865,7 +2991,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-116939.0.html",
@@ -2878,7 +3005,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-116939.1.snap",
@@ -2891,7 +3019,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-118759.0.html",
@@ -2904,7 +3033,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-118759.1.snap",
@@ -2917,7 +3047,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-119416.0.html",
@@ -2930,7 +3061,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-119416.1.snap",
@@ -2943,7 +3075,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-124038.0.html",
@@ -2956,7 +3089,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-124038.1.snap",
@@ -2969,7 +3103,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-136622.0.html",
@@ -2982,7 +3117,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-136622.1.snap",
@@ -2995,7 +3131,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-18616.0.html",
@@ -3008,7 +3145,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-18616.1.snap",
@@ -3021,7 +3159,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-19207.0.html",
@@ -3034,7 +3173,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-19207.1.snap",
@@ -3047,7 +3187,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-22352-1.0.html",
@@ -3060,7 +3201,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-22352-1.1.snap",
@@ -3073,7 +3215,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-22352-2.0.html",
@@ -3086,7 +3229,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-22352-2.1.snap",
@@ -3099,7 +3243,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-22832-1.0.html",
@@ -3112,7 +3257,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-22832-1.1.snap",
@@ -3125,7 +3271,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-22832-2.0.html",
@@ -3138,7 +3285,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-22832-2.1.snap",
@@ -3151,7 +3299,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-30133.0.html",
@@ -3164,7 +3313,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-30133.1.snap",
@@ -3177,7 +3327,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-32436.0.html",
@@ -3190,7 +3341,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-32436.1.snap",
@@ -3203,7 +3355,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-33525-1.0.html",
@@ -3216,7 +3369,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-33525-1.1.snap",
@@ -3229,7 +3383,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-33525-2.0.html",
@@ -3242,7 +3397,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-33525-2.1.snap",
@@ -3255,7 +3411,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-37208.0.html",
@@ -3268,7 +3425,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-37208.1.snap",
@@ -3281,7 +3439,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-37401.0.html",
@@ -3294,7 +3453,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-37401.1.snap",
@@ -3307,7 +3467,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-38123.0.html",
@@ -3320,7 +3481,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-38123.1.snap",
@@ -3333,7 +3495,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-38935.0.html",
@@ -3346,7 +3509,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-38935.1.snap",
@@ -3359,7 +3523,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-42700.0.html",
@@ -3372,7 +3537,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-42700.1.snap",
@@ -3385,7 +3551,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-91936.0.html",
@@ -3398,7 +3565,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_issue-91936.1.snap",
@@ -3411,7 +3579,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_simple.0.html",
@@ -3424,7 +3593,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_simple.1.snap",
@@ -3437,7 +3607,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_two-tokens.0.html",
@@ -3450,7 +3621,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_two-tokens.1.snap",
@@ -3463,7 +3635,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_unsorted-deco.0.html",
@@ -3476,7 +3649,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_unsorted-deco.1.snap",
@@ -3489,7 +3663,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-2-tabs.0.html",
@@ -3502,7 +3677,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-2-tabs.1.snap",
@@ -3515,7 +3691,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-4-leading.0.html",
@@ -3528,7 +3705,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-4-leading.1.snap",
@@ -3541,7 +3719,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-8-leading.0.html",
@@ -3554,7 +3733,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-8-leading.1.snap",
@@ -3567,7 +3747,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-all-middle.0.html",
@@ -3580,7 +3761,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-all-middle.1.snap",
@@ -3593,7 +3775,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-faux-indent.0.html",
@@ -3606,7 +3789,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-faux-indent.1.snap",
@@ -3619,7 +3803,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-middle.0.html",
@@ -3632,7 +3817,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-middle.1.snap",
@@ -3645,7 +3831,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-mixed.0.html",
@@ -3658,7 +3845,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-mixed.1.snap",
@@ -3671,7 +3859,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-monospace.0.html",
@@ -3684,7 +3873,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-monospace.1.snap",
@@ -3697,7 +3887,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-sel-adjacent.0.html",
@@ -3710,7 +3901,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-sel-adjacent.1.snap",
@@ -3723,7 +3915,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-sel-multiple.0.html",
@@ -3736,7 +3929,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-sel-multiple.1.snap",
@@ -3749,7 +3943,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-sel-none.0.html",
@@ -3762,7 +3957,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-sel-none.1.snap",
@@ -3775,7 +3971,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-sel-partial.0.html",
@@ -3788,7 +3985,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-sel-partial.1.snap",
@@ -3801,7 +3999,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-sel-unsorted.0.html",
@@ -3814,7 +4013,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-sel-unsorted.1.snap",
@@ -3827,7 +4027,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-sel-whole.0.html",
@@ -3840,7 +4041,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-sel-whole.1.snap",
@@ -3853,7 +4055,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-trail-8-8.0.html",
@@ -3866,7 +4069,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-trail-8-8.1.snap",
@@ -3879,7 +4083,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-trail-no-trail.0.html",
@@ -3892,7 +4097,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-trail-no-trail.1.snap",
@@ -3905,7 +4111,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-trail-only.0.html",
@@ -3918,7 +4125,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-trail-only.1.snap",
@@ -3931,7 +4139,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-trail-with-trail.0.html",
@@ -3944,7 +4153,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine2_ws-trail-with-trail.1.snap",
@@ -3957,7 +4167,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine_issue-137036.0.html",
@@ -3970,7 +4181,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine_issue-137036.1.snap",
@@ -3983,7 +4195,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine_issue-19673.0.html",
@@ -3996,7 +4209,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine_issue-19673.1.snap",
@@ -4009,7 +4223,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine_issue-20624.0.html",
@@ -4022,7 +4237,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine_issue-2255-1.0.html",
@@ -4035,7 +4251,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine_issue-2255-1.1.snap",
@@ -4048,7 +4265,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine_issue-2255-2.0.html",
@@ -4061,7 +4279,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine_issue-2255-2.1.snap",
@@ -4074,7 +4293,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine_issue-260239.0.html",
@@ -4087,7 +4307,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine_issue-260239.1.snap",
@@ -4100,7 +4321,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine_issue-274604.0.html",
@@ -4113,7 +4335,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine_issue-274604.1.snap",
@@ -4126,7 +4349,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine_issue-277693.0.html",
@@ -4139,7 +4363,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine_issue-277693.1.snap",
@@ -4152,7 +4377,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine_issue-6885-rtl.0.html",
@@ -4165,7 +4391,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine_issue-91178.0.html",
@@ -4178,7 +4405,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine_issue-91178.1.snap",
@@ -4191,7 +4419,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine_issue-95685.0.html",
@@ -4204,7 +4433,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine_issue-95685.1.snap",
@@ -4217,7 +4447,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine_issue-99589.0.html",
@@ -4230,7 +4461,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine_issue-99589.1.snap",
@@ -4243,7 +4475,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine_monaco-280.0.html",
@@ -4256,7 +4489,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine_monaco-280.1.snap",
@@ -4269,7 +4503,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine_overflow.0.html",
@@ -4282,7 +4517,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine_overflow.1.snap",
@@ -4295,7 +4531,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine_typical.0.html",
@@ -4308,7 +4545,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/__snapshots__/renderViewLine_typical.1.snap",
@@ -4321,7 +4559,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/lineDecorations.test.ts",
@@ -4336,7 +4575,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/lineHeights.test.ts",
@@ -4354,7 +4594,8 @@
       "candidate_manifest_entries": [],
       "dart_counterparts": [
         "test/monaco/editor_view/line_heights_test.dart"
-      ]
+      ],
+      "dart_counterpart_source": "basename_only"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/linesLayout.test.ts",
@@ -4369,7 +4610,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewLayout/viewLineRenderer.test.ts",
@@ -4386,7 +4628,8 @@
       "impl_dir": "src/vs/editor/common/viewLayout",
       "impl_dir_manifest_indexed_files": 0,
       "candidate_manifest_entries": [],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewModel/glyphLanesModel.test.ts",
@@ -4403,7 +4646,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-11"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewModel/inlineDecorations.test.ts",
@@ -4421,7 +4665,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-11"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewModel/lineBreakData.test.ts",
@@ -4441,7 +4686,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-11"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewModel/monospaceLineBreaksComputer.test.ts",
@@ -4458,7 +4704,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-11"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/common/viewModel/prefixSumComputer.test.ts",
@@ -4475,7 +4722,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-11"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/README.md",
@@ -4490,7 +4738,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/defaultLinesDiffComputer.test.ts",
@@ -4512,7 +4761,8 @@
       ],
       "dart_counterparts": [
         "test/monaco/diff/upstream_default_lines_diff_computer_test.dart"
-      ]
+      ],
+      "dart_counterpart_source": "upstream_ref"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures.test.ts",
@@ -4531,7 +4781,8 @@
       ],
       "dart_counterparts": [
         "test/monaco/diff/upstream_diff_fixtures_test.dart"
-      ]
+      ],
+      "dart_counterpart_source": "basename_only"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/bracket-aligning/1.tst",
@@ -4546,7 +4797,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/bracket-aligning/2.tst",
@@ -4561,7 +4813,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/bracket-aligning/advanced.expected.diff.json",
@@ -4576,7 +4829,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/bracket-aligning/legacy.expected.diff.json",
@@ -4591,7 +4845,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/class-replacement/1.tst",
@@ -4606,7 +4861,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/class-replacement/2.tst",
@@ -4621,7 +4877,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/class-replacement/advanced.expected.diff.json",
@@ -4636,7 +4893,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/class-replacement/advanced.human.diff.json",
@@ -4651,7 +4909,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/class-replacement/legacy.expected.diff.json",
@@ -4666,7 +4925,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/deletion/1.tst",
@@ -4681,7 +4941,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/deletion/2.tst",
@@ -4696,7 +4957,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/deletion/advanced.expected.diff.json",
@@ -4711,7 +4973,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/deletion/legacy.expected.diff.json",
@@ -4726,7 +4989,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/difficult-move/1.js",
@@ -4741,7 +5005,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/difficult-move/2.js",
@@ -4756,7 +5021,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/difficult-move/advanced.expected.diff.json",
@@ -4771,7 +5037,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/difficult-move/legacy.expected.diff.json",
@@ -4786,7 +5053,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/equals/1.txt",
@@ -4801,7 +5069,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/equals/2.txt",
@@ -4816,7 +5085,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/equals/advanced.expected.diff.json",
@@ -4831,7 +5101,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/equals/legacy.expected.diff.json",
@@ -4846,7 +5117,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/false-positive-move/1.tst",
@@ -4861,7 +5133,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/false-positive-move/2.tst",
@@ -4876,7 +5149,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/false-positive-move/advanced.expected.diff.json",
@@ -4891,7 +5165,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/false-positive-move/legacy.expected.diff.json",
@@ -4906,7 +5181,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/fuzzy-matching/1.txt",
@@ -4921,7 +5197,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/fuzzy-matching/2.txt",
@@ -4936,7 +5213,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/fuzzy-matching/advanced.expected.diff.json",
@@ -4951,7 +5229,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/fuzzy-matching/legacy.expected.diff.json",
@@ -4966,7 +5245,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/import-shifting/1.tst",
@@ -4981,7 +5261,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/import-shifting/2.tst",
@@ -4996,7 +5277,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/import-shifting/advanced.expected.diff.json",
@@ -5011,7 +5293,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/import-shifting/legacy.expected.diff.json",
@@ -5026,7 +5309,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/indentation/1.tst",
@@ -5041,7 +5325,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/indentation/2.tst",
@@ -5056,7 +5341,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/indentation/advanced.expected.diff.json",
@@ -5071,7 +5357,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/indentation/legacy.expected.diff.json",
@@ -5086,7 +5373,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/intra-block-align/1.txt",
@@ -5101,7 +5389,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/intra-block-align/2.txt",
@@ -5116,7 +5405,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/intra-block-align/advanced.expected.diff.json",
@@ -5131,7 +5421,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/intra-block-align/legacy.expected.diff.json",
@@ -5146,7 +5437,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/invalid-diff-bug/1.tst",
@@ -5161,7 +5453,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/invalid-diff-bug/2.tst",
@@ -5176,7 +5469,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/invalid-diff-bug/advanced.expected.diff.json",
@@ -5191,7 +5485,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/invalid-diff-bug/legacy.expected.diff.json",
@@ -5206,7 +5501,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/invalid-diff-trimws/1.tst",
@@ -5221,7 +5517,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/invalid-diff-trimws/2.tst",
@@ -5236,7 +5533,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/invalid-diff-trimws/advanced.expected.diff.json",
@@ -5251,7 +5549,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/invalid-diff-trimws/legacy.expected.diff.json",
@@ -5266,7 +5565,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/invalid-ranges/1.tst",
@@ -5281,7 +5581,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/invalid-ranges/2.tst",
@@ -5296,7 +5597,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/invalid-ranges/advanced.expected.diff.json",
@@ -5311,7 +5613,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/invalid-ranges/legacy.expected.diff.json",
@@ -5326,7 +5629,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/issue-131091/1.tst",
@@ -5341,7 +5645,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/issue-131091/2.tst",
@@ -5356,7 +5661,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/issue-131091/advanced.expected.diff.json",
@@ -5371,7 +5677,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/issue-131091/legacy.expected.diff.json",
@@ -5386,7 +5693,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/issue-185779/1.txt",
@@ -5401,7 +5709,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/issue-185779/2.txt",
@@ -5416,7 +5725,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/issue-185779/advanced.expected.diff.json",
@@ -5431,7 +5741,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/issue-185779/legacy.expected.diff.json",
@@ -5446,7 +5757,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/issue-201713/1.tst",
@@ -5461,7 +5773,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/issue-201713/2.tst",
@@ -5476,7 +5789,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/issue-201713/advanced.expected.diff.json",
@@ -5491,7 +5805,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/issue-201713/legacy.expected.diff.json",
@@ -5506,7 +5821,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/issue-202147-trimws/1.tst",
@@ -5521,7 +5837,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/issue-202147-trimws/2.tst",
@@ -5536,7 +5853,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/issue-202147-trimws/advanced.expected.diff.json",
@@ -5551,7 +5869,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/issue-202147-trimws/legacy.expected.diff.json",
@@ -5566,7 +5885,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/issue-204948/1.txt",
@@ -5581,7 +5901,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/issue-204948/2.txt",
@@ -5596,7 +5917,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/issue-204948/advanced.expected.diff.json",
@@ -5611,7 +5933,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/issue-204948/legacy.expected.diff.json",
@@ -5626,7 +5949,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/issue-214049/1.txt",
@@ -5641,7 +5965,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/issue-214049/2.txt",
@@ -5656,7 +5981,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/issue-214049/advanced.expected.diff.json",
@@ -5671,7 +5997,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/issue-214049/legacy.expected.diff.json",
@@ -5686,7 +6013,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/json-brackets/1.json",
@@ -5701,7 +6029,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/json-brackets/2.json",
@@ -5716,7 +6045,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/json-brackets/advanced.expected.diff.json",
@@ -5731,7 +6061,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/json-brackets/legacy.expected.diff.json",
@@ -5746,7 +6077,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/just-whitespace/1.js",
@@ -5761,7 +6093,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/just-whitespace/2.js",
@@ -5776,7 +6109,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/just-whitespace/advanced.expected.diff.json",
@@ -5791,7 +6125,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/just-whitespace/legacy.expected.diff.json",
@@ -5806,7 +6141,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/method-splitting/1.tst",
@@ -5821,7 +6157,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/method-splitting/2.tst",
@@ -5836,7 +6173,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/method-splitting/advanced.expected.diff.json",
@@ -5851,7 +6189,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/method-splitting/legacy.expected.diff.json",
@@ -5866,7 +6205,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/minimal-diff-character/1.tst",
@@ -5881,7 +6221,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/minimal-diff-character/2.tst",
@@ -5896,7 +6237,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/minimal-diff-character/advanced.expected.diff.json",
@@ -5911,7 +6253,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/minimal-diff-character/legacy.expected.diff.json",
@@ -5926,7 +6269,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/move-1/1.tst",
@@ -5941,7 +6285,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/move-1/2.tst",
@@ -5956,7 +6301,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/move-1/advanced.expected.diff.json",
@@ -5971,7 +6317,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/move-1/legacy.expected.diff.json",
@@ -5986,7 +6333,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/noise-1/1.tst",
@@ -6001,7 +6349,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/noise-1/2.tst",
@@ -6016,7 +6365,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/noise-1/advanced.expected.diff.json",
@@ -6031,7 +6381,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/noise-1/legacy.expected.diff.json",
@@ -6046,7 +6397,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/noise-2/1.tst",
@@ -6061,7 +6413,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/noise-2/2.tst",
@@ -6076,7 +6429,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/noise-2/advanced.expected.diff.json",
@@ -6091,7 +6445,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/noise-2/legacy.expected.diff.json",
@@ -6106,7 +6461,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/noisy-move1/1.tst",
@@ -6121,7 +6477,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/noisy-move1/2.tst",
@@ -6136,7 +6493,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/noisy-move1/advanced.expected.diff.json",
@@ -6151,7 +6509,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/noisy-move1/legacy.expected.diff.json",
@@ -6166,7 +6525,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/penalize-fragmentation/1.txt",
@@ -6181,7 +6541,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/penalize-fragmentation/2.txt",
@@ -6196,7 +6557,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/penalize-fragmentation/advanced.expected.diff.json",
@@ -6211,7 +6573,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/penalize-fragmentation/advanced.human.diff.json",
@@ -6226,7 +6589,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/penalize-fragmentation/legacy.expected.diff.json",
@@ -6241,7 +6605,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/random-match-1/1.tst",
@@ -6256,7 +6621,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/random-match-1/2.tst",
@@ -6271,7 +6637,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/random-match-1/advanced.expected.diff.json",
@@ -6286,7 +6653,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/random-match-1/legacy.expected.diff.json",
@@ -6301,7 +6669,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/random-match-2/1.tst",
@@ -6316,7 +6685,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/random-match-2/2.tst",
@@ -6331,7 +6701,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/random-match-2/advanced.expected.diff.json",
@@ -6346,7 +6717,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/random-match-2/legacy.expected.diff.json",
@@ -6361,7 +6733,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/random-match-3/1.tst",
@@ -6376,7 +6749,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/random-match-3/2.tst",
@@ -6391,7 +6765,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/random-match-3/advanced.expected.diff.json",
@@ -6406,7 +6781,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/random-match-3/legacy.expected.diff.json",
@@ -6421,7 +6797,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/shifting-parameters/1.tst",
@@ -6436,7 +6813,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/shifting-parameters/2.tst",
@@ -6451,7 +6829,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/shifting-parameters/advanced.expected.diff.json",
@@ -6466,7 +6845,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/shifting-parameters/legacy.expected.diff.json",
@@ -6481,7 +6861,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/shifting-twice/1.txt",
@@ -6496,7 +6877,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/shifting-twice/2.txt",
@@ -6511,7 +6893,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/shifting-twice/advanced.expected.diff.json",
@@ -6526,7 +6909,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/shifting-twice/legacy.expected.diff.json",
@@ -6541,7 +6925,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/sorted-offsets/1.tst",
@@ -6556,7 +6941,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/sorted-offsets/2.tst",
@@ -6571,7 +6957,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/sorted-offsets/advanced.expected.diff.json",
@@ -6586,7 +6973,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/sorted-offsets/legacy.expected.diff.json",
@@ -6601,7 +6989,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/subword/1.tst",
@@ -6616,7 +7005,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/subword/2.tst",
@@ -6631,7 +7021,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/subword/advanced.expected.diff.json",
@@ -6646,7 +7037,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/subword/legacy.expected.diff.json",
@@ -6661,7 +7053,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/trivial/1.txt",
@@ -6676,7 +7069,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/trivial/2.txt",
@@ -6691,7 +7085,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/trivial/advanced.expected.diff.json",
@@ -6706,7 +7101,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/trivial/legacy.expected.diff.json",
@@ -6721,7 +7117,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-advanced-bug/1.tst",
@@ -6736,7 +7133,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-advanced-bug/2.tst",
@@ -6751,7 +7149,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-advanced-bug/advanced.expected.diff.json",
@@ -6766,7 +7165,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-advanced-bug/legacy.expected.diff.json",
@@ -6781,7 +7181,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-class/1.tst",
@@ -6796,7 +7197,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-class/2.tst",
@@ -6811,7 +7213,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-class/advanced.expected.diff.json",
@@ -6826,7 +7229,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-class/advanced.human.diff.json",
@@ -6841,7 +7245,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-class/legacy.expected.diff.json",
@@ -6856,7 +7261,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-comments/1.tst",
@@ -6871,7 +7277,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-comments/2.tst",
@@ -6886,7 +7293,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-comments/advanced.expected.diff.json",
@@ -6901,7 +7309,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-comments/legacy.expected.diff.json",
@@ -6916,7 +7325,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-confusing-2/1.tst",
@@ -6931,7 +7341,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-confusing-2/2.tst",
@@ -6946,7 +7357,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-confusing-2/advanced.expected.diff.json",
@@ -6961,7 +7373,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-confusing-2/legacy.expected.diff.json",
@@ -6976,7 +7389,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-confusing/1.tst",
@@ -6991,7 +7405,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-confusing/2.tst",
@@ -7006,7 +7421,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-confusing/advanced.expected.diff.json",
@@ -7021,7 +7437,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-confusing/legacy.expected.diff.json",
@@ -7036,7 +7453,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-diff-word-split/1.tst",
@@ -7051,7 +7469,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-diff-word-split/2.tst",
@@ -7066,7 +7485,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-diff-word-split/advanced.expected.diff.json",
@@ -7081,7 +7501,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-diff-word-split/legacy.expected.diff.json",
@@ -7096,7 +7517,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-example1/1.tst",
@@ -7111,7 +7533,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-example1/2.tst",
@@ -7126,7 +7549,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-example1/advanced.expected.diff.json",
@@ -7141,7 +7565,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-example1/legacy.expected.diff.json",
@@ -7156,7 +7581,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-example2-ts/1.tst",
@@ -7171,7 +7597,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-example2-ts/2.tst",
@@ -7186,7 +7613,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-example2-ts/advanced.expected.diff.json",
@@ -7201,7 +7629,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-example2-ts/legacy.expected.diff.json",
@@ -7216,7 +7645,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-fragmented-eager-diffing/1.tst",
@@ -7231,7 +7661,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-fragmented-eager-diffing/2.tst",
@@ -7246,7 +7677,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-fragmented-eager-diffing/advanced.expected.diff.json",
@@ -7261,7 +7693,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-fragmented-eager-diffing/legacy.expected.diff.json",
@@ -7276,7 +7709,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-fragmented-eager-diffing2/1.tst",
@@ -7291,7 +7725,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-fragmented-eager-diffing2/2.tst",
@@ -7306,7 +7741,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-fragmented-eager-diffing2/advanced.expected.diff.json",
@@ -7321,7 +7757,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-fragmented-eager-diffing2/legacy.expected.diff.json",
@@ -7336,7 +7773,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-fragmented-eager-diffing3/1.tst",
@@ -7351,7 +7789,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-fragmented-eager-diffing3/2.tst",
@@ -7366,7 +7805,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-fragmented-eager-diffing3/advanced.expected.diff.json",
@@ -7381,7 +7821,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-fragmented-eager-diffing3/legacy.expected.diff.json",
@@ -7396,7 +7837,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-import-ws-affinity/1.tst",
@@ -7411,7 +7853,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-import-ws-affinity/2.tst",
@@ -7426,7 +7869,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-import-ws-affinity/advanced.expected.diff.json",
@@ -7441,7 +7885,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-import-ws-affinity/legacy.expected.diff.json",
@@ -7456,7 +7901,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-insert/1.tst",
@@ -7471,7 +7917,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-insert/2.tst",
@@ -7486,7 +7933,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-insert/advanced.expected.diff.json",
@@ -7501,7 +7949,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-insert/legacy.expected.diff.json",
@@ -7516,7 +7965,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-methods/1.tst",
@@ -7531,7 +7981,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-methods/2.tst",
@@ -7546,7 +7997,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-methods/advanced.expected.diff.json",
@@ -7561,7 +8013,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-methods/legacy.expected.diff.json",
@@ -7576,7 +8029,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-shift-to-ws/1.tst",
@@ -7591,7 +8045,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-shift-to-ws/2.tst",
@@ -7606,7 +8061,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-shift-to-ws/advanced.expected.diff.json",
@@ -7621,7 +8077,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-shift-to-ws/legacy.expected.diff.json",
@@ -7636,7 +8093,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-shifting/1.tst",
@@ -7651,7 +8109,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-shifting/2.tst",
@@ -7666,7 +8125,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-shifting/advanced.expected.diff.json",
@@ -7681,7 +8141,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-shifting/legacy.expected.diff.json",
@@ -7696,7 +8157,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-strings/1.tst",
@@ -7711,7 +8173,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-strings/2.tst",
@@ -7726,7 +8189,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-strings/advanced.expected.diff.json",
@@ -7741,7 +8205,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-strings/legacy.expected.diff.json",
@@ -7756,7 +8221,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-too-much-minimization/1.tst",
@@ -7771,7 +8237,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-too-much-minimization/2.tst",
@@ -7786,7 +8253,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-too-much-minimization/advanced.expected.diff.json",
@@ -7801,7 +8269,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-too-much-minimization/legacy.expected.diff.json",
@@ -7816,7 +8285,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-unfragmented-diffing/1.tst",
@@ -7831,7 +8301,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-unfragmented-diffing/2.tst",
@@ -7846,7 +8317,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-unfragmented-diffing/advanced.expected.diff.json",
@@ -7861,7 +8333,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-unfragmented-diffing/legacy.expected.diff.json",
@@ -7876,7 +8349,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-unit-test/1.tst",
@@ -7891,7 +8365,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-unit-test/2.tst",
@@ -7906,7 +8381,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-unit-test/advanced.expected.diff.json",
@@ -7921,7 +8397,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ts-unit-test/legacy.expected.diff.json",
@@ -7936,7 +8413,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/word-shared-letters/1.tst",
@@ -7951,7 +8429,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/word-shared-letters/2.tst",
@@ -7966,7 +8445,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/word-shared-letters/advanced.expected.diff.json",
@@ -7981,7 +8461,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/word-shared-letters/legacy.expected.diff.json",
@@ -7996,7 +8477,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ws-alignment/1.tsx",
@@ -8011,7 +8493,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ws-alignment/2.tsx",
@@ -8026,7 +8509,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ws-alignment/advanced.expected.diff.json",
@@ -8041,7 +8525,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/fixtures/ws-alignment/legacy.expected.diff.json",
@@ -8056,7 +8541,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     },
     {
       "path": "src/vs/editor/test/node/diffing/verifyLinesDiff.test.ts",
@@ -8073,7 +8559,8 @@
       "candidate_manifest_entries": [
         "MON-CORE-10"
       ],
-      "dart_counterparts": []
+      "dart_counterparts": [],
+      "dart_counterpart_source": "none"
     }
   ],
   "findings": [

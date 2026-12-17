@@ -177,6 +177,8 @@ const SCANNER_CASES = [
   ['doctype_html5', '<!DOCTYPE html>'],
   ['script_end_with_space', '<script>x</script >'],
   ['style_end_with_space', '<style>.a{}</style >'],
+  ['end_tag_name_expected', '</->'],
+  ['closing_bracket_expected', '</div x>'],
 ];
 
 function tokenName(type) {

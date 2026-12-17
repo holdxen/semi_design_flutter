@@ -87,7 +87,7 @@ class HtmlSymbolInformation {
       '${containerName.isEmpty ? '' : ', in $containerName'})';
 }
 
-final RegExp _quotesPattern = RegExp(r'["\']');
+final RegExp _quotesPattern = RegExp("[\"']");
 final RegExp _whitespacePattern = RegExp(r'\s+');
 
 /// Upstream `nodeToName(node)`.

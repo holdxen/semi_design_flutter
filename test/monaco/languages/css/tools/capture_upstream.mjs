@@ -28,7 +28,9 @@
 //     symbols;
 //   * folding ranges (with and without `rangeLimit`);
 //   * selection ranges for the supported AST constructs;
-//   * document colors + color presentations.
+//   * document colors + color presentations;
+//   * completion lists (structure + documentation samples) and hover results
+//     (markdown/marked-string contents + range).
 
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -492,6 +494,201 @@ const COLOR_CASES = [
 :is(red, blue) { color: #fff; }`],
 ];
 
+
+// ---------------------------------------------------------------------------
+// Completion / hover cases.
+// ---------------------------------------------------------------------------
+//
+// Completion cases record the full item list (label, kind, textEdit,
+// insertTextFormat, sortText, detail, tags, command) plus `isIncomplete` and
+// `itemDefaults`. Documentation is captured in full for one canonical
+// property-list case and as targeted samples for the other cases; the
+// `documentationSamples` section always records the sample items' docs.
+const COMPLETION_CASES = [
+  // name, text, [line, column] (1-based), options
+  ['property_prefix', 'a {\n  col\n}\n', [2, 6], { docs: 'sample' }],
+  ['property_empty_block', 'a {  }', [1, 7], { docs: 'all' }],
+  ['property_after_semicolon', 'a {\n  color: red;\n  \n}\n', [3, 3], { docs: 'sample' }],
+  ['property_in_media_block', '@media screen {\n  \n}\n', [2, 3], { docs: 'sample' }],
+  ['property_in_font_face', '@font-face {\n  \n}\n', [2, 3], { docs: 'sample' }],
+  ['value_display', 'a {\n  display: \n}\n', [2, 13], { docs: 'all' }],
+  ['value_color', 'a {\n  color: \n}\n', [2, 10], { docs: 'all' }],
+  ['value_background', 'a {\n  background: \n}\n', [2, 15], { docs: 'all' }],
+  ['value_transition', 'a {\n  transition: \n}\n', [2, 15], { docs: 'all' }],
+  ['value_width_number', 'a {\n  width: 10\n}\n', [2, 12], { docs: 'all' }],
+  ['value_unknown_property', 'a {\n  foo: bar;\n  foo: \n}\n', [3, 8], { docs: 'all' }],
+  ['selector_top_level', 'a\n', [1, 2], { docs: 'sample' }],
+  ['selector_after_colon', ':ho\n', [1, 4], { docs: 'sample' }],
+  ['top_level_empty', '', [1, 1], { docs: 'sample' }],
+  ['top_level_at_prefix', '@med\n', [1, 5], { docs: 'sample' }],
+  ['semicolon_boundary', 'a { color: red; }', [1, 16], { docs: 'sample' }],
+  ['uppercase_property_value', 'a {\n  COLOR: \n}\n', [2, 10], { docs: 'sample' }],
+];
+
+// Item labels whose documentation is always captured for every case.
+const COMPLETION_DOC_SAMPLES = [
+  'additive-symbols', 'color', 'display', 'width', 'transition',
+  '-webkit-transform', '-moz-animation', 'syntax', 'inherits',
+  'initial', 'inherit', 'var()', 'calc()', 'aliceblue', 'red',
+  'block', 'linear-gradient()', 'repeat', 'border-box', 'ease',
+  'steps()', '10px', '10%', 'steps($1)',
+  '@media', '@font-face', '@charset', '-ms-viewport',
+  ':hover', ':first-child', '::before', ':-moz-any()',
+  'circle()', 'currentColor', 'bar',
+];
+
+const COMPLETION_OPTIONS = {
+  // upstream completion document settings (Monaco defaults)
+  triggerPropertyValueCompletion: true,
+  completePropertyWithSemicolon: true,
+};
+
+const HOVER_CASES = [
+  // name, text, [line, column]
+  ['property_text', 'a {\n  color: red;\n}\n', [2, 3]],
+  ['property_value', 'a {\n  color: red;\n}\n', [2, 11]],
+  ['property_important', 'a {\n  color: red !important;\n}\n', [2, 3]],
+  ['property_unknown', 'a {\n  colr: red;\n}\n', [2, 3]],
+  ['property_uppercase', 'a {\n  COLOR: red;\n}\n', [2, 3]],
+  ['declaration_function_value', 'a {\n  color: rgb(1, 2, 3);\n}\n', [2, 12]],
+  ['at_rule_counter_style', '@counter-style foo {}\n', [1, 3]],
+  ['at_rule_font_feature_values', '@font-feature-values foo {}\n', [1, 3]],
+  ['at_rule_unknown', '@foo {}\n', [1, 3]],
+  ['at_rule_media_null', '@media screen {}\n', [1, 3]],
+  ['selector_tag', 'a {}\n', [1, 2]],
+  ['selector_class', '.foo {}\n', [1, 3]],
+  ['selector_id', '#bar {}\n', [1, 3]],
+  ['selector_compound', 'a.foo#bar {}\n', [1, 4]],
+  ['selector_attribute', 'a[href="x"] {}\n', [1, 4]],
+  ['selector_attribute_contains', 'a[href*="x"] {}\n', [1, 4]],
+  ['selector_pseudo', 'a:hover {}\n', [1, 4]],
+  ['selector_pseudo_element', 'a::before {}\n', [1, 4]],
+  ['selector_descendant', 'a b {}\n', [1, 2]],
+  ['selector_child', 'a > b {}\n', [1, 2]],
+  ['selector_sibling', 'a + b {}\n', [1, 2]],
+  ['selector_general_sibling', 'a ~ b {}\n', [1, 2]],
+  ['selector_list', 'a, b {}\n', [1, 4]],
+  ['selector_combinators_compound', '.a.b > .c + #d ~ e {}\n', [1, 3]],
+  ['selector_nested_compound', 'a { &.foo { color: red; } }\n', [1, 6]],
+  ['selector_nested_pseudo', 'a { &:hover { color: red; } }\n', [1, 6]],
+  ['selector_nested_child', 'a { & > b { color: red; } }\n', [1, 7]],
+  ['selector_nested_parent_then_ampersand', 'a { .b & { color: red; } }\n', [1, 7]],
+  ['selector_nested_deep', 'a { b { & c { color: red; } } }\n', [1, 12]],
+  ['selector_nested_parent_list', 'a, b { & c { color: red; } }\n', [1, 10]],
+  ['selector_in_media', '@media screen {\n  .foo { color: red; }\n}\n', [2, 4]],
+  ['selector_in_media_query', '@media screen and (min-width: 10px) {\n  .a { color: red; }\n}\n', [2, 3]],
+  ['empty_declaration_null', 'a {\n  \n}\n', [2, 3]],
+  ['keyframes_selector_null', '@keyframes x {\n  from { opacity: 0; }\n}\n', [2, 2]],
+];
+
+
+function completionDocumentationToJson(documentation) {
+  if (documentation === undefined) return undefined;
+  if (typeof documentation === 'string') return documentation;
+  return { kind: documentation.kind, value: documentation.value };
+}
+
+function completionItemToJson(item, docsMode) {
+  const out = {
+    label: item.label,
+    kind: item.kind,
+    textEdit: {
+      range: rangeFromLsp(item.textEdit.range),
+      newText: item.textEdit.newText,
+    },
+  };
+  if (item.insertTextFormat !== undefined) {
+    out.insertTextFormat = item.insertTextFormat;
+  }
+  if (item.sortText !== undefined) out.sortText = item.sortText;
+  if (item.detail !== undefined) out.detail = item.detail;
+  if (item.command !== undefined) {
+    out.command = { title: item.command.title, command: item.command.command };
+  }
+  if (item.tags !== undefined) {
+    out.tags = item.tags.map((tag) => (tag === 1 ? 'deprecated' : tag));
+  }
+  const documentation = completionDocumentationToJson(item.documentation);
+  if (documentation !== undefined) {
+    const sampled =
+      docsMode === 'all' ||
+      (docsMode === 'sample' && COMPLETION_DOC_SAMPLES.includes(item.label));
+    if (sampled) out.documentation = documentation;
+  }
+  return out;
+}
+
+function captureCompletion() {
+  const result = [];
+  const samples = [];
+  for (const [name, text, [line, column], options] of COMPLETION_CASES) {
+    const service = createService();
+    const doc = createDocument(text);
+    const stylesheet = service.parseStylesheet(doc);
+    const list = service.doComplete(doc, { line: line - 1, character: column - 1 }, stylesheet, COMPLETION_OPTIONS);
+    const docsMode = (options && options.docs) || 'sample';
+    const items = list.items.map((item) => completionItemToJson(item, docsMode));
+    result.push({
+      name,
+      text,
+      position: [line, column],
+      isIncomplete: list.isIncomplete === true,
+      itemDefaults: {
+        editRange: rangeFromLsp(list.itemDefaults.editRange),
+      },
+      items,
+    });
+    for (const item of list.items) {
+      const documentation = completionDocumentationToJson(item.documentation);
+      if (
+        documentation !== undefined &&
+        COMPLETION_DOC_SAMPLES.includes(item.label)
+      ) {
+        samples.push({
+          case: name,
+          label: item.label,
+          documentation,
+        });
+      }
+    }
+  }
+  return { cases: result, documentationSamples: samples };
+}
+
+function hoverContentsToJson(contents) {
+  if (Array.isArray(contents)) {
+    return contents.map((entry) =>
+      typeof entry === 'string'
+        ? entry
+        : { language: entry.language, value: entry.value }
+    );
+  }
+  if (typeof contents === 'string') return contents;
+  return { kind: contents.kind, value: contents.value };
+}
+
+function captureHover() {
+  const result = [];
+  for (const [name, text, [line, column]] of HOVER_CASES) {
+    const service = createService();
+    const doc = createDocument(text);
+    const stylesheet = service.parseStylesheet(doc);
+    const hover = service.doHover(doc, { line: line - 1, character: column - 1 }, stylesheet);
+    result.push({
+      name,
+      text,
+      position: [line, column],
+      hover: hover
+        ? {
+            contents: hoverContentsToJson(hover.contents),
+            range: rangeFromLsp(hover.range),
+          }
+        : null,
+    });
+  }
+  return result;
+}
+
 // ---------------------------------------------------------------------------
 // Capture.
 // ---------------------------------------------------------------------------
@@ -709,6 +906,9 @@ const reference = {
       'Selection chains are innermost-to-outermost 1-based ranges.',
       'Colors include source range, 0..1 RGBA channels and upstream getColorPresentations output.',
       'Lexical extensions (unclosed comment/string), missing-semicolon diagnostics and invalid-value diagnostics are intentionally not in this upstream reference; Dart tests cover them with documented expectations.',
+      'Completion uses Monaco default document settings (triggerPropertyValueCompletion and completePropertyWithSemicolon enabled); items carry upstream kind/insertTextFormat/sortText/tags/command values and all coordinates are 1-based.',
+      'Completion documentation is captured in full for the canonical property_empty_block case and as COMPLETION_DOC_SAMPLES entries elsewhere (the documentationSamples section records those sample items).',
+      'Hover contents are either {kind,value} markdown objects or MarkedString arrays ({language,value} entries and plain strings) exactly as upstream returns them.',
     ],
   },
   validation: captureValidation(),
@@ -718,6 +918,8 @@ const reference = {
   folding: captureFolding(),
   selection: captureSelection(),
   colors: captureColors(),
+  completion: captureCompletion(),
+  hover: captureHover(),
 };
 
 fs.writeFileSync(outFile, JSON.stringify(reference, null, 2) + '\n');
@@ -729,5 +931,8 @@ const counts = {
   folding: reference.folding.length,
   selection: reference.selection.length,
   colors: reference.colors.length,
+  completion: reference.completion.cases.length,
+  completionDocumentationSamples: reference.completion.documentationSamples.length,
+  hover: reference.hover.length,
 };
 console.log(`wrote ${outFile}`, counts);

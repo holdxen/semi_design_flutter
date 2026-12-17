@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-17T09:24:39.770876+00:00",
+  "generated_at": "2026-12-17T09:26:25.187154+00:00",
   "scope": "WP0-K：MON-CORE-19 / MON-CORE-21 审计证据（只读 lib/，写范围仅 test/monaco/audit_core/）",
   "baselines": {
     "vscode": {
@@ -112,6 +112,8 @@
       "test_case_count_total": 1815,
       "suite_count_total": 216,
       "files_with_dart_counterpart": 23,
+      "files_with_explicit_upstream_ref_counterpart": 11,
+      "files_with_basename_only_counterpart": 12,
       "files_with_indexed_impl_dir": 345,
       "files_with_unindexed_impl_dir": 140
     },
@@ -689,7 +691,7 @@
         },
         {
           "id": "MON-CORE-21-D2",
-          "summary": "本轮仍未执行 Upstream 测试；23 个文件已有 Dart 侧既有对照测试（多为手写行为测试），其中 node/diffing 235 个语料文件经 MON-CORE-10 的 upstream_diff_fixtures_test.dart 事实上消费。"
+          "summary": "本轮仍未执行 Upstream 测试；485 个文件中 23 个已有 Dart 侧既有对照测试（11 个来自 Dart 测试注释的显式上游 test 引用，12 个仅按文件名匹配），其中 node/diffing 235 个语料文件经 MON-CORE-10 的 upstream_diff_fixtures_test.dart 事实上消费。"
         }
       ],
       "open_issues_recommended": [

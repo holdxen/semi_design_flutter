@@ -10,7 +10,7 @@
 //
 // Upstream data comes from `css_completion_data.dart` (generated from the
 // default `webCustomData` provider + `languageFacts`), so completion item
-// order, documentation, `sortText` and replace ranges match the upstream
+// order, documentation, `sortText` and replace ranges follow the upstream
 // service (see `test/monaco/languages/css/reference/upstream_css_reference.json`
 // and `tools/capture_upstream.mjs`).
 //
@@ -21,31 +21,45 @@
 //     `editor.action.triggerSuggest` command;
 //   * value enum items: `sortText` `" "` (`" x"` for `-`-prefixed values),
 //     snippet insert for functional values, markdown documentation;
-//   * restrictions emit `sortText`-less items in upstream order, followed by
-//     value enums, CSS-wide keywords/functions and units;
+//   * restrictions emit items in upstream order, followed by value enums,
+//     CSS-wide keywords/functions and units; unit proposals use the current
+//     numeric word as insert prefix and mark the list `isIncomplete` when the
+//     word is empty or fully numeric;
 //   * selector completions: pseudo classes/elements as `kind: function`
 //     (snippet for functional pseudos, `x` sortText for vendor-prefixed),
 //     HTML5/SVG tags and existing class selectors as `kind: keyword`;
 //   * top-level completions: at-directives (`kind: keyword`) + selector
-//     completions without HTML5/SVG tags (upstream `isNested` false only
-//     inside rules).
+//     completions without HTML5/SVG tags (upstream only skips them when
+//     `isNested` is true, i.e. a rule nested in a declaration block);
+//   * traversal mirrors upstream: innermost-first over the smallest node
+//     containing the offset, and each handled node short-circuits the walk
+//     when it produced items or the offset is past its start.
 //
 // Documented deviations (upstream not ported):
 //   * `getVariableProposals` / `getVariableProposalsForCSSVarFunction`
 //     (custom-property symbol scope) and `getTermProposals` (SCSS/LESS
-//     function declarations) are not implemented; inside `var()`/function
+//     function declarations) are not implemented; inside `var()` function
 //     arguments completion therefore returns no items where upstream may
 //     return variables. `getCompletionsForFunctionArgument` is represented by
 //     an empty handler so the traversal short-circuit matches upstream;
+//   * `getCompletionsForSupportsCondition` / media-feature completion
+//     (`@supports (|)` / `@media (|)`) is not ported: the Dart parser keeps
+//     those as prelude nodes without a `Declarations` ancestor, so completion
+//     inside a condition returns the at-rule/block-level result only;
 //   * completion participants (`onCssProperty`, `onCssPropertyValue`,
 //     `onCssURILiteralValue`, ...) and `doComplete2` path completion (file
 //     system provider) are out of scope;
 //   * the Monaco/VS Code client capability knob
 //     `completionItem.documentationFormat` is fixed to markdown (upstream
-//     defaults to markdown when the client does not advertise formats).
+//     defaults to markdown when the client does not advertise formats);
+//   * the Dart parser keeps declaration values that upstream drops (e.g.
+//     invalid `#ff` hex), so value completion inside such invalid values uses
+//     the value-node range instead of upstream's default replace range.
 //
 // Pure Dart: `CssParseResult`, `Range`, `Position`; no Flutter, no controller,
 // no `Document`.
+
+import 'dart:collection';
 
 import '../../textbuffer/position.dart';
 import '../../textbuffer/range.dart';
@@ -53,6 +67,7 @@ import 'css_completion_data.dart';
 import 'css_entry_description.dart';
 import 'css_formatter.dart' show CssTextEdit;
 import 'css_parser.dart';
+import 'css_text_document.dart';
 
 /// LSP `CompletionItemKind` values emitted by the CSS service.
 enum CssCompletionItemKind {
@@ -208,9 +223,8 @@ const CssCompletionCommand _retriggerCommand = CssCompletionCommand(
 const String _sortEnum = ' ';
 const String _sortNormal = 'd';
 const String _sortVendorPrefixed = 'x';
-const String _sortTerm = 'y';
-const String _sortVariable = 'z';
 
+/// Upstream `getCurrentWord` stop characters.
 const String _wordStopCharacters = ' \t\n\r":{[()]},*>+';
 
 /// Upstream `moveCursorInsideParenthesis`: `steps()` -> `steps($1)`.
@@ -228,10 +242,9 @@ bool _isDeprecatedEntry(CssDataEntry? entry) {
 }
 
 /// Upstream `HexColorValue` acceptance for color collection.
-bool _isHexColorText(String text) {
-  final RegExp pattern = RegExp(r'^#([0-9A-Fa-f]{3}){1,2}$|^#([0-9A-Fa-f]{4}){1,2}$');
-  return pattern.hasMatch(text);
-}
+final RegExp _hexColorPattern = RegExp(
+  r'^#([0-9A-Fa-f]{3}){1,2}$|^#([0-9A-Fa-f]{4}){1,2}$',
+);
 
 final RegExp _colorFunctionPattern = RegExp(
   r'^(rgb|rgba|hsl|hsla|hwb)$',
@@ -247,15 +260,25 @@ class _CssCompletionRun {
 
   late final CssTextDocument document = parsed.document;
   late final int offset = document.offsetAt(position);
-  late final String currentWord = _currentWordAtOffset(parsed.text, offset);
-  late final Range defaultReplaceRange = Range(
+  late final Range itemDefaultsEditRange = Range(
     position.lineNumber,
-    position.column - currentWord.length,
+    position.column - _currentWord(parsed.text, offset).length,
     position.lineNumber,
     position.column,
   );
   late final List<CssCompletionItem> items = <CssCompletionItem>[];
-  bool _isIncomplete = false;
+  late String currentWord = _currentWord(parsed.text, offset);
+  late Range defaultReplaceRange = itemDefaultsEditRange;
+  bool isIncomplete = false;
+
+  static String _currentWord(String text, int wordOffset) {
+    int i = wordOffset - 1;
+    while (i >= 0 &&
+        _wordStopCharacters.indexOf(text.substring(i, i + 1)) == -1) {
+      i--;
+    }
+    return text.substring(i + 1, wordOffset);
+  }
 
   CssCompletionList run() {
     final List<CssNode> nodePath = _nodePath(parsed.stylesheet, offset);
@@ -264,17 +287,26 @@ class _CssCompletionRun {
       bool handled = true;
       switch (node.type) {
         case CssNodeType.property:
-          _getPropertyProposals(node.parent as CssDeclaration?);
+          _getPropertyProposals(node.parent is CssDeclaration
+              ? node.parent as CssDeclaration
+              : null);
+          break;
         case CssNodeType.value:
           _getCompletionsForExpression(node as CssValueExpression);
+          break;
         case CssNodeType.selector:
-          _getCompletionsForSelector(_enclosingRuleSet(node), _isNestedRuleSet(node));
+          _getCompletionsForSelector(_enclosingRuleSet(node));
+          break;
         case CssNodeType.function:
-          _getCompletionsForFunction(node as CssFunction);
+          // Upstream `getCompletionsForFunctionArgument(null, node)`: only
+          // custom-property proposals for `var()`, which are not ported.
+          break;
         case CssNodeType.declarations:
           _getCompletionsForDeclarations(node as CssDeclarations);
+          break;
         case CssNodeType.ruleSet:
           _getCompletionsForRuleSet(node as CssRuleSet);
+          break;
         default:
           if (node.parent == null) {
             _getCompletionForTopLevel();
@@ -292,16 +324,16 @@ class _CssCompletionRun {
   CssCompletionList _finalize() {
     return CssCompletionList(
       items: items,
-      isIncomplete: _isIncomplete,
-      itemDefaults: CssCompletionItemDefaults(editRange: defaultReplaceRange),
+      isIncomplete: isIncomplete,
+      itemDefaults: CssCompletionItemDefaults(editRange: itemDefaultsEditRange),
     );
   }
 
   // -------------------------------------------------------------------------
-  // Context helpers.
+  // Traversal handlers.
   // -------------------------------------------------------------------------
 
-  bool _getCompletionForTopLevel() {
+  void _getCompletionForTopLevel() {
     for (final CssDataEntry entry in cssAtDirectiveEntries) {
       items.add(
         CssCompletionItem(
@@ -311,15 +343,14 @@ class _CssCompletionRun {
             newText: entry.name,
           ),
           documentation: _entryDocumentation(entry),
-          kind: CssCompletionItemKind.keyword,
           tags: _isDeprecatedEntry(entry)
               ? const <CssCompletionItemTag>[CssCompletionItemTag.deprecated]
               : const <CssCompletionItemTag>[],
+          kind: CssCompletionItemKind.keyword,
         ),
       );
     }
-    _getCompletionsForSelector(null, false);
-    return true;
+    _getCompletionsForSelector(null);
   }
 
   void _getCompletionsForStylesheet() {
@@ -344,9 +375,9 @@ class _CssCompletionRun {
       return;
     }
     if (node is CssAtRule && node.kind == CssAtRuleKind.supports) {
-      // Upstream `getCompletionsForSupports`; only the top-level path after
-      // the condition/declarations reaches here, which upstream also maps to
-      // top-level completions.
+      // Upstream `getCompletionsForSupports`; only reached after the
+      // condition/declarations, which upstream also maps to top-level
+      // completions.
       _getCompletionForTopLevel();
       return;
     }
@@ -357,7 +388,9 @@ class _CssCompletionRun {
   void _getCompletionsForRuleSet(CssRuleSet ruleSet) {
     final CssDeclarations? declarations = ruleSet.declarations;
     final bool isAfter =
-        declarations != null && declarations.closed && offset >= declarations.end;
+        declarations != null &&
+        declarations.closed &&
+        offset >= declarations.end;
     if (isAfter) {
       _getCompletionForTopLevel();
       return;
@@ -365,7 +398,7 @@ class _CssCompletionRun {
     final bool isInSelectors =
         declarations == null || offset <= declarations.start;
     if (isInSelectors) {
-      _getCompletionsForSelector(ruleSet, ruleSet.parent is CssDeclarations);
+      _getCompletionsForSelector(ruleSet);
       return;
     }
     _getCompletionsForDeclarations(declarations);
@@ -380,8 +413,8 @@ class _CssCompletionRun {
     }
     if (node is CssDeclaration) {
       final CssDeclaration declaration = node;
-      if (declaration.colonOffset == null ||
-          offset <= declaration.colonOffset!) {
+      final int? colon = declaration.colonOffset;
+      if (colon == null || offset <= colon) {
         _getPropertyProposals(declaration);
         return;
       }
@@ -409,34 +442,25 @@ class _CssCompletionRun {
   }
 
   void _getCompletionsForExpression(CssValueExpression expression) {
-    final CssDeclaration? declaration =
-        expression.parent is CssDeclaration
-            ? expression.parent as CssDeclaration
-            : null;
-    if (declaration == null) {
-      // Upstream falls back to `getTermProposals` for values outside a
-      // declaration (SCSS/LESS); plain CSS adds nothing.
+    final CssNode? parent = expression.parent;
+    if (parent is! CssDeclaration) {
+      // Upstream `getTermProposals` for values outside a declaration
+      // (SCSS/LESS); plain CSS adds nothing.
       return;
     }
     final CssNode? node = expression.findChildAtOffset(offset);
     if (node == null) {
-      _getCompletionsForDeclarationValue(declaration);
+      _getCompletionsForDeclarationValue(parent);
       return;
     }
-    if (node.type == CssNodeType.term || node.type == CssNodeType.function) {
-      _getCompletionsForDeclarationValue(declaration);
+    if (node is CssTerm &&
+        (node.kind == CssTermKind.identifier ||
+            node.kind == CssTermKind.number)) {
+      _getCompletionsForDeclarationValue(parent);
       return;
     }
-    // Upstream only continues for `NumericValue`/`Identifier` children; other
-    // children fall through with an empty result.
-  }
-
-  /// Upstream `getCompletionsForFunctionArgument(null, function, result)` for
-  /// pure CSS: only `var()` contributes variable proposals upstream, which are
-  /// not ported (see the file header).
-  void _getCompletionsForFunction(CssFunction function) {
-    // Intentional no-op; the traversal's `offset > node.start` short-circuit
-    // mirrors upstream (an empty completion inside function arguments).
+    // Upstream only continues for `NumericValue`/`Identifier` children;
+    // other children (strings, hex colors, functions) leave the result empty.
   }
 
   // -------------------------------------------------------------------------
@@ -467,20 +491,13 @@ class _CssCompletionRun {
       // Cases such as `.selector { p; }` or `.selector { p:; }`.
       if (declaration != null && declaration.semicolonOffset == null) {
         if (options.completePropertyWithSemicolon &&
-            offset >= _offsetAt(range.end)) {
+            offset >=
+                document.offsetAt(
+                  Position(range.endLineNumber, range.endColumn),
+                )) {
           insertText += r'$0;';
         }
       }
-      final CssCompletionItem item = CssCompletionItem(
-        label: entry.name,
-        documentation: _entryDocumentation(entry),
-        tags: _isDeprecatedEntry(entry)
-            ? const <CssCompletionItemTag>[CssCompletionItemTag.deprecated]
-            : const <CssCompletionItemTag>[],
-        textEdit: CssTextEdit(range: range, newText: insertText),
-        insertTextFormat: CssInsertTextFormat.snippet,
-        kind: CssCompletionItemKind.property,
-      );
       final int relevance = entry.relevance == null
           ? 50
           : entry.relevance!.clamp(0, 99);
@@ -488,32 +505,23 @@ class _CssCompletionRun {
       final String sortTextPrefix = entry.name.startsWith('-')
           ? _sortVendorPrefixed
           : _sortNormal;
-      final String withSortText = '$sortTextPrefix' '_$sortTextSuffix';
-      CssCompletionItem finalItem = item;
-      finalItem = CssCompletionItem(
-        label: withSortText.isEmpty ? item.label : item.label,
-        kind: item.kind,
-        textEdit: item.textEdit,
-        insertTextFormat: item.insertTextFormat,
-        sortText: withSortText,
-        documentation: item.documentation,
-        tags: item.tags,
-        command: null,
-      );
       if (entry.restrictions.isEmpty) retrigger = false;
-      if (options.triggerPropertyValueCompletion && retrigger) {
-        finalItem = CssCompletionItem(
-          label: finalItem.label,
-          kind: finalItem.kind,
-          textEdit: finalItem.textEdit,
-          insertTextFormat: finalItem.insertTextFormat,
-          sortText: finalItem.sortText,
-          documentation: finalItem.documentation,
-          tags: finalItem.tags,
-          command: _retriggerCommand,
-        );
-      }
-      items.add(finalItem);
+      final bool withCommand =
+          options.triggerPropertyValueCompletion && retrigger;
+      items.add(
+        CssCompletionItem(
+          label: entry.name,
+          documentation: _entryDocumentation(entry),
+          tags: _isDeprecatedEntry(entry)
+              ? const <CssCompletionItemTag>[CssCompletionItemTag.deprecated]
+              : const <CssCompletionItemTag>[],
+          textEdit: CssTextEdit(range: range, newText: insertText),
+          insertTextFormat: CssInsertTextFormat.snippet,
+          kind: CssCompletionItemKind.property,
+          sortText: '$sortTextPrefix' '_$sortTextSuffix',
+          command: withCommand ? _retriggerCommand : null,
+        ),
+      );
     }
   }
 
@@ -526,43 +534,43 @@ class _CssCompletionRun {
     final CssDataEntry? entry = _propertyByName(propertyName);
     CssNode? existingNode = declaration.value;
     while (existingNode != null && existingNode.children.isNotEmpty) {
-      existingNode = _findChildAtOffsetNotDeep(existingNode, offset);
+      final CssNode? child = _findChildAtOffset(existingNode, offset);
+      if (child == null) break;
+      existingNode = child;
     }
     if (entry != null) {
       for (final String restriction in entry.restrictions) {
         switch (restriction) {
           case 'color':
             _getColorProposals(existingNode);
+            break;
           case 'position':
-            _getKeywordProposals(existingNode, cssPositionKeywords, 'position');
+            _getKeywordProposals(existingNode, cssPositionKeywords);
+            break;
           case 'repeat':
-            _getKeywordProposals(existingNode, cssRepeatStyleKeywords, 'repeat');
+            _getKeywordProposals(existingNode, cssRepeatStyleKeywords);
+            break;
           case 'line-style':
-            _getKeywordProposals(
-              existingNode,
-              cssLineStyleKeywords,
-              'line-style',
-            );
+            _getKeywordProposals(existingNode, cssLineStyleKeywords);
+            break;
           case 'line-width':
             _getLineWidthProposals(existingNode);
+            break;
           case 'geometry-box':
-            _getKeywordProposals(
-              existingNode,
-              cssGeometryBoxKeywords,
-              'geometry-box',
-            );
+            _getKeywordProposals(existingNode, cssGeometryBoxKeywords);
+            break;
           case 'box':
-            _getKeywordProposals(existingNode, cssBoxKeywords, 'box');
+            _getKeywordProposals(existingNode, cssBoxKeywords);
+            break;
           case 'image':
-            _getFunctionProposals(existingNode, cssImageFunctions, 'image');
+            _getFunctionProposals(existingNode, cssImageFunctions);
+            break;
           case 'timing-function':
-            _getFunctionProposals(
-              existingNode,
-              cssTransitionTimingFunctions,
-              'timing-function',
-            );
+            _getFunctionProposals(existingNode, cssTransitionTimingFunctions);
+            break;
           case 'shape':
-            _getFunctionProposals(existingNode, cssBasicShapeFunctions, 'shape');
+            _getFunctionProposals(existingNode, cssBasicShapeFunctions);
+            break;
           default:
             break;
         }
@@ -571,12 +579,11 @@ class _CssCompletionRun {
       _getCssWideKeywordProposals(existingNode);
       _getUnitProposals(entry, existingNode);
     } else {
-      final Set<StringNodeEntry> existingValues = _collectValues(
+      final List<String> existingValues = _collectValues(
         declaration,
         propertyName,
       );
-      for (final StringNodeEntry existingValue in existingValues.entries) {
-        final String value = existingValue.value;
+      for (final String value in existingValues) {
         items.add(
           CssCompletionItem(
             label: value,
@@ -589,7 +596,7 @@ class _CssCompletionRun {
         );
       }
     }
-    // `getVariableProposals` / `getTermProposals` are not ported.
+    // `getVariableProposals` / `getTermProposals` are not ported (see header).
   }
 
   void _getValueEnumProposals(CssDataEntry entry, CssNode? existingNode) {
@@ -676,16 +683,14 @@ class _CssCompletionRun {
       ).firstMatch(currentWord);
       if (match != null) {
         baseWord = match.group(0)!;
-        _isIncomplete = baseWord.length == currentWord.length;
+        isIncomplete = baseWord.length == currentWord.length;
       }
     } else {
-      _isIncomplete = true;
+      isIncomplete = true;
     }
-    if (existingNode != null && existingNode.parent != null) {
+    if (existingNode != null && existingNode.parent?.type == CssNodeType.term) {
       // Include the unary operator when the matched node sits inside a Term.
-      if (existingNode.parent!.type == CssNodeType.term) {
-        existingNode = existingNode.parent;
-      }
+      existingNode = existingNode.parent;
     }
     for (final String restriction in entry.restrictions) {
       final List<String>? units = cssUnits[restriction];
@@ -737,14 +742,13 @@ class _CssCompletionRun {
         ),
       );
     }
-    final Set<StringNodeEntry> colorValues = _collectColorValues();
-    for (final StringNodeEntry color in colorValues.entries) {
+    for (final String color in _collectColorValues()) {
       items.add(
         CssCompletionItem(
-          label: color.value,
+          label: color,
           textEdit: CssTextEdit(
             range: _completionRange(existingNode),
-            newText: color.value,
+            newText: color,
           ),
           kind: CssCompletionItemKind.color,
         ),
@@ -772,7 +776,6 @@ class _CssCompletionRun {
   void _getKeywordProposals(
     CssNode? existingNode,
     Map<String, String> keywords,
-    String restriction,
   ) {
     for (final MapEntry<String, String> keyword in keywords.entries) {
       items.add(
@@ -809,7 +812,6 @@ class _CssCompletionRun {
   void _getFunctionProposals(
     CssNode? existingNode,
     Map<String, String> functions,
-    String restriction,
   ) {
     for (final MapEntry<String, String> function in functions.entries) {
       final String insertText = _moveCursorInsideParenthesis(function.key);
@@ -836,78 +838,70 @@ class _CssCompletionRun {
   // Selector proposals.
   // -------------------------------------------------------------------------
 
-  void _getCompletionsForSelector(CssRuleSet? ruleSet, bool isNested) {
+  void _getCompletionsForSelector(CssRuleSet? ruleSet) {
     final CssNode? existingNode = _findSelectorNodeInPath();
     if (existingNode == null &&
         _hasCharacterAtPosition(offset - currentWord.length - 1, ':')) {
-      // After the ':' of a pseudo selector, no node is generated for just ':'.
-      final String withColon = ':$currentWord';
-      final Range replacement = Range(
+      // After the ':' of a pseudo selector no node is generated for just ':'.
+      currentWord = ':$currentWord';
+      defaultReplaceRange = Range(
         position.lineNumber,
-        position.column - withColon.length,
-        position.lineNumber,
-        position.column,
-      );
-      final String doubled =
-          _hasCharacterAtPosition(offset - withColon.length - 1, ':')
-          ? ':$withColon'
-          : withColon;
-      _selectorWord = doubled;
-      _selectorRange = Range(
-        position.lineNumber,
-        position.column - doubled.length,
+        position.column - currentWord.length,
         position.lineNumber,
         position.column,
       );
-    } else {
-      _selectorWord = currentWord;
-      _selectorRange = null;
+      if (_hasCharacterAtPosition(offset - currentWord.length - 1, ':')) {
+        currentWord = ':$currentWord'; // for '::'
+        defaultReplaceRange = Range(
+          position.lineNumber,
+          position.column - currentWord.length,
+          position.lineNumber,
+          position.column,
+        );
+      }
     }
-    final Range selectorDefaultRange = _selectorRange ?? defaultReplaceRange;
-
+    final bool isNested = ruleSet != null && ruleSet.parent is CssDeclarations;
     for (final CssDataEntry entry in cssPseudoClassEntries) {
       final String insertText = _moveCursorInsideParenthesis(entry.name);
-      final CssCompletionItem item = CssCompletionItem(
-        label: entry.name,
-        textEdit: CssTextEdit(
-          range: _completionRange(existingNode),
-          newText: insertText,
+      items.add(
+        CssCompletionItem(
+          label: entry.name,
+          textEdit: CssTextEdit(
+            range: _completionRange(existingNode),
+            newText: insertText,
+          ),
+          documentation: _entryDocumentation(entry),
+          tags: _isDeprecatedEntry(entry)
+              ? const <CssCompletionItemTag>[CssCompletionItemTag.deprecated]
+              : const <CssCompletionItemTag>[],
+          kind: CssCompletionItemKind.function,
+          insertTextFormat: entry.name == insertText
+              ? null
+              : CssInsertTextFormat.snippet,
+          sortText: entry.name.startsWith(':-') ? _sortVendorPrefixed : null,
         ),
-        documentation: _entryDocumentation(entry),
-        tags: _isDeprecatedEntry(entry)
-            ? const <CssCompletionItemTag>[CssCompletionItemTag.deprecated]
-            : const <CssCompletionItemTag>[],
-        kind: CssCompletionItemKind.function,
-        insertTextFormat: entry.name == insertText
-            ? null
-            : CssInsertTextFormat.snippet,
-        command: null,
-        sortText: entry.name.startsWith(':-') ? _sortVendorPrefixed : null,
       );
-      items.add(item);
     }
     for (final CssDataEntry entry in cssPseudoElementEntries) {
       final String insertText = _moveCursorInsideParenthesis(entry.name);
-      final CssCompletionItem item = CssCompletionItem(
-        label: entry.name,
-        textEdit: CssTextEdit(
-          range: _completionRange(existingNode),
-          newText: insertText,
+      items.add(
+        CssCompletionItem(
+          label: entry.name,
+          textEdit: CssTextEdit(
+            range: _completionRange(existingNode),
+            newText: insertText,
+          ),
+          documentation: _entryDocumentation(entry),
+          tags: _isDeprecatedEntry(entry)
+              ? const <CssCompletionItemTag>[CssCompletionItemTag.deprecated]
+              : const <CssCompletionItemTag>[],
+          kind: CssCompletionItemKind.function,
+          insertTextFormat: entry.name == insertText
+              ? null
+              : CssInsertTextFormat.snippet,
+          sortText: entry.name.startsWith('::-') ? _sortVendorPrefixed : null,
         ),
-        documentation: _entryDocumentation(entry),
-        tags: _isDeprecatedEntry(entry)
-            ? const <CssCompletionItemTag>[CssCompletionItemTag.deprecated]
-            : const <CssCompletionItemTag>[],
-        kind: CssCompletionItemKind.function,
-        insertTextFormat: entry.name == insertText
-            ? null
-            : CssInsertTextFormat.snippet,
-        command: null,
-        sortText: entry.name.startsWith('::-')
-            ? _sortVendorPrefixed
-            : null,
       );
-      items.add(item);
     }
     if (!isNested) {
       for (final String tag in cssHtml5Tags) {
@@ -935,8 +929,8 @@ class _CssCompletionRun {
         );
       }
     }
-    final Set<String> visited = <String>{_selectorWord: true};
-    _collectClassSelectors(parsed.stylesheet, (String selector) {
+    final Set<String> visited = <String>{currentWord};
+    for (final String selector in _collectClassSelectors()) {
       if (visited.add(selector)) {
         items.add(
           CssCompletionItem(
@@ -949,33 +943,24 @@ class _CssCompletionRun {
           ),
         );
       }
-    });
-    if (ruleSet != null && ruleSet.parent is CssDeclarations) {
-      // Nested rule: first selector child also offers property proposals
-      // (upstream `getCompletionsForSelector(..., isNested)` tail).
+    }
+    if (isNested) {
+      // Nested rules: upstream also offers property proposals from the
+      // selector position (`getCompletionsForSelector(..., isNested)` tail).
       _getPropertyProposals(null);
     }
-    // The selector replacement range override only applies to the pseudo
-    // ':'-prefix computation; upstream reuses `defaultReplaceRange` for the
-    // returned list, so keep the original item defaults.
-    _selectorRange = null;
   }
 
   // -------------------------------------------------------------------------
   // Helpers.
   // -------------------------------------------------------------------------
 
-  String? _selectorWord;
-  Range? _selectorRange;
-
   Range _completionRange(CssNode? existingNode) {
     if (existingNode != null &&
         existingNode.start <= offset &&
         offset <= existingNode.end) {
       final Position start = document.positionAt(existingNode.start);
-      final Position end = document.positionAt(
-        existingNode.end != -1 ? existingNode.end : offset,
-      );
+      final Position end = document.positionAt(existingNode.end);
       if (start.lineNumber == end.lineNumber) {
         return Range(
           start.lineNumber,
@@ -987,8 +972,6 @@ class _CssCompletionRun {
     }
     return defaultReplaceRange;
   }
-
-  int _offsetAt(Position position) => document.offsetAt(position);
 
   bool _hasCharacterAtPosition(int checkOffset, String character) {
     return checkOffset >= 0 &&
@@ -1011,9 +994,9 @@ class _CssCompletionRun {
     return null;
   }
 
-  CssNode? _findChildAtOffsetNotDeep(CssNode parent, int target) {
+  CssNode? _findChildAtOffset(CssNode parent, int targetOffset) {
     final CssNode? child = _findFirstChildBeforeOffset(parent);
-    if (child != null && child.end >= offset) return child;
+    if (child != null && child.end >= targetOffset) return child;
     return null;
   }
 
@@ -1028,6 +1011,7 @@ class _CssCompletionRun {
           return node;
         case CssNodeType.tagSelector:
           if (!_isInternalNameNode(node)) return node;
+          break;
         default:
           break;
       }
@@ -1052,34 +1036,28 @@ class _CssCompletionRun {
     return null;
   }
 
-  bool _isNestedRuleSet(CssNode node) {
-    final CssRuleSet? ruleSet = _enclosingRuleSet(node);
-    return ruleSet != null && ruleSet.parent is CssDeclarations;
-  }
-
   /// Upstream `collectValues`: other declarations with the same (case
   /// sensitive) property name contribute their identifier/number/hex values.
-  Set<StringNodeEntry> _collectValues(
+  List<String> _collectValues(
     CssDeclaration declaration,
     String propertyName,
   ) {
-    final Set<StringNodeEntry> entries = <StringNodeEntry>{};
+    final LinkedHashSet<String> entries = LinkedHashSet<String>();
     void visit(CssNode node) {
-      if (node is CssDeclaration && !identical(node, declaration)) {
-        if (node.property.name == propertyName) {
-          final CssValueExpression? value = node.value;
-          if (value != null) {
-            value.walk((CssNode valueNode) {
-              if (valueNode.type == CssNodeType.term) {
-                final CssTerm term = valueNode as CssTerm;
-                if (term.kind == CssTermKind.identifier ||
-                    term.kind == CssTermKind.number ||
-                    term.kind == CssTermKind.hash) {
-                  entries.add(StringNodeEntry(term.value));
-                }
+      if (node is CssDeclaration &&
+          !identical(node, declaration) &&
+          node.property.name == propertyName) {
+        final CssValueExpression? value = node.value;
+        if (value != null) {
+          value.walk((CssNode valueNode) {
+            if (valueNode is CssTerm) {
+              if (valueNode.kind == CssTermKind.identifier ||
+                  valueNode.kind == CssTermKind.number ||
+                  valueNode.kind == CssTermKind.hash) {
+                entries.add(valueNode.value);
               }
-            });
-          }
+            }
+          });
         }
       }
       for (final CssNode child in node.children) {
@@ -1088,58 +1066,53 @@ class _CssCompletionRun {
     }
 
     visit(parsed.stylesheet);
-    return entries;
+    return entries.toList(growable: false);
   }
 
   /// Upstream `ColorValueCollector`: hex colors and rgb/rgba/hsl/hsla/hwb
   /// function calls before/after the request offset.
-  Set<StringNodeEntry> _collectColorValues() {
-    final Set<StringNodeEntry> entries = <StringNodeEntry>{};
+  List<String> _collectColorValues() {
+    final LinkedHashSet<String> entries = LinkedHashSet<String>();
     parsed.stylesheet.walk((CssNode node) {
       String? text;
       if (node is CssTerm && node.kind == CssTermKind.hash) {
-        if (_isHexColorText(node.value)) text = node.value;
+        if (_hexColorPattern.hasMatch(node.value)) text = node.value;
       } else if (node is CssFunction &&
           _colorFunctionPattern.hasMatch(node.name)) {
         text = parsed.text.substring(node.start, node.end);
       }
       if (text == null) return;
       if (offset < node.start || node.end < offset) {
-        entries.add(StringNodeEntry(text));
+        entries.add(text);
       }
     });
-    return entries;
+    return entries.toList(growable: false);
   }
 
   /// Upstream `styleSheet.accept` collecting `SimpleSelector`s starting with
   /// `.` (the walk does not descend into selector compounds twice).
-  void _collectClassSelectors(
-    CssNode node,
-    void Function(String selector) add,
-  ) {
-    if (node is CssSelector) {
-      for (final CssNode child in node.children) {
-        if (child.type == CssNodeType.combinator) continue;
-        final int start = child.start;
-        final int end = child.end;
-        if (end <= parsed.text.length && start < end) {
-          final String text = parsed.text.substring(start, end);
-          if (text.startsWith('.')) add(text);
+  List<String> _collectClassSelectors() {
+    final LinkedHashSet<String> selectors = LinkedHashSet<String>();
+    void visit(CssNode node) {
+      if (node is CssSelector) {
+        for (final CssNode child in node.children) {
+          if (child.type == CssNodeType.combinator) continue;
+          final int start = child.start;
+          final int end = child.end;
+          if (end <= parsed.text.length && start < end) {
+            final String text = parsed.text.substring(start, end);
+            if (text.startsWith('.')) selectors.add(text);
+          }
         }
+        return;
       }
-      return;
+      for (final CssNode child in node.children) {
+        visit(child);
+      }
     }
-    for (final CssNode child in node.children) {
-      _collectClassSelectors(child, add);
-    }
-  }
 
-  String _currentWordAtOffset(String text, int wordOffset) {
-    int i = wordOffset - 1;
-    while (i >= 0 && _wordStopCharacters.indexOf(text.substring(i, i + 1)) == -1) {
-      i--;
-    }
-    return text.substring(i + 1, wordOffset);
+    visit(parsed.stylesheet);
+    return selectors.toList(growable: false);
   }
 
   List<CssNode> _nodePath(CssNode root, int targetOffset) {
@@ -1172,29 +1145,4 @@ class _CssCompletionRun {
     if (markdown.isEmpty) return null;
     return CssCompletionDocumentation.markdown(markdown);
   }
-}
-
-/// Insertion-ordered pseudo set mirrored from upstream's `Set` class (entries
-/// are string keys, iteration order preserves insertion).
-class StringNodeEntry {
-  StringNodeEntry(this.value);
-
-  final String value;
-
-  @override
-  bool operator ==(Object other) =>
-      other is StringNodeEntry && other.value == value;
-
-  @override
-  int get hashCode => value.hashCode;
-}
-
-class StringNodeEntrySet {
-  final Map<String, StringNodeEntry> _entries = <String, StringNodeEntry>{};
-
-  void add(String value) {
-    _entries.putIfAbsent(value, () => StringNodeEntry(value));
-  }
-
-  List<StringNodeEntry> get entries => _entries.values.toList(growable: false);
 }

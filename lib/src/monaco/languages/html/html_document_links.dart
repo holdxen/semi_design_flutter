@@ -22,15 +22,16 @@
 //     of the first matching `id` attribute value (1-based line and column),
 //     or to the plain document URI when the id is not found.
 //
-// Documented deviations:
-//   * with a [HtmlDocumentContext] whose resolver mirrors VS Code's server
-//     (`HtmlWorkspaceDocumentContext`), a `<base href="sub/">` resolution keeps
-//     its trailing slash (Dart `Uri`), while upstream vscode-uri's
-//     `resolvePath` drops it; `base_tag`/`base_then_subdir`/`two_bases` targets
-//     therefore differ from the captured reference (asserted explicitly in
-//     `test/monaco/languages/html/html_links_test.dart`);
-//   * `resolveLink` (lazy target resolution) is not part of this slice: the
-//     upstream HTML link provider returns resolved links only.
+// Both captured link modes match upstream exactly:
+//   * `documentContext: null` (the Monaco HTML worker path) keeps relative
+//     targets as written and cleans URI-like values through vscode-uri
+//     semantics;
+//   * a [HtmlDocumentContext] (the VS Code server path;
+//     `HtmlWorkspaceDocumentContext` ports `getDocumentContext`) resolves
+//     relative/rooted references, including the `<base>` tag's trailing
+//     separator behavior.
+// `resolveLink` (lazy target resolution) is not part of this slice: the
+// upstream HTML link provider returns resolved links only.
 //
 // Pure Dart: no Flutter, no controller, no `Document`.
 
