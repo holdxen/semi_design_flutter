@@ -90,10 +90,11 @@ List<DocumentSymbol> _symbols22() => <DocumentSymbol>[
   _symbol('method B', startLine: 12, endLine: 20, kind: 'method'),
 ];
 
-/// 41 lines: line 1 and line 41 changed, `same 2`..`same 39` unchanged on 2..40.
+/// 40 lines: line 1 and line 40 changed, `same 2`..`same 39` unchanged on 2..39.
 ///
 /// Hidden window: rows 4..35 (`same 5`..`same 36`, 32 rows, modified range
-/// `[5, 37)`); fold `4-36`, band after line 4, key line 2.
+/// `[5, 37)`); fold `4-36`, band after line 4, key line 2. The rows before the
+/// fold are `a`, `same 2`, `same 3`, `same 4`.
 List<String> _original41() => <String>[
   'a',
   for (int i = 2; i <= 39; i++) 'same $i',
@@ -249,9 +250,7 @@ void main() {
       expect(find.text('14 unchanged lines'), findsNWidgets(2));
       expect(find.text('deepFeature'), findsNWidgets(2));
       expect(
-        source.queries.every(
-          (LineRange range) => range == LineRange(5, 19),
-        ),
+        source.queries.every((LineRange range) => range == LineRange(5, 19)),
         isTrue,
       );
 
@@ -284,19 +283,22 @@ void main() {
       // hidden window: the band keeps its label but loses the trail.
       expect(_breadcrumbKeys(), findsNothing);
       expect(
-        find.byKey(const ValueKey<String>('editable-diff-unchanged-band-original-2')),
+        find.byKey(
+          const ValueKey<String>('editable-diff-unchanged-band-original-2'),
+        ),
         findsOneWidget,
       );
       expect(
-        find.byKey(const ValueKey<String>('editable-diff-unchanged-band-modified-2')),
+        find.byKey(
+          const ValueKey<String>('editable-diff-unchanged-band-modified-2'),
+        ),
         findsOneWidget,
       );
       // The next breadcrumb query uses the shrunken modified hidden range.
       expect(
         source.queries.every(
           (LineRange range) =>
-              range == LineRange(5, 19) ||
-              range == LineRange(5, 10),
+              range == LineRange(5, 19) || range == LineRange(5, 10),
         ),
         isTrue,
       );
@@ -308,6 +310,7 @@ void main() {
   testWidgets(
     'a deep breadcrumb reveals its hidden line from the bottom and keeps the band anchored',
     (WidgetTester tester) async {
+      await useTallDiffSurface(tester);
       final MonacoEditorController original = MonacoEditorController(
         text: _original41().join('\n'),
       );
@@ -333,6 +336,7 @@ void main() {
             scrollState: scroll,
             symbolProvider: provider,
           ),
+          height: 900,
         ),
       );
       await tester.pump();
@@ -365,14 +369,16 @@ void main() {
       expect(editors[0].revealLine, 20);
       expect(editors[1].revealLine, 20);
       final List<String> rows = editableDiffVisibleRowTexts(tester);
-      expect(rows, isNot(contains('same 4')));
+      expect(rows, contains('same 4'));
+      expect(rows, isNot(contains('same 5')));
+      expect(rows, isNot(contains('same 19')));
       expect(rows, contains('same 20'));
       expect(rows, contains('same 36'));
-      expect(rows, contains('same 38'));
+      expect(rows, contains('same 39'));
       // Upstream's `ensureModifiedLineIsVisible` only changes hidden areas; the
-      // target ends up directly below the band, so the scroll offset stays put.
+      // target ends up directly below the band, so the scroll offset and the
+      // band's content position stay put.
       expect(scroll.scrollTop, 0);
-      expect(bandTopBefore, 0);
       expect(
         editableDiffLayoutAt(tester, 0).resolvedZones.single.top,
         bandTopBefore,
@@ -648,9 +654,7 @@ void main() {
       expect(source.queries, isNotEmpty);
       expect(source.queries.length, greaterThanOrEqualTo(2));
       expect(
-        source.queries.every(
-          (LineRange range) => range == LineRange(7, 11),
-        ),
+        source.queries.every((LineRange range) => range == LineRange(7, 11)),
         isTrue,
       );
       expect(find.text('4 unchanged lines'), findsNWidgets(2));
@@ -779,9 +783,7 @@ void main() {
       expect(source.queries, isNotEmpty);
       expect(source.queries.length, greaterThanOrEqualTo(2));
       expect(
-        source.queries.every(
-          (LineRange range) => range == LineRange(5, 9),
-        ),
+        source.queries.every((LineRange range) => range == LineRange(5, 9)),
         isTrue,
       );
       expect(find.text('4 unchanged lines'), findsNWidgets(2));
@@ -803,64 +805,79 @@ void main() {
     },
   );
 
-  testWidgets('breadcrumbs omit symbols that do not start inside the hidden window', (
-    WidgetTester tester,
-  ) async {
-    final MonacoEditorController original = MonacoEditorController(
-      text: _original22().join('\n'),
-    );
-    final MonacoEditorController modified = MonacoEditorController(
-      text: _modified22().join('\n'),
-    );
-    addTearDown(original.dispose);
-    addTearDown(modified.dispose);
-    final _RecordingBreadcrumbsSource source = _RecordingBreadcrumbsSource(
-      DocumentSymbolBreadcrumbsSource(<DocumentSymbol>[
-        // Starts in the visible context line 2: excluded.
-        _symbol('startsInContext', startLine: 2, endLine: 20, kind: 'class'),
-        // Starts at line 4 (context): excluded.
-        _symbol('startsAtFoldHead', startLine: 4, endLine: 20, kind: 'class'),
-        // Starts inside [5, 19) but also ends inside: excluded.
-        _symbol('endsInside', startLine: 6, endLine: 10, kind: 'method'),
-        // Ends exactly on the last hidden line (18 is inside [5, 19)).
-        _symbol('endsAtLastHidden', startLine: 7, endLine: 18, kind: 'method'),
-      ]),
-    );
+  testWidgets(
+    'breadcrumbs omit symbols that do not start inside the hidden window',
+    (WidgetTester tester) async {
+      // Under the upstream row-aligned model every fold has a paired modified
+      // hidden range, so the old "original fold without a paired modified fold"
+      // scenario cannot arise: an unchanged row pairs one original line with one
+      // modified line and both panes fold the same rows. The "no trail" invariant
+      // that remains is upstream `getBreadcrumbItems`: only symbols that start
+      // inside the hidden range and end outside it are shown.
+      final MonacoEditorController original = MonacoEditorController(
+        text: _original22().join('\n'),
+      );
+      final MonacoEditorController modified = MonacoEditorController(
+        text: _modified22().join('\n'),
+      );
+      addTearDown(original.dispose);
+      addTearDown(modified.dispose);
+      final _RecordingBreadcrumbsSource source = _RecordingBreadcrumbsSource(
+        DocumentSymbolBreadcrumbsSource(<DocumentSymbol>[
+          // Starts in the visible context line 2: excluded.
+          _symbol('startsInContext', startLine: 2, endLine: 20, kind: 'class'),
+          // Starts at line 4 (context): excluded.
+          _symbol('startsAtFoldHead', startLine: 4, endLine: 20, kind: 'class'),
+          // Starts inside [5, 19) but also ends inside: excluded.
+          _symbol('endsInside', startLine: 6, endLine: 10, kind: 'method'),
+          // Ends exactly on the last hidden line (18 is inside [5, 19)).
+          _symbol(
+            'endsAtLastHidden',
+            startLine: 7,
+            endLine: 18,
+            kind: 'method',
+          ),
+        ]),
+      );
 
-    await tester.pumpWidget(
-      _host(
-        EditableDiffEditor(
-          originalController: original,
-          modifiedController: modified,
-          hideUnchangedRegions: true,
-          breadcrumbsSource: source,
+      await tester.pumpWidget(
+        _host(
+          EditableDiffEditor(
+            originalController: original,
+            modifiedController: modified,
+            hideUnchangedRegions: true,
+            breadcrumbsSource: source,
+          ),
         ),
-      ),
-    );
-    await tester.pump();
+      );
+      await tester.pump();
 
-    // The band and its label stay; only the trail is empty. The query proves
-    // the filtering happens against the hidden modified range [5, 19).
-    expect(find.text('14 unchanged lines'), findsNWidgets(2));
-    expect(_breadcrumbKeys(), findsNothing);
-    expect(find.text('startsInContext'), findsNothing);
-    expect(find.text('startsAtFoldHead'), findsNothing);
-    expect(find.text('endsInside'), findsNothing);
-    expect(find.text('endsAtLastHidden'), findsNothing);
-    expect(source.queries, isNotEmpty);
-    expect(
-      source.queries.every(
-        (LineRange range) => range == LineRange(5, 19),
-      ),
-      isTrue,
-    );
-    expect(tester.takeException(), isNull);
-  });
+      // The band and its label stay; only the trail is empty. The query proves
+      // the filtering happens against the hidden modified range [5, 19).
+      expect(find.text('14 unchanged lines'), findsNWidgets(2));
+      expect(_breadcrumbKeys(), findsNothing);
+      expect(find.text('startsInContext'), findsNothing);
+      expect(find.text('startsAtFoldHead'), findsNothing);
+      expect(find.text('endsInside'), findsNothing);
+      expect(find.text('endsAtLastHidden'), findsNothing);
+      expect(source.queries, isNotEmpty);
+      expect(
+        source.queries.every((LineRange range) => range == LineRange(5, 19)),
+        isTrue,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'multiple runs: both panes query each run\'s modified hidden range in order',
     (WidgetTester tester) async {
       await useTallDiffSurface(tester);
+      // Replaces the old "runs pair by gap index" case: with row-aligned shared
+      // regions both panes always fold the same rows, so the pair is inherent.
+      // The invariant that still needs covering is that with several runs and
+      // shifted line numbers, each original-pane band queries the modified
+      // hidden range of *its own* run, not another run's range.
       // Inserting two lines before the first run shifts every modified fold by
       // two relative to the original fold; the second run sits after a change,
       // so both hidden windows still have the same length (6 rows).
@@ -905,14 +922,8 @@ void main() {
 
       // Run 1 hides rows 6..11: original lines 5..10, modified lines 7..12.
       // Run 2 hides rows 19..24: original lines 18..23, modified lines 20..25.
-      expect(
-        editableDiffFoldRanges(tester, 0),
-        <String>['4-10', '17-23'],
-      );
-      expect(
-        editableDiffFoldRanges(tester, 1),
-        <String>['6-12', '19-25'],
-      );
+      expect(editableDiffFoldRanges(tester, 0), <String>['4-10', '17-23']);
+      expect(editableDiffFoldRanges(tester, 1), <String>['6-12', '19-25']);
       expect(find.text('6 unchanged lines'), findsNWidgets(4));
       // Each pane queries every run's modified hidden range; only those two
       // ranges are ever queried (a band rebuild may repeat a query).

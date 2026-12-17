@@ -134,7 +134,9 @@ void main() {
       controller.setSelections(<Selection>[caret(1, 1)]);
       controller.executeCommand('editor.action.joinLines');
       expect(controller.value, 'a b\nc');
-      expect(controller.primarySelection, caret(1, 4));
+      // Upstream JoinLinesAction keeps the caret on the joined first line,
+      // before the appended text (`trimmed.length - columnDeltaOffset + 1`).
+      expect(controller.primarySelection, caret(1, 2));
       controller.dispose();
     },
   );
@@ -195,10 +197,12 @@ void main() {
 
     controller.value = 'helloWorld foo_bar';
     controller.setSelections(<Selection>[sel(1, 1, 1, 19)]);
+    // Upstream snake/kebab only split camel and underscore boundaries; a
+    // space is left untouched (see lines_operations_case_test.dart).
     controller.executeCommand('editor.action.transformToSnakecase');
-    expect(controller.value, 'hello_world_foo_bar');
+    expect(controller.value, 'hello_world foo_bar');
     controller.executeCommand('editor.action.transformToKebabcase');
-    expect(controller.value, 'hello-world-foo-bar');
+    expect(controller.value, 'hello-world foo-bar');
     controller.executeCommand('editor.action.transformToCamelcase');
     expect(controller.value, 'helloWorldFooBar');
     controller.executeCommand('editor.action.transformToPascalcase');

@@ -9,14 +9,8 @@
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/monaco_editor.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
 
-import 'package:semi_design_flutter/src/monaco/editor_view/editor_line.dart';
-import 'package:semi_design_flutter/src/monaco/editor_view/editor_lines_viewport.dart';
-import 'package:semi_design_flutter/src/monaco/editor_view/editor_scroll_state.dart';
-import 'package:semi_design_flutter/src/monaco/editor_view/editor_viewport.dart';
-import 'package:semi_design_flutter/src/monaco/editor_view/view_layout.dart';
 
 ViewLayout editableDiffLayoutAt(WidgetTester tester, int viewport) {
   final dynamic state = tester.state(find.byType(EditorViewport).at(viewport));
@@ -59,9 +53,7 @@ Future<void> tapInDiffBand(
     findsOneWidget,
     reason: 'the target must live inside a view zone slot',
   );
-  final EditorViewZoneSlot slot = tester.widget<EditorViewZoneSlot>(
-    slotFinder,
-  );
+  final EditorViewZoneSlot slot = tester.widget<EditorViewZoneSlot>(slotFinder);
   final ViewLayout layout = editableDiffLayoutAt(tester, viewport);
   final Rect viewportRect = tester.getRect(
     find.byType(EditorViewport).at(viewport),

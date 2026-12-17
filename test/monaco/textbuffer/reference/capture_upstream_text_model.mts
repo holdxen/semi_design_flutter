@@ -1078,6 +1078,27 @@ function findMatchesCases(): unknown[] {
       captureMatches: false,
       limitResultCount: 2,
     },
+    // Anchors and word boundaries must use whole-line context (the Dart port
+    // scans with `allMatches` over the whole text so `^`/`\b` do not reset at
+    // the scan cursor).
+    {
+      name: 'line-start anchored regex keeps line context',
+      text: 'abc\ndef\nabc',
+      searchString: '^a',
+      isRegex: true,
+      matchCase: false,
+      wordSeparators: null,
+      captureMatches: false,
+    },
+    {
+      name: 'word boundary regex keeps preceding context',
+      text: 'xabc abc\nabc',
+      searchString: '\\babc',
+      isRegex: true,
+      matchCase: false,
+      wordSeparators: null,
+      captureMatches: false,
+    },
   ];
 
   return cases.map((c) => {
@@ -1210,6 +1231,16 @@ function findNextPrevCases(): unknown {
       searchString: 'foo',
       start: [99, 99],
       isRegex: false,
+      matchCase: false,
+      wordSeparators: null,
+      captureMatches: false,
+    },
+    {
+      name: 'line-start anchored regex next/prev',
+      text: 'abc\ndef\nabc',
+      searchString: '^a',
+      start: [1, 2],
+      isRegex: true,
       matchCase: false,
       wordSeparators: null,
       captureMatches: false,

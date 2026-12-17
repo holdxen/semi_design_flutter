@@ -20,6 +20,16 @@
 // What is intentionally absent: tokenization (`textModelTokens.ts`), the
 // alternative-version tracking that feeds the view's line cache, and the
 // `ModelService` registry. Those are later layers.
+//
+// Model-level capabilities that are not buffer reads live here, 1:1 with
+// `textModel.ts`: `validatePosition` / `validateRange` / `isValidRange` /
+// `modifyPosition` (surrogate-pair aware), `setValue` (fresh buffer, flush
+// event, decorations/history reset), `createSnapshot` (chunk-coalescing
+// `TextModelSnapshot`), `normalizeIndentation`, `mightContainRTL`,
+// `getLinesContent`, `getCharacterCountInRange`, `findMatches` /
+// `findNextMatch` / `findPreviousMatch`, and `getValue` / `getValueLength`
+// with EOL and BOM options. Their expectations are frozen from the real
+// Upstream runtime in `test/monaco/textbuffer/reference/`.
 
 
 import '../textbuffer/decorations.dart' show DecorationSpec;
@@ -99,7 +109,12 @@ class TextModel implements SearchableModel {
   // ---------------------------------------------------------------------------
 
   /// 1:1: `getVersionId()` — monotonic, bumped once per applied edit batch.
-  int getVersionId() => _document.getVersionId();
+  ///
+  /// Upstream model versions start at 1 (a fresh `TextModel` is at version 1 and
+  /// its first edit yields version 2). `Document`'s internal counter starts at
+  /// 0, so the wrapper presents `document.getVersionId() + 1` and shifts event
+  /// versions the same way.
+  int getVersionId() => _document.getVersionId() + 1;
 
   /// 1:1: `getLanguageId()`; the port stores it on the view side for now.
   String get languageId => 'plaintext';
@@ -596,7 +611,7 @@ class TextModel implements SearchableModel {
   void _forward(DocumentContentChangedEvent e) {
     final TextModelContentChangedEvent event = TextModelContentChangedEvent(
       changes: e.changes,
-      versionId: e.versionId,
+      versionId: e.versionId + 1,
       isUndoing: e.isUndoing,
       isRedoing: e.isRedoing,
       isFlush: e.isFlush,

@@ -160,6 +160,21 @@ void main() {
       expect(matches, isNotEmpty);
       expect(matches.length, lessThan(100));
     });
+
+    test('anchors and word boundaries keep whole-line context', () {
+      // Upstream expectations captured from the real TextModel runtime
+      // (`upstream_text_model_reference.json`: "line-start anchored regex keeps
+      // line context" and "word boundary regex keeps preceding context").
+      // A substring-based scan would let `^` match at the cursor and `\b` match
+      // after a word character.
+      final PieceTreeTextBuffer anchored = bufferOf('abc\ndef\nabc');
+      expect(fmt(findAll(anchored, query: r'^a', regex: true)),
+          '1:1-1:2 3:1-3:2');
+
+      final PieceTreeTextBuffer boundary = bufferOf('xabc abc\nabc');
+      expect(fmt(findAll(boundary, query: r'\babc', regex: true)),
+          '1:6-1:9 2:1-2:4');
+    });
   });
 
   group('findNextMatch', () {

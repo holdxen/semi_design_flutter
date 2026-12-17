@@ -530,8 +530,9 @@ void main() {
           // Port of the Upstream `TextModel.createSnapshot` suite. Note: this
           // exercises the raw `PieceTreeBuffer.createSnapshot`; TextModelSnapshot
           // in Upstream coalesces chunks and suppresses the empty first chunk,
-          // while the Dart TextModel wrapper has no createSnapshot yet (gap
-          // recorded for MON-CORE-03).
+          // which the Dart `TextModel.createSnapshot` now mirrors and
+          // `upstream_text_model_test.dart` asserts against a real-TextModel
+          // capture (`upstream_text_model_reference.json`).
           final bool preserveBOM = name.contains('BOM');
           final ITextSnapshot snapshot = buffer.createSnapshot(preserveBOM);
           final List<String?> reads = <String?>[];

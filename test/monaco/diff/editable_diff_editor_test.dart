@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/monaco_editor.dart';
-import 'package:semi_design_flutter/src/monaco/editor_view/editor_decoration.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_line.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_lines_viewport.dart';
-import 'package:semi_design_flutter/src/monaco/editor_view/editor_scroll_state.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_viewport.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/layers/content_decorations_layer.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/monaco_editor_view.dart';

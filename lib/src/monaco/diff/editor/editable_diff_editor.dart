@@ -734,11 +734,8 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
           showInHiddenAreas: true,
           kind: ViewZoneKind.diffCollapsed,
           hitPolicy: ViewZoneHitPolicy.capture,
-          builder: (BuildContext context) => _buildBand(
-            context,
-            region: region,
-            originalSide: originalSide,
-          ),
+          builder: (BuildContext context) =>
+              _buildBand(context, region: region, originalSide: originalSide),
         ),
     ];
   }
@@ -1133,7 +1130,10 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
       primary.startLineNumber,
       primary.endLineNumber,
     );
-    final int endLine = math.max(primary.startLineNumber, primary.endLineNumber);
+    final int endLine = math.max(
+      primary.startLineNumber,
+      primary.endLineNumber,
+    );
     final LineRange selected = LineRange(startLine, endLine + 1);
     final List<DetailedLineRangeMapping> targets = <DetailedLineRangeMapping>[
       for (final DetailedLineRangeMapping change in _changes)

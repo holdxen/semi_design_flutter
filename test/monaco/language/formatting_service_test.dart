@@ -39,8 +39,20 @@ class _FailingProvider implements DocumentFormattingProvider {
       throw StateError('boom');
 }
 
+class _EmptyProvider implements DocumentFormattingProvider {
+  @override
+  Future<List<MonacoTextEdit>?> provideDocumentFormattingEdits(
+    Document model,
+    CancellationToken token,
+  ) async =>
+      const <MonacoTextEdit>[];
+}
+
 void main() {
-  test('formatting service returns edits from the highest-priority provider', () async {
+  test(
+    'formatDocument selects the highest-priority provider and does not fall '
+    'back when it throws',
+    () async {
     final DocumentFormattingService service = DocumentFormattingService();
     service.registry.register(
       selector: const LanguageSelector.language('dart'),
@@ -55,9 +67,38 @@ void main() {
         MonacoEditorController(text: 'foo', languageId: 'dart');
     final List<MonacoTextEdit>? edits =
         await service.provideFormatting(controller: controller);
-    expect(edits!.single.newText, 'FORMATTED');
+    // Upstream `formatDocumentWithSelectedProvider` calls only the selected
+    // provider; a failing selected provider yields no edits.
+    expect(edits, isNull);
     controller.dispose();
   });
+
+  test(
+    'provideFormattingUntilResult falls back past a failing/empty provider',
+    () async {
+      final DocumentFormattingService service = DocumentFormattingService();
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: _FailingProvider(),
+        priority: 10,
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: _EmptyProvider(),
+        priority: 5,
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: _Provider(),
+      );
+      final MonacoEditorController controller =
+          MonacoEditorController(text: 'foo', languageId: 'dart');
+      final List<MonacoTextEdit>? edits =
+          await service.provideFormattingUntilResult(controller: controller);
+      expect(edits!.single.newText, 'FORMATTED');
+      controller.dispose();
+    },
+  );
 
   test('formatDocument command applies provider edits and is undoable', () async {
     final DocumentFormattingService service = DocumentFormattingService();

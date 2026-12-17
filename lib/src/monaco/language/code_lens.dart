@@ -103,7 +103,8 @@ class CodeLensService {
     }
 
     final List<({MonacoCodeLens lens, int providerRank, int column, int order})>
-    entries = <({MonacoCodeLens lens, int providerRank, int column, int order})>[];
+    entries =
+        <({MonacoCodeLens lens, int providerRank, int column, int order})>[];
     int order = 0;
     for (int rank = 0; rank < providers.length; rank++) {
       final List<MonacoCodeLens>? lenses = results[rank];
@@ -170,8 +171,7 @@ class CodeLensService {
       // this lens resolves it, never an unrelated provider that happens to be
       // registered for the same language.
       final CodeLensProvider? provider = _providersByLens[lens];
-      if (effectiveToken.isCancelled ||
-          provider is! CodeLensResolveProvider) {
+      if (effectiveToken.isCancelled || provider is! CodeLensResolveProvider) {
         // Upstream keeps the unresolved symbol in the model; the view filters
         // it out because it has no command.
         resolved.add(lens);

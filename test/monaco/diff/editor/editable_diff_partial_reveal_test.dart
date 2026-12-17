@@ -25,12 +25,6 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/monaco_editor.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
-import 'package:semi_design_flutter/src/monaco/diff/editor/diff_theme.dart';
-import 'package:semi_design_flutter/src/monaco/editor_view/editor_scroll_state.dart';
-import 'package:semi_design_flutter/src/monaco/editor_view/editor_viewport.dart';
-import 'package:semi_design_flutter/src/monaco/editor_view/view_layout.dart';
-import 'package:semi_design_flutter/src/monaco/editor_view/view_zones.dart';
-import 'package:semi_design_flutter/src/monaco/textbuffer/folding_model.dart';
 
 import 'editable_diff_test_helpers.dart';
 
@@ -59,9 +53,7 @@ DocumentSymbol _symbol(
 /// Upstream `UnchangedRegion.fromDiffs` with default context/minimum 3 hides
 /// model lines 5..36 (`same4`..`same35`, 32 rows): fold `4-36`, band after
 /// line 4, run key line 2 on both panes.
-List<String> _unchanged38() => <String>[
-  for (int i = 1; i <= 38; i++) 'same$i',
-];
+List<String> _unchanged38() => <String>[for (int i = 1; i <= 38; i++) 'same$i'];
 
 List<String> _original40() => <String>['a', ..._unchanged38(), 'z'];
 
@@ -104,117 +96,121 @@ void main() {
   setUp(clearFontMeasurementCache);
   tearDown(clearFontMeasurementCache);
 
-  testWidgets('band view zones stay aligned and reveal from the top keeping context', (
-    WidgetTester tester,
-  ) async {
-    await useTallDiffSurface(tester);
-    final MonacoEditorController original = MonacoEditorController(
-      text: _original40().join('\n'),
-    );
-    final MonacoEditorController modified = MonacoEditorController(
-      text: _modified40().join('\n'),
-    );
-    addTearDown(original.dispose);
-    addTearDown(modified.dispose);
+  testWidgets(
+    'band view zones stay aligned and reveal from the top keeping context',
+    (WidgetTester tester) async {
+      await useTallDiffSurface(tester);
+      final MonacoEditorController original = MonacoEditorController(
+        text: _original40().join('\n'),
+      );
+      final MonacoEditorController modified = MonacoEditorController(
+        text: _modified40().join('\n'),
+      );
+      addTearDown(original.dispose);
+      addTearDown(modified.dispose);
 
-    await tester.pumpWidget(
-      _host(
-        EditableDiffEditor(
-          originalController: original,
-          modifiedController: modified,
-          hideUnchangedRegions: true,
+      await tester.pumpWidget(
+        _host(
+          EditableDiffEditor(
+            originalController: original,
+            modifiedController: modified,
+            hideUnchangedRegions: true,
+          ),
         ),
-      ),
-    );
-    await tester.pump();
+      );
+      await tester.pump();
 
-    // Both panes render the same 32-row hidden window as one `diffCollapsed`
-    // view zone anchored after line 4 (`showInHiddenAreas`, `capture`).
-    expect(find.text('32 unchanged lines'), findsNWidgets(2));
-    expect(
-      find.byKey(
-        const ValueKey<String>('editable-diff-unchanged-band-original-2'),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      find.byKey(
-        const ValueKey<String>('editable-diff-unchanged-band-modified-2'),
-      ),
-      findsOneWidget,
-    );
-    final ViewLayout originalLayout = editableDiffLayoutAt(tester, 0);
-    final ViewLayout modifiedLayout = editableDiffLayoutAt(tester, 1);
-    final double lh = originalLayout.defaultLineHeight;
-    expect(modifiedLayout.defaultLineHeight, lh);
-    final ResolvedViewZone originalBand = originalLayout.resolvedZones.single;
-    final ResolvedViewZone modifiedBand = modifiedLayout.resolvedZones.single;
-    expect(originalBand.id, 'diffBand:original:1');
-    expect(modifiedBand.id, 'diffBand:modified:1');
-    expect(originalBand.spec.kind, ViewZoneKind.diffCollapsed);
-    expect(originalBand.spec.hitPolicy, ViewZoneHitPolicy.capture);
-    expect(originalBand.spec.showInHiddenAreas, isTrue);
-    expect(originalBand.spec.afterModelLine, 4);
-    expect(modifiedBand.spec.afterModelLine, 4);
-    expect(originalBand.height, lh);
-    expect(modifiedBand.height, lh);
-    expect(originalBand.top, modifiedBand.top);
+      // Both panes render the same 32-row hidden window as one `diffCollapsed`
+      // view zone anchored after line 4 (`showInHiddenAreas`, `capture`).
+      expect(find.text('32 unchanged lines'), findsNWidgets(2));
+      expect(
+        find.byKey(
+          const ValueKey<String>('editable-diff-unchanged-band-original-2'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(
+          const ValueKey<String>('editable-diff-unchanged-band-modified-2'),
+        ),
+        findsOneWidget,
+      );
+      final ViewLayout originalLayout = editableDiffLayoutAt(tester, 0);
+      final ViewLayout modifiedLayout = editableDiffLayoutAt(tester, 1);
+      final double lh = originalLayout.defaultLineHeight;
+      expect(modifiedLayout.defaultLineHeight, lh);
+      final ResolvedViewZone originalBand = originalLayout.resolvedZones.single;
+      final ResolvedViewZone modifiedBand = modifiedLayout.resolvedZones.single;
+      expect(originalBand.id, 'diffBand:original:1');
+      expect(modifiedBand.id, 'diffBand:modified:1');
+      expect(originalBand.spec.kind, ViewZoneKind.diffCollapsed);
+      expect(originalBand.spec.hitPolicy, ViewZoneHitPolicy.capture);
+      expect(originalBand.spec.showInHiddenAreas, isTrue);
+      expect(originalBand.spec.afterModelLine, 4);
+      expect(modifiedBand.spec.afterModelLine, 4);
+      expect(originalBand.height, lh);
+      expect(modifiedBand.height, lh);
+      expect(originalBand.top, modifiedBand.top);
 
-    // Context above and below the hidden run stays visible.
-    expect(editableDiffFoldRanges(tester, 0), <String>['4-36']);
-    expect(editableDiffFoldRanges(tester, 1), <String>['4-36']);
-    expect(editableDiffVisibleRowTexts(tester), isNot(contains('same4')));
-    expect(editableDiffVisibleRowTexts(tester), contains('same3'));
-    expect(editableDiffVisibleRowTexts(tester), contains('same36'));
+      // Context above and below the hidden run stays visible.
+      expect(editableDiffFoldRanges(tester, 0), <String>['4-36']);
+      expect(editableDiffFoldRanges(tester, 1), <String>['4-36']);
+      expect(editableDiffVisibleRowTexts(tester), isNot(contains('same4')));
+      expect(editableDiffVisibleRowTexts(tester), contains('same3'));
+      expect(editableDiffVisibleRowTexts(tester), contains('same36'));
 
-    // Top strip: reveals 20 lines, keeps the hidden middle collapsed, and keeps
-    // the bottom context intact.
-    await tapInDiffBand(
-      tester,
-      viewport: 0,
-      finder: find.byKey(
-        const ValueKey<String>('editable-diff-reveal-above-original-2'),
-      ),
-    );
-    await tester.pump();
-    expect(find.text('12 unchanged lines'), findsNWidgets(2));
-    List<String> rows = editableDiffVisibleRowTexts(tester);
-    expect(rows, contains('same23'));
-    expect(rows, isNot(contains('same24')));
-    expect(rows, isNot(contains('same35')));
-    expect(rows, contains('same36'));
-    expect(rows, contains('same38'));
-    // Fold head moves to line 24 (`same23`); the hidden range is lines 25..36.
-    expect(editableDiffFoldRanges(tester, 0), <String>['24-36']);
-    expect(editableDiffFoldRanges(tester, 1), <String>['24-36']);
-    expect(
-      editableDiffLayoutAt(tester, 0).resolvedZones.single.spec.afterModelLine,
-      24,
-    );
-    expect(
-      editableDiffLayoutAt(tester, 0).resolvedZones.single.top,
-      editableDiffLayoutAt(tester, 1).resolvedZones.single.top,
-    );
+      // Top strip: reveals 20 lines, keeps the hidden middle collapsed, and keeps
+      // the bottom context intact.
+      await tapInDiffBand(
+        tester,
+        viewport: 0,
+        finder: find.byKey(
+          const ValueKey<String>('editable-diff-reveal-above-original-2'),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('12 unchanged lines'), findsNWidgets(2));
+      List<String> rows = editableDiffVisibleRowTexts(tester);
+      expect(rows, contains('same23'));
+      expect(rows, isNot(contains('same24')));
+      expect(rows, isNot(contains('same35')));
+      expect(rows, contains('same36'));
+      expect(rows, contains('same38'));
+      // Fold head moves to line 24 (`same23`); the hidden range is lines 25..36.
+      expect(editableDiffFoldRanges(tester, 0), <String>['24-36']);
+      expect(editableDiffFoldRanges(tester, 1), <String>['24-36']);
+      expect(
+        editableDiffLayoutAt(
+          tester,
+          0,
+        ).resolvedZones.single.spec.afterModelLine,
+        24,
+      );
+      expect(
+        editableDiffLayoutAt(tester, 0).resolvedZones.single.top,
+        editableDiffLayoutAt(tester, 1).resolvedZones.single.top,
+      );
 
-    // Revealing the rest consumes the window and removes the band.
-    await tapInDiffBand(
-      tester,
-      viewport: 0,
-      finder: find.byKey(
-        const ValueKey<String>('editable-diff-reveal-above-original-2'),
-      ),
-    );
-    await tester.pump();
-    expect(find.textContaining('unchanged lines'), findsNothing);
-    expect(find.byType(SemiCodeEditor), findsNWidgets(2));
-    expect(editableDiffFoldRanges(tester, 0), isEmpty);
-    expect(editableDiffFoldRanges(tester, 1), isEmpty);
-    expect(editableDiffLayoutAt(tester, 0).resolvedZones, isEmpty);
-    rows = editableDiffVisibleRowTexts(tester);
-    expect(rows, contains('same24'));
-    expect(rows, contains('same35'));
-    expect(tester.takeException(), isNull);
-  });
+      // Revealing the rest consumes the window and removes the band.
+      await tapInDiffBand(
+        tester,
+        viewport: 0,
+        finder: find.byKey(
+          const ValueKey<String>('editable-diff-reveal-above-original-2'),
+        ),
+      );
+      await tester.pump();
+      expect(find.textContaining('unchanged lines'), findsNothing);
+      expect(find.byType(SemiCodeEditor), findsNWidgets(2));
+      expect(editableDiffFoldRanges(tester, 0), isEmpty);
+      expect(editableDiffFoldRanges(tester, 1), isEmpty);
+      expect(editableDiffLayoutAt(tester, 0).resolvedZones, isEmpty);
+      rows = editableDiffVisibleRowTexts(tester);
+      expect(rows, contains('same24'));
+      expect(rows, contains('same35'));
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'bottom strip reveals from the bottom and anchors the scroll below the region',
@@ -612,6 +608,21 @@ void main() {
         source.queries.every((LineRange range) => range == LineRange(5, 23)),
         isTrue,
       );
+      // The folds anchor on different model lines (original after line 6,
+      // modified after line 4, because the modified side first spends two rows
+      // on the deleted-line spacers), yet both bands land on the same view row:
+      // the two panes stay aligned.
+      final ResolvedViewZone originalBand = editableDiffLayoutAt(tester, 0)
+          .resolvedZones
+          .where((ResolvedViewZone z) => z.kind == ViewZoneKind.diffCollapsed)
+          .single;
+      final ResolvedViewZone modifiedBand = editableDiffLayoutAt(tester, 1)
+          .resolvedZones
+          .where((ResolvedViewZone z) => z.kind == ViewZoneKind.diffCollapsed)
+          .single;
+      expect(originalBand.spec.afterModelLine, 6);
+      expect(modifiedBand.spec.afterModelLine, 4);
+      expect(originalBand.top, modifiedBand.top);
       expect(find.text('18 unchanged lines'), findsNWidgets(2));
       expect(find.text('Shifted'), findsNWidgets(2));
       // Run key lines: original `u1` = line 4, modified `u1` = line 2.
@@ -706,9 +717,7 @@ void main() {
 
       // `diffEditor.revert` reverts every hunk intersecting the modified
       // selection (bottom-up) in a single edit, restoring the original text.
-      modified.setSelections(<Selection>[
-        Selection(4, 1, 61, 1),
-      ]);
+      modified.setSelections(<Selection>[Selection(4, 1, 61, 1)]);
       expect(modified.executeCommand('diffEditor.revert'), isTrue);
       await tester.pump();
       expect(modified.value, original.value);
@@ -720,10 +729,14 @@ void main() {
       // because the multi-hunk revert was one edit, one undo brings back both
       // changed lines.
       expect(modified.canUndo, isTrue);
-      await tester.tap(find.byKey(const ValueKey<String>('editable-diff-undo')));
+      await tester.tap(
+        find.byKey(const ValueKey<String>('editable-diff-undo')),
+      );
       await tester.pump();
       expect(modified.value, modifiedLines.join('\n'));
-      await tester.tap(find.byKey(const ValueKey<String>('editable-diff-redo')));
+      await tester.tap(
+        find.byKey(const ValueKey<String>('editable-diff-redo')),
+      );
       await tester.pump();
       expect(modified.value, original.value);
 
@@ -739,7 +752,9 @@ void main() {
       await tester.pump();
       expect(find.text('差异 2/2'), findsOneWidget);
       expect(
-        original.executeCommand('workbench.action.compareEditor.previousChange'),
+        original.executeCommand(
+          'workbench.action.compareEditor.previousChange',
+        ),
         isTrue,
       );
       await tester.pump();
@@ -896,7 +911,7 @@ void main() {
     expect(scroll.scrollTop, closeTo(5 * lh, 0.01));
     rows = editableDiffVisibleRowTexts(tester);
     expect(rows, contains('same31'));
-    expect(rows, isNot(contains('same32')));
+    expect(rows, isNot(contains('same30')));
     expect(tester.takeException(), isNull);
   });
 

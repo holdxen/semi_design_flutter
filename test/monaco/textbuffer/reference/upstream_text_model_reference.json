@@ -9,7 +9,7 @@
    "src/vs/editor/test/common/model/textModel.test.ts": "286389ef0e9d1bb99906914f51d80469be3b3653",
    "src/vs/editor/test/common/model/textModelSearch.test.ts": "d2067f3081411d5bc37f5b41145863fd05bd63ba"
   },
-  "capturedAt": "2026-12-17T01:21:56.748Z",
+  "capturedAt": "2026-12-17T01:32:27.254Z",
   "sourceHarness": "src/vs/editor/test/common/testTextModel.ts (createTextModel)"
  },
  "valueCases": [
@@ -4243,6 +4243,64 @@
      "matches": null
     }
    ]
+  },
+  {
+   "name": "line-start anchored regex keeps line context",
+   "text": "abc\ndef\nabc",
+   "searchString": "^a",
+   "isRegex": true,
+   "matchCase": false,
+   "wordSeparators": null,
+   "captureMatches": false,
+   "expected": [
+    {
+     "range": [
+      1,
+      1,
+      1,
+      2
+     ],
+     "matches": null
+    },
+    {
+     "range": [
+      3,
+      1,
+      3,
+      2
+     ],
+     "matches": null
+    }
+   ]
+  },
+  {
+   "name": "word boundary regex keeps preceding context",
+   "text": "xabc abc\nabc",
+   "searchString": "\\babc",
+   "isRegex": true,
+   "matchCase": false,
+   "wordSeparators": null,
+   "captureMatches": false,
+   "expected": [
+    {
+     "range": [
+      1,
+      6,
+      1,
+      9
+     ],
+     "matches": null
+    },
+    {
+     "range": [
+      2,
+      1,
+      2,
+      4
+     ],
+     "matches": null
+    }
+   ]
   }
  ],
  "findNextPrevCases": [
@@ -4572,6 +4630,37 @@
      5,
      2,
      8
+    ],
+    "matches": null
+   }
+  },
+  {
+   "name": "line-start anchored regex next/prev",
+   "text": "abc\ndef\nabc",
+   "searchString": "^a",
+   "start": [
+    1,
+    2
+   ],
+   "isRegex": true,
+   "matchCase": false,
+   "wordSeparators": null,
+   "captureMatches": false,
+   "expectedNext": {
+    "range": [
+     3,
+     1,
+     3,
+     2
+    ],
+    "matches": null
+   },
+   "expectedPrevious": {
+    "range": [
+     1,
+     1,
+     1,
+     2
     ],
     "matches": null
    }

@@ -13,9 +13,10 @@
 //  * `RegExpExecArray` → [RegExpMatch]; capture groups come from
 //    `match.group(i)`.
 //  * `regex.lastIndex` does not exist in Dart, so [Searcher] tracks the scan
-//    position itself and re-runs `allMatches` from there. That is the only
-//    behavioural rewrite; the result sequence is identical (including the
-//    same-range-twice guard).
+//    position itself and runs `allMatches` on the *whole* text from there.
+//    Running on the whole text (instead of a substring) is what keeps anchors
+//    such as `^` and `\b` in their original context; the result sequence is
+//    identical (including the same-range-twice guard and zero-length advance).
 
 import 'piece_tree_types.dart'
     show EndOfLinePreference, FindMatch, SearchData;
@@ -202,6 +203,12 @@ class Searcher {
   }
 
   /// 1:1: `next(text)`.
+  ///
+  /// Upstream resumes a global regex from `lastIndex` on the whole text so
+  /// anchors keep their context. Dart's `RegExp` has no mutable `lastIndex`,
+  /// and `firstMatch` on a substring would let `^` match at the substring
+  /// start (e.g. at every column); [allMatches] over the full text from
+  /// [_cursor] preserves the anchor semantics.
   SearchMatchResult? next(String text) {
     final int textLength = text.length;
 
@@ -212,15 +219,13 @@ class Searcher {
         return null;
       }
 
-      if (_cursor > textLength) return null;
-      final RegExpMatch? m =
-          _searchRegex.firstMatch(text.substring(_cursor));
-      if (m == null) return null;
+      final Iterator<RegExpMatch> matches =
+          _searchRegex.allMatches(text, _cursor).iterator;
+      if (!matches.moveNext()) return null;
+      final RegExpMatch m = matches.current;
 
-      // `firstMatch` reports indices relative to the substring.
-      final int matchStartIndex = m.start + _cursor;
+      final int matchStartIndex = m.start;
       final int matchLength = m.end - m.start;
-      final int matchEnd = matchStartIndex + matchLength;
 
       if (matchStartIndex == _prevMatchStartIndex &&
           matchLength == _prevMatchLength) {
@@ -228,8 +233,8 @@ class Searcher {
           // An empty match never advances, so nudge past it — by two when a
           // surrogate pair sits there, by one otherwise.
           final int codePoint =
-              getNextCodePoint(text, textLength, matchEnd);
-          _cursor = matchEnd + (codePoint > 0xFFFF ? 2 : 1);
+              getNextCodePoint(text, textLength, m.end);
+          _cursor = m.end + (codePoint > 0xFFFF ? 2 : 1);
           continue;
         }
         // The regex matched the same range twice: stop.
@@ -238,12 +243,12 @@ class Searcher {
 
       _prevMatchStartIndex = matchStartIndex;
       _prevMatchLength = matchLength;
-      _cursor = matchEnd;
+      _cursor = m.end;
 
       if (wordSeparators == null ||
           isValidMatch(wordSeparators!, text, textLength, matchStartIndex,
               matchLength)) {
-        return _rebase(m, matchStartIndex - m.start);
+        return _rebase(m, 0);
       }
     }
   }

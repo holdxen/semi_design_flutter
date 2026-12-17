@@ -21,6 +21,7 @@ import '../commands/context_key_service.dart';
 import '../language/auto_closing.dart' as auto_closing;
 import '../language/document_highlight.dart';
 import '../language/formatting.dart';
+import '../language/language_features.dart';
 import '../language/language_configuration.dart';
 import '../language/linked_editing.dart';
 import '../language/marker_service.dart';
@@ -2704,12 +2705,12 @@ class _MonacoEditorController implements MonacoEditorController {
     );
     _register(
       'editor.action.transformToSnakecase',
-      (Object? _) => _transformSelection((String s) => _words(s).join('_')),
+      (Object? _) => _transformSelection(_snakeCase),
       allowReadOnly: false,
     );
     _register(
       'editor.action.transformToKebabcase',
-      (Object? _) => _transformSelection((String s) => _words(s).join('-')),
+      (Object? _) => _transformSelection(_kebabCase),
       allowReadOnly: false,
     );
     _register(
@@ -2837,7 +2838,10 @@ class _MonacoEditorController implements MonacoEditorController {
       (Object? _) => _messageController.closeMessage(),
       allowReadOnly: true,
     );
-    if (_formattingService != null) {
+    // Upstream `hasDocumentFormattingProvider` is true when either a document
+    // or a range formatting provider exists; range providers act as synthetic
+    // document formatters.
+    if (_formattingService != null || _rangeFormattingService != null) {
       _register(
         'editor.action.formatDocument',
         (Object? _) => _formatDocument(),
@@ -3705,35 +3709,79 @@ class _MonacoEditorController implements MonacoEditorController {
   }
 
   Future<void> _formatDocument() async {
-    final DocumentFormattingService? service = _formattingService;
-    if (service == null) return;
+    final DocumentFormattingService service =
+        _formattingService ?? DocumentFormattingService();
     final int version = _document.getVersionId();
+    final Selection selection = _cursors.primarySelection;
+    final CancellationTokenSource cts = CancellationTokenSource();
+    void onEditorChange(MonacoEditorChange change) {
+      if (change.content || change.selection) cts.cancel();
+    }
+    addListener(onEditorChange);
     final List<MonacoTextEdit>? edits = await service.provideFormatting(
       controller: this,
+      token: cts.token,
+      rangeFormattingService: _rangeFormattingService,
     );
-    if (_disposed || edits == null || edits.isEmpty) return;
-    if (_document.getVersionId() != version) return;
-    _applyMonacoTextEdits(edits);
+    removeListener(onEditorChange);
+    final bool cancelled = cts.isCancelled;
+    cts.dispose();
+    // `EditorStateCancellationTokenSource` cancels when the model value or
+    // selection changes while the provider is running (or the editor is
+    // disposed).
+    if (_disposed ||
+        cancelled ||
+        edits == null ||
+        edits.isEmpty ||
+        _document.getVersionId() != version ||
+        !_cursors.primarySelection.equalsSelection(selection)) {
+      return;
+    }
+    _applyFormattingEdits(edits);
   }
 
   Future<void> _formatSelection() async {
     final DocumentRangeFormattingService? service = _rangeFormattingService;
     if (service == null) return;
     final int version = _document.getVersionId();
-    final Selection selection = _cursors.primarySelection;
-    final Range range = Range(
-      selection.startLineNumber,
-      selection.startColumn,
-      selection.endLineNumber,
-      selection.endColumn,
+    final List<Selection> selections = List<Selection>.of(
+      _cursors.selections,
     );
+    // `FormatSelectionAction`: an empty selection formats its whole line.
+    final List<Range> ranges = <Range>[
+      for (final Selection selection in selections)
+        if (selection.getRange().isEmptyRange())
+          Range(
+            selection.startLineNumber,
+            1,
+            selection.startLineNumber,
+            _document.getLineMaxColumn(selection.startLineNumber),
+          )
+        else
+          selection.getRange(),
+    ];
+    final CancellationTokenSource cts = CancellationTokenSource();
+    void onEditorChange(MonacoEditorChange change) {
+      if (change.content || change.selection) cts.cancel();
+    }
+    addListener(onEditorChange);
     final List<MonacoTextEdit>? edits = await service.provideFormatting(
       controller: this,
-      range: range,
+      ranges: ranges,
+      token: cts.token,
     );
-    if (_disposed || edits == null || edits.isEmpty) return;
-    if (_document.getVersionId() != version) return;
-    _applyMonacoTextEdits(edits);
+    removeListener(onEditorChange);
+    final bool cancelled = cts.isCancelled;
+    cts.dispose();
+    if (_disposed ||
+        cancelled ||
+        edits == null ||
+        edits.isEmpty ||
+        _document.getVersionId() != version ||
+        !Selection.selectionsArrEqual(selections, _cursors.selections)) {
+      return;
+    }
+    _applyFormattingEdits(edits);
   }
 
   /// 1:1 `TextModel._validatePosition` (surrogate-pair aware).
@@ -3804,7 +3852,17 @@ class _MonacoEditorController implements MonacoEditorController {
     return Range(startLineNumber, startColumn, endLineNumber, endColumn + 1);
   }
 
-  void _applyMonacoTextEdits(List<MonacoTextEdit> edits) {
+  /// `FormattingEdit.execute(editor, edits, addUndoStops: true)` for explicit
+  /// format commands: one undo element with undo stops before and after, and
+  /// selections tracked through the batch.
+  void _applyFormattingEdits(List<MonacoTextEdit> edits) {
+    _applyMonacoTextEdits(edits, formatEdits: true);
+  }
+
+  void _applyMonacoTextEdits(
+    List<MonacoTextEdit> edits, {
+    bool formatEdits = false,
+  }) {
     final List<_EditPlan> plans = <_EditPlan>[];
     for (final MonacoTextEdit edit in edits) {
       final Range validated = _validateRange(edit.range);
@@ -3823,7 +3881,14 @@ class _MonacoEditorController implements MonacoEditorController {
     }
     if (plans.isEmpty) return;
     plans.sort((_EditPlan a, _EditPlan b) => a.start.compareTo(b.start));
-    _applyUserEditPlansMappingSelections(plans);
+    final List<({int anchor, int extent})> offsets =
+        _mapTrackedOffsetsThroughPlans(plans);
+    _applyUserEditPlans(
+      plans,
+      resultingOffsets: offsets,
+      pushUndoStopBefore: formatEdits,
+      groupType: formatEdits ? 'formatEditsCommand' : null,
+    );
   }
 
   void _insertDroppedText(String text) {
@@ -5046,7 +5111,12 @@ class _MonacoEditorController implements MonacoEditorController {
       final ({int start, String text, bool empty}) insert = inserts[index];
       final Selection selection = selections[index];
       plans.add(
-        _EditPlan(start: insert.start, end: insert.start, text: insert.text),
+        _EditPlan(
+          start: insert.start,
+          end: insert.start,
+          text: insert.text,
+          caretBase: insert.start,
+        ),
       );
       if (insert.empty) {
         final ({int start, int end}) offsets = _selectionOffsets(selection);
@@ -5359,7 +5429,6 @@ class _MonacoEditorController implements MonacoEditorController {
 
   void _joinSelectedLines() {
     final int lineCount = _document.getLineCount();
-    final String eol = _document.getEOL();
     final List<Selection> selections = List<Selection>.of(
       _cursors.selections,
     )..sort(_compareSelectionStarts);
@@ -5473,6 +5542,7 @@ class _MonacoEditorController implements MonacoEditorController {
             start: _document.getOffsetAt(startLineNumber, 1),
             end: _document.getOffsetAt(endLineNumber, endColumn),
             text: trimmedLinesContent,
+            caretBase: _document.getOffsetAt(startLineNumber, 1),
           ),
         );
         if (selectionEmpty) {
@@ -5583,6 +5653,7 @@ class _MonacoEditorController implements MonacoEditorController {
             _document.getLineMaxColumn(entry.endLine),
           ),
           text: entry.after.join(eol),
+          caretBase: _document.getOffsetAt(entry.startLine, 1),
         ),
     ];
     final List<_EditPlan> sortedPlans = List<_EditPlan>.of(plans)
@@ -5639,6 +5710,7 @@ class _MonacoEditorController implements MonacoEditorController {
             _document.getLineMaxColumn(selection.endLineNumber),
           ),
           text: uniqueLines.join(eol),
+          caretBase: _document.getOffsetAt(selection.startLineNumber, 1),
         ),
       );
       linesDeleted +=
@@ -5707,6 +5779,7 @@ class _MonacoEditorController implements MonacoEditorController {
             _document.getLineMaxColumn(endLineNumber),
           ),
           text: lines.join(eol),
+          caretBase: _document.getOffsetAt(selection.startLineNumber, 1),
         ),
       );
       int updateLineNumber(int lineNumber) => lineNumber <= endLineNumber
@@ -5814,43 +5887,127 @@ class _MonacoEditorController implements MonacoEditorController {
     if (plans.isNotEmpty) _applyUserEditPlans(plans);
   }
 
-  static List<String> _words(String input) {
-    final String spaced = input.replaceAllMapped(RegExp(r'([a-z0-9])([A-Z])'), (
-      Match m,
-    ) {
-      return '${m.group(1)} ${m.group(2)}';
-    });
-    return spaced
-        .split(RegExp(r'[^A-Za-z0-9]+'))
-        .where((String part) => part.isNotEmpty)
-        .map((String part) => part.toLowerCase())
-        .toList();
+  // Case transforms are 1:1 ports of `contrib/linesOperations`' regex based
+  // implementations. Dart's ECMAScript regex engine supports the Unicode
+  // property escapes (`\p{L}`, `\p{Ll}`, ...) that Upstream relies on.
+  static final RegExp _titleBoundary = RegExp(
+    r"(^|[^\p{L}\p{N}']|((^|\P{L})'))\p{L}",
+    unicode: true,
+    multiLine: true,
+  );
+  static final RegExp _snakeCaseBoundary = RegExp(
+    r'(\p{Ll})(\p{Lu})',
+    unicode: true,
+  );
+  static final RegExp _snakeSingleLetters = RegExp(
+    r'(\p{Lu}|\p{N})(\p{Lu})(\p{Ll})',
+    unicode: true,
+  );
+  static final RegExp _kebabSingleLetters = RegExp(
+    r'(\p{Lu}|\p{N})(\p{Lu}\p{Ll})',
+    unicode: true,
+  );
+  static final RegExp _kebabUnderscoreBoundary = RegExp(r'(\S)(_)(\S)');
+  static final RegExp _camelSingleLineWordBoundary = RegExp(r'[_\s-]+');
+  static final RegExp _camelMultiLineWordBoundary = RegExp(r'[_-]+');
+  static final RegExp _camelValidWordStart = RegExp(
+    r'^(\p{Lu}[^\p{Lu}])',
+    unicode: true,
+  );
+  static final RegExp _pascalWordBoundary = RegExp(r'[_ \t-]');
+  static final RegExp _pascalWordBoundaryToMaintain = RegExp(r'(?<=\.)');
+  static final RegExp _pascalUpperCaseWordMatcher = RegExp(
+    r'^\p{Lu}+$',
+    unicode: true,
+    multiLine: true,
+  );
+
+  /// `transformToTitlecase`: lower-case everything, then upper-case every
+  /// letter at the upstream `TitleCaseAction.titleBoundary`.
+  static String _titleCase(String input) {
+    return input.toLowerCase().replaceAllMapped(
+      _titleBoundary,
+      (Match match) => match[0]!.toUpperCase(),
+    );
   }
 
+  /// `transformToSnakecase`: camel boundaries (`aB` -> `a_B`), acronym
+  /// boundaries (`ABc` -> `A_Bc`, `1Ab` -> `1_Ab`), then lower-case.
+  static String _snakeCase(String input) {
+    return input
+        .replaceAllMapped(
+          _snakeCaseBoundary,
+          (Match match) => '${match[1]}_${match[2]}',
+        )
+        .replaceAllMapped(
+          _snakeSingleLetters,
+          (Match match) => '${match[1]}_${match[2]}${match[3]}',
+        )
+        .toLowerCase();
+  }
+
+  /// `transformToKebabcase`: underscore boundaries first, then camel and
+  /// acronym boundaries, then lower-case.
+  static String _kebabCase(String input) {
+    return input
+        .replaceAllMapped(
+          _kebabUnderscoreBoundary,
+          (Match match) => '${match[1]}-${match[3]}',
+        )
+        .replaceAllMapped(
+          _snakeCaseBoundary,
+          (Match match) => '${match[1]}-${match[2]}',
+        )
+        .replaceAllMapped(
+          _kebabSingleLetters,
+          (Match match) => '${match[1]}-${match[2]}',
+        )
+        .toLowerCase();
+  }
+
+  /// `transformToCamelcase`: split on `[_\s-]+` (or `[_-]+` when the text
+  /// contains a line break), lower-case the first word's leading capital, and
+  /// upper-case the first character of every following word.
   static String _camelCase(String input) {
-    final List<String> words = _words(input);
-    if (words.isEmpty) return input;
-    return words.first +
+    final RegExp wordBoundary = RegExp(r'\r\n|\r|\n').hasMatch(input)
+        ? _camelMultiLineWordBoundary
+        : _camelSingleLineWordBoundary;
+    final List<String> words = input.split(wordBoundary);
+    final String firstWord = words
+        .removeAt(0)
+        .replaceAllMapped(
+          _camelValidWordStart,
+          (Match match) => match[0]!.toLowerCase(),
+        );
+    return firstWord +
         words
-            .skip(1)
-            .map((String w) => w[0].toUpperCase() + w.substring(1))
+            .map(
+              (String word) => word.isEmpty
+                  ? word
+                  : word[0].toUpperCase() + word.substring(1),
+            )
             .join();
   }
 
+  /// `transformToPascalcase`: split on `[_ \t-]` while keeping dot boundaries,
+  /// upper-case each word's first character and lower-case the tail of
+  /// all-caps words (longer than one character).
   static String _pascalCase(String input) {
-    return _words(input)
-        .map((String w) => w.isEmpty ? w : w[0].toUpperCase() + w.substring(1))
-        .join();
-  }
-
-  static String _titleCase(String input) {
-    return input
-        .split(' ')
-        .map(
-          (String w) =>
-              w.isEmpty ? w : w[0].toUpperCase() + w.substring(1).toLowerCase(),
-        )
-        .join(' ');
+    final List<String> chunks = input.split(_pascalWordBoundaryToMaintain);
+    final List<String> words = <String>[
+      for (final String chunk in chunks) ...chunk.split(_pascalWordBoundary),
+    ];
+    return words.map((String word) {
+      if (word.isEmpty) return word;
+      final String normalizedWord =
+          word[0].toUpperCase() + word.substring(1);
+      final bool isAllCaps = normalizedWord.length > 1 &&
+          _pascalUpperCaseWordMatcher.hasMatch(normalizedWord);
+      if (isAllCaps) {
+        return normalizedWord[0] + normalizedWord.substring(1).toLowerCase();
+      }
+      return normalizedWord;
+    }).join();
   }
 
   ({int startLine, int endLine}) _primaryLineRange() {
@@ -5859,69 +6016,6 @@ class _MonacoEditorController implements MonacoEditorController {
     int endLine = selection.endLineNumber;
     if (endLine > startLine && selection.endColumn == 1) endLine--;
     return (startLine: startLine, endLine: endLine);
-  }
-
-  /// Line ranges covered by every selection, merged when they overlap.
-  List<({int startLine, int endLine})> _selectedLineRanges({
-    bool wholeDocumentOnSingleLine = false,
-  }) {
-    if (wholeDocumentOnSingleLine &&
-        _cursors.selections.length == 1 &&
-        _cursors.selections.first.startLineNumber ==
-            _cursors.selections.first.endLineNumber) {
-      return <({int startLine, int endLine})>[
-        (startLine: 1, endLine: _document.getLineCount()),
-      ];
-    }
-    final List<({int startLine, int endLine})> ranges =
-        <({int startLine, int endLine})>[];
-    for (final Selection selection in _cursors.selections) {
-      int endLine = selection.endLineNumber;
-      if (selection.startLineNumber < endLine && selection.endColumn == 1) {
-        endLine--;
-      }
-      ranges.add((startLine: selection.startLineNumber, endLine: endLine));
-    }
-    ranges.sort(
-      (({int startLine, int endLine}) a, ({int startLine, int endLine}) b) =>
-          a.startLine.compareTo(b.startLine),
-    );
-    final List<({int startLine, int endLine})> merged =
-        <({int startLine, int endLine})>[];
-    for (final ({int startLine, int endLine}) range in ranges) {
-      if (merged.isNotEmpty && range.startLine <= merged.last.endLine) {
-        if (range.endLine > merged.last.endLine) {
-          merged[merged.length - 1] = (
-            startLine: merged.last.startLine,
-            endLine: range.endLine,
-          );
-        }
-      } else {
-        merged.add(range);
-      }
-    }
-    return merged;
-  }
-
-  _EditPlan _replaceLineRangePlan(
-    ({int startLine, int endLine}) range,
-    List<String> newLines, {
-    int? caretOffset,
-  }) {
-    final int lineCount = _document.getLineCount();
-    final String eol = _document.getEOL();
-    final int rangeStart = _document.getOffsetAt(range.startLine, 1);
-    final bool atEnd = range.endLine == lineCount;
-    final int rangeEnd = atEnd
-        ? _document.getValue().length
-        : _document.getOffsetAt(range.endLine + 1, 1);
-    final String replacement = newLines.join(eol) + (atEnd ? '' : eol);
-    return _EditPlan(
-      start: rangeStart,
-      end: rangeEnd,
-      text: replacement,
-      caretBase: caretOffset ?? rangeStart,
-    );
   }
 
   List<String> _lineContents(int startLine, int endLine) => <String>[
@@ -6037,40 +6131,250 @@ class _MonacoEditorController implements MonacoEditorController {
 
   void _copySelectedLines({required bool up}) {
     final String eol = _document.getEOL();
-    final List<_EditPlan> plans = <_EditPlan>[];
-    for (final ({int startLine, int endLine}) range in _selectedLineRanges()) {
-      final String selected = _lineContents(
-        range.startLine,
-        range.endLine,
-      ).join(eol);
-      final bool atEnd = range.endLine == _document.getLineCount();
-      final int insertAt = up
-          ? _document.getOffsetAt(range.startLine, 1)
-          : (atEnd
-                ? _document.getValue().length
-                : _document.getOffsetAt(range.endLine + 1, 1));
-      final String inserted = up
-          ? '$selected$eol'
-          : (atEnd ? '$eol$selected' : '$selected$eol');
-      final int copiedStart = insertAt + (up ? 0 : (atEnd ? eol.length : 0));
-      plans.add(
-        _EditPlan(
-          start: insertAt,
-          end: insertAt,
-          text: inserted,
-          caretBase: copiedStart,
-          caretExtentBase: copiedStart + selected.length,
-        ),
-      );
+    final List<Selection> selections = _cursors.selections;
+    final List<({int index, Selection selection})> sorted =
+        <({int index, Selection selection})>[
+          for (int i = 0; i < selections.length; i++)
+            (index: i, selection: selections[i]),
+        ]..sort(
+          (({int index, Selection selection}) a,
+                  ({int index, Selection selection}) b) =>
+              _compareSelectionStarts(a.selection, b.selection),
+        );
+    // `AbstractCopyLinesAction`: remove selections that would copy the same
+    // line. The first selection (or the lower index) wins; `prev` is only
+    // replaced when the current selection wins, matching upstream.
+    final List<bool> ignore = List<bool>.filled(selections.length, false);
+    if (sorted.length > 1) {
+      var prev = sorted.first;
+      for (int i = 1; i < sorted.length; i++) {
+        final ({int index, Selection selection}) curr = sorted[i];
+        if (prev.selection.endLineNumber == curr.selection.startLineNumber) {
+          if (prev.index < curr.index) {
+            ignore[curr.index] = true;
+          } else {
+            ignore[prev.index] = true;
+            prev = curr;
+          }
+        }
+      }
     }
-    if (plans.isNotEmpty) _applyUserEditPlans(plans);
+
+    final List<
+      ({
+        int index,
+        int insertOffset,
+        int sourceLineCount,
+        bool sourceEmpty,
+        String text,
+      })
+    >
+    inserts =
+        <
+          ({
+            int index,
+            int insertOffset,
+            int sourceLineCount,
+            bool sourceEmpty,
+            String text,
+          })
+        >[];
+    for (final ({int index, Selection selection}) entry in sorted) {
+      if (ignore[entry.index]) continue;
+      final Selection selection = entry.selection;
+      int endLine = selection.endLineNumber;
+      if (selection.startLineNumber < endLine &&
+          selection.endColumn == 1) {
+        endLine--;
+      }
+      final List<String> sourceLines = _lineContents(
+        selection.startLineNumber,
+        endLine,
+      );
+      final String sourceText = sourceLines.join(eol);
+      final int insertAt = up
+          ? _document.getOffsetAt(
+              endLine,
+              _document.getLineMaxColumn(endLine),
+            )
+          : _document.getOffsetAt(selection.startLineNumber, 1);
+      inserts.add((
+        index: entry.index,
+        insertOffset: insertAt,
+        sourceLineCount: sourceLines.length,
+        sourceEmpty: sourceText.isEmpty,
+        text: up ? '$eol$sourceText' : '$sourceText$eol',
+      ));
+    }
+    if (inserts.isEmpty) return;
+    inserts.sort(
+      (
+        ({
+          int index,
+          int insertOffset,
+          int sourceLineCount,
+          bool sourceEmpty,
+          String text,
+        }) a,
+        ({
+          int index,
+          int insertOffset,
+          int sourceLineCount,
+          bool sourceEmpty,
+          String text,
+        }) b,
+      ) => a.insertOffset.compareTo(b.insertOffset),
+    );
+
+    // Line delta for a line of the original document after all copy edits.
+    int shiftForLine(int lineNumber) {
+      final int lineStart = _document.getOffsetAt(lineNumber, 1);
+      int delta = 0;
+      for (final ins in inserts) {
+        if (up) {
+          if (ins.insertOffset < lineStart) delta += ins.sourceLineCount;
+        } else {
+          if (ins.insertOffset <= lineStart) delta += ins.sourceLineCount;
+        }
+      }
+      return delta;
+    }
+
+    final List<Selection> resulting = <Selection>[];
+    for (int i = 0; i < selections.length; i++) {
+      final Selection selection = selections[i];
+      final int startLine = selection.startLineNumber;
+      final int endLine = selection.endLineNumber;
+      final bool reversed = selection.isReversed();
+      final bool adjusted = startLine < endLine && selection.endColumn == 1;
+      final bool ownEmpty = inserts.any(
+        (ins) => ins.index == i && ins.sourceEmpty,
+      );
+      if (adjusted) {
+        final int baseEndLine = endLine - 1;
+        final int mappedStartLine = startLine + shiftForLine(startLine);
+        final int mappedBaseEndLine =
+            baseEndLine + shiftForLine(baseEndLine);
+        if (up) {
+          // CopyLinesCommand sets `_endLineNumberDelta = 1`, so the tracked
+          // end is expanded one line down to column 1.
+          final int expandedEndLine = mappedBaseEndLine + 1;
+          if (reversed) {
+            resulting.add(
+              Selection(expandedEndLine, 1, mappedStartLine,
+                  selection.selectionStartColumn),
+            );
+          } else {
+            resulting.add(
+              Selection(mappedStartLine, selection.selectionStartColumn,
+                  expandedEndLine, 1),
+            );
+          }
+        } else {
+          final int endColumn = ownEmpty
+              ? 1
+              : _document.getLineMaxColumn(baseEndLine);
+          if (reversed) {
+            resulting.add(
+              Selection(
+                mappedBaseEndLine,
+                endColumn,
+                mappedStartLine,
+                ownEmpty ? 1 : selection.selectionStartColumn,
+              ),
+            );
+          } else {
+            resulting.add(
+              Selection(
+                mappedStartLine,
+                ownEmpty ? 1 : selection.selectionStartColumn,
+                mappedBaseEndLine,
+                endColumn,
+              ),
+            );
+          }
+        }
+      } else {
+        final int mappedAnchorLine =
+            selection.selectionStartLineNumber +
+                shiftForLine(selection.selectionStartLineNumber);
+        final int mappedActiveLine =
+            selection.positionLineNumber +
+                shiftForLine(selection.positionLineNumber);
+        final int anchorColumn = (!up && ownEmpty)
+            ? 1
+            : selection.selectionStartColumn;
+        final int activeColumn = (!up && ownEmpty)
+            ? 1
+            : selection.positionColumn;
+        resulting.add(
+          Selection(
+            mappedAnchorLine,
+            anchorColumn,
+            mappedActiveLine,
+            activeColumn,
+          ),
+        );
+      }
+    }
+
+    final List<_EditPlan> plans = <_EditPlan>[
+      for (final ins in inserts)
+        _EditPlan(
+          start: ins.insertOffset,
+          end: ins.insertOffset,
+          text: ins.text,
+          caretBase: ins.insertOffset,
+        ),
+    ];
+    _applyUserEditPlans(
+      plans,
+      resultingSelections: resulting,
+      groupType: up
+          ? 'editor.action.copyLinesUpAction'
+          : 'editor.action.copyLinesDownAction',
+    );
   }
 
   void _moveSelectedLines({required bool up}) {
     final int lineCount = _document.getLineCount();
     final String eol = _document.getEOL();
+    final List<Selection> selections = _cursors.selections;
+    // `MoveLinesCommand` checks the original normalized selection against the
+    // document edges before adjusting a full-line selection.
+    final List<({int startLine, int endLine})> rawRanges =
+        <({int startLine, int endLine})>[];
+    for (final Selection selection in selections) {
+      if (up && selection.startLineNumber == 1) continue;
+      if (!up && selection.endLineNumber == lineCount) continue;
+      int endLine = selection.endLineNumber;
+      if (selection.startLineNumber < endLine &&
+          selection.endColumn == 1) {
+        endLine--;
+      }
+      rawRanges.add((startLine: selection.startLineNumber, endLine: endLine));
+    }
+    if (rawRanges.isEmpty) return;
+    rawRanges.sort(
+      (({int startLine, int endLine}) a, ({int startLine, int endLine}) b) =>
+          a.startLine.compareTo(b.startLine),
+    );
+    final List<({int startLine, int endLine})> ranges =
+        <({int startLine, int endLine})>[];
+    for (final ({int startLine, int endLine}) range in rawRanges) {
+      if (ranges.isNotEmpty && range.startLine <= ranges.last.endLine) {
+        if (range.endLine > ranges.last.endLine) {
+          ranges[ranges.length - 1] = (
+            startLine: ranges.last.startLine,
+            endLine: range.endLine,
+          );
+        }
+      } else {
+        ranges.add(range);
+      }
+    }
     final List<_EditPlan> plans = <_EditPlan>[];
-    for (final ({int startLine, int endLine}) range in _selectedLineRanges()) {
+    for (final ({int startLine, int endLine}) range in ranges) {
       if (up) {
         if (range.startLine <= 1) continue;
         final int previousLine = range.startLine - 1;
@@ -6083,17 +6387,13 @@ class _MonacoEditorController implements MonacoEditorController {
           range.endLine,
         );
         final String previous = _document.getLineContent(previousLine);
-        final String selectedText = selected.join(eol);
-        final String replacement =
-            <String>[...selected, previous].join(eol) +
-            (range.endLine < lineCount ? eol : '');
         plans.add(
           _EditPlan(
             start: rangeStart,
             end: rangeEnd,
-            text: replacement,
+            text: <String>[...selected, previous].join(eol) +
+                (range.endLine < lineCount ? eol : ''),
             caretBase: rangeStart,
-            caretExtentBase: rangeStart + selectedText.length,
           ),
         );
       } else {
@@ -6108,23 +6408,131 @@ class _MonacoEditorController implements MonacoEditorController {
           range.endLine,
         );
         final String next = _document.getLineContent(nextLine);
-        final String selectedText = selected.join(eol);
-        final String replacement =
-            <String>[next, ...selected].join(eol) +
-            (nextLine < lineCount ? eol : '');
-        final int movedStart = rangeStart + next.length + eol.length;
         plans.add(
           _EditPlan(
             start: rangeStart,
             end: rangeEnd,
-            text: replacement,
-            caretBase: movedStart,
-            caretExtentBase: movedStart + selectedText.length,
+            text: <String>[next, ...selected].join(eol) +
+                (nextLine < lineCount ? eol : ''),
+            caretBase: rangeStart,
           ),
         );
       }
     }
-    if (plans.isNotEmpty) _applyUserEditPlans(plans);
+    if (plans.isEmpty) return;
+    plans.sort((_EditPlan a, _EditPlan b) => a.start.compareTo(b.start));
+
+    int mapLine(int lineNumber) {
+      int line = lineNumber;
+      for (int i = 0; i < ranges.length; i++) {
+        final int start = ranges[i].startLine;
+        final int end = ranges[i].endLine;
+        if (up) {
+          if (line >= start && line <= end) {
+            line -= 1;
+          } else if (line == start - 1) {
+            line += end - start + 1;
+          }
+        } else {
+          if (line >= start && line <= end) {
+            line += 1;
+          } else if (line == end + 1) {
+            line -= end - start + 1;
+          }
+        }
+      }
+      return line;
+    }
+
+    final List<Selection> resulting = <Selection>[];
+    for (final Selection selection in selections) {
+      final bool cannotMove = up
+          ? selection.startLineNumber == 1
+          : selection.endLineNumber == lineCount;
+      final bool moveEndPositionDown =
+          selection.startLineNumber < selection.endLineNumber &&
+              selection.endColumn == 1;
+      final bool reversed = selection.isReversed();
+      late Selection tracked;
+      if (moveEndPositionDown && !cannotMove) {
+        final int newEndLine = selection.endLineNumber - 1;
+        final Position newEnd = Position(
+          newEndLine,
+          _document.getLineMaxColumn(newEndLine),
+        );
+        final Position normalizedStart = Position(
+          selection.startLineNumber,
+          selection.startColumn,
+        );
+        tracked = reversed
+            ? Selection(
+                newEnd.lineNumber,
+                newEnd.column,
+                normalizedStart.lineNumber,
+                normalizedStart.column,
+              )
+            : Selection(
+                normalizedStart.lineNumber,
+                normalizedStart.column,
+                newEnd.lineNumber,
+                newEnd.column,
+              );
+      } else {
+        tracked = selection;
+      }
+      final Position anchor = tracked.getStartPosition();
+      final Position active = tracked.getPosition();
+      final Position mappedAnchor = Position(
+        mapLine(anchor.lineNumber),
+        anchor.column,
+      );
+      final Position mappedActive = Position(
+        mapLine(active.lineNumber),
+        active.column,
+      );
+      if (moveEndPositionDown && !cannotMove) {
+        final bool mappedReversed = tracked.isReversed();
+        final Position normalizedStart =
+            mappedReversed ? mappedActive : mappedAnchor;
+        final Position normalizedEnd =
+            mappedReversed ? mappedAnchor : mappedActive;
+        final Position expandedEnd = Position(
+          normalizedEnd.lineNumber + 1,
+          1,
+        );
+        resulting.add(
+          mappedReversed
+              ? Selection(
+                  expandedEnd.lineNumber,
+                  expandedEnd.column,
+                  normalizedStart.lineNumber,
+                  normalizedStart.column,
+                )
+              : Selection(
+                  normalizedStart.lineNumber,
+                  normalizedStart.column,
+                  expandedEnd.lineNumber,
+                  expandedEnd.column,
+                ),
+        );
+      } else {
+        resulting.add(
+          Selection(
+            mappedAnchor.lineNumber,
+            mappedAnchor.column,
+            mappedActive.lineNumber,
+            mappedActive.column,
+          ),
+        );
+      }
+    }
+    _applyUserEditPlans(
+      plans,
+      resultingSelections: resulting,
+      groupType: up
+          ? 'editor.action.moveLinesUpAction'
+          : 'editor.action.moveLinesDownAction',
+    );
   }
 
   // ---------------------------------------------------------------------------
@@ -6923,6 +7331,99 @@ class _MonacoEditorController implements MonacoEditorController {
       return plan.start + delta;
     }
     return offset + delta;
+  }
+
+  /// Maps every current selection through [plans] with the tracked-range
+  /// semantics used by `TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges`
+  /// (the start marker stays at the edit start, the end marker sticks to
+  /// inserted text). Returns post-edit offsets, preserving selection direction.
+  List<({int anchor, int extent})> _mapTrackedOffsetsThroughPlans(
+    List<_EditPlan> plans,
+  ) {
+    final List<_EditPlan> sorted = List<_EditPlan>.of(plans)
+      ..sort((_EditPlan a, _EditPlan b) => a.start.compareTo(b.start));
+    final List<({int anchor, int extent})> result =
+        <({int anchor, int extent})>[];
+    for (final Selection selection in _cursors.selections) {
+      final int startOffset = _document.getOffsetAt(
+        selection.startLineNumber,
+        selection.startColumn,
+      );
+      final int endOffset = _document.getOffsetAt(
+        selection.endLineNumber,
+        selection.endColumn,
+      );
+      final int mappedStart = _mapTrackedOffsetThroughPlans(
+        startOffset,
+        sorted,
+        isStart: true,
+      );
+      final int mappedEnd = _mapTrackedOffsetThroughPlans(
+        endOffset,
+        sorted,
+        isStart: false,
+      );
+      result.add(
+        selection.isReversed()
+            ? (anchor: mappedEnd, extent: mappedStart)
+            : (anchor: mappedStart, extent: mappedEnd),
+      );
+    }
+    return result;
+  }
+
+  /// Approximation of `Intl.Collator().compare` (upstream `SortLinesCommand`):
+  /// case-insensitive primary order with lowercase before uppercase on ties.
+  /// Locale-specific/accent ordering of `Intl.Collator` is not reproduced.
+  static int _compareSortLines(String a, String b) {
+    final String lowerA = a.toLowerCase();
+    final String lowerB = b.toLowerCase();
+    final int primary = lowerA.compareTo(lowerB);
+    if (primary != 0) return primary;
+    if (a == b) return 0;
+    final int length = a.length < b.length ? a.length : b.length;
+    for (int i = 0; i < length; i++) {
+      final int ca = a.codeUnitAt(i);
+      final int cb = b.codeUnitAt(i);
+      if (ca == cb) continue;
+      final bool aLower = ca == a.toLowerCase().codeUnitAt(i);
+      final bool bLower = cb == b.toLowerCase().codeUnitAt(i);
+      if (aLower != bLower) return aLower ? -1 : 1;
+      return ca.compareTo(cb);
+    }
+    return a.length.compareTo(b.length);
+  }
+
+  static int _compareSelectionStarts(Selection a, Selection b) {
+    int line = a.startLineNumber.compareTo(b.startLineNumber);
+    if (line != 0) return line;
+    int column = a.startColumn.compareTo(b.startColumn);
+    if (column != 0) return column;
+    line = a.endLineNumber.compareTo(b.endLineNumber);
+    if (line != 0) return line;
+    return a.endColumn.compareTo(b.endColumn);
+  }
+
+  /// Upstream `Range.intersectRanges(range, selection) !== null`. An empty
+  /// selection at either boundary of the range intersects it.
+  static bool _rangeIntersectsSelection(Range range, Selection selection) {
+    bool greater(int l1, int c1, int l2, int c2) =>
+        l1 > l2 || (l1 == l2 && c1 > c2);
+    if (greater(
+          range.startLineNumber,
+          range.startColumn,
+          selection.endLineNumber,
+          selection.endColumn,
+        ) ||
+        greater(
+          selection.startLineNumber,
+          selection.startColumn,
+          range.endLineNumber,
+          range.endColumn,
+        )) {
+      return false;
+    }
+    return true;
   }
 
   /// `LineCommentCommand._normalizeInsertionPoint`: align the line comments of
@@ -7811,10 +8312,18 @@ class _MonacoEditorController implements MonacoEditorController {
     String? groupType,
     List<Selection>? resultingSelections,
     List<({int anchor, int extent})>? resultingOffsets,
+    bool pushUndoStopBefore = false,
   }) {
     if (plans.isEmpty) return false;
     final String resolvedGroupType = groupType ?? _activeCommandId ?? 'command';
-    _prepareEditGroup(resolvedGroupType);
+    if (pushUndoStopBefore) {
+      // Upstream `FormattingEdit.execute(..., addUndoStops: true)` calls
+      // `pushUndoStop()` before the edit batch, closing any open typing group.
+      _document.pushStackElement();
+      _editGroupType = null;
+    } else {
+      _prepareEditGroup(resolvedGroupType);
+    }
     final List<Selection> before = _cursors.selections;
     final List<ValidAnnotatedEditOperation> operations =
         <ValidAnnotatedEditOperation>[];
