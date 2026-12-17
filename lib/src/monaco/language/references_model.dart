@@ -107,11 +107,7 @@ String _trimTrailingWhitespace(String value) {
 ///
 /// The word start mirrors `model.getWordUntilPosition({line, column: startColumn
 /// - n})`: when there is no word at that position the start is that column.
-ReferencePreview previewReference(
-  Document model,
-  Range range, {
-  int n = 8,
-}) {
+ReferencePreview previewReference(Document model, Range range, {int n = 8}) {
   final int startLineNumber = range.startLineNumber;
   final int startColumn = range.startColumn;
   final int endLineNumber = range.endLineNumber;
@@ -122,18 +118,31 @@ ReferencePreview previewReference(
     startLineNumber,
     probeColumn,
   );
+  // Upstream `model.getValueInRange` validates (clamps) its range, so the
+  // preview also clamps the reference's columns to the line bounds.
+  final int clampedStartColumn = _clampColumn(
+    model,
+    startLineNumber,
+    startColumn,
+  );
+  final int clampedEndColumn = _clampColumn(model, endLineNumber, endColumn);
   final Range beforeRange = Range.fromPositions(
     Position(startLineNumber, wordStartColumn),
-    Position(startLineNumber, startColumn),
+    Position(startLineNumber, clampedStartColumn),
   );
   final Range afterRange = Range.fromPositions(
-    Position(endLineNumber, endColumn),
+    Position(endLineNumber, clampedEndColumn),
     Position(endLineNumber, _lineMaxColumn(model, endLineNumber)),
   );
   final String before = _trimLeadingWhitespace(
     model.getValueInRange(beforeRange),
   );
-  final String inside = model.getValueInRange(range);
+  final String inside = model.getValueInRange(
+    Range.fromPositions(
+      Position(startLineNumber, clampedStartColumn),
+      Position(endLineNumber, clampedEndColumn),
+    ),
+  );
   final String after = _trimTrailingWhitespace(
     model.getValueInRange(afterRange),
   );
@@ -149,14 +158,16 @@ int _lineMaxColumn(Document model, int lineNumber) {
   return model.getLineMaxColumn(lineNumber);
 }
 
+int _clampColumn(Document model, int lineNumber, int column) {
+  final int maxColumn = _lineMaxColumn(model, lineNumber);
+  if (column < 1) return 1;
+  return column > maxColumn ? maxColumn : column;
+}
+
 /// `model.getWordUntilPosition(position).startColumn`, expressed with the
 /// port's inclusive-end [getWordAtPosition] (`language/document_highlight.dart`).
 /// When no word touches [probeColumn] the start is that column.
-int _wordStartColumnBefore(
-  Document model,
-  int lineNumber,
-  int probeColumn,
-) {
+int _wordStartColumnBefore(Document model, int lineNumber, int probeColumn) {
   final int maxColumn = _lineMaxColumn(model, lineNumber);
   final int column = probeColumn < 1
       ? 1
@@ -245,7 +256,12 @@ class FilePreview {
 
 /// One reference (upstream `OneReference`).
 class OneReference {
-  OneReference(this.isProviderFirst, this.parent, this.link, this._rangeCallback);
+  OneReference(
+    this.isProviderFirst,
+    this.parent,
+    this.link,
+    this._rangeCallback,
+  );
 
   /// Upstream's module-level `defaultGenerator.nextId()` counter.
   static int _nextId = 0;
@@ -371,10 +387,9 @@ class ReferencesModel {
 
   /// Upstream `clone()`: a fresh model built from the (already sorted)
   /// reference links.
-  ReferencesModel clone() => ReferencesModel(
-    <ReferenceLocation>[for (final OneReference ref in references) ref.link],
-    title,
-  );
+  ReferencesModel clone() => ReferencesModel(<ReferenceLocation>[
+    for (final OneReference ref in references) ref.link,
+  ], title);
 
   bool get isEmpty => groups.isEmpty;
 
@@ -397,9 +412,7 @@ class ReferencesModel {
     int idx = parent.children.indexOf(reference);
     final int childCount = parent.children.length;
     final int groupCount = parent.parent.groups.length;
-    if (groupCount == 1 ||
-        next && idx + 1 < childCount ||
-        !next && idx > 0) {
+    if (groupCount == 1 || next && idx + 1 < childCount || !next && idx > 0) {
       // cycling within one file
       if (next) {
         idx = (idx + 1) % childCount;
@@ -473,9 +486,8 @@ class ReferencesModel {
   /// Upstream `ReferencesModel._compareReferences`:
   /// `extUri.compare(a.uri, b.uri) || Range.compareRangesUsingStarts(...)`.
   int _compareReferences(ReferenceLocation a, ReferenceLocation b) {
-    final int uriCompare = _comparisonKey(
-      a.uri,
-    ).compareTo(_comparisonKey(b.uri));
+    final int uriCompare = _comparisonKey(a.uri)
+        .compareTo(_comparisonKey(b.uri));
     if (uriCompare != 0) return uriCompare;
     return Range.compareRangesUsingStarts(a.range, b.range);
   }

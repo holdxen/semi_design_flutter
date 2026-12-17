@@ -618,9 +618,13 @@ void main() {
         controller: completionController,
         position: const Position(2, 4),
       );
-      expect(list!.items.first.label, 'name');
-      expect(list.items.first.insertText, '"name": "demo"');
-      expect(list.items.first.sortText, '0_name');
+      // `provideSuggestionItems` sorts by (sortText, label, kind) upstream, so
+      // the provider order is not preserved; look the item up instead.
+      final CompletionItem nameItem = list!.items.firstWhere(
+        (CompletionItem item) => item.label == 'name',
+      );
+      expect(nameItem.insertText, '"name": "demo"');
+      expect(nameItem.sortText, '0_name');
       completionController.dispose();
 
       final MonacoEditorController hoverController = MonacoEditorController(

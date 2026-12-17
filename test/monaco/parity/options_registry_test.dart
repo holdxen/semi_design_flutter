@@ -110,6 +110,10 @@ void main() {
       'wordWrap',
       'fontSize',
       'matchBrackets',
+      'quickSuggestions',
+      'inlineSuggest',
+      'suggestSelection',
+      'snippetSuggestions',
     ]) {
       expect(implemented, contains(key), reason: key);
     }
@@ -124,7 +128,7 @@ void main() {
       'inlayHints',
       'lineNumbers',
       'minimap',
-      'quickSuggestions',
+      'tabCompletion',
       'rulers',
       'scrollbar',
       'showFoldingControls',

@@ -47,6 +47,83 @@ abstract interface class AutomaticNewSymbolNameProvider {
   Future<bool> supportsAutomaticTriggerKind();
 }
 
+/// Upstream `arrays.distinct(newNames, v => v.newSymbolName)`: deduplicate by
+/// `newSymbolName`, keeping the first occurrence (and its tags) in input order.
+List<NewSymbolName> distinctNewSymbolNames(List<NewSymbolName> names) {
+  final List<NewSymbolName> result = <NewSymbolName>[];
+  final Set<String> seen = <String>{};
+  for (final NewSymbolName name in names) {
+    if (seen.add(name.newSymbolName)) result.add(name);
+  }
+  return result;
+}
+
+/// Upstream `RenameWidget._updateRenameCandidates`'s validity filter:
+///
+/// ```
+/// validDistinctNames = distinctNames.filter(({ newSymbolName }) =>
+///     newSymbolName.trim().length > 0
+///     && newSymbolName !== this._inputWithButton.input.value
+///     && newSymbolName !== currentName
+///     && !this._candidates.has(newSymbolName));
+/// ```
+///
+/// [currentInput] is the text currently in the rename input, [currentName] the
+/// text the rename started with, and [alreadyOffered] the names offered by
+/// earlier candidate batches (the widget never re-offers them).
+List<NewSymbolName> validNewSymbolNameCandidates({
+  required List<NewSymbolName> names,
+  required String currentName,
+  String currentInput = '',
+  Set<String> alreadyOffered = const <String>{},
+}) {
+  final List<NewSymbolName> distinct = distinctNewSymbolNames(names);
+  return <NewSymbolName>[
+    for (final NewSymbolName name in distinct)
+      if (name.newSymbolName.trim().isNotEmpty &&
+          name.newSymbolName != currentInput &&
+          name.newSymbolName != currentName &&
+          !alreadyOffered.contains(name.newSymbolName))
+        name,
+  ];
+}
+
+/// The stateful candidate list of the rename widget (upstream
+/// `RenameWidget._candidates`): joins provider batches, filters them and
+/// remembers every name it ever offered.
+class NewSymbolNameCandidateList {
+  NewSymbolNameCandidateList({this.currentName = ''});
+
+  /// The name the rename started with (`currentName` upstream).
+  final String currentName;
+
+  final Set<String> _offered = <String>{};
+
+  /// Names already offered to the user (upstream `_candidates`).
+  Set<String> get offered => Set<String>.unmodifiable(_offered);
+
+  /// Upstream `_updateRenameCandidates`: takes the provider results of one
+  /// batch, keeps the valid distinct names and shows nothing when none are
+  /// left (upstream returns early with `validDistinctNames.length < 1`).
+  ///
+  /// Returns the candidates to display; an empty list means "no update".
+  List<NewSymbolName> update({
+    required List<NewSymbolName> providerResults,
+    required String currentInput,
+  }) {
+    final List<NewSymbolName> valid = validNewSymbolNameCandidates(
+      names: providerResults,
+      currentName: currentName,
+      currentInput: currentInput,
+      alreadyOffered: _offered,
+    );
+    for (final NewSymbolName name in valid) {
+      _offered.add(name.newSymbolName);
+    }
+    return valid;
+  }
+}
+
 class NewSymbolNameService {
   NewSymbolNameService([
     LanguageFeatureRegistry<NewSymbolNameProvider>? registry,

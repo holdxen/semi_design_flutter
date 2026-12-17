@@ -93,11 +93,14 @@ void main() {
         list!.items,
         hasLength((reference['result']['items'] as List<dynamic>).length),
       );
+      // Upstream `provideSuggestionItems` sorts the merged provider list, so
+      // compare the label *sets* (the provider still returns every item).
       expect(
-        list.items.map((CompletionItem item) => item.label),
-        (reference['result']['items'] as List<dynamic>)
-            .cast<Map<String, dynamic>>()
-            .map((Map<String, dynamic> item) => item['label']),
+        list.items.map((CompletionItem item) => item.label).toSet(),
+        ((reference['result']['items'] as List<dynamic>)
+                .cast<Map<String, dynamic>>()
+                .map((Map<String, dynamic> item) => item['label']))
+            .toSet(),
       );
       expect(
         list.items.firstWhere((CompletionItem item) => item.label == 'style').kind,

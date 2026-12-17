@@ -1,10 +1,43 @@
-// Rename provider + feature service. Edits use the shared MonacoTextEdit shape.
+// Rename provider + feature service.
+//
+// Port of VS Code `src/vs/editor/contrib/rename/browser/rename.ts`
+// (commit bfbf12b35b9): [RenameSkeleton] is upstream's `RenameSkeleton`
+// (provider ranking, `resolveRenameLocation` and the recursive
+// `provideRenameEdits` with accumulated rejections), and [RenameService]
+// exposes the module-level helpers `hasProvider`, `prepareRename`,
+// `rawRename` and `rename`.
+//
+// The provider contract is upstream's
+// `provideRenameEdits(model, position, newName, token): WorkspaceEdit & Rejection`
+// with `resolveRenameLocation?` as the optional capability. The port keeps the
+// existing document-only [RenameProvider] (a `List<MonacoTextEdit>`) for
+// compatibility and expresses the optional capability as the separate
+// [RenamePrepareProvider] interface (equivalent to upstream's optional method)
+// and the workspace shape as the optional [RenameWorkspaceProvider] interface.
+// A [RenameProvider] that does not implement [RenameWorkspaceProvider] is
+// treated as returning a text-edit-only workspace edit without a rejection
+// reason, exactly like an upstream provider that returns `{ edits }`.
+//
+// Dart differences (documented per member):
+//  * `undefined`/`null` results and rejections use Dart nullable values; an
+//    empty `rejects` list maps to a `null` `rejectReason` (upstream's
+//    `rejects.join('\n')` is the falsy empty string).
+//  * Provider exceptions are isolated (the port's service convention: one
+//    failing provider must not hide the rest) instead of rejecting the rename.
+//  * `model.getWordAtPosition` is the port's `getWordAtPosition`
+//    (`language/document_highlight.dart`).
 import '../controller/monaco_editor_controller.dart';
 import '../textbuffer/document.dart';
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
+import 'document_highlight.dart' show WordAtPosition, getWordAtPosition;
 import 'formatting.dart' show MonacoTextEdit;
 import 'language_features.dart';
+import 'workspace_edit.dart';
+
+/// Upstream `nls.localize('no result', "No result.")`, accumulated when a
+/// rename provider returns nothing.
+const String renameNoResultMessage = 'No result.';
 
 abstract interface class RenameProvider {
   Future<List<MonacoTextEdit>?> provideRenameEdits(
@@ -25,6 +58,22 @@ class RenamePrepareResult {
   final String? rejectReason;
 }
 
+/// Upstream `RenameLocation & Rejection`: the range to edit, the current text
+/// (used as the input's initial value) and an optional rejection reason.
+class RenameLocationResult {
+  const RenameLocationResult({
+    required this.range,
+    required this.text,
+    this.rejectReason,
+  });
+
+  final Range range;
+  final String text;
+  final String? rejectReason;
+
+  bool get isRejected => rejectReason != null;
+}
+
 /// Optional capability allowing a provider to reject a rename and supply the
 /// range/placeholder before the input is shown.
 abstract interface class RenamePrepareProvider {
@@ -35,12 +84,291 @@ abstract interface class RenamePrepareProvider {
   );
 }
 
+/// Optional capability mirroring upstream's
+/// `provideRenameEdits(): WorkspaceEdit & Rejection` result shape: a
+/// workspace-level edit (multiple resources and/or resource operations) that
+/// may also reject the rename.
+abstract interface class RenameWorkspaceProvider {
+  Future<RenameWorkspaceResult?> provideRenameWorkspaceEdits(
+    Document model,
+    Position position,
+    String newName,
+    CancellationToken token,
+  );
+}
+
+/// Upstream `WorkspaceEdit & Rejection`.
+class RenameWorkspaceResult {
+  const RenameWorkspaceResult({required this.edit, this.rejectReason});
+
+  final WorkspaceEdit edit;
+  final String? rejectReason;
+
+  bool get isRejected => rejectReason != null;
+
+  /// Upstream `{ edits: [] }`.
+  static const RenameWorkspaceResult empty = RenameWorkspaceResult(
+    edit: WorkspaceEdit(),
+  );
+}
+
+/// Upstream `RenameSkeleton`: the ranked provider list for one model/position
+/// plus the two phases of a rename (resolve location, provide edits).
+class RenameSkeleton {
+  RenameSkeleton({
+    required LanguageFeatureRegistry<RenameProvider> registry,
+    required this.languageId,
+    required this.model,
+    required this.position,
+  }) : providers = registry.providersFor(languageId);
+
+  final String languageId;
+  final Document model;
+  final Position position;
+
+  /// Ranked providers (`registry.ordered(model)` upstream).
+  final List<RenameProvider> providers;
+
+  /// Upstream `_providerRenameIdx`: the provider that prepared the location.
+  /// `provideRenameEdits` starts here unless the location fell back to the
+  /// word under the cursor (then it is `0`).
+  int providerRenameIdx = 0;
+
+  bool get hasProvider => providers.isNotEmpty;
+
+  /// Upstream `RenameSkeleton.resolveRenameLocation`.
+  ///
+  /// Providers with the optional `resolveRenameLocation` capability are asked
+  /// in order; the first one that returns a usable location wins and its index
+  /// becomes the start provider for the edit phase. A rejecting provider
+  /// contributes its rejection reason while the next provider is asked. The
+  /// loop stops at the first provider without the capability. When no provider
+  /// prepared a location, the word under the cursor is used (an empty range and
+  /// text when there is no word) and accumulated rejection reasons are
+  /// reported.
+  Future<RenameLocationResult> resolveRenameLocation({
+    CancellationToken? token,
+  }) async {
+    final CancellationToken effectiveToken =
+        token ?? (CancellationTokenSource()..token).token;
+    final List<String> rejects = <String>[];
+
+    for (
+      providerRenameIdx = 0;
+      providerRenameIdx < providers.length;
+      providerRenameIdx++
+    ) {
+      final RenameProvider provider = providers[providerRenameIdx];
+      if (provider is! RenamePrepareProvider) {
+        break;
+      }
+      RenamePrepareResult? res;
+      try {
+        res = await (provider as RenamePrepareProvider).prepareRename(
+          model,
+          position,
+          effectiveToken,
+        );
+      } catch (_) {
+        // Port isolation: a failing prepare provider is treated as no result.
+        res = null;
+      }
+      if (res == null) continue;
+      final String? reason = res.rejectReason;
+      if (reason != null) {
+        rejects.add(reason);
+        continue;
+      }
+      final Range? range = res.range;
+      if (range == null) {
+        // The port's LSP adapter represents "no prepared location" as a result
+        // without a range; upstream's adapter returns undefined in that case.
+        continue;
+      }
+      final String text = res.placeholder ?? model.getValueInRange(range);
+      return RenameLocationResult(range: range, text: text);
+    }
+
+    // No provider prepared a location: rely on the word under the cursor and
+    // start with the first provider.
+    providerRenameIdx = 0;
+    final String? rejectReason = rejects.isEmpty ? null : rejects.join('\n');
+    final WordAtPosition? word = getWordAtPosition(model, position);
+    if (word == null) {
+      return RenameLocationResult(
+        range: Range.fromPositions(position),
+        text: '',
+        rejectReason: rejectReason,
+      );
+    }
+    return RenameLocationResult(
+      range: Range(
+        position.lineNumber,
+        word.startColumn,
+        position.lineNumber,
+        word.endColumn,
+      ),
+      text: word.word,
+      rejectReason: rejectReason,
+    );
+  }
+
+  /// Upstream `RenameSkeleton.provideRenameEdits`.
+  Future<RenameWorkspaceResult> provideRenameEdits(
+    String newName, {
+    CancellationToken? token,
+  }) {
+    return _provideRenameEdits(
+      newName,
+      providerRenameIdx,
+      <String>[],
+      token ?? (CancellationTokenSource()..token).token,
+    );
+  }
+
+  /// Upstream `_provideRenameEdits`: ask provider `i`, and on a null result or a
+  /// rejection reason move on to the next provider with the accumulated
+  /// reasons; when no provider is left the accumulated reasons are returned
+  /// with an empty edit.
+  Future<RenameWorkspaceResult> _provideRenameEdits(
+    String newName,
+    int i,
+    List<String> rejects,
+    CancellationToken token,
+  ) async {
+    if (i >= providers.length) {
+      return RenameWorkspaceResult(
+        edit: const WorkspaceEdit(),
+        rejectReason: rejects.isEmpty ? null : rejects.join('\n'),
+      );
+    }
+    final RenameProvider provider = providers[i];
+    RenameWorkspaceResult? result;
+    try {
+      result = await _provide(provider, newName, token);
+    } catch (_) {
+      result = null;
+    }
+    if (result == null) {
+      return _provideRenameEdits(
+        newName,
+        i + 1,
+        rejects..add(renameNoResultMessage),
+        token,
+      );
+    }
+    final String? rejectReason = result.rejectReason;
+    if (rejectReason != null) {
+      return _provideRenameEdits(
+        newName,
+        i + 1,
+        rejects..add(rejectReason),
+        token,
+      );
+    }
+    return result;
+  }
+
+  Future<RenameWorkspaceResult?> _provide(
+    RenameProvider provider,
+    String newName,
+    CancellationToken token,
+  ) async {
+    if (provider is RenameWorkspaceProvider) {
+      final RenameWorkspaceResult? workspace =
+          await (provider as RenameWorkspaceProvider)
+              .provideRenameWorkspaceEdits(model, position, newName, token);
+      if (workspace == null) return null;
+      return workspace;
+    }
+    final List<MonacoTextEdit>? edits = await provider.provideRenameEdits(
+      model,
+      position,
+      newName,
+      token,
+    );
+    if (edits == null) return null;
+    return RenameWorkspaceResult(edit: WorkspaceEdit.fromTextEdits(edits));
+  }
+}
+
 class RenameService {
   RenameService([LanguageFeatureRegistry<RenameProvider>? registry])
     : registry = registry ?? LanguageFeatureRegistry<RenameProvider>();
 
   final LanguageFeatureRegistry<RenameProvider> registry;
 
+  /// Upstream `hasProvider(registry, model)`.
+  bool hasProvider(MonacoEditorController controller) =>
+      registry.hasProvidersFor(controller.languageId);
+
+  /// The ranked provider list for this controller/position
+  /// (`new RenameSkeleton(model, position, registry)` upstream).
+  RenameSkeleton skeletonFor({
+    required MonacoEditorController controller,
+    required Position position,
+  }) => RenameSkeleton(
+    registry: registry,
+    languageId: controller.languageId,
+    model: controller.model,
+    position: position,
+  );
+
+  /// Upstream `prepareRename(registry, model, position)`.
+  Future<RenameLocationResult> resolveRenameLocation({
+    required MonacoEditorController controller,
+    required Position position,
+    CancellationToken? token,
+  }) => skeletonFor(
+    controller: controller,
+    position: position,
+  ).resolveRenameLocation(token: token);
+
+  /// Upstream `rawRename(registry, model, position, newName)`.
+  Future<RenameWorkspaceResult> rawRename({
+    required MonacoEditorController controller,
+    required Position position,
+    required String newName,
+    CancellationToken? token,
+  }) => skeletonFor(
+    controller: controller,
+    position: position,
+  ).provideRenameEdits(newName, token: token);
+
+  /// Upstream `rename(registry, model, position, newName)`: resolve the rename
+  /// location first, return its rejection without asking for edits, otherwise
+  /// start with the provider that prepared the location.
+  Future<RenameWorkspaceResult> rename({
+    required MonacoEditorController controller,
+    required Position position,
+    required String newName,
+    CancellationToken? token,
+  }) async {
+    final RenameSkeleton skeleton = skeletonFor(
+      controller: controller,
+      position: position,
+    );
+    final RenameLocationResult location = await skeleton.resolveRenameLocation(
+      token: token,
+    );
+    final String? rejectReason = location.rejectReason;
+    if (rejectReason != null) {
+      return RenameWorkspaceResult(
+        edit: const WorkspaceEdit(),
+        rejectReason: rejectReason,
+      );
+    }
+    return skeleton.provideRenameEdits(newName, token: token);
+  }
+
+  /// The port's document-only rename path: [rawRename] projected to
+  /// [MonacoTextEdit] (the shape the editor UI applies). Returns `null` when
+  /// the rename is rejected or produces no edits.
+  ///
+  /// Unlike upstream `rename()`, this path does not resolve the rename location
+  /// first: it keeps the port's previous single-phase behaviour (the rename UI
+  /// calls [prepareRename] separately). Callers that need upstream's two-phase
+  /// `rename()` use [rename] / [resolveRenameLocation].
   Future<List<MonacoTextEdit>?> provideRename({
     required MonacoEditorController controller,
     required Position position,
@@ -49,51 +377,37 @@ class RenameService {
   }) async {
     final CancellationToken effectiveToken =
         token ?? (CancellationTokenSource()..token).token;
-    for (final RenameProvider provider in registry.providersFor(
-      controller.languageId,
-    )) {
-      if (effectiveToken.isCancelled) return null;
-      try {
-        final List<MonacoTextEdit>? edits = await provider.provideRenameEdits(
-          controller.model,
-          position,
-          newName,
-          effectiveToken,
-        );
-        if (edits != null && edits.isNotEmpty && !effectiveToken.isCancelled) {
-          return edits;
-        }
-      } catch (_) {
-        continue;
-      }
-    }
-    return null;
+    if (effectiveToken.isCancelled) return null;
+    final RenameWorkspaceResult result = await rawRename(
+      controller: controller,
+      position: position,
+      newName: newName,
+      token: effectiveToken,
+    );
+    if (result.isRejected || effectiveToken.isCancelled) return null;
+    final List<MonacoTextEdit> edits = result.edit.toTextEdits();
+    return edits.isEmpty ? null : edits;
   }
 
+  /// Upstream `prepareRename` projected to the port's [RenamePrepareResult].
+  ///
+  /// The fallback word range/text becomes `range`/`placeholder`, and any
+  /// accumulated provider rejection becomes `rejectReason`.
   Future<RenamePrepareResult?> prepareRename({
     required MonacoEditorController controller,
     required Position position,
     CancellationToken? token,
   }) async {
-    final CancellationToken effectiveToken =
-        token ?? (CancellationTokenSource()..token).token;
-    for (final RenameProvider provider in registry.providersFor(
-      controller.languageId,
-    )) {
-      if (effectiveToken.isCancelled) return null;
-      if (provider is! RenamePrepareProvider) continue;
-      try {
-        final RenamePrepareResult? result =
-            await (provider as RenamePrepareProvider).prepareRename(
-              controller.model,
-              position,
-              effectiveToken,
-            );
-        if (result != null && !effectiveToken.isCancelled) return result;
-      } catch (_) {
-        continue;
-      }
-    }
-    return null;
+    final RenameLocationResult result = await resolveRenameLocation(
+      controller: controller,
+      position: position,
+      token: token,
+    );
+    final Range range = result.range;
+    return RenamePrepareResult(
+      range: range,
+      placeholder: result.text.isEmpty ? null : result.text,
+      rejectReason: result.rejectReason,
+    );
   }
 }

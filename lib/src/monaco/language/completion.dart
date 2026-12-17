@@ -130,6 +130,11 @@ class CompletionService {
     required Position position,
     CancellationToken? token,
     bool inlineCompletionsAvailable = false,
+    // Word-based suggestions are upstream's `WordBasedCompletionItemProvider`,
+    // i.e. a *registered provider* the editor asks when the option allows it.
+    // The service only appends them when the widget asks (see
+    // `SemiCodeEditor`); the raw provider merge keeps the provider list intact.
+    bool includeWordBasedSuggestions = false,
   }) async {
     final CancellationToken effectiveToken =
         token ?? (CancellationTokenSource()..token).token;
@@ -163,13 +168,16 @@ class CompletionService {
       for (final CompletionItem item in items)
         if (snippetsAllowed || item.kind != CompletionItemKind.snippet) item,
     ];
-    final List<CompletionItem> words = _wordBasedSuggestions(
-      controller: controller,
-      position: position,
-      options: options,
-      inlineCompletionsAvailable: inlineCompletionsAvailable,
-    );
-    final List<CompletionItem> merged = <CompletionItem>[...filtered, ...words];
+    final List<CompletionItem> merged = <CompletionItem>[
+      ...filtered,
+      if (includeWordBasedSuggestions)
+        ..._wordBasedSuggestions(
+          controller: controller,
+          position: position,
+          options: options,
+          inlineCompletionsAvailable: inlineCompletionsAvailable,
+        ),
+    ];
     if (merged.isEmpty) return null;
     final List<CompletionItem> sorted = merged.toList(growable: false)
       ..sort(_comparator(options.snippetSuggestions));

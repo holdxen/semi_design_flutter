@@ -11056,6 +11056,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       controller: _controller,
       position: position,
       inlineCompletionsAvailable: widget.inlineCompletionService != null,
+      includeWordBasedSuggestions: true,
     );
     if (!mounted || _suggestVisible) return;
     if (result == null ||
@@ -11223,6 +11224,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       position: position,
       token: tokenSource.token,
       inlineCompletionsAvailable: widget.inlineCompletionService != null,
+      includeWordBasedSuggestions: true,
     );
     if (!mounted || request != _suggestRequest || tokenSource.isCancelled) {
       return;

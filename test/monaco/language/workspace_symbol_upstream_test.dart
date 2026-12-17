@@ -1,0 +1,318 @@
+// Upstream-derived tests for workspace symbols (MON-F-25).
+//
+// Reference: VS Code `src/vs/workbench/contrib/search/common/search.ts`
+// (commit bfbf12b35b9): `IWorkspaceSymbol`, `IWorkspaceSymbolProvider`,
+// `WorkspaceSymbolItem`, `getWorkspaceSymbols` (`compareItems` + `groupBy`)
+// and its `resolveWorkspaceSymbol?` capability.
+import 'package:flutter_test/flutter_test.dart';
+import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
+import 'package:semi_design_flutter/src/monaco/language/document_symbol.dart';
+import 'package:semi_design_flutter/src/monaco/language/language_features.dart';
+import 'package:semi_design_flutter/src/monaco/language/navigation.dart';
+import 'package:semi_design_flutter/src/monaco/language/workspace_symbol.dart';
+import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
+
+class _Symbols implements WorkspaceSymbolProvider {
+  _Symbols(this.symbols, {this.throws = false});
+
+  final List<WorkspaceSymbol>? symbols;
+  final bool throws;
+  int calls = 0;
+  String? lastQuery;
+
+  @override
+  Future<List<WorkspaceSymbol>?> provideWorkspaceSymbols(
+    String query,
+    CancellationToken token,
+  ) async {
+    calls++;
+    lastQuery = query;
+    if (throws) throw StateError('workspace symbols failed');
+    return symbols;
+  }
+}
+
+class _ResolvingSymbols extends _Symbols
+    implements WorkspaceSymbolResolveProvider {
+  _ResolvingSymbols(super.symbols);
+
+  @override
+  Future<WorkspaceSymbol?> resolveWorkspaceSymbol(
+    WorkspaceSymbol symbol,
+    CancellationToken token,
+  ) async => symbol;
+}
+
+WorkspaceSymbol symbol(
+  String name, {
+  String? kind,
+  String? containerName,
+  String? uri = 'file:///a.dart',
+  int sl = 1,
+  int sc = 1,
+  int el = 1,
+  int ec = 4,
+}) => WorkspaceSymbol(
+  name: name,
+  kind: kind,
+  containerName: containerName,
+  location: MonacoLocation(uri: uri, range: Range(sl, sc, el, ec)),
+);
+
+WorkspaceSymbolItem item(
+  WorkspaceSymbol value, {
+  WorkspaceSymbolProvider? provider,
+}) => WorkspaceSymbolItem(
+  symbol: value,
+  provider: provider ?? _Symbols(const <WorkspaceSymbol>[]),
+);
+
+MonacoEditorController _controller() =>
+    MonacoEditorController(text: 'foo', languageId: 'dart');
+
+void main() {
+  group('compareWorkspaceSymbolItems (upstream compareItems)', () {
+    test('compares the symbol name first', () {
+      expect(
+        compareWorkspaceSymbolItems(
+          item(symbol('Alpha')),
+          item(symbol('beta')),
+        ),
+        lessThan(0),
+      );
+    });
+
+    test('compares the numeric kind on equal names', () {
+      // `a.symbol.kind - b.symbol.kind` with upstream's numeric SymbolKind:
+      // class = 4 sorts before function = 11.
+      expect(
+        compareWorkspaceSymbolItems(
+          item(symbol('Foo', kind: 'class')),
+          item(symbol('Foo', kind: 'function')),
+        ),
+        lessThan(0),
+      );
+      expect(symbolKindNumber('class'), 4);
+      expect(symbolKindNumber('function'), 11);
+      expect(symbolKindNumber('typeParameter'), 25);
+      expect(symbolKindNumber('unknown'), isNull);
+    });
+
+    test('compares the uri on equal name and kind', () {
+      expect(
+        compareWorkspaceSymbolItems(
+          item(symbol('Foo', kind: 'class', uri: 'file:///a.dart')),
+          item(symbol('Foo', kind: 'class', uri: 'file:///b.dart')),
+        ),
+        lessThan(0),
+      );
+    });
+
+    test('compares ranges only when they do not intersect', () {
+      // Intersecting ranges compare equal (upstream
+      // `Range.areIntersecting` guard).
+      expect(
+        compareWorkspaceSymbolItems(
+          item(symbol('Foo', kind: 'class', sl: 1, sc: 1, el: 5, ec: 1)),
+          item(symbol('Foo', kind: 'class', sl: 2, sc: 1, el: 3, ec: 1)),
+        ),
+        0,
+      );
+      // Disjoint ranges sort by start.
+      expect(
+        compareWorkspaceSymbolItems(
+          item(symbol('Foo', kind: 'class', sl: 1, sc: 1, el: 1, ec: 4)),
+          item(symbol('Foo', kind: 'class', sl: 3, sc: 1, el: 3, ec: 4)),
+        ),
+        lessThan(0),
+      );
+    });
+
+    test('a resolving provider sorts before a non-resolving one', () {
+      final WorkspaceSymbol value = symbol('Foo', kind: 'class');
+      expect(
+        compareWorkspaceSymbolItems(
+          item(value, provider: _ResolvingSymbols(const <WorkspaceSymbol>[])),
+          item(value),
+        ),
+        lessThan(0),
+      );
+      expect(
+        compareWorkspaceSymbolItems(
+          item(value),
+          item(value, provider: _ResolvingSymbols(const <WorkspaceSymbol>[])),
+        ),
+        greaterThan(0),
+      );
+    });
+
+    test('containerName is the last tie-breaker', () {
+      expect(
+        compareWorkspaceSymbolItems(
+          item(symbol('Foo', kind: 'class', containerName: 'A')),
+          item(symbol('Foo', kind: 'class', containerName: 'B')),
+        ),
+        lessThan(0),
+      );
+      expect(
+        compareWorkspaceSymbolItems(
+          item(symbol('Foo', kind: 'class')),
+          item(symbol('Foo', kind: 'class', containerName: 'B')),
+        ),
+        lessThan(0),
+      );
+    });
+  });
+
+  group('groupAndDedupeWorkspaceSymbols (upstream groupBy)', () {
+    test('sorts by the comparator and keeps the first of each group', () {
+      final List<WorkspaceSymbolItem> items = <WorkspaceSymbolItem>[
+        item(symbol('zeta')),
+        item(symbol('alpha', kind: 'function')),
+        item(symbol('alpha', kind: 'class')),
+        item(symbol('alpha', kind: 'class')),
+      ];
+      final List<WorkspaceSymbolItem> result = groupAndDedupeWorkspaceSymbols(
+        items,
+      );
+      expect(
+        result.map((WorkspaceSymbolItem entry) => entry.symbol.name),
+        <String>['alpha', 'alpha', 'zeta'],
+      );
+      expect(result[0].symbol.kind, 'class');
+      expect(result[1].symbol.kind, 'function');
+    });
+
+    test('intersecting ranges with the same identity are de-duplicated', () {
+      final List<WorkspaceSymbolItem> items = <WorkspaceSymbolItem>[
+        item(symbol('Foo', kind: 'class', sl: 1, sc: 1, el: 5, ec: 1)),
+        item(symbol('Foo', kind: 'class', sl: 2, sc: 1, el: 3, ec: 1)),
+      ];
+      expect(groupAndDedupeWorkspaceSymbols(items), hasLength(1));
+    });
+
+    test('an empty item list stays empty', () {
+      expect(
+        groupAndDedupeWorkspaceSymbols(const <WorkspaceSymbolItem>[]),
+        isEmpty,
+      );
+    });
+  });
+
+  group('WorkspaceSymbolService (upstream getWorkspaceSymbols)', () {
+    test('merges providers, isolates failures and sorts the result', () async {
+      final WorkspaceSymbolService service = WorkspaceSymbolService();
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: _Symbols(<WorkspaceSymbol>[
+          symbol('zeta', kind: 'function', uri: 'file:///z.dart'),
+          symbol('alpha', kind: 'class', uri: 'file:///a.dart'),
+        ]),
+      );
+      final MonacoEditorController controller = _controller();
+      addTearDown(controller.dispose);
+      final List<WorkspaceSymbolItem> items = await service
+          .provideWorkspaceSymbols(controller: controller, query: 'a');
+      expect(
+        items.map((WorkspaceSymbolItem entry) => entry.symbol.name),
+        <String>['alpha', 'zeta'],
+      );
+      expect(items.first.provider, isA<WorkspaceSymbolProvider>());
+    });
+
+    test('a failing provider is skipped and others still answer', () async {
+      final WorkspaceSymbolService service = WorkspaceSymbolService();
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: _Symbols(null, throws: true),
+        priority: 10,
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: _Symbols(<WorkspaceSymbol>[symbol('ok', kind: 'class')]),
+      );
+      final MonacoEditorController controller = _controller();
+      addTearDown(controller.dispose);
+      final List<WorkspaceSymbolItem> items = await service
+          .provideWorkspaceSymbols(controller: controller, query: '');
+      expect(items.single.symbol.name, 'ok');
+    });
+
+    test('a cancelled token yields no results', () async {
+      final WorkspaceSymbolService service = WorkspaceSymbolService();
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: _Symbols(<WorkspaceSymbol>[symbol('late', kind: 'class')]),
+      );
+      final MonacoEditorController controller = _controller();
+      addTearDown(controller.dispose);
+      final CancellationTokenSource cts = CancellationTokenSource()..cancel();
+      expect(
+        await service.provideWorkspaceSymbols(
+          controller: controller,
+          query: '',
+          token: cts.token,
+        ),
+        isEmpty,
+      );
+    });
+
+    test('the query is forwarded to the providers', () async {
+      final WorkspaceSymbolService service = WorkspaceSymbolService();
+      final _Symbols provider = _Symbols(<WorkspaceSymbol>[
+        symbol('anything', kind: 'class'),
+      ]);
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: provider,
+      );
+      final MonacoEditorController controller = _controller();
+      addTearDown(controller.dispose);
+      await service.provideSymbols(controller: controller, query: 'Foo');
+      expect(provider.lastQuery, 'Foo');
+    });
+
+    test('provideSymbols projects the items to the symbols only', () async {
+      final WorkspaceSymbolService service = WorkspaceSymbolService();
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: _Symbols(<WorkspaceSymbol>[
+          symbol('b', kind: 'function', uri: 'file:///b.dart'),
+          symbol('a', kind: 'class', uri: 'file:///a.dart'),
+        ]),
+      );
+      final MonacoEditorController controller = _controller();
+      addTearDown(controller.dispose);
+      final List<WorkspaceSymbol> symbols = await service.provideSymbols(
+        controller: controller,
+        query: '',
+      );
+      expect(symbols.map((WorkspaceSymbol value) => value.name), <String>[
+        'a',
+        'b',
+      ]);
+    });
+
+    test('providers of other languages are not queried', () async {
+      final WorkspaceSymbolService service = WorkspaceSymbolService();
+      final _Symbols json = _Symbols(<WorkspaceSymbol>[
+        symbol('jsonOnly', kind: 'class'),
+      ]);
+      service.registry.register(
+        selector: const LanguageSelector.language('json'),
+        provider: json,
+        priority: 99,
+      );
+      final MonacoEditorController controller = _controller();
+      addTearDown(controller.dispose);
+      expect(
+        await service.provideWorkspaceSymbols(
+          controller: controller,
+          query: '',
+        ),
+        isEmpty,
+      );
+      expect(json.calls, 0);
+    });
+  });
+}

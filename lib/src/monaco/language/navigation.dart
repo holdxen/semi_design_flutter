@@ -11,6 +11,7 @@ import '../textbuffer/document.dart';
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
 import 'language_features.dart';
+import 'references_model.dart';
 
 class MonacoLocation {
   const MonacoLocation({required this.range, this.uri});
@@ -209,4 +210,148 @@ class ReferenceService {
           ),
     );
   }
+
+  /// Upstream `getReferencesAtPosition(registry, model, position, compact,
+  /// recursive, token)` (`contrib/gotoSymbol/browser/goToSymbol.ts`).
+  ///
+  /// Every matching provider is asked with `includeDeclaration: true`; results
+  /// are filtered through [shouldIncludeLocationLink]. In `compact` mode, a
+  /// result of exactly two locations (the declaration plus one reference) is
+  /// re-queried with `includeDeclaration: false` and replaced by the single
+  /// reference when that query returns exactly one location (upstream's
+  /// "declaration plus one usage" compaction).
+  ///
+  /// Upstream always queries `includeDeclaration: true` here; the compact
+  /// retry is the only call that asks without the declaration.
+  ///
+  /// [sourceUri] is the requesting document's uri; when it is `null` (the port
+  /// has no document uri) the scheme filter is skipped.
+  Future<List<ReferenceLocation>> findReferenceLinks({
+    required MonacoEditorController controller,
+    required Position position,
+    bool compact = false,
+    String? sourceUri,
+    CancellationToken? token,
+  }) async {
+    final CancellationToken effectiveToken =
+        token ?? (CancellationTokenSource()..token).token;
+    final List<ReferenceLocation> result = <ReferenceLocation>[];
+    for (final ReferenceProvider provider in registry.providersFor(
+      controller.languageId,
+    )) {
+      if (effectiveToken.isCancelled) break;
+      try {
+        final List<MonacoLocation>? declared = await provider.provideReferences(
+          controller.model,
+          position,
+          effectiveToken,
+          includeDeclaration: true,
+        );
+        if (declared == null || effectiveToken.isCancelled) continue;
+        List<ReferenceLocation> filtered = _referenceLocations(
+          declared,
+          sourceUri: sourceUri,
+        );
+        if (compact && filtered.length == 2) {
+          final List<MonacoLocation>? withoutDeclaration = await provider
+              .provideReferences(
+                controller.model,
+                position,
+                effectiveToken,
+                includeDeclaration: false,
+              );
+          if (withoutDeclaration != null && !effectiveToken.isCancelled) {
+            final List<ReferenceLocation> filteredWithout = _referenceLocations(
+              withoutDeclaration,
+              sourceUri: sourceUri,
+            );
+            if (filteredWithout.length == 1) {
+              filtered = filteredWithout;
+            }
+          }
+        }
+        result.addAll(filtered);
+      } catch (_) {
+        continue;
+      }
+    }
+    return result;
+  }
+
+  /// Upstream `_sortedAndDeduped(() => getReferencesAtPosition(...))`
+  /// (`goToSymbol.ts`): the command path sorts references by resource then
+  /// range and drops duplicates through [ReferencesModel].
+  List<ReferenceLocation> sortAndDedupeReferenceLocations(
+    List<ReferenceLocation> links,
+  ) {
+    if (links.isEmpty) return const <ReferenceLocation>[];
+    final ReferencesModel model = ReferencesModel(links, '');
+    try {
+      return <ReferenceLocation>[
+        for (final OneReference reference in model.references) reference.link,
+      ];
+    } finally {
+      model.dispose();
+    }
+  }
+}
+
+/// Schemes upstream filters out of location links unless the request comes from
+/// the same scheme (`common/network.ts` `Schemas`).
+const Set<String> filteredLocationSchemes = <String>{
+  'walkThroughSnippet',
+  'vscodeChatCodeBlock',
+  'vscodeChatCodeCompareBlock',
+};
+
+/// The scheme (`'file'`, `'untitled'`, …) of a uri string, or `null` when the
+/// value is not a uri (the port's locations may carry no uri).
+String? uriSchemeOf(String? uri) {
+  if (uri == null || uri.isEmpty) return null;
+  for (int i = 0; i < uri.length; i++) {
+    final int code = uri.codeUnitAt(i);
+    if (code == 0x3A /* ':' */ ) {
+      if (i == 0) return null;
+      return uri.substring(0, i);
+    }
+    if (code == 0x2F /* '/' */ ) return null;
+  }
+  return null;
+}
+
+/// Upstream `shouldIncludeLocationLink(sourceModel, loc)` (`goToSymbol.ts`).
+///
+/// A link is always visible when its scheme matches the requesting document.
+/// Links from internal schemes are filtered out otherwise. When [sourceUri] is
+/// `null` (no document uri in the port) nothing can be compared, so every link
+/// is kept.
+bool shouldIncludeLocationLink({
+  required ReferenceLocation loc,
+  String? sourceUri,
+}) {
+  final String? scheme = uriSchemeOf(loc.uri);
+  if (scheme == null) return true;
+  final String? sourceScheme = uriSchemeOf(sourceUri);
+  if (sourceScheme == null) return true;
+  if (scheme == sourceScheme) return true;
+  return !filteredLocationSchemes.contains(scheme);
+}
+
+/// Filters [locations] through [shouldIncludeLocationLink] and normalises them
+/// into the references model's [ReferenceLocation] shape.
+List<ReferenceLocation> _referenceLocations(
+  List<MonacoLocation> locations, {
+  required String? sourceUri,
+}) {
+  final List<ReferenceLocation> result = <ReferenceLocation>[];
+  for (final MonacoLocation location in locations) {
+    final ReferenceLocation reference = ReferenceLocation(
+      uri: location.uri ?? '',
+      range: location.range,
+    );
+    if (shouldIncludeLocationLink(loc: reference, sourceUri: sourceUri)) {
+      result.add(reference);
+    }
+  }
+  return result;
 }

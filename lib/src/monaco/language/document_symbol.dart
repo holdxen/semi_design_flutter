@@ -23,11 +23,7 @@ const String documentSymbolTagDeprecated = 'deprecated';
 /// outline kind maps.
 String _symbolKindKey(String? kind) {
   if (kind == null) return '';
-  return kind
-      .trim()
-      .replaceAll('-', '')
-      .replaceAll('_', '')
-      .toLowerCase();
+  return kind.trim().replaceAll('-', '').replaceAll('_', '').toLowerCase();
 }
 
 /// Upstream `SymbolKinds.toIcon(kind)`: the codicon name for a document symbol
@@ -86,6 +82,72 @@ String? symbolKindIconName(String? kind) {
       return 'symbol-operator';
     case 'typeparameter':
       return 'symbol-type-parameter';
+    default:
+      return null;
+  }
+}
+
+/// Upstream `SymbolKind` numeric value (`common/languages.ts`):
+/// `File = 0`, `Module = 1`, … `TypeParameter = 25`. Returns `null` for an
+/// unknown or absent kind.
+///
+/// The port keeps kinds as lower-case LSP names; this mapping is what
+/// consumers that compare or group by upstream's numeric kind need (for
+/// example the workspace-symbol de-duplication order).
+int? symbolKindNumber(String? kind) {
+  switch (_symbolKindKey(kind)) {
+    case 'file':
+      return 0;
+    case 'module':
+      return 1;
+    case 'namespace':
+      return 2;
+    case 'package':
+      return 3;
+    case 'class':
+      return 4;
+    case 'method':
+      return 5;
+    case 'property':
+      return 6;
+    case 'field':
+      return 7;
+    case 'constructor':
+      return 8;
+    case 'enum':
+      return 9;
+    case 'interface':
+      return 10;
+    case 'function':
+      return 11;
+    case 'variable':
+      return 12;
+    case 'constant':
+      return 13;
+    case 'string':
+      return 14;
+    case 'number':
+      return 15;
+    case 'boolean':
+      return 16;
+    case 'array':
+      return 17;
+    case 'object':
+      return 18;
+    case 'key':
+      return 19;
+    case 'null':
+      return 20;
+    case 'enummember':
+      return 21;
+    case 'struct':
+      return 22;
+    case 'event':
+      return 23;
+    case 'operator':
+      return 24;
+    case 'typeparameter':
+      return 25;
     default:
       return null;
   }
@@ -340,15 +402,13 @@ class DocumentSymbolService {
     final CancellationToken effectiveToken =
         token ?? (CancellationTokenSource()..token).token;
     final List<DocumentSymbol> result = <DocumentSymbol>[];
-    for (final DocumentSymbolProvider provider
-        in registry.providersFor(controller.languageId)) {
+    for (final DocumentSymbolProvider provider in registry.providersFor(
+      controller.languageId,
+    )) {
       if (effectiveToken.isCancelled) break;
       try {
-        final List<DocumentSymbol>? symbols =
-            await provider.provideDocumentSymbols(
-          controller.model,
-          effectiveToken,
-        );
+        final List<DocumentSymbol>? symbols = await provider
+            .provideDocumentSymbols(controller.model, effectiveToken);
         if (symbols != null && !effectiveToken.isCancelled) {
           result.addAll(symbols);
         }
@@ -360,11 +420,8 @@ class DocumentSymbolService {
         in symbolInformationRegistry.providersFor(controller.languageId)) {
       if (effectiveToken.isCancelled) break;
       try {
-        final List<SymbolInformation>? symbols =
-            await provider.provideSymbolInformation(
-          controller.model,
-          effectiveToken,
-        );
+        final List<SymbolInformation>? symbols = await provider
+            .provideSymbolInformation(controller.model, effectiveToken);
         if (symbols != null &&
             symbols.isNotEmpty &&
             !effectiveToken.isCancelled) {
@@ -445,8 +502,10 @@ class DocumentSymbolService {
           parent = byName[container]!.last;
         }
         if (parent == null) {
-          final String lastSegment =
-              container.split('/').where((String p) => p.isNotEmpty).last;
+          final String lastSegment = container
+              .split('/')
+              .where((String p) => p.isNotEmpty)
+              .last;
           parent = byName[lastSegment]?.last;
         }
       }
@@ -473,9 +532,7 @@ class DocumentSymbolService {
           second.range.startLineNumber,
         );
         if (compare == 0) {
-          compare = first.range.startColumn.compareTo(
-            second.range.startColumn,
-          );
+          compare = first.range.startColumn.compareTo(second.range.startColumn);
         }
         if (compare == 0) {
           compare = first.range.endLineNumber.compareTo(
