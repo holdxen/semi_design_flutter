@@ -35,10 +35,13 @@ import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/widgets.dart';
 
 import '../commands/command_catalog.dart';
+import '../commands/command_history.dart';
+import '../commands/command_match.dart';
 import '../commands/context_key_service.dart';
 import '../commands/default_keybindings.dart';
 import '../commands/keybinding.dart';
 import '../commands/keybinding_label.dart';
+import '../commands/quick_access.dart';
 import '../codicon/codicon_widget.dart';
 import '../controller/cursor_movement.dart';
 import '../controller/editor_options.dart';
@@ -430,6 +433,7 @@ class SemiCodeEditor extends StatefulWidget {
     this.inlayHintService,
     this.documentColorService,
     this.colorPickerHost,
+    this.commandHistory,
     this.codeLensService,
     this.onCodeLensCommand,
     this.semanticTokensService,
@@ -632,9 +636,17 @@ class SemiCodeEditor extends StatefulWidget {
   final DocumentColorService? documentColorService;
 
   /// Optional host handle for opening the color picker at a decoration
-  /// position or an explicit range (the `editor.action.showColorPicker`
-  /// entry point of upstream's colorPicker contribution).
+  /// position or an explicit range (the
+  /// `editor.action.showOrFocusStandaloneColorPicker` entry point of upstream's
+  /// colorPicker contribution).
   final ColorPickerHost? colorPickerHost;
+
+  /// Optional command palette MRU history (`CommandsHistory`, upstream
+  /// `CommandsHistory`). When supplied the host owns persistence
+  /// (`CommandsHistory.storage`) and the same history is shared by several
+  /// editors; otherwise the widget keeps an in-memory one that is saved on
+  /// dispose when a storage was attached.
+  final CommandsHistory? commandHistory;
 
   /// Optional code-lens service; lenses are drawn at line starts (M10).
   final CodeLensService? codeLensService;
@@ -881,6 +893,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   List<MonacoColorInformation> _documentColors =
       const <MonacoColorInformation>[];
   int _colorRequest = 0;
+  MonacoDisposable? _colorRegistrySubscription;
   ColorPickerModel? _colorPickerModel;
   final FocusNode _colorPickerFocus = FocusNode(
     debugLabel: 'monaco-color-picker',
@@ -941,7 +954,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   final ScrollController _quickAccessScrollController = ScrollController();
   int _quickAccessIndex = 0;
   String? _quickAccessError;
-  final List<String> _recentCommands = <String>[];
+  late CommandsHistory _commandHistory;
   late KeybindingResolver _quickAccessKeyResolver;
 
   List<Selection> _lastSelections = const <Selection>[];
@@ -1321,6 +1334,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   /// hover, context menu, palette, ...) stays available on read-only models.
   bool _viewCommandAllowsReadOnly(String id) {
     switch (id) {
+      case MonacoViewCommands.insertColorWithStandaloneColorPicker:
       case MonacoViewCommands.rename:
       case MonacoViewCommands.triggerSuggest:
       case MonacoQuickAccessCommands.quickFix:
@@ -1407,6 +1421,15 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         return true;
       case MonacoViewCommands.triggerSuggest:
         _triggerSuggest();
+        return true;
+      case MonacoViewCommands.showOrFocusStandaloneColorPicker:
+        _showOrFocusStandaloneColorPicker();
+        return true;
+      case MonacoViewCommands.hideColorPicker:
+        _closeColorPicker();
+        return true;
+      case MonacoViewCommands.insertColorWithStandaloneColorPicker:
+        _applyColorPicker();
         return true;
       case MonacoViewCommands.toggleStickyScroll:
         _controller.options = _options.copyWith(
@@ -1742,6 +1765,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _commandHistory = widget.commandHistory ?? CommandsHistory();
     if (widget.controller == null) {
       _ownedController = MonacoEditorController(
         text: widget.text ?? '',
@@ -1924,6 +1948,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       openAt: _openColorPickerAtPosition,
       openRange: _openColorPickerForRange,
     );
+    _subscribeColorProviders();
     _scheduleDocumentLinks();
     _scheduleInlayHints();
     _scheduleDocumentColors();
@@ -1985,6 +2010,17 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         openAt: _openColorPickerAtPosition,
         openRange: _openColorPickerForRange,
       );
+    }
+    if (!identical(oldWidget.commandHistory, widget.commandHistory)) {
+      _commandHistory.save();
+      _commandHistory = widget.commandHistory ?? CommandsHistory();
+    }
+    if (!identical(
+      oldWidget.documentColorService,
+      widget.documentColorService,
+    )) {
+      _subscribeColorProviders();
+      _scheduleDocumentColors();
     }
     final bool controllerChanged = !identical(
       oldWidget.controller,
@@ -2461,6 +2497,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _quickAccessController.dispose();
     _quickAccessFocus.dispose();
     _quickAccessScrollController.dispose();
+    _commandHistory.save();
+    _colorRegistrySubscription?.call();
+    _colorRegistrySubscription = null;
     _renameController.dispose();
     _renameFocus.dispose();
     _renamePreviewTimer?.cancel();
@@ -4849,7 +4888,6 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   static const double _quickAccessWidth = 420;
   static const double _quickAccessItemExtent = 32;
   static const double _quickAccessMaxListHeight = 256;
-  static const int _quickAccessHistoryLength = 20;
 
   KeybindingResolver _buildQuickAccessKeyResolver() =>
       KeybindingResolver(<KeybindingRule>[
@@ -4927,6 +4965,12 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       // `contrib/find/browser/findController.ts` uses `findWidgetVisible` as a
       // precondition for the find-next/replace/close/toggle commands.
       'findWidgetVisible': _findVisible,
+      // `editor/common/editorContextKeys.ts` `standaloneColorPickerVisible` /
+      // `standaloneColorPickerFocused`, bound by
+      // `StandaloneColorPickerController` and used as preconditions by
+      // `editor.action.hideColorPicker` / `insertColorWithStandaloneColorPicker`.
+      'standaloneColorPickerVisible': _colorPickerModel != null,
+      'standaloneColorPickerFocused': _colorPickerFocus.hasFocus,
     });
     return context;
   }
@@ -4938,11 +4982,16 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       _buildKeyContext(editorFocused: true);
 
   String? _quickAccessKeybindingLabel(MonacoCommandMetadata descriptor) =>
+      _quickAccessKeybindingLabelForId(descriptor.id);
+
+  String? _quickAccessKeybindingLabelForId(String id) =>
       monacoCommandKeybindingLabel(
-        descriptor.id,
+        id,
         os: currentMonacoOperatingSystem(),
         extraKeybindings: _quickAccessExtraKeybindings(),
-        overrideLabel: descriptor.keybindingLabel,
+        overrideLabel: MonacoCommandCatalog.builtIn.metadataFor(
+          id,
+        )?.keybindingLabel,
       );
 
   void _openQuickCommand() {
@@ -5027,10 +5076,39 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   }
 
   void _onQuickAccessChanged(String value) {
-    if (_quickAccessMode == _QuickAccessMode.command && value.startsWith('?')) {
-      // Upstream opens the help provider when quick input starts with `?`.
-      _openQuickHelp(query: value.substring(1));
-      return;
+    // `src/vs/platform/quickinput/browser/quickAccess.ts` `registerPicker
+    // Listeners.onDidChangeValue`: whenever the typed value resolves to a
+    // different provider, the picker is re-created for that provider with the
+    // remainder as its filter. `?` selects the default provider (quick help);
+    // `:` / `@` switch to Go to Line / Go to Symbol; `>` is the command
+    // provider's own prefix and stays part of the raw value (upstream
+    // `filterValue` strips it for filtering only).
+    if (_quickAccessMode == _QuickAccessMode.command) {
+      if (value.startsWith('?')) {
+        _openQuickHelp(query: value.substring(1));
+        return;
+      }
+      if (value.startsWith(':')) {
+        _switchToQuickAccessProvider(':', value.substring(1));
+        return;
+      }
+      if (value.startsWith('@') && _hasDocumentSymbolProvider) {
+        _switchToQuickAccessProvider('@', value.substring(1));
+        return;
+      }
+    } else {
+      if (value.startsWith('>')) {
+        _openQuickCommand();
+        return;
+      }
+      if (value.startsWith(':')) {
+        _switchToQuickAccessProvider(':', value.substring(1));
+        return;
+      }
+      if (value.startsWith('@') && _hasDocumentSymbolProvider) {
+        _switchToQuickAccessProvider('@', value.substring(1));
+        return;
+      }
     }
     setState(() {
       _quickAccessIndex = 0;
@@ -5038,59 +5116,122 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     });
   }
 
-  /// Commands offered by quick command or quick help.
+  /// Closes quick access and opens the overlay that owns [prefix].
+  void _switchToQuickAccessProvider(String prefix, String query) {
+    _closeQuickAccess(restoreFocus: false);
+    switch (prefix) {
+      case ':':
+        _openGotoLine(initialText: query.isEmpty ? null : query);
+        return;
+      case '@':
+        unawaited(_openSymbolPicker(initialQuery: query));
+        return;
+    }
+  }
+
+  bool get _hasDocumentSymbolProvider =>
+      widget.documentSymbolService?.registry.hasProvidersFor(
+        _controller.languageId,
+      ) ??
+      false;
+
+  /// Filter value seen by the active provider.
   ///
-  /// Quick command lists every registered controller command (with metadata)
-  /// plus both UI actions. Quick help omits itself, mirroring upstream's
-  /// `getQuickAccessProviders().filter(p => p.prefix !== '?')`, but keeps the
-  /// "run command" entry so Enter can open the palette from help.
-  List<MonacoCommandMetadata> _quickAccessCommands(_QuickAccessMode mode) {
+  /// Mirrors upstream `picker.filterValue`, which strips the provider prefix:
+  /// the command provider's `>` is not part of the command filter.
+  String get _quickAccessFilterText {
+    final String raw = _quickAccessController.text;
+    if (_quickAccessMode == _QuickAccessMode.command && raw.startsWith('>')) {
+      return raw.substring(1);
+    }
+    return raw;
+  }
+
+  /// Every command the controller registered (metadata descriptors) plus the
+  /// editor UI actions that the widget dispatches itself.
+  ///
+  /// Mirrors upstream `AbstractEditorCommandsQuickAccessProvider.
+  /// getCodeEditorCommandPicks`, which asks the focused editor for its
+  /// *supported* actions: only commands with a present handler and a satisfied
+  /// precondition are listed, so unregistered commands never appear.
+  List<MonacoCommandMetadata> _quickAccessCandidates() {
     final MonacoCommandCatalog catalog = MonacoCommandCatalog.builtIn;
-    final Set<String> availableIds = <String>{
-      ..._controller.registeredCommandIds,
-      ...MonacoQuickAccessCommands.uiActionIds,
-    };
     final List<MonacoCommandMetadata> all = <MonacoCommandMetadata>[];
     final Set<String> seen = <String>{};
     void add(MonacoCommandMetadata? descriptor) {
-      if (descriptor != null && seen.add(descriptor.id)) {
-        all.add(descriptor);
-      }
+      if (descriptor != null && seen.add(descriptor.id)) all.add(descriptor);
     }
 
     for (final MonacoCommandMetadata descriptor
         in _controller.commandMetadata) {
-      // Quick help omits itself (`?` provider filter), including when the
-      // widget registered `editor.action.quickHelp` as a view command.
-      if (descriptor.id == MonacoQuickAccessCommands.quickHelp &&
-          mode != _QuickAccessMode.command) {
-        continue;
-      }
       add(descriptor);
     }
-    // Editor-dispatched actions (palette, quick help, CodeLens picker, link
-    // open, parameter-hint commands). Quick help omits itself, matching the
-    // existing `?` provider behaviour.
     for (final String id in MonacoQuickAccessCommands.uiActionIds) {
-      if (id == MonacoQuickAccessCommands.quickHelp &&
-          mode != _QuickAccessMode.command) {
-        continue;
-      }
       add(catalog.metadataFor(id));
     }
-    return MonacoCommandCatalog.availableCommands(
-      all,
-      availableIds: availableIds,
-      context: _quickAccessContext(),
+    return all;
+  }
+
+  /// Rows of the command provider (including upstream's group separators).
+  List<MonacoCommandQuickPick> _quickAccessCommandPicks() {
+    final Set<String> availableIds = <String>{
+      ..._controller.registeredCommandIds,
+      ...MonacoQuickAccessCommands.uiActionIds,
+    };
+    final List<MonacoCommandMetadata> candidates =
+        MonacoCommandCatalog.availableCommands(
+          _quickAccessCandidates(),
+          availableIds: availableIds,
+          context: _quickAccessContext(),
+        );
+    return MonacoCommandCatalog.builtIn.quickAccessEntries(
+      _quickAccessFilterText,
+      candidates: candidates,
+      history: _commandHistory,
     );
   }
 
-  List<MonacoCommandMetadata> _quickAccessMatches() {
-    return MonacoCommandCatalog.builtIn.search(
-      _quickAccessController.text,
-      candidates: _quickAccessCommands(_quickAccessMode),
-      recentCommandIds: _recentCommands,
-    );
+  /// Rows of the `?` help provider, which lists quick access providers.
+  ///
+  /// Mirrors `HelpQuickAccessProvider.getQuickAccessProviders`: providers
+  /// sorted by prefix and flattened over their help entries. Typing filters
+  /// them by prefix/description (port adaptation of upstream's prefix-only
+  /// provider list).
+  List<QuickAccessHelpPick> _quickAccessHelpPicks() {
+    final List<QuickAccessHelpPick> all = QuickAccessRegistry.standalone
+        .helpPicks(_quickAccessContext());
+    final String query = _quickAccessFilterText.trim().toLowerCase();
+    if (query.isEmpty) return all;
+    return <QuickAccessHelpPick>[
+      for (final QuickAccessHelpPick pick in all)
+        if (pick.label.toLowerCase().contains(query) ||
+            pick.prefix.toLowerCase().contains(query) ||
+            pick.description.toLowerCase().contains(query))
+          pick,
+    ];
+  }
+
+  /// Number of selectable rows (separators are not selectable).
+  int get _quickAccessVisibleCount {
+    if (_quickAccessMode == _QuickAccessMode.help) {
+      return _quickAccessHelpPicks().length;
+    }
+    return _quickAccessCommandPicks()
+        .where((MonacoCommandQuickPick pick) => pick.descriptor != null)
+        .length;
+  }
+
+  /// List row index of the [selectionIndex]th selectable row.
+  int _quickAccessRowIndexForSelection(int selectionIndex) {
+    if (_quickAccessMode == _QuickAccessMode.help) return selectionIndex;
+    final List<MonacoCommandQuickPick> picks = _quickAccessCommandPicks();
+    int selectable = 0;
+    for (int i = 0; i < picks.length; i++) {
+      if (picks[i].descriptor == null) continue;
+      if (selectable == selectionIndex) return i;
+      selectable++;
+    }
+    return 0;
   }
 
   int _selectedQuickAccessIndex(int count) {
@@ -5099,7 +5240,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   }
 
   void _moveQuickAccess(int step) {
-    final int count = _quickAccessMatches().length;
+    final int count = _quickAccessVisibleCount;
     if (count == 0) return;
     final int current = _selectedQuickAccessIndex(count);
     final int next = (current + step + count) % count;
@@ -5107,7 +5248,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       _quickAccessIndex = next;
       _quickAccessError = null;
     });
-    _revealQuickAccessIndex(next);
+    _revealQuickAccessIndex(_quickAccessRowIndexForSelection(next));
   }
 
   void _revealQuickAccessIndex(int index) {
@@ -5132,9 +5273,44 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   }
 
   void _acceptQuickAccess() {
-    final List<MonacoCommandMetadata> visible = _quickAccessMatches();
-    if (visible.isEmpty) return;
-    _runQuickAccessCommand(visible[_selectedQuickAccessIndex(visible.length)]);
+    if (_quickAccessMode == _QuickAccessMode.help) {
+      final List<QuickAccessHelpPick> picks = _quickAccessHelpPicks();
+      if (picks.isEmpty) return;
+      _openQuickAccessProvider(picks[_selectedQuickAccessIndex(picks.length)]);
+      return;
+    }
+    final List<MonacoCommandQuickPick> picks = _quickAccessCommandPicks();
+    final List<MonacoCommandMetadata> commands = <MonacoCommandMetadata>[
+      for (final MonacoCommandQuickPick pick in picks)
+        if (pick.descriptor != null) pick.descriptor!,
+    ];
+    if (commands.isEmpty) return;
+    _runQuickAccessCommand(commands[_selectedQuickAccessIndex(commands.length)]);
+  }
+
+  /// Opens the provider of a `?` help row, mirroring
+  /// `quickAccess.show(item.prefix, { preserveValue: true })`.
+  void _openQuickAccessProvider(QuickAccessHelpPick pick) {
+    switch (pick.prefix) {
+      case '>':
+        _openQuickCommand();
+        return;
+      case ':':
+        _closeQuickAccess(restoreFocus: false);
+        _openGotoLine();
+        return;
+      case '@':
+        _closeQuickAccess(restoreFocus: false);
+        unawaited(_openSymbolPicker());
+        return;
+      case '':
+        // The default provider is quick help itself; accepting it keeps the
+        // help picker open, like upstream reopening the same provider.
+        _openQuickHelp();
+        return;
+      default:
+        _closeQuickAccess();
+    }
   }
 
   void _runQuickAccessCommand(MonacoCommandMetadata descriptor) {
@@ -5147,17 +5323,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       _openQuickHelp();
       return;
     }
+    // Upstream `AbstractCommandsQuickAccessProvider.toCommandPick.accept`
+    // pushes the MRU entry before running the command, whichever path runs it.
+    _commandHistory.push(id);
     if (_runEditorUiAction(id)) {
       _announceCommand(id);
-      _recentCommands
-        ..remove(id)
-        ..insert(0, id);
-      if (_recentCommands.length > _quickAccessHistoryLength) {
-        _recentCommands.removeRange(
-          _quickAccessHistoryLength,
-          _recentCommands.length,
-        );
-      }
       _closeQuickAccess();
       return;
     }
@@ -5172,15 +5342,6 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       return;
     }
     _announceCommand(id);
-    _recentCommands
-      ..remove(id)
-      ..insert(0, id);
-    if (_recentCommands.length > _quickAccessHistoryLength) {
-      _recentCommands.removeRange(
-        _quickAccessHistoryLength,
-        _recentCommands.length,
-      );
-    }
     _closeQuickAccess();
   }
 
@@ -5262,8 +5423,26 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       'errorForeground',
       fallback: const Color(0xFFF48771),
     );
-    final List<MonacoCommandMetadata> visible = _quickAccessMatches();
-    final int selectedIndex = _selectedQuickAccessIndex(visible.length);
+    // Command mode renders the command provider rows (commands + separators);
+    // help mode renders the quick access provider rows (`?` provider).
+    final List<MonacoCommandQuickPick> commandPicks = commandMode
+        ? _quickAccessCommandPicks()
+        : const <MonacoCommandQuickPick>[];
+    final List<QuickAccessHelpPick> helpPicks = commandMode
+        ? const <QuickAccessHelpPick>[]
+        : _quickAccessHelpPicks();
+    final bool hasRows = commandMode
+        ? commandPicks.isNotEmpty
+        : helpPicks.isNotEmpty;
+    final int visibleCount = commandMode
+        ? commandPicks
+              .where((MonacoCommandQuickPick pick) => pick.descriptor != null)
+              .length
+        : helpPicks.length;
+    final int selectedIndex = _selectedQuickAccessIndex(visibleCount);
+    final int selectedRow = commandMode
+        ? _quickAccessRowIndexForSelection(selectedIndex)
+        : selectedIndex;
     return Positioned(
       top: 8,
       left: 0,
@@ -5363,13 +5542,13 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                       ),
                     ),
                   ),
-                if (visible.isEmpty)
+                if (!hasRows)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
                     child: Align(
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        '无匹配命令',
+                        commandMode ? '无匹配命令' : '无匹配快速访问提供器',
                         key: ValueKey<String>('monaco-$modeKey-empty'),
                         style: TextStyle(
                           color: fg.withValues(alpha: 0.5),
@@ -5388,14 +5567,23 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                       controller: _quickAccessScrollController,
                       shrinkWrap: true,
                       itemExtent: _quickAccessItemExtent,
-                      itemCount: visible.length,
+                      itemCount: commandMode
+                          ? commandPicks.length
+                          : helpPicks.length,
                       itemBuilder: (BuildContext context, int index) =>
-                          _buildQuickAccessRow(
-                            visible,
-                            index,
-                            selectedIndex,
-                            modeKey,
-                          ),
+                          commandMode
+                          ? _buildQuickAccessCommandRow(
+                              commandPicks,
+                              index,
+                              selectedRow,
+                              modeKey,
+                            )
+                          : _buildQuickHelpRow(
+                              helpPicks,
+                              index,
+                              selectedRow,
+                              modeKey,
+                            ),
                     ),
                   ),
                 Padding(
@@ -5407,7 +5595,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                     children: <Widget>[
                       Expanded(
                         child: Text(
-                          commandMode ? '输入 ? 打开快速帮助' : '快速帮助（命令与键位）',
+                          commandMode ? '输入 ? 打开快速帮助' : '快速帮助（快速访问提供器）',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -5434,26 +5622,39 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     );
   }
 
-  Widget _buildQuickAccessRow(
-    List<MonacoCommandMetadata> visible,
+  Widget _buildQuickAccessCommandRow(
+    List<MonacoCommandQuickPick> picks,
     int index,
-    int selectedIndex,
+    int selectedRow,
     String modeKey,
   ) {
-    final MonacoCommandMetadata descriptor = visible[index];
-    final bool selected = index == selectedIndex;
-    final bool duplicateTitle =
-        visible
-            .where(
-              (MonacoCommandMetadata other) => other.title == descriptor.title,
-            )
-            .length >
-        1;
-    final String secondary = duplicateTitle
-        ? '${descriptor.category} · ${descriptor.id}'
-        : descriptor.category;
-    final String? shortcut = _quickAccessKeybindingLabel(descriptor);
+    final MonacoCommandQuickPick pick = picks[index];
     final Color fg = _theme.colors.foreground;
+    final Color highlight = _theme.color(
+      'editorSuggestWidget.highlightForeground',
+      fallback: const Color(0xFF18A3FF),
+    );
+    if (pick.isSeparator) {
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: Text(
+            pick.separatorLabel!,
+            key: ValueKey<String>('monaco-$modeKey-separator-$index'),
+            style: TextStyle(
+              color: fg.withValues(alpha: 0.45),
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ),
+      );
+    }
+    final MonacoCommandMetadata descriptor = pick.descriptor!;
+    final bool selected = index == selectedRow;
+    final String secondary = pick.detail ?? descriptor.category;
+    final String? shortcut = _quickAccessKeybindingLabel(descriptor);
     final Color foreground = selected ? _menuSelectedForeground : fg;
     return Semantics(
       button: true,
@@ -5475,11 +5676,14 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                 child: Row(
                   children: <Widget>[
                     Flexible(
-                      child: Text(
+                      child: _buildQuickAccessLabel(
                         descriptor.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: foreground, fontSize: 13),
+                        pick.labelHighlights,
+                        foreground,
+                        highlight,
+                        key: ValueKey<String>(
+                          'monaco-$modeKey-label-${descriptor.id}',
+                        ),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -5499,26 +5703,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
               ),
               if (shortcut != null) ...<Widget>[
                 const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 5,
-                    vertical: 1,
-                  ),
-                  decoration: BoxDecoration(
-                    color: fg.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(3),
-                  ),
-                  child: Text(
-                    shortcut,
-                    key: ValueKey<String>(
-                      'monaco-$modeKey-shortcut-${descriptor.id}',
-                    ),
-                    style: TextStyle(
-                      color: fg.withValues(alpha: 0.75),
-                      fontSize: 11,
-                    ),
-                  ),
-                ),
+                _buildQuickAccessShortcut(shortcut, modeKey, descriptor.id, fg),
               ],
             ],
           ),
@@ -5527,11 +5712,156 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     );
   }
 
-  void _openGotoLine() {
+  /// Label with upstream `highlights.label` match ranges rendered highlighted.
+  Widget _buildQuickAccessLabel(
+    String text,
+    List<MonacoCommandMatch> matches,
+    Color color,
+    Color highlightColor, {
+    Key? key,
+  }) {
+    final TextStyle base = TextStyle(color: color, fontSize: 13);
+    if (matches.isEmpty) {
+      return Text(text, key: key, maxLines: 1, overflow: TextOverflow.ellipsis, style: base);
+    }
+    final List<InlineSpan> spans = <InlineSpan>[];
+    int cursor = 0;
+    for (final MonacoCommandMatch match in matches) {
+      final int start = match.start.clamp(0, text.length);
+      final int end = match.end.clamp(start, text.length);
+      if (start > cursor) {
+        spans.add(TextSpan(text: text.substring(cursor, start)));
+      }
+      spans.add(
+        TextSpan(
+          text: text.substring(start, end),
+          style: TextStyle(
+            color: highlightColor,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      );
+      cursor = end;
+    }
+    if (cursor < text.length) {
+      spans.add(TextSpan(text: text.substring(cursor)));
+    }
+    return Text.rich(
+      TextSpan(children: spans),
+      key: key,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: base,
+    );
+  }
+
+  Widget _buildQuickAccessShortcut(
+    String shortcut,
+    String modeKey,
+    String id,
+    Color fg,
+  ) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+      decoration: BoxDecoration(
+        color: fg.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(3),
+      ),
+      child: Text(
+        shortcut,
+        key: ValueKey<String>('monaco-$modeKey-shortcut-$id'),
+        style: TextStyle(color: fg.withValues(alpha: 0.75), fontSize: 11),
+      ),
+    );
+  }
+
+  /// One row of the `?` quick help provider list.
+  Widget _buildQuickHelpRow(
+    List<QuickAccessHelpPick> picks,
+    int index,
+    int selectedRow,
+    String modeKey,
+  ) {
+    final QuickAccessHelpPick pick = picks[index];
+    final bool selected = index == selectedRow;
+    final Color fg = _theme.colors.foreground;
+    final Color foreground = selected ? _menuSelectedForeground : fg;
+    final String rowKey = pick.prefix.isEmpty ? 'default' : pick.prefix;
+    final String? shortcut = pick.commandId == null
+        ? null
+        : _quickAccessKeybindingLabelForId(pick.commandId!);
+    return Semantics(
+      button: true,
+      selected: selected,
+      excludeSemantics: true,
+      label: shortcut == null
+          ? '${pick.label}，${pick.description}'
+          : '${pick.label}，${pick.description}，$shortcut',
+      child: GestureDetector(
+        key: ValueKey<String>('monaco-$modeKey-item-$rowKey'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _openQuickAccessProvider(pick),
+        child: Container(
+          color: selected ? _selectedWidgetBackground : null,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: Row(
+            children: <Widget>[
+              SizedBox(
+                width: 28,
+                child: Text(
+                  pick.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    color: foreground,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Row(
+                  children: <Widget>[
+                    Flexible(
+                      child: Text(
+                        pick.description,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: foreground, fontSize: 13),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        pick.prefix.isEmpty ? '默认提供器' : '前缀 ${pick.prefix}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: fg.withValues(alpha: selected ? 0.7 : 0.45),
+                          fontSize: 11,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (shortcut != null) ...<Widget>[
+                const SizedBox(width: 8),
+                _buildQuickAccessShortcut(shortcut, modeKey, rowKey, fg),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+  void _openGotoLine({String? initialText}) {
     final int line = _controller.primarySelection.getPosition().lineNumber;
+    final String text = initialText ?? '$line';
     _gotoLineController.value = TextEditingValue(
-      text: '$line',
-      selection: TextSelection(baseOffset: 0, extentOffset: '$line'.length),
+      text: text,
+      selection: TextSelection(baseOffset: 0, extentOffset: text.length),
     );
     setState(() {
       _gotoLineVisible = true;
@@ -6970,7 +7300,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     );
   }
 
-  Future<void> _openSymbolPicker() async {
+  Future<void> _openSymbolPicker({String initialQuery = ''}) async {
     final DocumentSymbolService? service = widget.documentSymbolService;
     if (service == null) return;
     _suggestRequest++;
@@ -6995,7 +7325,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     }
     setState(() {
       _symbolEntries = flattened;
-      _symbolFilterController.value = const TextEditingValue();
+      _symbolFilterController.value = TextEditingValue(
+        text: initialQuery,
+        selection: TextSelection.collapsed(offset: initialQuery.length),
+      );
       _symbolIndex = initialIndex;
       _symbolPickerVisible = true;
     });
@@ -9154,6 +9487,17 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     });
   }
 
+  /// Recomputes colors when providers are registered/unregistered.
+  ///
+  /// Mirrors `ColorDetector`'s subscription to
+  /// `_languageFeaturesService.colorProvider.onDidChange(() =>
+  /// this.updateColors())`.
+  void _subscribeColorProviders() {
+    _colorRegistrySubscription?.call();
+    _colorRegistrySubscription = widget.documentColorService?.registry
+        .onDidChange(_scheduleDocumentColors);
+  }
+
   Future<void> _refreshDocumentColors() async {
     final DocumentColorService? service = widget.documentColorService;
     if (service == null || !_options.colorDecorators) return;
@@ -9165,7 +9509,14 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     if (!mounted || request != _colorRequest) return;
     if (_controller.model.getVersionId() != version) return;
     if (!mounted) return;
-    setState(() => _documentColors = colors);
+    // `colorDecoratorsLimit`: upstream `ColorDetector.updateColorDecorators`
+    // stops adding decorators once `limit` is reached
+    // (`decorations.length < limit`) and reports the truncation.
+    final int limit = _options.colorDecoratorsLimit;
+    final List<MonacoColorInformation> limited = colors.length > limit
+        ? colors.sublist(0, limit)
+        : colors;
+    setState(() => _documentColors = limited);
   }
 
   void _onColorPickerFocusChanged() {
@@ -9188,7 +9539,14 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     return false;
   }
 
-  bool _openColorPickerForRange(Range range, MonacoColor color) {
+  bool _openColorPickerForRange(
+    Range range,
+    MonacoColor color, {
+    // `standalone` selects the standalone picker entry point
+    // (`editor.action.showOrFocusStandaloneColorPicker`); the picker surface
+    // is the same hover picker upstream uses for both entry points.
+    bool standalone = false,
+  }) {
     if (!mounted) return false;
     final Document doc = _controller.model;
     final int lineCount = doc.getLineCount();
@@ -9228,6 +9586,50 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     if (index < 0 || index >= _documentColors.length) return;
     final MonacoColorInformation info = _documentColors[index];
     _openColorPickerForRange(info.range, info.color);
+  }
+
+  /// Opens or focuses the standalone color picker
+  /// (`editor.action.showOrFocusStandaloneColorPicker`).
+  ///
+  /// Mirrors `StandaloneColorPickerController.showOrFocus`: an already visible
+  /// picker is only focused again; otherwise a picker is created for the
+  /// current selection, using the color decoration that contains it when the
+  /// document color providers reported one, and opaque black otherwise
+  /// (`StandaloneColorPickerParticipant.createColorHover` /
+  /// `defaultColorInfo`).
+  void _showOrFocusStandaloneColorPicker() {
+    if (_colorPickerModel != null) {
+      _colorPickerFocus.requestFocus();
+      return;
+    }
+    final Selection selection = _controller.primarySelection;
+    Range range = Range(
+      selection.startLineNumber,
+      selection.startColumn,
+      selection.endLineNumber,
+      selection.endColumn,
+    );
+    MonacoColor color = const MonacoColor(0xFF000000);
+    for (final MonacoColorInformation info in _documentColors) {
+      if (_rangeContainsRange(info.range, range)) {
+        range = info.range;
+        color = info.color;
+      }
+    }
+    _openColorPickerForRange(range, color, standalone: true);
+  }
+
+  /// Whether [outer] fully contains [inner] (`Range.containsRange`).
+  static bool _rangeContainsRange(Range outer, Range inner) {
+    final bool startAfter =
+        outer.startLineNumber > inner.startLineNumber ||
+        (outer.startLineNumber == inner.startLineNumber &&
+            outer.startColumn > inner.startColumn);
+    final bool endBefore =
+        outer.endLineNumber < inner.endLineNumber ||
+        (outer.endLineNumber == inner.endLineNumber &&
+            outer.endColumn < inner.endColumn);
+    return !startAfter && !endBefore;
   }
 
   void _closeColorPicker({bool restoreFocus = true}) {
@@ -11563,6 +11965,15 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
 
   Widget _buildColorSwatchesOverlay() {
     if (_documentColors.isEmpty) return const SizedBox.shrink();
+    // `colorDecoratorsActivatedOn`: upstream `HoverColorPickerParticipant.
+    // _isValidRequest` opens the picker on click and/or hover of the color
+    // decorator depending on the option.
+    final bool clickEnabled = _options
+        .colorDecoratorActivatedOn
+        .activatesOnClick;
+    final bool hoverEnabled = _options
+        .colorDecoratorActivatedOn
+        .activatesOnHover;
     final Color border = _theme.colors.foreground.withValues(alpha: 0.35);
     final ViewLayout layout = _viewLayout();
     return Stack(
@@ -11596,11 +12007,20 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                 label:
                     '编辑颜色 ${MonacoColorFormat.hex(info.color, compact: true)}',
                 child: MouseRegion(
-                  cursor: SystemMouseCursors.click,
+                  cursor: clickEnabled
+                      ? SystemMouseCursors.click
+                      : MouseCursor.defer,
+                  onEnter: hoverEnabled
+                      ? (_) {
+                          if (_colorPickerModel == null) {
+                            _openColorPickerForRange(info.range, info.color);
+                          }
+                        }
+                      : null,
                   child: GestureDetector(
                     key: ValueKey<String>('monaco-color-swatch-$i'),
                     behavior: HitTestBehavior.opaque,
-                    onTap: () => _handleColorSwatchTap(i),
+                    onTap: clickEnabled ? () => _handleColorSwatchTap(i) : null,
                     child: SizedBox(
                       width: 14,
                       height: 14,

@@ -235,6 +235,31 @@ class MonacoSuggestOptions {
 /// Defaults follow Monaco where a sensible single value exists. The existing
 /// [SemiCodeView] widget keeps its own historical defaults by explicitly
 /// mapping them when it creates its controller.
+/// Values of `editor.colorDecoratorsActivatedOn`
+/// (upstream `'clickAndHover' | 'click' | 'hover'`).
+enum MonacoColorDecoratorActivatedOn {
+  clickAndHover('clickAndHover'),
+  click('click'),
+  hover('hover');
+
+  const MonacoColorDecoratorActivatedOn(this.key);
+
+  /// Upstream option value string.
+  final String key;
+
+  bool get activatesOnClick => this != MonacoColorDecoratorActivatedOn.hover;
+
+  bool get activatesOnHover => this != MonacoColorDecoratorActivatedOn.click;
+
+  static MonacoColorDecoratorActivatedOn parse(String? value) {
+    for (final MonacoColorDecoratorActivatedOn option
+        in MonacoColorDecoratorActivatedOn.values) {
+      if (option.key == value) return option;
+    }
+    return MonacoColorDecoratorActivatedOn.clickAndHover;
+  }
+}
+
 class MonacoEditorOptions {
   MonacoEditorOptions({
     this.readOnly = false,
@@ -306,13 +331,17 @@ class MonacoEditorOptions {
     this.suggest = const MonacoSuggestOptions(),
     this.codeLens = true,
     this.colorDecorators = true,
+    this.colorDecoratorActivatedOn =
+        MonacoColorDecoratorActivatedOn.clickAndHover,
+    int? colorDecoratorsLimit,
     this.links = true,
     this.detectIndentation = true,
     this.trimAutoWhitespace = true,
     this.largeFileOptimizations = true,
     this.independentColorPoolPerBracketType = false,
     this.extraOptions = const <String, Object?>{},
-  }) : fontSize = (fontSize ?? _defaultFontSize()).clamp(6, 100).toDouble(),
+  }) : colorDecoratorsLimit = (colorDecoratorsLimit ?? 500).clamp(1, 1000000),
+       fontSize = (fontSize ?? _defaultFontSize()).clamp(6, 100).toDouble(),
        zoomLevel = zoomLevel.clamp(-5, 20),
        lineHeight = lineHeight.clamp(0, 150).toDouble(),
        paddingTop = paddingTop < 0 ? 0 : paddingTop,
@@ -546,6 +575,15 @@ class MonacoEditorOptions {
   /// `editor.colorDecorators`.
   final bool colorDecorators;
 
+  /// `editor.colorDecoratorsActivatedOn` (upstream `EditorOption.
+  /// colorDecoratorActivatedOn`): whether the picker opens on click, hover or
+  /// both.
+  final MonacoColorDecoratorActivatedOn colorDecoratorActivatedOn;
+
+  /// `editor.colorDecoratorsLimit`: maximum number of inline color decorators
+  /// (upstream default 500, range `1..1000000`).
+  final int colorDecoratorsLimit;
+
   /// `editor.links`.
   final bool links;
 
@@ -635,6 +673,8 @@ class MonacoEditorOptions {
     MonacoSuggestOptions? suggest,
     bool? codeLens,
     bool? colorDecorators,
+    MonacoColorDecoratorActivatedOn? colorDecoratorActivatedOn,
+    int? colorDecoratorsLimit,
     bool? links,
     bool? detectIndentation,
     bool? trimAutoWhitespace,
@@ -736,6 +776,9 @@ class MonacoEditorOptions {
       suggest: suggest ?? this.suggest,
       codeLens: codeLens ?? this.codeLens,
       colorDecorators: colorDecorators ?? this.colorDecorators,
+      colorDecoratorActivatedOn:
+          colorDecoratorActivatedOn ?? this.colorDecoratorActivatedOn,
+      colorDecoratorsLimit: colorDecoratorsLimit ?? this.colorDecoratorsLimit,
       links: links ?? this.links,
       detectIndentation: detectIndentation ?? this.detectIndentation,
       trimAutoWhitespace: trimAutoWhitespace ?? this.trimAutoWhitespace,
@@ -930,6 +973,10 @@ class MonacoEditorOptions {
         return codeLens;
       case 'colorDecorators':
         return colorDecorators;
+      case 'colorDecoratorActivatedOn':
+        return colorDecoratorActivatedOn.key;
+      case 'colorDecoratorsLimit':
+        return colorDecoratorsLimit;
       case 'links':
         return links;
       default:
@@ -1010,6 +1057,8 @@ class MonacoEditorOptions {
         other.suggest == suggest &&
         other.codeLens == codeLens &&
         other.colorDecorators == colorDecorators &&
+        other.colorDecoratorActivatedOn == colorDecoratorActivatedOn &&
+        other.colorDecoratorsLimit == colorDecoratorsLimit &&
         other.links == links &&
         other.detectIndentation == detectIndentation &&
         other.trimAutoWhitespace == trimAutoWhitespace &&
@@ -1073,6 +1122,8 @@ class MonacoEditorOptions {
     suggest,
     codeLens,
     colorDecorators,
+    colorDecoratorActivatedOn,
+    colorDecoratorsLimit,
     links,
     detectIndentation,
     trimAutoWhitespace,

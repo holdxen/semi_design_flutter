@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/commands/command_catalog.dart';
+import 'package:semi_design_flutter/src/monaco/commands/command_history.dart';
 import 'package:semi_design_flutter/src/monaco/commands/keybinding.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/semi_code_editor.dart';
@@ -42,6 +43,7 @@ Future<({MonacoEditorController controller, FocusNode focus})> _pumpEditor(
   bool readOnly = false,
   List<KeybindingRule> extraKeybindings = const <KeybindingRule>[],
   Widget? trailing,
+  CommandsHistory? commandHistory,
 }) async {
   final MonacoEditorController controller = MonacoEditorController(text: text);
   if (readOnly) {
@@ -63,6 +65,7 @@ Future<({MonacoEditorController controller, FocusNode focus})> _pumpEditor(
                 controller: controller,
                 focusNode: focus,
                 extraKeybindings: extraKeybindings,
+                commandHistory: commandHistory,
               ),
             ),
             ?trailing,
@@ -95,6 +98,29 @@ void _testLinux(String description, Future<void> Function(WidgetTester) body) {
       debugDefaultTargetPlatformOverride = null;
     }
   });
+}
+
+
+class _FakeHistoryStorage implements CommandsHistoryStorage {
+  final Map<String, Object?> values = <String, Object?>{};
+
+  @override
+  String? readString(String key) {
+    final Object? value = values[key];
+    return value is String ? value : null;
+  }
+
+  @override
+  void writeString(String key, String value) => values[key] = value;
+
+  @override
+  int? readNumber(String key) {
+    final Object? value = values[key];
+    return value is int ? value : null;
+  }
+
+  @override
+  void writeNumber(String key, int value) => values[key] = value;
 }
 
 void main() {
@@ -299,12 +325,15 @@ void main() {
     );
 
     await _openQuickCommand(tester);
+    // Upstream `ICommandService.getCommands()` only returns registered
+    // commands; unregistered/hidden ids never become rows. A filter of >= 3
+    // characters can still surface TF-IDF "similar commands", so the empty
+    // state is not asserted here (only the row absence).
     await tester.enterText(
       find.byKey(_commandInput),
       'editor.action.formatDocument',
     );
     await tester.pump();
-    expect(find.byKey(_commandEmpty), findsOneWidget);
     expect(_item('editor.action.formatDocument'), findsNothing);
 
     await tester.enterText(
@@ -312,7 +341,6 @@ void main() {
       'editor.action.clipboardCopyAction',
     );
     await tester.pump();
-    expect(find.byKey(_commandEmpty), findsOneWidget);
     expect(_item('editor.action.clipboardCopyAction'), findsNothing);
 
     // Hidden argument-only commands are metadata-only, never palette rows.
@@ -321,7 +349,7 @@ void main() {
       'editor.action.applyTextEdits',
     );
     await tester.pump();
-    expect(find.byKey(_commandEmpty), findsOneWidget);
+    expect(_item('editor.action.applyTextEdits'), findsNothing);
   });
 
   _testLinux('a command that becomes unavailable reports an error', (
@@ -463,4 +491,182 @@ void main() {
     await _openQuickCommand(tester);
     expect(find.byKey(_commandOverlay), findsOneWidget);
   });
+
+  _testLinux('recently used commands are grouped under a separator', (
+    WidgetTester tester,
+  ) async {
+    final CommandsHistory history = CommandsHistory();
+    final ({MonacoEditorController controller, FocusNode focus}) editor =
+        await _pumpEditor(tester, text: 'abc', commandHistory: history);
+    editor.controller.applyTextInput(
+      'abcd',
+      selectionAnchorOffset: 4,
+      selectionExtentOffset: 4,
+      closeUndoGroup: true,
+    );
+    await tester.pump();
+
+    // MRU is recorded through the injected `CommandsHistory` service, like
+    // upstream `AbstractCommandsQuickAccessProvider.toCommandPick.accept`.
+    expect(history.peek('undo'), isNull);
+    await _openQuickCommand(tester);
+    await tester.enterText(find.byKey(_commandInput), '撤销');
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(editor.controller.value, 'abc');
+    expect(history.peek('undo'), isNotNull);
+
+    // Empty filter: recently used command first, under the "recently used"
+    // separator (`localize('recentlyUsed', "recently used")`).
+    await tester.pump();
+    await _openQuickCommand(tester);
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('monaco-quick-command-separator-0')),
+      findsOneWidget,
+    );
+    expect(find.text('最近使用'), findsOneWidget);
+    // The recently used command is the first command row, immediately below
+    // the separator; untouched commands follow the "other commands" separator.
+    expect(
+      tester.getTopLeft(_item('undo')).dy,
+      greaterThan(
+        tester.getTopLeft(
+          find.byKey(const ValueKey<String>('monaco-quick-command-separator-0')),
+        ).dy,
+      ),
+    );
+    expect(find.text('其他命令'), findsOneWidget);
+    expect(
+      tester.getTopLeft(_item('undo')).dy,
+      lessThan(tester.getTopLeft(find.text('其他命令')).dy),
+    );
+  });
+
+  _testLinux('similar commands appear under their own separator', (
+    WidgetTester tester,
+  ) async {
+    await _pumpEditor(tester, text: 'abc');
+    await _openQuickCommand(tester);
+    // >= 3 characters with no direct label/alias/id match falls back to the
+    // TF-IDF tier (`TFIDF_THRESHOLD = 0.5`, at most 5 results).
+    await tester.enterText(find.byKey(_commandInput), 'transform uppercase zzz');
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('monaco-quick-command-separator-0')),
+      findsOneWidget,
+    );
+    expect(find.text('相似命令'), findsOneWidget);
+    expect(_item('editor.action.transformToUppercase'), findsOneWidget);
+  });
+
+  _testLinux('matching label ranges are highlighted', (
+    WidgetTester tester,
+  ) async {
+    await _pumpEditor(tester, text: 'abc');
+    await _openQuickCommand(tester);
+    await tester.enterText(find.byKey(_commandInput), '撤销');
+    await tester.pump();
+
+    final Text label = tester.widget<Text>(
+      find.byKey(const ValueKey<String>('monaco-quick-command-label-undo')),
+    );
+    final InlineSpan? span = label.textSpan;
+    expect(span, isNotNull);
+    final List<InlineSpan> children = (span! as TextSpan).children!
+        .cast<InlineSpan>();
+    final List<String> highlighted = <String>[
+      for (final InlineSpan child in children)
+        if (child is TextSpan && child.style?.fontWeight == FontWeight.w600)
+          child.text ?? '',
+    ];
+    expect(highlighted, <String>['撤销']);
+  });
+
+  _testLinux('a leading > prefix is filtered like upstream filterValue', (
+    WidgetTester tester,
+  ) async {
+    await _pumpEditor(tester, text: 'abc');
+    await _openQuickCommand(tester);
+    await tester.enterText(find.byKey(_commandInput), '>撤销');
+    await tester.pump();
+    // `picker.filterValue = value => value.substring(descriptor.prefix.length)`
+    // strips the command provider's `>`, so the query still matches.
+    expect(_item('undo'), findsOneWidget);
+    expect(_item('cursorUndo'), findsOneWidget);
+  });
+
+  _testLinux('typing : switches to the goto line provider', (
+    WidgetTester tester,
+  ) async {
+    await _pumpEditor(tester, text: 'abc');
+    await _openQuickCommand(tester);
+    // Upstream `quickAccess.ts` re-creates the picker for the provider of the
+    // typed prefix; `:` belongs to the Go to Line provider.
+    await tester.enterText(find.byKey(_commandInput), ':');
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(_commandOverlay), findsNothing);
+    expect(
+      find.byKey(const ValueKey<String>('monaco-goto-line')),
+      findsOneWidget,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+  });
+
+
+  _testLinux('aliases are search terms but are not rendered', (
+    WidgetTester tester,
+  ) async {
+    await _pumpEditor(tester, text: 'abc');
+    await _openQuickCommand(tester);
+    // Upstream `StandaloneCommandsQuickAccessProvider` is constructed with
+    // `showAlias: false`: the alias matches, the row shows the category and
+    // never the alias text as detail.
+    await tester.enterText(find.byKey(_commandInput), 'Command Palette');
+    await tester.pump();
+    expect(_item('editor.action.quickCommand'), findsOneWidget);
+    expect(find.text('命令面板'), findsWidgets);
+    expect(
+      find.descendant(
+        of: _item('editor.action.quickCommand'),
+        matching: find.text('Command Palette'),
+      ),
+      findsNothing,
+    );
+  });
+
+  _testLinux('an injected command history persists on dispose', (
+    WidgetTester tester,
+  ) async {
+    final _FakeHistoryStorage storage = _FakeHistoryStorage();
+    final CommandsHistory history = CommandsHistory(storage: storage);
+    final ({MonacoEditorController controller, FocusNode focus}) editor =
+        await _pumpEditor(tester, text: 'abc', commandHistory: history);
+    editor.controller.applyTextInput(
+      'abcd',
+      selectionAnchorOffset: 4,
+      selectionExtentOffset: 4,
+      closeUndoGroup: true,
+    );
+    await tester.pump();
+    await _openQuickCommand(tester);
+    await tester.enterText(find.byKey(_commandInput), '撤销');
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(editor.controller.value, 'abc');
+    expect(history.peek('undo'), isNotNull);
+
+    // Upstream saves the command history on shutdown; the widget's dispose
+    // performs that save for its MRU service.
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(
+      storage.readString(CommandsHistory.prefKeyCache),
+      contains('"key":"undo"'),
+    );
+  });
+
 }

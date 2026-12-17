@@ -17,7 +17,10 @@
 // The catalog deliberately contains no Flutter dependency. The widget owns the
 // platform OS, focus context and rendering.
 
+import 'command_history.dart';
+import 'command_match.dart';
 import 'context_key_service.dart';
+import 'tf_idf.dart';
 
 /// Command ids for quick-access actions handled by `SemiCodeEditor` itself
 /// rather than by a controller command handler.
@@ -135,6 +138,20 @@ abstract final class MonacoViewCommands {
   static const String toggleFindRegex = 'toggleFindRegex';
   static const String toggleFindInSelection = 'toggleFindInSelection';
 
+  // `contrib/colorPicker/browser/standaloneColorPicker/
+  // standaloneColorPickerActions.ts`:
+  //   * editor.action.showOrFocusStandaloneColorPicker (EditorAction2, only in
+  //     MenuId.CommandPalette, no default keybinding);
+  //   * editor.action.hideColorPicker (Escape, precondition
+  //     `standaloneColorPickerVisible == true`);
+  //   * editor.action.insertColorWithStandaloneColorPicker (Enter,
+  //     precondition `standaloneColorPickerFocused == true`).
+  static const String showOrFocusStandaloneColorPicker =
+      'editor.action.showOrFocusStandaloneColorPicker';
+  static const String hideColorPicker = 'editor.action.hideColorPicker';
+  static const String insertColorWithStandaloneColorPicker =
+      'editor.action.insertColorWithStandaloneColorPicker';
+
   static const List<String> allIds = <String>[
     fold,
     unfold,
@@ -171,6 +188,9 @@ abstract final class MonacoViewCommands {
     toggleFindWholeWord,
     toggleFindRegex,
     toggleFindInSelection,
+    showOrFocusStandaloneColorPicker,
+    hideColorPicker,
+    insertColorWithStandaloneColorPicker,
   ];
 }
 
@@ -229,6 +249,41 @@ class MonacoCommandMetadata {
   }
 }
 
+/// One row of the quick command/help picker.
+///
+/// Mirrors upstream `ICommandQuickPick` + `IQuickPickSeparator`:
+///  * [separatorLabel] non-null marks a separator ("recently used", "similar
+///    commands", "other commands");
+///  * [descriptor] carries the command of a command row;
+///  * [labelHighlights] are the label ranges upstream forwards as
+///    `highlights.label` (rendered highlighted by the quick picker);
+///  * [detail] replaces the category when several commands share a label;
+///    upstream sets `description = commandId` in that case;
+///  * [tfIdfScore] marks "similar commands" results and keeps them at the
+///    bottom of the list (`AbstractCommandsQuickAccessProvider`).
+class MonacoCommandQuickPick {
+  const MonacoCommandQuickPick.command(
+    this.descriptor, {
+    this.labelHighlights = const <MonacoCommandMatch>[],
+    this.detail,
+    this.tfIdfScore,
+  }) : separatorLabel = null;
+
+  const MonacoCommandQuickPick.separator(this.separatorLabel)
+    : descriptor = null,
+      labelHighlights = const <MonacoCommandMatch>[],
+      detail = null,
+      tfIdfScore = null;
+
+  final String? separatorLabel;
+  final MonacoCommandMetadata? descriptor;
+  final List<MonacoCommandMatch> labelHighlights;
+  final String? detail;
+  final double? tfIdfScore;
+
+  bool get isSeparator => separatorLabel != null;
+}
+
 /// A command plus the catalog metadata.
 ///
 /// The controller exposes registered commands as descriptors; the overlays
@@ -278,45 +333,243 @@ class MonacoCommandCatalog {
         .toList(growable: false);
   }
 
-  /// Filters and orders [candidates] for quick command/help.
+  /// Command rows only (no separators), in quick-access order.
   ///
-  /// Matching follows the standalone command palette closely enough to be
-  /// predictable:
-  ///  * the query is split on whitespace; every term must occur
-  ///    (case-insensitively) in the title, an alias, the category or the id;
-  ///  * an exact id match is always included because the id is one of the
-  ///    searched fields;
-  ///  * recently executed commands ([recentCommandIds], most recent first) are
-  ///    listed before untouched commands, then by title and id.
+  /// Kept for callers that only need the descriptors (host tests and other
+  /// discovery surfaces). The picker should use [quickAccessEntries], which
+  /// adds upstream's groups, duplicate-label detail and match highlights.
   ///
-  /// Upstream's TF-IDF "similar commands" tier and match highlighting are not
-  /// ported; those differences are listed in the WP1/WP4-A report.
+  /// See [quickAccessEntries] for the matching/ordering rules.
   List<MonacoCommandMetadata> search(
     String query, {
     required Iterable<MonacoCommandMetadata> candidates,
     List<String> recentCommandIds = const <String>[],
   }) {
+    final CommandsHistory history = CommandsHistory(length: 1 << 20);
+    // recency is expressed by list position (most recent first), matching the
+    // historical signature of this helper.
+    for (int i = recentCommandIds.length - 1; i >= 0; i--) {
+      history.push(recentCommandIds[i]);
+    }
+    return <MonacoCommandMetadata>[
+      for (final MonacoCommandQuickPick pick in quickAccessEntries(
+        query,
+        candidates: candidates,
+        history: history,
+      ))
+        if (pick.descriptor != null) pick.descriptor!,
+    ];
+  }
+
+  /// Filters, highlights and groups [candidates] for quick command/help.
+  ///
+  /// Mirrors `AbstractCommandsQuickAccessProvider._getPicks`:
+  ///  * a command matches when the label/alias/word filter matches, when the
+  ///    query is exactly its id, or when TF-IDF similarity is above `0.5`
+  ///    (filters of at least 3 characters, at most 5 results);
+  ///  * matching commands carry the label highlight ranges from
+  ///    `or(matchesBaseContiguousSubString, matchesWords)`;
+  ///  * duplicate labels get the command id as detail (upstream `description`);
+  ///  * ordering is "similar commands" last, then recently used (MRU counter),
+  ///    then label; the Developer category sinks below other untouched
+  ///    commands;
+  ///  * separators are emitted for "recently used", "similar commands" and
+  ///    "other commands".
+  ///
+  /// Port adaptation (documented, not silent): the direct match keeps this
+  /// port's existing rule (every whitespace-separated term must occur
+  /// case-insensitively in the title, an alias, the category or the id), which
+  /// is a superset of upstream's label/alias filter; it also keeps the
+  /// category searchable, which the previous quick command already exposed.
+  List<MonacoCommandQuickPick> quickAccessEntries(
+    String query, {
+    required Iterable<MonacoCommandMetadata> candidates,
+    CommandsHistory? history,
+    Set<String>? suggestedCommandIds,
+  }) {
+    final List<MonacoCommandMetadata> all = candidates.toList(growable: false);
     final String trimmed = query.trim();
     final List<String> terms = trimmed.isEmpty
         ? const <String>[]
         : trimmed.toLowerCase().split(RegExp(r'\s+'));
-    final List<MonacoCommandMetadata> matches = <MonacoCommandMetadata>[];
-    for (final MonacoCommandMetadata descriptor in candidates) {
-      if (_matchesAll(descriptor, terms)) matches.add(descriptor);
+
+    final List<MonacoCommandQuickPick> matched = <MonacoCommandQuickPick>[];
+    final Set<String> matchedIds = <String>{};
+    final Map<String, String> labelToId = <String, String>{};
+    for (final MonacoCommandMetadata descriptor in all) {
+      if (!_matchesAll(descriptor, terms)) continue;
+      matched.add(
+        MonacoCommandQuickPick.command(
+          descriptor,
+          labelHighlights: terms.isEmpty
+              ? const <MonacoCommandMatch>[]
+              : commandHighlightRanges(
+                  terms,
+                  descriptor.title.toLowerCase(),
+                ),
+        ),
+      );
+      matchedIds.add(descriptor.id);
+      labelToId.putIfAbsent(descriptor.title, () => descriptor.id);
     }
-    final Map<String, int> recentIndex = <String, int>{
-      for (int i = 0; i < recentCommandIds.length; i++) recentCommandIds[i]: i,
-    };
-    final int untouched = recentCommandIds.length;
-    matches.sort((MonacoCommandMetadata a, MonacoCommandMetadata b) {
-      final int aRecent = recentIndex[a.id] ?? untouched;
-      final int bRecent = recentIndex[b.id] ?? untouched;
-      if (aRecent != bRecent) return aRecent.compareTo(bRecent);
-      final int title = a.title.compareTo(b.title);
-      if (title != 0) return title;
-      return a.id.compareTo(b.id);
-    });
-    return matches;
+
+    // Upstream TF-IDF tier: only for filters of at least 3 characters and only
+    // for commands that did not match directly. `TFIDF_THRESHOLD = 0.5`,
+    // `TFIDF_MAX_RESULTS = 5`.
+    final List<MonacoCommandQuickPick> similar =
+        <MonacoCommandQuickPick>[];
+    if (trimmed.length >= 3) {
+      final TfIdfCalculator calculator = TfIdfCalculator()
+        ..updateDocuments(<TfIdfDocument>[
+          for (final MonacoCommandMetadata descriptor in all)
+            TfIdfDocument(
+              key: descriptor.id,
+              textChunks: <String>[_tfIdfChunk(descriptor)],
+            ),
+        ]);
+      final List<NormalizedTfIdfScore> scores = normalizeTfIdfScores(
+        calculator.calculateScores(trimmed),
+      );
+      int added = 0;
+      for (final NormalizedTfIdfScore score in scores) {
+        if (added >= 5) break;
+        if (score.score <= 0.5) continue;
+        if (matchedIds.contains(score.key)) continue;
+        final MonacoCommandMetadata? descriptor = all
+            .where((MonacoCommandMetadata d) => d.id == score.key)
+            .firstOrNull;
+        if (descriptor == null) continue;
+        similar.add(
+          MonacoCommandQuickPick.command(
+            descriptor,
+            tfIdfScore: score.score,
+          ),
+        );
+        labelToId.putIfAbsent(descriptor.title, () => descriptor.id);
+        added++;
+      }
+    }
+
+    final List<MonacoCommandQuickPick> picks = <MonacoCommandQuickPick>[
+      ...matched,
+      ...similar,
+    ];
+
+    // Duplicate labels: show the command id as detail (upstream sets
+    // `description` for every pick sharing a label).
+    final Map<String, int> labelCounts = <String, int>{};
+    for (final MonacoCommandQuickPick pick in picks) {
+      final MonacoCommandMetadata? descriptor = pick.descriptor;
+      if (descriptor == null) continue;
+      labelCounts[descriptor.title] =
+          (labelCounts[descriptor.title] ?? 0) + 1;
+    }
+    for (int i = 0; i < picks.length; i++) {
+      final MonacoCommandMetadata? descriptor = picks[i].descriptor;
+      if (descriptor == null) continue;
+      if ((labelCounts[descriptor.title] ?? 0) > 1) {
+        picks[i] = MonacoCommandQuickPick.command(
+          descriptor,
+          labelHighlights: picks[i].labelHighlights,
+          detail: descriptor.id,
+          tfIdfScore: picks[i].tfIdfScore,
+        );
+      }
+    }
+
+    picks.sort(
+      (MonacoCommandQuickPick a, MonacoCommandQuickPick b) =>
+          _compareQuickPicks(a, b, history),
+    );
+
+    // Group separators, matching upstream's `toCommandPick` loop.
+    final List<MonacoCommandQuickPick> rows = <MonacoCommandQuickPick>[];
+    bool addOtherSeparator = false;
+    bool addSuggestedSeparator = true;
+    for (int i = 0; i < picks.length; i++) {
+      final MonacoCommandQuickPick pick = picks[i];
+      final String? id = pick.descriptor?.id;
+      final bool isInHistory =
+          id != null && history != null && history.peek(id) != null;
+      if (i == 0 && isInHistory) {
+        rows.add(const MonacoCommandQuickPick.separator('最近使用'));
+        addOtherSeparator = true;
+      }
+      if (addSuggestedSeparator && pick.tfIdfScore != null) {
+        rows.add(const MonacoCommandQuickPick.separator('相似命令'));
+        addSuggestedSeparator = false;
+      }
+      if (addOtherSeparator &&
+          pick.tfIdfScore == null &&
+          !isInHistory &&
+          !(suggestedCommandIds?.contains(id) ?? false)) {
+        rows.add(const MonacoCommandQuickPick.separator('其他命令'));
+        addOtherSeparator = false;
+      }
+      rows.add(pick);
+    }
+    return rows;
+  }
+
+  /// Upstream `getTfIdfChunk`: label plus alias/description when different.
+   String _tfIdfChunk(MonacoCommandMetadata descriptor) {
+    final StringBuffer chunk = StringBuffer(descriptor.title);
+    final String aliases = descriptor.aliases
+        .where((String alias) => alias != descriptor.title)
+        .join(' ');
+    if (aliases.isNotEmpty) chunk.write(' - $aliases');
+    return chunk.toString();
+  }
+
+  int _compareQuickPicks(
+    MonacoCommandQuickPick a,
+    MonacoCommandQuickPick b,
+    CommandsHistory? history,
+  ) {
+    final MonacoCommandMetadata? aDescriptor = a.descriptor;
+    final MonacoCommandMetadata? bDescriptor = b.descriptor;
+    if (aDescriptor == null || bDescriptor == null) {
+      return (a.separatorLabel ?? '').compareTo(b.separatorLabel ?? '');
+    }
+
+    // 1. "Similar commands" results go towards the bottom.
+    final double? aScore = a.tfIdfScore;
+    final double? bScore = b.tfIdfScore;
+    if (aScore != null && bScore != null) {
+      if (aScore == bScore) return _compareTitles(aDescriptor, bDescriptor);
+      return bScore.compareTo(aScore);
+    }
+    if (aScore != null) return 1;
+    if (bScore != null) return -1;
+
+    // 2. Recently used commands first (larger MRU counter wins).
+    final int? aCounter = history?.peek(aDescriptor.id);
+    final int? bCounter = history?.peek(bDescriptor.id);
+    if (aCounter != null && bCounter != null) {
+      if (aCounter != bCounter) return bCounter.compareTo(aCounter);
+    } else if (aCounter != null) {
+      return -1;
+    } else if (bCounter != null) {
+      return 1;
+    }
+
+    // 3. Untouched commands: Developer category last (upstream
+    //    `Categories.Developer`).
+    final bool aDeveloper = aDescriptor.category == _developer;
+    final bool bDeveloper = bDescriptor.category == _developer;
+    if (aDeveloper != bDeveloper) return aDeveloper ? 1 : -1;
+
+    // 4. Fall back to the label order.
+    return _compareTitles(aDescriptor, bDescriptor);
+  }
+
+  int _compareTitles(
+    MonacoCommandMetadata a,
+    MonacoCommandMetadata b,
+  ) {
+    final int byLabel = a.title.toLowerCase().compareTo(b.title.toLowerCase());
+    if (byLabel != 0) return byLabel;
+    return a.id.compareTo(b.id);
   }
 
   static bool _matchesAll(
@@ -2024,6 +2277,39 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
       _quickAccess,
       aliases: <String>['Quick Help', 'Help', '帮助', 'quickHelp'],
       keybindingLabel: '?',
+    ),
+
+    // --- Standalone color picker -----------------------------------------
+    // `standaloneColorPickerActions.ts`.
+    _d(
+      MonacoViewCommands.showOrFocusStandaloneColorPicker,
+      '显示或聚焦独立取色器',
+      _appearance,
+      aliases: <String>[
+        'Show or Focus Standalone Color Picker',
+        'Show Color Picker',
+        'Color Picker',
+        '取色器',
+        '独立取色器',
+      ],
+    ),
+    _d(
+      MonacoViewCommands.hideColorPicker,
+      '隐藏取色器',
+      _appearance,
+      when: 'standaloneColorPickerVisible',
+      aliases: <String>['Hide the Color Picker', 'Hide Color Picker', '隐藏取色器'],
+    ),
+    _d(
+      MonacoViewCommands.insertColorWithStandaloneColorPicker,
+      '插入取色器颜色',
+      _appearance,
+      when: 'standaloneColorPickerFocused',
+      aliases: <String>[
+        'Insert Color with Standalone Color Picker',
+        'Insert Color',
+        '插入颜色',
+      ],
     ),
   ];
 }

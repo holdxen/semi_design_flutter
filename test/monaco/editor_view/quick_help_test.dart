@@ -1,17 +1,20 @@
-// Widget-level behaviour of the quick help overlay, MON-F-46.
+// Widget-level behaviour of the quick help overlay (`?`), MON-F-46.
 //
-// Upstream (`standaloneHelpQuickAccess.ts` + `helpQuickAccess.ts`) registers a
-// `?` quick-access provider that lists quick-access providers and their
-// keybindings. This port has no provider registry, so the help overlay adapts
-// that behaviour: F1 then `?` opens it (the `?` prefix is the upstream entry
-// point), and it lists the shared command metadata with platform keybinding
-// labels. Like upstream, it excludes the help provider itself.
+// Derived from `standaloneHelpQuickAccess.ts` + `helpQuickAccess.ts`:
+// the `?` provider lists the registered quick access providers (sorted by
+// prefix, flattened over their help entries) with description, prefix label
+// (`…` for the default provider) and the keybinding of the provider's command.
+// Accepting a row reopens that provider; typing a provider prefix switches to
+// it (`quickAccess.show(prefix, { preserveValue: true })`).
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/semi_code_editor.dart';
+import 'package:semi_design_flutter/src/monaco/language/document_symbol.dart';
+import 'package:semi_design_flutter/src/monaco/language/language_features.dart';
+import 'package:semi_design_flutter/src/monaco/textbuffer/document.dart';
 
 const ValueKey<String> _commandOverlay = ValueKey<String>(
   'monaco-quick-command',
@@ -22,16 +25,27 @@ const ValueKey<String> _commandInput = ValueKey<String>(
 const ValueKey<String> _helpOverlay = ValueKey<String>('monaco-quick-help');
 const ValueKey<String> _helpInput = ValueKey<String>('monaco-quick-help-input');
 const ValueKey<String> _helpEmpty = ValueKey<String>('monaco-quick-help-empty');
+const ValueKey<String> _gotoLineOverlay = ValueKey<String>('monaco-goto-line');
+const ValueKey<String> _symbolPicker = ValueKey<String>('monaco-symbol-picker');
 
-Finder _item(String id) =>
-    find.byKey(ValueKey<String>('monaco-quick-help-item-$id'));
+Finder _row(String prefix) =>
+    find.byKey(ValueKey<String>('monaco-quick-help-item-$prefix'));
 
-Finder _shortcut(String id) =>
-    find.byKey(ValueKey<String>('monaco-quick-help-shortcut-$id'));
+Finder _shortcut(String prefix) =>
+    find.byKey(ValueKey<String>('monaco-quick-help-shortcut-$prefix'));
+
+class _EmptySymbolProvider implements DocumentSymbolProvider {
+  @override
+  Future<List<DocumentSymbol>?> provideDocumentSymbols(
+    Document model,
+    CancellationToken token,
+  ) async => <DocumentSymbol>[];
+}
 
 Future<({MonacoEditorController controller, FocusNode focus})> _pumpEditor(
   WidgetTester tester, {
   String text = 'abc',
+  DocumentSymbolService? documentSymbolService,
 }) async {
   final MonacoEditorController controller = MonacoEditorController(text: text);
   final FocusNode focus = FocusNode();
@@ -44,7 +58,11 @@ Future<({MonacoEditorController controller, FocusNode focus})> _pumpEditor(
         child: SizedBox(
           width: 500,
           height: 240,
-          child: SemiCodeEditor(controller: controller, focusNode: focus),
+          child: SemiCodeEditor(
+            controller: controller,
+            focusNode: focus,
+            documentSymbolService: documentSymbolService,
+          ),
         ),
       ),
     ),
@@ -79,11 +97,11 @@ void _testLinux(String description, Future<void> Function(WidgetTester) body) {
 }
 
 void main() {
-  _testLinux('F1 then ? opens quick help with commands and keybindings', (
+  _testLinux('F1 then ? lists quick access providers with keybindings', (
     WidgetTester tester,
   ) async {
     final ({MonacoEditorController controller, FocusNode focus}) editor =
-        await _pumpEditor(tester, text: 'abc');
+        await _pumpEditor(tester);
 
     await _openHelp(tester);
     expect(find.byKey(_helpOverlay), findsOneWidget);
@@ -95,29 +113,24 @@ void main() {
       reason: 'the ? prefix is consumed, like upstream quick access',
     );
     expect(find.text('筛选帮助'), findsOneWidget);
-    expect(find.text('快速帮助（命令与键位）'), findsOneWidget);
-    expect(
-      tester.widget<EditableText>(find.byKey(_helpInput)).focusNode.hasFocus,
-      isTrue,
-    );
-    expect(editor.focus.hasFocus, isFalse);
+    expect(find.text('快速帮助（快速访问提供器）'), findsOneWidget);
 
-    // The command-palette provider entry and its F1 shortcut are listed.
-    await tester.enterText(find.byKey(_helpInput), '命令面板');
-    await tester.pump();
-    expect(_item('editor.action.quickCommand'), findsOneWidget);
+    // Upstream help entries: default provider (`…`, "Show all Quick Access
+    // Providers"), `:` Go to Line/Column, `>` Show And Run Commands.
+    expect(_row('default'), findsOneWidget);
+    expect(find.text('…'), findsOneWidget);
+    expect(find.text('显示所有快速访问提供器'), findsOneWidget);
+    expect(_row(':'), findsOneWidget);
+    expect(find.text('转到行/列…'), findsOneWidget);
+    expect(tester.widget<Text>(_shortcut(':')).data, 'Ctrl+G');
+    expect(_row('>'), findsOneWidget);
     expect(find.text('显示并运行命令'), findsOneWidget);
-    expect(
-      tester.widget<Text>(_shortcut('editor.action.quickCommand')).data,
-      'F1',
-    );
+    expect(tester.widget<Text>(_shortcut('>')).data, 'F1');
 
-    await tester.enterText(find.byKey(_helpInput), '撤销');
-    await tester.pump();
-    expect(_item('undo'), findsOneWidget);
-    expect(_item('cursorUndo'), findsOneWidget);
-    expect(tester.widget<Text>(_shortcut('undo')).data, 'Ctrl+Z');
-    expect(tester.widget<Text>(_shortcut('cursorUndo')).data, 'Ctrl+U');
+    // `@` (Go to Symbol) needs a document symbol provider: the standalone
+    // descriptor is gated the same way the port's symbol picker is.
+    expect(_row('@'), findsNothing);
+    expect(editor.focus.hasFocus, isFalse);
 
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
@@ -129,89 +142,116 @@ void main() {
     WidgetTester tester,
   ) async {
     await _pumpEditor(tester);
-    await _openHelp(tester, prefix: '?撤销');
-    expect(find.byKey(_helpOverlay), findsOneWidget);
+    await _openHelp(tester, prefix: '?列');
     expect(
       tester.widget<EditableText>(find.byKey(_helpInput)).controller.text,
-      '撤销',
+      '列',
     );
-    expect(_item('undo'), findsOneWidget);
-    expect(_item('cursorUndo'), findsOneWidget);
+    expect(_row(':'), findsOneWidget);
+    expect(find.text('转到行/列…'), findsOneWidget);
+    // Only the Go to Line description mentions 列.
+    expect(_row('>'), findsNothing);
+    expect(_row('default'), findsNothing);
   });
 
-  _testLinux('filtering by category lists commands and their shortcuts', (
+  _testLinux('typing a provider prefix switches to that provider', (
     WidgetTester tester,
   ) async {
     await _pumpEditor(tester);
     await _openHelp(tester);
-    await tester.enterText(find.byKey(_helpInput), '行操作');
+    // Upstream `HelpQuickAccessProvider` `onDidChangeValue` opens the provider
+    // whose prefix was typed (`?`+`>` selects the command provider).
+    await tester.enterText(find.byKey(_helpInput), '>');
     await tester.pump();
-    expect(_item('editor.action.deleteLines'), findsOneWidget);
-    expect(_item('editor.action.sortLinesAscending'), findsOneWidget);
-    expect(
-      tester.widget<Text>(_shortcut('editor.action.deleteLines')).data,
-      'Ctrl+Shift+K',
-    );
-    expect(_item('undo'), findsNothing);
-  });
-
-  _testLinux('Enter runs the selected command from help', (
-    WidgetTester tester,
-  ) async {
-    final ({MonacoEditorController controller, FocusNode focus}) editor =
-        await _pumpEditor(tester, text: 'abc');
-    editor.controller.applyTextInput(
-      'abcd',
-      selectionAnchorOffset: 4,
-      selectionExtentOffset: 4,
-      closeUndoGroup: true,
-    );
     await tester.pump();
-    await _openHelp(tester);
-    await tester.enterText(find.byKey(_helpInput), '撤销');
-    await tester.pump();
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pump();
-    expect(editor.controller.value, 'abc');
     expect(find.byKey(_helpOverlay), findsNothing);
-    expect(editor.focus.hasFocus, isTrue);
-  });
-
-  _testLinux('Enter on the command-palette entry opens quick command', (
-    WidgetTester tester,
-  ) async {
-    await _pumpEditor(tester);
-    await _openHelp(tester);
-    await tester.enterText(find.byKey(_helpInput), '显示并运行命令');
-    await tester.pump();
-    expect(_item('editor.action.quickCommand'), findsOneWidget);
-    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-    await tester.pump();
-    await tester.pump();
     expect(find.byKey(_commandOverlay), findsOneWidget);
-    expect(find.byKey(_helpOverlay), findsNothing);
     expect(
       tester.widget<EditableText>(find.byKey(_commandInput)).focusNode.hasFocus,
       isTrue,
     );
   });
 
-  _testLinux('help excludes itself and has an empty state', (
+  _testLinux('Enter reopens the selected provider', (
     WidgetTester tester,
   ) async {
     await _pumpEditor(tester);
     await _openHelp(tester);
-    await tester.enterText(find.byKey(_helpInput), '快速帮助');
+    await tester.enterText(find.byKey(_helpInput), '显示并运行命令');
+    await tester.pump();
+    expect(_row('>'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(_commandOverlay), findsOneWidget);
+    expect(find.byKey(_helpOverlay), findsNothing);
+
+    // The goto-line provider opens the Go to Line overlay.
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    await _openHelp(tester);
+    await tester.enterText(find.byKey(_helpInput), '转到行');
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(_gotoLineOverlay), findsOneWidget);
+    expect(find.byKey(_helpOverlay), findsNothing);
+  });
+
+  _testLinux('the default provider row keeps help open', (
+    WidgetTester tester,
+  ) async {
+    await _pumpEditor(tester);
+    await _openHelp(tester);
+    await tester.enterText(find.byKey(_helpInput), '所有');
+    await tester.pump();
+    expect(_row('default'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.pump();
+    // Accepting the `…` row shows the default provider again (help itself).
+    expect(find.byKey(_helpOverlay), findsOneWidget);
+    expect(find.byKey(_commandOverlay), findsNothing);
+  });
+
+  _testLinux('@ provider appears when a document symbol provider exists', (
+    WidgetTester tester,
+  ) async {
+    final DocumentSymbolService symbols = DocumentSymbolService();
+    symbols.registry.register(
+      selector: const LanguageSelector.language('plaintext'),
+      provider: _EmptySymbolProvider(),
+    );
+    await _pumpEditor(tester, documentSymbolService: symbols);
+    await _openHelp(tester);
+    expect(_row('@'), findsOneWidget);
+    expect(find.text('转到符号…'), findsOneWidget);
+    expect(tester.widget<Text>(_shortcut('@')).data, 'Ctrl+Shift+O');
+
+    await tester.enterText(find.byKey(_helpInput), '转到符号');
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(_symbolPicker), findsOneWidget);
+  });
+
+  _testLinux('help has an empty state for unmatched providers', (
+    WidgetTester tester,
+  ) async {
+    await _pumpEditor(tester);
+    await _openHelp(tester);
+    await tester.enterText(find.byKey(_helpInput), '不存在的提供器');
     await tester.pump();
     expect(find.byKey(_helpEmpty), findsOneWidget);
-    expect(find.text('无匹配命令'), findsOneWidget);
-    expect(_item('editor.action.quickHelp'), findsNothing);
+    expect(find.text('无匹配快速访问提供器'), findsOneWidget);
     expect(
       find.byKey(const ValueKey<String>('monaco-quick-help-list')),
       findsNothing,
     );
 
-    // Enter with no matches keeps help open and runs nothing.
+    // Enter with no rows keeps help open and runs nothing.
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
     expect(find.byKey(_helpOverlay), findsOneWidget);
@@ -226,10 +266,9 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     await _pumpEditor(tester);
     await _openHelp(tester);
-    await tester.enterText(find.byKey(_helpInput), '撤销');
-    await tester.pump();
-    expect(tester.widget<Text>(_shortcut('undo')).data, '⌘Z');
-    expect(tester.widget<Text>(_shortcut('cursorUndo')).data, '⌘U');
+    // Upstream `GoToLineAction` uses `WinCtrl` on macOS (Ctrl+G, not Cmd+G).
+    expect(tester.widget<Text>(_shortcut(':')).data, '⌃G');
+    expect(tester.widget<Text>(_shortcut('>')).data, 'F1');
     debugDefaultTargetPlatformOverride = TargetPlatform.linux;
   });
 }

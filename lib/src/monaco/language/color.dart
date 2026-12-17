@@ -1,4 +1,6 @@
 // Document color providers, color values and the service that merges them.
+import 'dart:math' as math;
+
 import '../controller/monaco_editor_controller.dart';
 import '../textbuffer/document.dart';
 import '../textbuffer/range.dart';
@@ -43,6 +45,13 @@ class MonacoColor {
   /// Alpha as a fraction in `[0, 1]`, matching upstream `RGBA.a`.
   double get alphaFraction => alpha / 255.0;
 
+  /// HSVA representation, matching upstream `Color.hsva`.
+  MonacoHsva get hsva => MonacoHsva.fromColor(this);
+
+  /// Builds a color from upstream `HSVA` components.
+  factory MonacoColor.fromHsva(num h, double s, double v, double a) =>
+      MonacoHsva(h, s, v, a).toColor();
+
   bool get isOpaque => alpha == 0xFF;
 
   @override
@@ -54,6 +63,105 @@ class MonacoColor {
   @override
   String toString() =>
       'MonacoColor(0x${argb.toRadixString(16).padLeft(8, '0')})';
+}
+
+/// HSVA color used by the color picker's saturation box, hue strip and
+/// opacity strip.
+///
+/// Port of upstream `HSVA` (`src/vs/base/common/color.ts`): hue is an integer
+/// in `[0, 360]`, saturation/value/alpha are floats in `[0, 1]` rounded to 3
+/// decimals, and [toColor] follows upstream's `HSVA.toRGBA` conversion.
+class MonacoHsva {
+  MonacoHsva(num h, double s, double v, double a)
+    : h = h.clamp(0, 360).toInt(),
+      s = _round3(s.clamp(0, 1)),
+      v = _round3(v.clamp(0, 1)),
+      a = _round3(a.clamp(0, 1));
+
+  /// Upstream `HSVA.fromRGBA`.
+  factory MonacoHsva.fromColor(MonacoColor color) {
+    final double r = color.red / 255.0;
+    final double g = color.green / 255.0;
+    final double b = color.blue / 255.0;
+    final double cmax = math.max(r, math.max(g, b));
+    final double cmin = math.min(r, math.min(g, b));
+    final double delta = cmax - cmin;
+    final double s = cmax == 0 ? 0 : delta / cmax;
+    double m;
+    if (delta == 0) {
+      m = 0;
+    } else if (cmax == r) {
+      m = (((g - b) / delta) % 6 + 6) % 6;
+    } else if (cmax == g) {
+      m = (b - r) / delta + 2;
+    } else {
+      m = (r - g) / delta + 4;
+    }
+    return MonacoHsva(m * 60, s, cmax, color.alphaFraction);
+  }
+
+  final int h;
+  final double s;
+  final double v;
+  final double a;
+
+  /// Upstream `HSVA.toRGBA`.
+  MonacoColor toColor() {
+    final double c = v * s;
+    final double x = c * (1 - ((h / 60) % 2 - 1).abs());
+    final double m = v - c;
+    double r = 0;
+    double g = 0;
+    double b = 0;
+    if (h < 60) {
+      r = c;
+      g = x;
+    } else if (h < 120) {
+      r = x;
+      g = c;
+    } else if (h < 180) {
+      g = c;
+      b = x;
+    } else if (h < 240) {
+      g = x;
+      b = c;
+    } else if (h < 300) {
+      r = x;
+      b = c;
+    } else {
+      r = c;
+      g = x;
+    }
+    return MonacoColor.fromRgba(
+      red: ((r + m) * 255).round(),
+      green: ((g + m) * 255).round(),
+      blue: ((b + m) * 255).round(),
+      alpha: a,
+    );
+  }
+
+  MonacoHsva copyWith({int? h, double? s, double? v, double? a}) => MonacoHsva(
+    h ?? this.h,
+    s ?? this.s,
+    v ?? this.v,
+    a ?? this.a,
+  );
+
+  static double _round3(double value) => (value * 1000).round() / 1000;
+
+  @override
+  bool operator ==(Object other) =>
+      other is MonacoHsva &&
+      other.h == h &&
+      other.s == s &&
+      other.v == v &&
+      other.a == a;
+
+  @override
+  int get hashCode => Object.hash(h, s, v, a);
+
+  @override
+  String toString() => 'MonacoHsva($h, $s, $v, $a)';
 }
 
 class MonacoColorInformation {

@@ -917,5 +917,31 @@ List<KeybindingRule> defaultMonacoKeybindings({
     'textInputFocus',
   );
 
+  // Standalone color picker
+  // (`contrib/colorPicker/browser/standaloneColorPicker/
+  // standaloneColorPickerActions.ts`):
+  //   * editor.action.hideColorPicker — Escape, precondition
+  //     `standaloneColorPickerVisible == true`, weight EditorContrib;
+  //   * editor.action.insertColorWithStandaloneColorPicker — Enter,
+  //     precondition `standaloneColorPickerFocused == true`, weight
+  //     EditorContrib.
+  // `editor.action.showOrFocusStandaloneColorPicker` has no default
+  // keybinding upstream (it only lives in MenuId.CommandPalette).
+  // The picker's own focus node handles Escape/Enter while it owns the
+  // keyboard; the rules also give the commands their palette labels and let a
+  // host/chord reach them when the picker is visible.
+  addWhen(
+    _c(EditorKey.escape),
+    'editor.action.hideColorPicker',
+    'standaloneColorPickerVisible',
+    weight: 1180,
+  );
+  addWhen(
+    _c(EditorKey.enter),
+    'editor.action.insertColorWithStandaloneColorPicker',
+    'standaloneColorPickerFocused',
+    weight: 1180,
+  );
+
   return rules;
 }

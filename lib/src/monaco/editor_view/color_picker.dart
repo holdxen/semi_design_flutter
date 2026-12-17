@@ -11,8 +11,18 @@
 //    Escape, clicking outside or losing focus closes without editing
 //    (upstream hides the hover picker when the editor changes or hover ends).
 //
-// Command registration, provider-supplied `provideColorPresentations` and
-// drag-based saturation/hue/opacity editing are not part of this slice.
+// The color body ports upstream `colorPickerParts`:
+//  * `colorPickerSaturationBox.ts` — 2D saturation/value box with a circle
+//    selection that follows pointer drags;
+//  * `colorPickerStrip.ts` — hue and opacity strips with a draggable slider;
+//  * `colorPickerBody.ts` — maps those inputs onto `HSVA` components of the
+//    model (`Color`/`HSVA` conversions live in `language/color.dart`).
+//
+// Command registration (`editor.action.showOrFocusStandaloneColorPicker` /`
+// hideColorPicker` / `insertColorWithStandaloneColorPicker`) lives in
+// `MonacoViewCommands` + `SemiCodeEditor`. Command registration,
+// provider-supplied `provideColorPresentations` and the upstream `flushColor`
+// live-edit model are not part of this slice.
 import 'package:flutter/material.dart';
 
 import '../language/color.dart';
@@ -168,6 +178,37 @@ class ColorPickerModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Current color as upstream `HSVA` components (used by the color body).
+  MonacoHsva get hsva => _color.hsva;
+
+  /// Applies a saturation/value pair from the saturation box.
+  ///
+  /// Mirrors `ColorPickerBody.onDidSaturationValueChange`: only `s`/`v` change,
+  /// hue and alpha are kept.
+  void setSaturationValue(double saturation, double value) {
+    final MonacoHsva hsva = this.hsva;
+    setColor(MonacoColor.fromHsva(hsva.h, saturation, value, hsva.a));
+  }
+
+  /// Applies a hue from the hue strip (`0 <= hue <= 360`).
+  ///
+  /// Mirrors `ColorPickerBody.onDidHueChange` (`h === 360 ? 0 : h`).
+  void setHue(double hue) {
+    final MonacoHsva hsva = this.hsva;
+    final double clamped = hue.clamp(0, 360);
+    setColor(
+      MonacoColor.fromHsva(clamped == 360 ? 0 : clamped, hsva.s, hsva.v, hsva.a),
+    );
+  }
+
+  /// Applies an opacity from the opacity strip (`0 <= alpha <= 1`).
+  ///
+  /// Mirrors `ColorPickerBody.onDidOpacityChange`.
+  void setOpacity(double alpha) {
+    final MonacoHsva hsva = this.hsva;
+    setColor(MonacoColor.fromHsva(hsva.h, hsva.s, hsva.v, alpha.clamp(0, 1)));
+  }
+
   void _setInputText(String text) {
     _syncingInput = true;
     inputController.value = TextEditingValue(
@@ -214,10 +255,11 @@ class ColorPickerModel extends ChangeNotifier {
 
 /// Host-owned handle for opening an editor's color picker.
 ///
-/// Mirrors the entry point of upstream's `editor.action.showColorPicker`
-/// without requiring the command registry: [openAt] looks up the color
-/// decoration containing a position (via `DocumentColorService` results) and
-/// [openRange] opens a picker for an explicit range/color.
+/// Mirrors the entry point of upstream's
+/// `editor.action.showOrFocusStandaloneColorPicker` without requiring the
+/// command registry: [openAt] looks up the color decoration containing a
+/// position (via `DocumentColorService` results) and [openRange] opens a picker
+/// for an explicit range/color.
 class ColorPickerHost {
   bool Function(Position position)? _openAt;
   bool Function(Range range, MonacoColor color)? _openRange;
@@ -320,6 +362,8 @@ class ColorPickerOverlay extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: <Widget>[
             _buildHeader(fg),
+            const SizedBox(height: 6),
+            _buildColorBody(fg),
             const SizedBox(height: 6),
             for (final ColorPickerPresentation presentation
                 in model.presentations)
@@ -470,6 +514,63 @@ class ColorPickerOverlay extends StatelessWidget {
     );
   }
 
+  /// Saturation box + hue strip + opacity strip, ported from upstream
+  /// `colorPickerBody.ts` (heights match `colorPicker.css`: 150 px body,
+  /// 25 px strips with an 8 px gap).
+  Widget _buildColorBody(Color fg) {
+    return SizedBox(
+      height: 150,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Expanded(
+            child: _SaturationBox(
+              key: const ValueKey<String>('monaco-color-saturation'),
+              model: model,
+              borderColor: style.border,
+            ),
+          ),
+          const SizedBox(width: 8),
+          _ColorStrip(
+            key: const ValueKey<String>('monaco-color-hue'),
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: const <Color>[
+                Color(0xFFFF0000),
+                Color(0xFFFFFF00),
+                Color(0xFF00FF00),
+                Color(0xFF00FFFF),
+                Color(0xFF0000FF),
+                Color(0xFFFF00FF),
+                Color(0xFFFF0000),
+              ],
+              stops: const <double>[0, 0.17, 0.33, 0.5, 0.67, 0.83, 1],
+            ),
+            borderColor: style.border,
+            value: 1 - model.hsva.h / 360,
+            onChange: (double position) => model.setHue(position * 360),
+          ),
+          const SizedBox(width: 8),
+          _ColorStrip(
+            key: const ValueKey<String>('monaco-color-opacity'),
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: <Color>[
+                Color(model.color.argb).withValues(alpha: 1),
+                Color(model.color.argb).withValues(alpha: 0),
+              ],
+            ),
+            borderColor: style.border,
+            value: model.hsva.a,
+            onChange: model.setOpacity,
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildPresentationRow(ColorPickerPresentation presentation, Color fg) {
     final bool selected = presentation.format == model.format;
     return Semantics(
@@ -555,6 +656,188 @@ class ColorPickerOverlay extends StatelessWidget {
           child: Text(label, style: TextStyle(color: foreground, fontSize: 12)),
         ),
       ),
+    );
+  }
+}
+
+/// Two dimensional saturation/value box (`colorPickerSaturationBox.ts`).
+///
+/// The canvas is a hue-only base color with a white horizontal gradient and a
+/// black vertical gradient on top; pointer presses/drags map `x` to saturation
+/// and `y` to value, exactly like upstream
+/// (`onDidChangePosition(left, top)`).
+class _SaturationBox extends StatelessWidget {
+  const _SaturationBox({
+    super.key,
+    required this.model,
+    required this.borderColor,
+  });
+
+  final ColorPickerModel model;
+  final Color borderColor;
+
+  void _handle(Offset local, Size size) {
+    final double s = (local.dx / size.width).clamp(0.0, 1.0);
+    final double v = 1 - (local.dy / size.height).clamp(0.0, 1.0);
+    model.setSaturationValue(s, v);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final MonacoHsva hsva = model.hsva;
+    final Color hueColor = MonacoColor.fromHsva(hsva.h, 1, 1, 1).argb
+        .let(Color.new);
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final Size size = Size(
+          constraints.maxWidth,
+          constraints.maxHeight,
+        );
+        return GestureDetector(
+          key: const ValueKey<String>('monaco-color-saturation-box'),
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (TapDownDetails details) =>
+              _handle(details.localPosition, size),
+          onPanStart: (DragStartDetails details) =>
+              _handle(details.localPosition, size),
+          onPanUpdate: (DragUpdateDetails details) =>
+              _handle(details.localPosition, size),
+          child: ClipRect(
+            child: Stack(
+              children: <Widget>[
+                Positioned.fill(child: ColoredBox(color: hueColor)),
+                const Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                        colors: <Color>[Color(0xFFFFFFFF), Color(0x00FFFFFF)],
+                      ),
+                    ),
+                  ),
+                ),
+                const Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: <Color>[Color(0x00000000), Color(0xFF000000)],
+                      ),
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: hsva.s * size.width - 5,
+                  top: (1 - hsva.v) * size.height - 5,
+                  child: Container(
+                    key: const ValueKey<String>(
+                      'monaco-color-saturation-selection',
+                    ),
+                    width: 9,
+                    height: 9,
+                    decoration: BoxDecoration(
+                      border: Border.all(color: const Color(0xFFFFFFFF)),
+                      borderRadius: BorderRadius.circular(5),
+                      boxShadow: const <BoxShadow>[
+                        BoxShadow(
+                          color: Color(0xCC000000),
+                          blurRadius: 2,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+extension on int {
+  T let<T>(T Function(int value) convert) => convert(this);
+}
+
+/// Vertical hue/opacity strip (`colorPickerStrip.ts`).
+///
+/// `value == 1` is the top of the strip; dragging maps `1 - y/height` to the
+/// strip value (hue: `h = (1 - value) * 360`, opacity: `a = value`).
+class _ColorStrip extends StatelessWidget {
+  const _ColorStrip({
+    super.key,
+    required this.gradient,
+    required this.borderColor,
+    required this.value,
+    required this.onChange,
+  });
+
+  final Gradient gradient;
+  final Color borderColor;
+
+  /// Strip position in `[0, 1]`; 1 is the top.
+  final double value;
+
+  /// Receives the new strip position in `[0, 1]` (1 = top).
+  final void Function(double value) onChange;
+
+  void _handle(Offset local, Size size) {
+    final double position = 1 - (local.dy / size.height).clamp(0.0, 1.0);
+    onChange(position);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final double clamped = value.clamp(0.0, 1.0);
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final Size size = Size(
+          constraints.maxWidth,
+          constraints.maxHeight,
+        );
+        final double sliderHeight = 6;
+        final String baseKey = key is ValueKey<String>
+            ? (key! as ValueKey<String>).value
+            : 'monaco-color-strip';
+        return GestureDetector(
+          key: ValueKey<String>('$baseKey-strip'),
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (TapDownDetails details) =>
+              _handle(details.localPosition, size),
+          onPanStart: (DragStartDetails details) =>
+              _handle(details.localPosition, size),
+          onPanUpdate: (DragUpdateDetails details) =>
+              _handle(details.localPosition, size),
+          child: Container(
+            width: 25,
+            decoration: BoxDecoration(
+              gradient: gradient,
+              border: Border.all(color: borderColor),
+            ),
+            child: Stack(
+              children: <Widget>[
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: (1 - clamped) * (size.height - sliderHeight),
+                  child: Container(
+                    key: ValueKey<String>('$baseKey-selection'),
+                    height: sliderHeight,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFFFFF),
+                      border: Border.all(color: const Color(0x66000000)),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

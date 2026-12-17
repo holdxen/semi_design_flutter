@@ -136,6 +136,50 @@ class ViewModel {
   /// The collapsed folds, keyed by their start line.
   final Map<int, FoldingRegion> _collapsed = <int, FoldingRegion>{};
 
+  /// Arbitrary hidden model lines (`ViewModel.setHiddenAreas` upstream).
+  ///
+  /// Unlike a collapsed fold this has **no visible head row**: the caller hides
+  /// the whole range. The diff editor uses it for unchanged regions
+  /// (`hideUnchangedRegionsFeature.ts` calls `setHiddenAreas` on both inner
+  /// editors), where the first line of the range is hidden as well.
+  Set<int> _hiddenAreaLines = const <int>{};
+
+  /// Sets arbitrary hidden model line ranges and rebuilds when they changed.
+  ///
+  /// 1:1: `ViewModel.setHiddenAreas(areas)`. `areas` are 1-based model ranges
+  /// `[startLineNumber, endLineNumberExclusive)`; every line inside them is
+  /// projected away (no view line, `modelToViewLine` = -1).
+  void setHiddenAreas(
+    Iterable<({int startLineNumber, int endLineNumberExclusive})> areas,
+  ) {
+    final Set<int> next = <int>{};
+    for (final ({int startLineNumber, int endLineNumberExclusive}) area
+        in areas) {
+      for (
+        int line = area.startLineNumber;
+        line < area.endLineNumberExclusive;
+        line++
+      ) {
+        next.add(line);
+      }
+    }
+    if (_sameHiddenLines(_hiddenAreaLines, next)) return;
+    _hiddenAreaLines = next;
+    _dirty = true;
+    _rebuild();
+  }
+
+  /// The explicitly hidden model lines (see [setHiddenAreas]).
+  Set<int> get hiddenAreas => _hiddenAreaLines;
+
+  static bool _sameHiddenLines(Set<int> a, Set<int> b) {
+    if (a.length != b.length) return false;
+    for (final int line in a) {
+      if (!b.contains(line)) return false;
+    }
+    return true;
+  }
+
   /// Sets the fold regions and rebuilds when the collapsed set changed.
   ///
   /// 1:1: `ViewModel.setHiddenAreas` driven by the folding model. Only *collapsed*
@@ -195,6 +239,7 @@ class ViewModel {
     // affected rows instead of rebuilding all 100k rows on every keystroke.
     // Multi-span edits, folds and wrapping still take the full rebuild path.
     if (_collapsed.isEmpty &&
+        _hiddenAreaLines.isEmpty &&
         _wrapColumn == 0 &&
         event.changes.length == 1 &&
         _applyIdentityChange(event.changes.single)) {
@@ -269,6 +314,12 @@ class ViewModel {
     int modelLine = 1;
 
     while (modelLine <= modelLineCount) {
+      // `setHiddenAreas`: the line is projected away completely (no head row).
+      if (_hiddenAreaLines.contains(modelLine)) {
+        firstViewOfModel[modelLine] = -1;
+        modelLine++;
+        continue;
+      }
       final FoldingRegion? fold = _collapsed[modelLine];
       final bool isFoldHead = fold != null;
 

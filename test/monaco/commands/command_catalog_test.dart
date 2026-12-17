@@ -327,6 +327,53 @@ void main() {
       });
     });
 
+    test('standalone color picker commands are gated by picker context keys', () {
+      // `standaloneColorPickerActions.ts` preconditions:
+      // `standaloneColorPickerVisible == true` for hide,
+      // `standaloneColorPickerFocused == true` for insert.
+      final Set<String> ids = <String>{
+        MonacoViewCommands.showOrFocusStandaloneColorPicker,
+        MonacoViewCommands.hideColorPicker,
+        MonacoViewCommands.insertColorWithStandaloneColorPicker,
+      };
+      List<String> visible(Map<String, Object?> keys) =>
+          MonacoCommandCatalog.availableCommands(
+            MonacoCommandCatalog.builtIn.descriptors,
+            availableIds: ids,
+            context: ContextKeyService(keys),
+          ).map((MonacoCommandMetadata d) => d.id).toList();
+
+      final List<String> closed = visible(<String, Object?>{});
+      expect(closed, <String>[MonacoViewCommands.showOrFocusStandaloneColorPicker]);
+
+      final List<String> openUnfocused = visible(<String, Object?>{
+        'standaloneColorPickerVisible': true,
+        'standaloneColorPickerFocused': false,
+      });
+      expect(
+        openUnfocused,
+        containsAll(<String>[
+          MonacoViewCommands.showOrFocusStandaloneColorPicker,
+          MonacoViewCommands.hideColorPicker,
+        ]),
+      );
+      expect(
+        openUnfocused.contains(
+          MonacoViewCommands.insertColorWithStandaloneColorPicker,
+        ),
+        isFalse,
+      );
+
+      final List<String> focused = visible(<String, Object?>{
+        'standaloneColorPickerVisible': true,
+        'standaloneColorPickerFocused': true,
+      });
+      expect(
+        focused,
+        contains(MonacoViewCommands.insertColorWithStandaloneColorPicker),
+      );
+    });
+
     test('malformed when expressions make a command unavailable', () {
       const MonacoCommandMetadata broken = MonacoCommandMetadata(
         id: 'broken',
@@ -382,17 +429,20 @@ void main() {
     });
 
     test('filters by English alias and id, case-insensitively', () {
-      expect(idsFor('TRANSFORM TO UPPERCASE'), <String>[
-        'editor.action.transformToUppercase',
-      ]);
+      // Direct matches rank first. Upstream `AbstractCommandsQuickAccess
+      // Provider` additionally appends TF-IDF "similar commands" for filters
+      // of >= 3 characters, so the list may contain more rows than the direct
+      // matches; the first row is the direct one.
+      expect(idsFor('TRANSFORM TO UPPERCASE').first, 'editor.action.transformToUppercase');
       expect(idsFor('cmdpalette'), isEmpty);
       expect(
         idsFor('Command Palette'),
         contains(MonacoQuickAccessCommands.quickCommand),
       );
-      expect(idsFor('editor.action.transformToKebabcase'), <String>[
+      expect(
+        idsFor('editor.action.transformToKebabcase').first,
         'editor.action.transformToKebabcase',
-      ]);
+      );
     });
 
     test('filters by category', () {
@@ -409,10 +459,39 @@ void main() {
       }
     });
 
-    test('requires every whitespace-separated term', () {
-      final List<String> ids = idsFor('transform uppercase');
-      expect(ids, <String>['editor.action.transformToUppercase']);
-      expect(idsFor('transform uppercase zzz'), isEmpty);
+    test('direct matches require every whitespace-separated term', () {
+      final List<MonacoCommandQuickPick> entries =
+          MonacoCommandCatalog.builtIn.quickAccessEntries(
+            'transform uppercase',
+            candidates: candidates,
+          );
+      final List<String> direct = <String>[
+        for (final MonacoCommandQuickPick pick in entries)
+          if (pick.descriptor != null && pick.tfIdfScore == null)
+            pick.descriptor!.id,
+      ];
+      expect(direct, <String>['editor.action.transformToUppercase']);
+
+      // One extra word breaks the direct match; upstream then falls back to
+      // the TF-IDF "similar commands" tier (>= 3 characters).
+      final List<MonacoCommandQuickPick> extra =
+          MonacoCommandCatalog.builtIn.quickAccessEntries(
+            'transform uppercase zzz',
+            candidates: candidates,
+          );
+      expect(
+        extra.where(
+          (MonacoCommandQuickPick pick) =>
+              pick.descriptor != null && pick.tfIdfScore == null,
+        ),
+        isEmpty,
+      );
+      expect(
+        extra
+            .where((MonacoCommandQuickPick pick) => pick.tfIdfScore != null)
+            .map((MonacoCommandQuickPick pick) => pick.descriptor!.id),
+        contains('editor.action.transformToUppercase'),
+      );
       expect(idsFor('  撤销  '), contains('undo'));
     });
 
@@ -433,13 +512,21 @@ void main() {
     });
 
     test('unregistered commands are never candidates', () {
+      // Unregistered/hidden ids never appear as rows, not even through the
+      // TF-IDF tier (it only indexes the filtered candidate list).
       expect(
         idsFor('editor.action.formatDocument'),
-        isEmpty,
+        isNot(contains('editor.action.formatDocument')),
         reason: 'formatDocument is not registered without a formatting service',
       );
-      expect(idsFor('editor.action.applyTextEdits'), isEmpty);
-      expect(idsFor('editor.action.insertSnippet'), isEmpty);
+      expect(
+        idsFor('editor.action.applyTextEdits'),
+        isNot(contains('editor.action.applyTextEdits')),
+      );
+      expect(
+        idsFor('editor.action.insertSnippet'),
+        isNot(contains('editor.action.insertSnippet')),
+      );
     });
   });
 
