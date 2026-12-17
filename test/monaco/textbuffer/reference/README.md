@@ -3,7 +3,7 @@
 This directory freezes the behaviour of the **real Upstream runtime** so the Dart
 port can be checked against something other than its own output.
 
-Two frozen references live here:
+Three frozen references live here:
 
 * `upstream_piece_tree_reference.json` — piece tree, interval tree, and
   buffer-level slices of `textModel.test.ts` (captured by
@@ -11,6 +11,12 @@ Two frozen references live here:
 * `upstream_text_model_reference.json` — the `TextModel` wrapper surface:
   validation, `setValue`, snapshots, search, indentation, and the other
   model-level cases (captured by `capture_upstream_text_model.mts`).
+* `upstream_text_model_remaining_reference.json` — the remaining model surface:
+  `getCustomLineHeightsDecorations*`, `getFontDecorationsInRange`,
+  `LineInjectedText` / `getLineInjectedText`, decoration-options font /
+  line-height normalisation, and the `trimAutoWhitespace` execution path of
+  `pushEditOperations` (captured by
+  `capture_upstream_text_model_remaining.mts`).
 
 ## Provenance
 
@@ -40,6 +46,27 @@ commit and the test-file hashes for `textModel.test.ts`,
 helper the Upstream tests use (`src/vs/editor/test/common/testTextModel.ts`).
 No expectation comes from the Dart implementation.
 
+`upstream_text_model_remaining_reference.json` was captured by
+`capture_upstream_text_model_remaining.mts` against the same checkout/commit
+(`bfbf12b35b9`, VS Code `1.148.0`; its `meta` block records the commit and the
+hashes of `textModel.test.ts`, `modelInjectedText.test.ts` and
+`cursor.test.ts`). It loads the real `textModel.ts` through `createTextModel`
+and records the runtime output for:
+
+* custom line height decorations across add / edit / option change / removal /
+  `setValue`, for owner 0 and owner 1;
+* `getFontDecorationsInRange` and `ModelDecorationOptions` normalisation
+  (`affectsFont` derived from the four font fields, `fontSize` retained,
+  `lineHeight` ceiling 300, `lineHeight: 0` → null, overview-ruler decorations
+  excluded from the font query);
+* injected-text decorations, `getLineInjectedText` (owner filtering, `order`,
+  `showIfCollapsed`, width-only injections, tie order), `fromDecorations`,
+  `applyInjectedText`, `getFixedWidthInjectedTextRanges` and `withText`;
+* `trimAutoWhitespace` at the model level: enter-twice trimming (with the trim
+  edit inside the content event), all-whitespace lines, `trimAutoWhitespace:
+  false`, the "edits near cursors" heuristic, conflict and newline exceptions,
+  candidates recorded by `applyEdits`, option toggling, and undo/redo.
+
 ## Regenerating
 
 From the repository root (requires the VS Code checkout at
@@ -59,6 +86,15 @@ TSX_TSCONFIG_PATH=$HOME/Documents/Code/Html/vscode/src/tsconfig.json \
 UPSTREAM_VSCODE=$HOME/Documents/Code/Html/vscode \
   $HOME/Documents/Code/Html/monaco-editor/node_modules/.bin/tsx \
   test/monaco/textbuffer/reference/capture_upstream_text_model.mts
+```
+
+For the remaining surface:
+
+```bash
+TSX_TSCONFIG_PATH=$HOME/Documents/Code/Html/vscode/src/tsconfig.json \
+UPSTREAM_VSCODE=$HOME/Documents/Code/Html/vscode \
+  $HOME/Documents/Code/Html/monaco-editor/node_modules/.bin/tsx \
+  test/monaco/textbuffer/reference/capture_upstream_text_model_remaining.mts
 ```
 
 `TSX_TSCONFIG_PATH` is required because `textModel.ts` uses parameter
@@ -122,6 +158,15 @@ own string/line-splitter oracle.
   on `setEOL` / `setValue` / `removeAllDecorationsWithOwnerId`), the 14-case
   editing matrix, `collapseOnReplaceEdit` (#41492), hover updates (#4317) and
   injected-text routing.
+* `test/monaco/textbuffer/upstream_text_model_remaining_test.dart` checks the
+  remaining surface against `upstream_text_model_remaining_reference.json`:
+  custom line heights (all / in range / owner filtering / edits / option
+  changes / removal / `setValue`), font decorations and options normalisation,
+  `LineInjectedText` / `getLineInjectedText`, and the `trimAutoWhitespace`
+  execution path. It also tests the `DecorationProvider` seam (bracket-pair and
+  font-token providers merged into model queries) from Upstream source
+  semantics, since those providers are bound to model parts that are not
+  ported yet.
 
 ## Coverage mapping
 
@@ -142,12 +187,24 @@ own string/line-splitter oracle.
   issue #16922, `removeAllDecorationsWithOwnerId`). The EOL decoration
   scenario is in `upstream_text_model_eol_options_test.dart`.
 * Still outside the current `TextModel` wrapper and recorded as MON-CORE-03
-  gaps: tokenization (`textModelTokens.ts`), language switching, the
-  `ModelService` / model resolver registry, bracket-pair colorization and
-  font decoration providers, custom line heights (`getCustomLineHeights*`),
-  and the full `LineInjectedText`/`getLineInjectedText` surface.
+  gaps: tokenization (`textModelTokens.ts` / `ITokenizationTextModelPart` /
+  `onDidChangeTokens`), language switching, the `ModelService` /
+  `TextModelResolverService` registry, the bracket-pairs model part that would
+  feed `ColorizedBracketPairsDecorationProvider`, the tokenization font-token
+  pipeline that would feed `TokenizationFontDecorationProvider` (the providers
+  themselves and their query seam are ported), `onDidChangeLineHeight` /
+  `onDidChangeFont` events, and the Upstream `findMatches` non-regex
+  mid-line-scope fast-path quirk noted below.
 
 ## Notes
+
+* **`Range.compareRangesUsingEnds` tie-break (fixed).** The port originally
+  compared only the end positions. Upstream falls back to the start position
+  when the ends are equal, and the buffer's operation sort relies on that: an
+  auto-whitespace trim range `[2,1 -> 2,5]` must sort before an insertion at
+  the same end `[2,5 -> 2,5]` so the two ranges touch instead of being reported
+  as overlapping. The comparator now matches Upstream; the
+  `trimAutoWhitespace` captured scenarios exercise it.
 
 * `PieceTreeTextBuffer.createSnapshot` yields one raw piece per `read()` and is
   not re-readable (same as Upstream `PieceTreeSnapshot`). Upstream
