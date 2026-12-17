@@ -26,8 +26,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show SemanticsData;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/monaco_editor.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
+import 'package:semi_design_flutter/src/monaco/diff/editor/diff_editor_pane.dart';
 
 const SemiDiffEditor _simpleDiff = SemiDiffEditor(
   originalText: 'a\nc',
@@ -51,6 +51,16 @@ DiffGutterPainter _gutter(WidgetTester tester, String side) {
     find.byKey(ValueKey<String>('diff-gutter-$side')),
   );
   return paint.painter! as DiffGutterPainter;
+}
+
+/// The margin painter of a side-by-side inner editor (`DiffEditorPane`), whose
+/// numbers come from the projected `ViewModel` (model lines, hidden rows absent)
+/// instead of display-document rows.
+DiffEditorGutterPainter _editorGutter(WidgetTester tester, String side) {
+  final CustomPaint paint = tester.widget<CustomPaint>(
+    find.byKey(ValueKey<String>('diff-gutter-$side')),
+  );
+  return paint.painter! as DiffEditorGutterPainter;
 }
 
 SemanticsData _semanticsOf(WidgetTester tester, Finder finder) =>
@@ -104,6 +114,13 @@ class _FakeBreadcrumbs implements DiffEditorBreadcrumbsSource {
   void dispose() {}
 }
 
+/// A pane of either layout: the side-by-side editor panes are real inner editors
+/// (`DiffEditorPane`), the inline/unified layout still uses the display-document
+/// `DiffPane`.
+Finder _panes() => find.byWidgetPredicate(
+  (Widget widget) => widget is DiffPane || widget is DiffEditorPane,
+);
+
 void main() {
   setUp(() {
     clearFontMeasurementCache();
@@ -144,7 +161,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.byType(DiffPane), findsOneWidget);
+      expect(_panes(), findsOneWidget);
       expect(
         find.byKey(const ValueKey<String>('diff-gutter-unified')),
         findsOneWidget,
@@ -166,7 +183,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.byType(DiffPane), findsNWidgets(2));
+      expect(_panes(), findsNWidgets(2));
       expect(layout.renderSideBySide, isTrue);
       expect(layout.renderSideBySideInAutomaticMode, isTrue);
       expect(tester.takeException(), isNull);
@@ -195,7 +212,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.byType(DiffPane), findsNWidgets(2));
+      expect(_panes(), findsNWidgets(2));
       expect(layout.simpleDiff, isFalse);
       expect(layout.renderSideBySide, isTrue);
       expect(layout.renderSideBySideInAutomaticMode, isTrue);
@@ -213,7 +230,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.byType(DiffPane), findsOneWidget);
+      expect(_panes(), findsOneWidget);
       expect(layout.renderSideBySide, isFalse);
       expect(layout.renderSideBySideInAutomaticMode, isFalse);
       expect(tester.takeException(), isNull);
@@ -237,7 +254,7 @@ void main() {
         await tester.pump();
 
         // Simple diff -> forced inline at width 1000.
-        expect(find.byType(DiffPane), findsOneWidget);
+        expect(_panes(), findsOneWidget);
         // 63 base rows; runs 19 and 14 collapse to one row each -> 32 rows.
         expect(
           tester
@@ -314,7 +331,7 @@ void main() {
       );
       await tester.pump();
       // Inline at 800 (<= 900); all four runs collapse: 63 - (5+18+13+2) = 25.
-      expect(find.byType(DiffPane), findsOneWidget);
+      expect(_panes(), findsOneWidget);
       expect(
         tester
             .widget<MonacoEditorView>(find.byType(MonacoEditorView))
@@ -420,10 +437,30 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.byType(DiffPane), findsNWidgets(2));
+      expect(_panes(), findsNWidgets(2));
       // `inlineViewHideOriginalLineNumbers` only affects the inline layout.
-      expect(_gutter(tester, 'original').lineNumbers, <int>[1, 2, 3]);
-      expect(_gutter(tester, 'modified').lineNumbers, <int>[1, 0, 2]);
+      // 1:1 upstream: the margin numbers are the *model* lines the inner editor
+      // projects; the modified pane's missing row is an alignment spacer view
+      // zone (no zero line number in a document anymore).
+      List<int> modelLines(String side) {
+        final ViewModel viewModel = _editorGutter(tester, side).viewModel;
+        return <int>[
+          for (int row = 1; row <= viewModel.viewLineCount; row++)
+            viewModel.getLine(row).modelLineNumber,
+        ];
+      }
+      expect(modelLines('original'), <int>[1, 2, 3]);
+      // The modified model has two lines; the removed line is padded by a
+      // one-line alignment spacer view zone (`createFakeLinesDiv` upstream),
+      // whose row has no line number.
+      expect(modelLines('modified'), <int>[1, 2]);
+      final List<MonacoEditorView> views = tester
+          .widgetList<MonacoEditorView>(find.byType(MonacoEditorView))
+          .toList();
+      expect(views[1].viewZoneController!.zones.single.kind,
+          ViewZoneKind.diffSpacer);
+      expect(views[1].viewZoneController!.zones.single.heightInPx,
+          views[1].metrics.lineHeight);
       expect(tester.takeException(), isNull);
     });
   });
@@ -439,9 +476,9 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(find.byType(DiffPane), findsNWidgets(2));
-      expect(_gutter(tester, 'original').renderIndicators, isTrue);
-      expect(_gutter(tester, 'modified').renderIndicators, isTrue);
+      expect(_panes(), findsNWidgets(2));
+      expect(_editorGutter(tester, 'original').renderIndicators, isTrue);
+      expect(_editorGutter(tester, 'modified').renderIndicators, isTrue);
 
       await tester.pumpWidget(
         _host(
@@ -454,14 +491,12 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(_gutter(tester, 'original').renderIndicators, isFalse);
-      expect(_gutter(tester, 'modified').renderIndicators, isFalse);
-      // The rows still carry the change so the background/sign gating is the
-      // only difference.
-      expect(
-        _gutter(tester, 'modified').rows.map((DiffRow r) => r.kind),
-        contains(DiffRowKind.inserted),
-      );
+      expect(_editorGutter(tester, 'original').renderIndicators, isFalse);
+      expect(_editorGutter(tester, 'modified').renderIndicators, isFalse);
+      // The projection still carries the change (the inserted model line is in
+      // `signLines`), so the sign gating is the only difference.
+      expect(_editorGutter(tester, 'modified').signLines, contains(2));
+      expect(_editorGutter(tester, 'original').signLines, isEmpty);
 
       // Inline layout passes the flag to the unified gutter too.
       await tester.pumpWidget(
@@ -547,7 +582,7 @@ void main() {
         // Start below the breakpoint: width-based inline.
         await tester.pumpWidget(_host(editor, width: 700));
         await tester.pump();
-        expect(find.byType(DiffPane), findsOneWidget);
+        expect(_panes(), findsOneWidget);
         expect(layout.temporaryInlineMode, isFalse);
         expect(layout.renderSideBySideInAutomaticMode, isFalse);
 
@@ -560,7 +595,7 @@ void main() {
         await tester.pumpWidget(_host(editor, width: 1000));
         await tester.pump();
 
-        expect(find.byType(DiffPane), findsOneWidget);
+        expect(_panes(), findsOneWidget);
         expect(layout.temporaryInlineMode, isTrue);
         expect(layout.renderSideBySideInAutomaticMode, isTrue);
         expect(layout.renderSideBySide, isFalse);
@@ -569,13 +604,13 @@ void main() {
         // temporary layout (upstream `finishSmoothResize` only clears tracking).
         await gesture.up();
         await tester.pump();
-        expect(find.byType(DiffPane), findsOneWidget);
+        expect(_panes(), findsOneWidget);
         expect(layout.temporaryInlineMode, isTrue);
 
         // `resetWidthBasedLayout()` returns to automatic layout -> side by side.
         layout.resetWidthBasedLayout();
         await tester.pump();
-        expect(find.byType(DiffPane), findsNWidgets(2));
+        expect(_panes(), findsNWidgets(2));
         expect(layout.temporaryInlineMode, isFalse);
         expect(layout.renderSideBySide, isTrue);
         expect(tester.takeException(), isNull);
@@ -595,12 +630,12 @@ void main() {
 
       await tester.pumpWidget(_host(editor, width: 700));
       await tester.pump();
-      expect(find.byType(DiffPane), findsOneWidget);
+      expect(_panes(), findsOneWidget);
 
       // No pointer down, one resize event: not a smooth resize.
       await tester.pumpWidget(_host(editor, width: 1000));
       await tester.pump();
-      expect(find.byType(DiffPane), findsNWidgets(2));
+      expect(_panes(), findsNWidgets(2));
       expect(layout.temporaryInlineMode, isFalse);
       expect(layout.renderSideBySide, isTrue);
       expect(tester.takeException(), isNull);
@@ -631,27 +666,27 @@ void main() {
         tester.view.physicalSize = const Size(700, 600);
         await tester.pumpWidget(fullScreen());
         await tester.pump();
-        expect(find.byType(DiffPane), findsOneWidget);
+        expect(_panes(), findsOneWidget);
         expect(layout.temporaryInlineMode, isFalse);
 
         // First window resize event (700 -> 750): not smooth yet.
         tester.view.physicalSize = const Size(750, 600);
         await tester.pump();
         await tester.pump();
-        expect(find.byType(DiffPane), findsOneWidget);
+        expect(_panes(), findsOneWidget);
 
         // Second event within 200 ms (750 -> 1000): smooth resize started at
         // 700, crossed the breakpoint -> temporary inline.
         tester.view.physicalSize = const Size(1000, 600);
         await tester.pump();
         await tester.pump();
-        expect(find.byType(DiffPane), findsOneWidget);
+        expect(_panes(), findsOneWidget);
         expect(layout.temporaryInlineMode, isTrue);
         expect(layout.renderSideBySideInAutomaticMode, isTrue);
 
         layout.resetWidthBasedLayout();
         await tester.pump();
-        expect(find.byType(DiffPane), findsNWidgets(2));
+        expect(_panes(), findsNWidgets(2));
         expect(tester.takeException(), isNull);
       },
     );

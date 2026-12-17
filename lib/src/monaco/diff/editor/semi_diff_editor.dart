@@ -97,6 +97,7 @@ import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 
+import '../../controller/editor_options.dart' show MonacoEditorOptions;
 import '../../controller/monaco_editor_controller.dart';
 import '../../language/document_symbol.dart';
 import '../../language/language_features.dart';
@@ -106,6 +107,8 @@ import 'diff_accessible_viewer.dart';
 import 'diff_breadcrumbs.dart';
 import 'diff_editor_options.dart';
 import 'diff_editor_model_state.dart';
+import 'diff_editor_pane.dart' hide diffSignColumnWidth;
+import 'diff_editor_view_zones.dart';
 import 'diff_overview_ruler.dart';
 import 'diff_pane.dart';
 import 'diff_theme.dart';
@@ -168,6 +171,10 @@ class SemiDiffEditor extends StatefulWidget {
     this.splitViewDefaultRatio = 0.5,
     this.layoutController,
     this.modelStateHandle,
+    this.originalController,
+    this.modifiedController,
+    this.readOnly = true,
+    this.originalEditable = false,
   });
 
   final String originalText;
@@ -353,6 +360,33 @@ class SemiDiffEditor extends StatefulWidget {
   /// reveal state of this mounted widget and `restoreViewState()` restores it.
   final DiffEditorModelStateHandle? modelStateHandle;
 
+  /// Optional inner editor controller for the original pane.
+  ///
+  /// 1:1: upstream `DiffEditorWidget` composes two inner `CodeEditorWidget`s
+  /// (`components/diffEditorEditors.ts`); a host that already owns the
+  /// controllers (e.g. `MonacoDiffEditor`'s `getOriginalEditor()` /
+  /// `getModifiedEditor()`) passes them here so the panes edit the same editors
+  /// the `IDiffEditor` API operates on. When `null` the widget creates a
+  /// private controller over [originalText].
+  final MonacoEditorController? originalController;
+
+  /// Optional inner editor controller for the modified pane (see
+  /// [originalController]).
+  final MonacoEditorController? modifiedController;
+
+  /// `editor.readOnly` of the modified pane when the widget owns the
+  /// controllers.
+  ///
+  /// Upstream's default is `false` (the modified pane is editable); the port's
+  /// text-based widget keeps the read-only viewer default so a bare
+  /// `SemiDiffEditor` does not suddenly become an editor. Pass `false` for
+  /// upstream editing behaviour.
+  final bool readOnly;
+
+  /// 1:1: `diffEditor.originalEditable` (`components/diffEditorEditors.ts`
+  /// `result.readOnly = !originalEditable`) for the widget-owned original pane.
+  final bool originalEditable;
+
   final EditorScrollState? scrollState;
   final SyntaxHighlighter? originalHighlighter;
   final SyntaxHighlighter? modifiedHighlighter;
@@ -396,14 +430,39 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   bool get _overviewRulerEnabled =>
       widget.renderOverviewRuler ?? widget.showOverviewRuler;
 
-  Document? _originalDocument;
-  Document? _modifiedDocument;
   Document? _unifiedDocument;
   late EditorLineMetrics _metrics;
   late TextStyle _textStyle;
   late DiffModel _model;
-  DiffRender? _sideRender;
+
+  /// The side-by-side editor projections (view zones / hidden areas / band
+  /// zones / model-space decorations); the panes are real inner editors over
+  /// the model documents, like upstream `DiffEditorWidget`.
+  DiffEditorProjection? _originalProjection;
+  DiffEditorProjection? _modifiedProjection;
+
+  /// Display-row render, kept **only** to derive the overview ruler's marker
+  /// rows (the panes themselves render the model documents through their inner
+  /// editors; upstream draws each editor's own overview ruler from model
+  /// ranges). Follow-up: derive the ruler markers from the projections instead.
+  DiffRender? _sideRows;
+
+  /// The inline/unified projection. The inline layout still uses the display-
+  /// document renderer (its upstream form is deleted-code *view zones* on the
+  /// modified editor); migrating it is the next stage.
   UnifiedDiffRender? _unifiedRender;
+
+  /// The two inner editor controllers.
+  ///
+  /// Host-provided ones (e.g. `MonacoDiffEditor.getOriginalEditor()`) are
+  /// caller-owned; the widget-owned ones are created from [widget]'s texts and
+  /// disposed here.
+  MonacoEditorController? _originalController;
+  MonacoEditorController? _modifiedController;
+  bool _ownsControllers = false;
+
+  /// Coalesces controller-driven rebuilds into one per frame.
+  bool _rebuildScheduled = false;
 
   final Set<int> _expanded = <int>{};
 
@@ -592,6 +651,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     WidgetsBinding.instance.addObserver(this);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_onGlobalPointerEvent);
     _scroll; // create the fallback before the first build
+    _attachControllers(widget.originalController, widget.modifiedController);
     _ownsLayout = widget.layoutController == null;
     _attachLayout(widget.layoutController ?? DiffEditorLayoutController());
     _measure();
@@ -601,6 +661,70 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       _onBreadcrumbsFactoryChanged,
     );
     _resolveBreadcrumbs();
+  }
+
+  /// Creates or adopts the two inner editor controllers
+  /// (`components/diffEditorEditors.ts`: the diff widget owns two inner editors).
+  void _attachControllers(
+    MonacoEditorController? original,
+    MonacoEditorController? modified,
+  ) {
+    _detachControllers();
+    if (original != null && modified != null) {
+      _originalController = original;
+      _modifiedController = modified;
+      _ownsControllers = false;
+    } else {
+      // Upstream's `_adjustOptionsForLeftHandSide` / `...RightHandSide`: the
+      // original pane is read-only unless `originalEditable`, the modified pane
+      // follows the editor `readOnly`; sub-editors never fold or show a minimap
+      // (`_adjustOptionsForSubEditor`).
+      _originalController = MonacoEditorController(
+        text: _normalizedOriginalText(),
+        languageId: widget.languageId,
+        options: MonacoEditorOptions(
+          readOnly: !widget.originalEditable,
+          folding: false,
+          minimap: false,
+        ),
+      );
+      _modifiedController = MonacoEditorController(
+        text: _normalizedModifiedText(),
+        languageId: widget.languageId,
+        options: MonacoEditorOptions(
+          readOnly: widget.readOnly,
+          folding: false,
+          minimap: false,
+        ),
+      );
+      _ownsControllers = true;
+    }
+    _originalController!.addListener(_onControllerChanged);
+    _modifiedController!.addListener(_onControllerChanged);
+  }
+
+  void _detachControllers() {
+    _originalController?.removeListener(_onControllerChanged);
+    _modifiedController?.removeListener(_onControllerChanged);
+    if (_ownsControllers) {
+      _originalController?.dispose();
+      _modifiedController?.dispose();
+    }
+    _originalController = null;
+    _modifiedController = null;
+    _ownsControllers = false;
+  }
+
+  /// Content edits inside an inner editor (upstream `onDidChangeModelContent`
+    /// → recompute the diff). Coalesced to one rebuild per frame.
+  void _onControllerChanged(MonacoEditorChange change) {
+    if (!change.content && !change.model) return;
+    if (!mounted || _rebuildScheduled) return;
+    _rebuildScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _rebuildScheduled = false;
+      if (mounted) setState(_rebuild);
+    });
   }
 
   // ---------------------------------------------------------------------------
@@ -617,14 +741,17 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       // `collapsedRegions` is undefined too.
       return const DiffEditorModelState();
     }
-    final List<DiffCollapsedBand> bands =
-        _sideRender?.collapsedBands ?? const <DiffCollapsedBand>[];
+    // 1:1: `UnchangedRegion.getHiddenModifiedRange(undefined)` — the band's
+    // current hidden modified range in model coordinates.
+    final List<DiffBandZone> bands =
+        _originalProjection?.bands ?? const <DiffBandZone>[];
     return DiffEditorModelState.fromHiddenModifiedRanges(<LineRange>[
-      for (final DiffCollapsedBand band in bands)
+      for (final DiffBandZone zone in bands)
         // A fully revealed run has no hidden lines left, so upstream has no
         // region for it (and does not serialize one).
-        if (!band.fullyRevealed && band.hiddenLineCount > 0)
-          if (band.hiddenModifiedRange != null) band.hiddenModifiedRange!,
+        if (!zone.band.fullyRevealed && zone.band.hiddenLineCount > 0)
+          if (zone.band.hiddenModifiedRange != null)
+            zone.band.hiddenModifiedRange!,
     ]);
   }
 
@@ -824,6 +951,39 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       _attachModelStateHandle(widget.modelStateHandle);
     }
 
+    // Inner editor lifecycle: a host may swap the controllers (upstream
+    // `IDiffEditor.getOriginalEditor()` / `getModifiedEditor()` stay stable, but
+    // the port lets a host hand over its own pair), and the widget-owned ones
+    // follow the text/options props.
+    if (!identical(oldWidget.originalController, widget.originalController) ||
+        !identical(oldWidget.modifiedController, widget.modifiedController)) {
+      _attachControllers(widget.originalController, widget.modifiedController);
+    } else if (_ownsControllers) {
+      final MonacoEditorController original = _originalController!;
+      final MonacoEditorController modified = _modifiedController!;
+      if (oldWidget.originalText != widget.originalText) {
+        original.value = _normalizedOriginalText();
+      }
+      if (oldWidget.modifiedText != widget.modifiedText) {
+        modified.value = _normalizedModifiedText();
+      }
+      if (oldWidget.languageId != widget.languageId) {
+        original.languageId = widget.languageId;
+        modified.languageId = widget.languageId;
+      }
+      if (oldWidget.readOnly != widget.readOnly ||
+          oldWidget.originalEditable != widget.originalEditable) {
+        // `diffEditorEditors.ts`: original `readOnly = !originalEditable`;
+        // modified keeps the editor `readOnly` option.
+        original.options = original.options.copyWith(
+          readOnly: !widget.originalEditable,
+        );
+        modified.options = modified.options.copyWith(
+          readOnly: widget.readOnly,
+        );
+      }
+    }
+
     if (oldWidget.onlyShowAccessibleDiffViewer !=
         widget.onlyShowAccessibleDiffViewer) {
       if (widget.onlyShowAccessibleDiffViewer) {
@@ -871,9 +1031,8 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     );
     _detachModelStateHandle();
     _detachLayout();
+    _detachControllers();
     _focusNode.dispose();
-    _originalDocument?.dispose();
-    _modifiedDocument?.dispose();
     _unifiedDocument?.dispose();
     _ownedScroll?.dispose();
     _breadcrumbToken?.cancel();
@@ -916,9 +1075,12 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   }
 
   void _rebuild() {
+    // Upstream computes the diff from the inner editors' models
+    // (`_editors.modifiedModel` / `originalModel`); the widget-owned controllers
+    // and host-provided controllers are both read through their documents.
     _model = DiffModel.compute(
-      originalLines: _toLines(widget.originalText),
-      modifiedLines: _toLines(widget.modifiedText),
+      originalLines: _toLines(_originalText),
+      modifiedLines: _toLines(_modifiedText),
       ignoreTrimWhitespace: widget.ignoreTrimWhitespace,
       maxComputationTimeMs: widget.maxComputationTimeMs,
       diffAlgorithm: widget.diffAlgorithm,
@@ -955,19 +1117,18 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   }
 
   void _applyRender() {
-    _originalDocument?.dispose();
-    _modifiedDocument?.dispose();
     _unifiedDocument?.dispose();
-    _originalDocument = null;
-    _modifiedDocument = null;
     _unifiedDocument = null;
 
-    // Both layouts are built up front: the width-based inline switch below
-    // happens inside `LayoutBuilder`, where the effective mode is only known
-    // from the constraints. Rebuilding the documents on every width change
-    // would be both slower and able to drop fold state.
-    final DiffRender side = _model.render(
+    // The side-by-side layout is an **editor-space projection**: alignment
+    // spacer view zones, hidden unchanged regions and band placeholder zones
+    // (upstream `diffEditorViewZones.ts` / `hideUnchangedRegionsFeature.ts`).
+    // Both layouts are built up front because the width-based inline switch
+    // happens inside `LayoutBuilder`.
+    final projections = buildDiffEditorSideProjections(
+      model: _model,
       theme: _diffTheme,
+      lineHeight: _metrics.lineHeight,
       hideUnchangedRegions: widget.hideUnchangedRegions,
       showEmptyDecorations: widget.showEmptyDecorations,
       contextLineCount: widget.contextLineCount,
@@ -977,9 +1138,18 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       persistentCollapseControl: widget.persistentCollapseControl,
       compactMode: widget.compactMode,
     );
-    _sideRender = side;
-    _originalDocument = Document.create(side.originalText.join('\n'));
-    _modifiedDocument = Document.create(side.modifiedText.join('\n'));
+    _originalProjection = projections.original;
+    _modifiedProjection = projections.modified;
+    _sideRows = _model.render(
+      theme: _diffTheme,
+      hideUnchangedRegions: widget.hideUnchangedRegions,
+      contextLineCount: widget.contextLineCount,
+      minimumLineCount: widget.minimumLineCount,
+      expanded: _expanded,
+      revealed: _revealed,
+      persistentCollapseControl: widget.persistentCollapseControl,
+      compactMode: widget.compactMode,
+    );
 
     final UnifiedDiffRender unified = _model.renderUnified(
       theme: _diffTheme,
@@ -1072,6 +1242,17 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   }
 
   String _normalizedModifiedText() => _toLines(widget.modifiedText).join('\n');
+
+  String _normalizedOriginalText() => _toLines(widget.originalText).join('\n');
+
+  /// Current text of one pane: the inner editor's document when the widget owns
+  /// the controller (upstream reads `_editors.originalModel` /
+  /// `_editors.modifiedModel`).
+  String get _originalText =>
+      _originalController?.value ?? _normalizedOriginalText();
+
+  String get _modifiedText =>
+      _modifiedController?.value ?? _normalizedModifiedText();
 
   /// Loads breadcrumbs for the modified document.
   ///
@@ -1201,12 +1382,20 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   // Read-only navigation + accessible diff viewer
   // ---------------------------------------------------------------------------
 
-  List<DiffRow> get _currentRows => _lastSideBySide
-      ? (_sideRender?.rows ?? const <DiffRow>[])
-      : (_unifiedRender?.rows ?? const <DiffRow>[]);
+  /// Display rows of the inline/unified layout.
+  ///
+  /// The side-by-side panes are real editors over the model documents, so they
+  /// have no display-row list; their collapses come from the model-space
+  /// projections ([_originalProjection] / [_modifiedProjection]).
+  List<DiffRow> get _currentRows =>
+      _unifiedRender?.rows ?? const <DiffRow>[];
 
   List<DiffCollapsedBand> get _currentBands => _lastSideBySide
-      ? (_sideRender?.collapsedBands ?? const <DiffCollapsedBand>[])
+      ? <DiffCollapsedBand>[
+          for (final DiffBandZone zone
+              in _originalProjection?.bands ?? const <DiffBandZone>[])
+            zone.band,
+        ]
       : (_unifiedRender?.collapsedBands ?? const <DiffCollapsedBand>[]);
 
   int _groupForChange(List<DiffAccessibleGroup> groups, int changeIndex) {
@@ -1301,6 +1490,41 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   /// unchanged lines reveal the modified line. The reveal is centred like
   /// upstream `revealRangeInCenter`.
   void _revealViewerElement(DiffAccessibleElement element) {
+    // The side-by-side panes reveal model lines directly (upstream
+    // `revealRangeInCenter` on the target position); the inline layout still
+    // maps through its display rows.
+    if (_lastSideBySide) {
+      final int? targetLine = element.kind == DiffAccessibleElementKind.deleted
+          ? element.originalLineNumber
+          : element.modifiedLineNumber;
+      final bool onOriginal = element.kind == DiffAccessibleElementKind.deleted;
+      final int? changeIndex = element.changeIndex;
+      final int newChangeIndex =
+          changeIndex ??
+          (_accessibleGroups.isEmpty
+              ? _changeIndex
+              : _accessibleGroups[_viewerGroupIndex.clamp(
+                      0,
+                      _accessibleGroups.length - 1,
+                    )]
+                    .changeIndexes
+                    .first);
+      setState(() {
+        if (!widget.onlyShowAccessibleDiffViewer) _viewerVisible = false;
+        if (_model.changes.isNotEmpty) {
+          _changeIndex = newChangeIndex.clamp(0, _model.changes.length - 1);
+        }
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _focusNode.requestFocus();
+      });
+      if (targetLine == null || targetLine <= 0) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _scrollToModelLine(targetLine, originalSide: onOriginal);
+      });
+      return;
+    }
     final List<DiffRow> rows = _currentRows;
     int targetRow = -1;
     if (element.kind == DiffAccessibleElementKind.deleted) {
@@ -1355,6 +1579,42 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     _scroll.setScrollPosition(top: math.max(0, target));
   }
 
+  /// Scrolls so [modelLine] of one pane is centred, like upstream
+  /// `revealRangeInCenter` on an inner editor.
+  ///
+  /// The row offset is derived from the pane's projection: hidden unchanged
+  /// regions remove rows and spacer/band zones insert whitespace, so a plain
+  /// `(line - 1) * lineHeight` would point past the target once anything is
+  /// collapsed or aligned.
+  void _scrollToModelLine(
+    int modelLine, {
+    required bool originalSide,
+  }) {
+    final DiffEditorProjection? projection = originalSide
+        ? _originalProjection
+        : _modifiedProjection;
+    if (projection == null) return;
+    int visibleRows = modelLine - 1;
+    for (final LineRange hidden in projection.hiddenRanges) {
+      final int covered = math.max(
+        0,
+        math.min(hidden.endLineNumberExclusive, modelLine) -
+            hidden.startLineNumber,
+      );
+      visibleRows -= covered;
+    }
+    double top = visibleRows * _metrics.lineHeight;
+    for (final DiffSpacerZone spacer in projection.spacers) {
+      if (spacer.afterModelLine < modelLine) top += spacer.heightPx;
+    }
+    for (final DiffBandZone band in projection.bands) {
+      if (band.afterModelLine < modelLine) top += band.heightPx;
+    }
+    final double target =
+        top - (_scroll.viewportHeight - _metrics.lineHeight) / 2;
+    _scroll.setScrollPosition(top: math.max(0, target));
+  }
+
   /// `workbench.action.compareEditor.nextChange` / `previousChange`
   /// (Alt+F5 / Alt+Shift+F5): cycles over [_model.changes] and scrolls the
   /// target change to the centre of the viewport (upstream `goToDiff`).
@@ -1379,6 +1639,20 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   void _revealChange(int index) {
     if (index < 0 || index >= _model.changes.length) return;
     final DetailedLineRangeMapping change = _model.changes[index];
+    if (_lastSideBySide) {
+      // Upstream `_goTo(diff)`: reveal the change's start in the modified
+      // editor, or the removed lines in the original editor for a pure
+      // deletion. Change lines are never inside a collapsed run.
+      final bool originalSide = change.modified.isEmpty;
+      final int targetLine = originalSide
+          ? change.original.startLineNumber
+          : change.modified.startLineNumber;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _scrollToModelLine(targetLine, originalSide: originalSide);
+      });
+      return;
+    }
     final List<DiffRow> rows = _currentRows;
     int targetRow = -1;
     for (int i = 0; i < rows.length; i++) {
@@ -1417,7 +1691,16 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     });
   }
 
-  KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
+  KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) =>
+      _handleDiffKey(event);
+
+  /// The diff editor's own key bindings (`commands.ts`: F7 / Shift+F7 open and
+  /// step the accessible diff viewer; `compareEditor.nextChange` /
+  /// `previousChange` step changes).
+  ///
+  /// Handed to the inner editors as `onPreviewKeyEvent` so they cannot swallow
+  /// these keys through their standalone editor keymap.
+  KeyEventResult _handleDiffKey(KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final HardwareKeyboard keyboard = HardwareKeyboard.instance;
     final bool shift = keyboard.isShiftPressed;
@@ -1624,10 +1907,16 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     double gutterWidth,
     double rulerWidth,
   ) {
-    final DiffRender? render = _sideRender;
-    final Document? original = _originalDocument;
-    final Document? modified = _modifiedDocument;
-    if (render == null || original == null || modified == null) {
+    final DiffRender? rows = _sideRows;
+    final DiffEditorProjection? originalProjection = _originalProjection;
+    final DiffEditorProjection? modifiedProjection = _modifiedProjection;
+    final MonacoEditorController? originalController = _originalController;
+    final MonacoEditorController? modifiedController = _modifiedController;
+    if (rows == null ||
+        originalProjection == null ||
+        modifiedProjection == null ||
+        originalController == null ||
+        modifiedController == null) {
       return const SizedBox.shrink();
     }
     return LayoutBuilder(
@@ -1641,92 +1930,60 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
           0,
           contentWidth - sashLeft - _sashWidth,
         );
+        // 1:1: `DiffEditorWidget` = two inner `CodeEditorWidget`s side by side;
+        // alignment is provided by the panes' view zones, not by synthetic
+        // display rows.
+        Widget pane({required bool isOriginal}) => DiffEditorPane(
+          controller: isOriginal ? originalController : modifiedController,
+          document:
+              (isOriginal ? originalController : modifiedController).model,
+          metrics: _metrics,
+          textStyle: _textStyle,
+          colors: widget.theme.colors,
+          scroll: _scroll,
+          gutterWidth: gutterWidth,
+          projection: isOriginal ? originalProjection : modifiedProjection,
+          isOriginal: isOriginal,
+          sideLabel: isOriginal ? 'original' : 'modified',
+          theme: diffTheme,
+          showLineNumbers: widget.showLineNumbers,
+          showIndentGuides: widget.showIndentGuides,
+          showScrollbars: widget.showScrollbars,
+          renderIndicators: widget.renderIndicators,
+          persistentCollapseControl: widget.persistentCollapseControl,
+          onExpand: _expand,
+          onCollapse: _collapseRun,
+          onRevealAbove: (DiffCollapsedBand band) =>
+              _revealMore(band, above: true),
+          onRevealBelow: (DiffCollapsedBand band) =>
+              _revealMore(band, above: false),
+          onRevealByLines: _revealByLines,
+          breadcrumbsSource: _breadcrumbs,
+          onBreadcrumbTap:
+              (DiffCollapsedBand band, DiffBreadcrumbItem item) =>
+                  _revealBreadcrumb(band, item),
+          highlighter:
+              isOriginal ? widget.originalHighlighter : widget.modifiedHighlighter,
+          onPreviewKeyEvent: _handleDiffKey,
+        );
         return Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            SizedBox(
-              width: sashLeft,
-              child: DiffPane(
-                document: original,
-            metrics: _metrics,
-            textStyle: _textStyle,
-            colors: widget.theme.colors,
-            scroll: _scroll,
-            gutterWidth: gutterWidth,
-            decorations: render.originalDecorations,
-            lineNumbers: render.originalLineNumbers,
-            rows: render.rows,
-            collapsedBands: render.collapsedBands,
-            onExpand: _expand,
-            onCollapse: _collapseRun,
-            onRevealAbove: (DiffCollapsedBand band) =>
-                _revealMore(band, above: true),
-            onRevealBelow: (DiffCollapsedBand band) =>
-                _revealMore(band, above: false),
-            onRevealByLines: _revealByLines,
-            breadcrumbsSource: _breadcrumbs,
-            onBreadcrumbTap: (
-              DiffCollapsedBand band,
-              DiffBreadcrumbItem item,
-            ) => _revealBreadcrumb(band, item),
-            isOriginal: true,
-            theme: diffTheme,
-            showLineNumbers: widget.showLineNumbers,
-            showIndentGuides: widget.showIndentGuides,
-            showScrollbars: widget.showScrollbars,
-            renderIndicators: widget.renderIndicators,
-            persistentCollapseControl: widget.persistentCollapseControl,
-            highlighter: widget.originalHighlighter,
-          ),
-        ),
+            SizedBox(width: sashLeft, child: pane(isOriginal: true)),
             _buildSash(diffTheme, contentWidth, sashLeft),
-            SizedBox(
-              width: modifiedWidth,
-              child: DiffPane(
-                document: modified,
-            metrics: _metrics,
-            textStyle: _textStyle,
-            colors: widget.theme.colors,
-            scroll: _scroll,
-            gutterWidth: gutterWidth,
-            decorations: render.modifiedDecorations,
-            lineNumbers: render.modifiedLineNumbers,
-            rows: render.rows,
-            collapsedBands: render.collapsedBands,
-            onExpand: _expand,
-            onCollapse: _collapseRun,
-            onRevealAbove: (DiffCollapsedBand band) =>
-                _revealMore(band, above: true),
-            onRevealBelow: (DiffCollapsedBand band) =>
-                _revealMore(band, above: false),
-            onRevealByLines: _revealByLines,
-            breadcrumbsSource: _breadcrumbs,
-            onBreadcrumbTap: (
-              DiffCollapsedBand band,
-              DiffBreadcrumbItem item,
-            ) => _revealBreadcrumb(band, item),
-            isOriginal: false,
-            theme: diffTheme,
-            showLineNumbers: widget.showLineNumbers,
-            showIndentGuides: widget.showIndentGuides,
-            showScrollbars: widget.showScrollbars,
-            renderIndicators: widget.renderIndicators,
-            persistentCollapseControl: widget.persistentCollapseControl,
-            highlighter: widget.modifiedHighlighter,
-          ),
-        ),
-        if (rulerWidth > 0)
-          SizedBox(
-            width: rulerWidth,
-            child: DiffOverviewRuler(
-              rows: render.rows,
-              metrics: _metrics,
-              scroll: _scroll,
-              theme: diffTheme,
-              background: widget.theme.colors.background,
-              foreground: widget.theme.colors.foreground,
-            ),
-          ),
+            SizedBox(width: modifiedWidth, child: pane(isOriginal: false)),
+            if (rulerWidth > 0)
+              SizedBox(
+                width: rulerWidth,
+                child: DiffOverviewRuler(
+                  rows: rows.rows,
+                  metrics: _metrics,
+                  scroll: _scroll,
+                  theme: diffTheme,
+                  background: widget.theme.colors.background,
+                  foreground: widget.theme.colors.foreground,
+                ),
+              ),
           ],
         );
       },

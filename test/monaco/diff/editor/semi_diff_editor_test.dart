@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
+import 'package:semi_design_flutter/src/monaco/diff/editor/diff_editor_pane.dart';
+import 'package:semi_design_flutter/src/monaco/diff/editor/diff_editor_view_zones.dart';
 
 Widget _host(Widget child, {double height = 400}) => Directionality(
   textDirection: TextDirection.ltr,
@@ -14,6 +16,33 @@ Widget _host(Widget child, {double height = 400}) => Directionality(
 );
 
 String _text(List<String> lines) => lines.join('\n');
+
+/// Rows a pane projects: the visible model lines (`ViewModel.viewLineCount`,
+///
+/// after `ViewModel.setHiddenAreas`) plus one placeholder row per actually
+/// collapsed region (`PlaceholderViewZone` upstream). This is the upstream
+/// equivalent of the old display-document `getLineCount()`.
+int _projectedRows(WidgetTester tester, int pane) {
+  final MonacoEditorView view = tester
+      .widgetList<MonacoEditorView>(find.byType(MonacoEditorView))
+      .elementAt(pane);
+  final DiffEditorPane widget = tester
+      .widgetList<DiffEditorPane>(find.byType(DiffEditorPane))
+      .elementAt(pane);
+  final int bands = widget.projection.bands
+      .where((DiffBandZone zone) => zone.band.hiddenLineCount > 0)
+      .length;
+  return (view.viewModel?.viewLineCount ?? view.document.getLineCount()) +
+      bands;
+}
+
+/// Content of one *view* row of a pane's inner editor.
+String _viewContent(WidgetTester tester, int pane, int viewRow) {
+  final MonacoEditorView view = tester
+      .widgetList<MonacoEditorView>(find.byType(MonacoEditorView))
+      .elementAt(pane);
+  return view.viewModel!.getLine(viewRow).content;
+}
 
 void main() {
   setUp(() {
@@ -61,8 +90,10 @@ void main() {
     await tester.pump();
 
     expect(tester.takeException(), isNull);
-    final List<DiffPane> panes = tester
-        .widgetList<DiffPane>(find.byType(DiffPane))
+    // 1:1: `DiffEditorWidget` renders two inner editors (`DiffEditorPane`);
+    // the display-document `DiffPane` is only the inline layout's renderer.
+    final List<DiffEditorPane> panes = tester
+        .widgetList<DiffEditorPane>(find.byType(DiffEditorPane))
         .toList();
     expect(panes, hasLength(2));
 
@@ -73,9 +104,9 @@ void main() {
     expect(identical(views[0].scrollState, scroll), isTrue);
     expect(identical(views[1].scrollState, scroll), isTrue);
     expect(
-      views[0].document.getLineCount(),
-      views[1].document.getLineCount(),
-      reason: 'both panes render the same number of display rows',
+      views[0].viewModel!.viewLineCount,
+      views[1].viewModel!.viewLineCount,
+      reason: 'both inner editors project the same number of rows',
     );
 
     scroll.scrollBy(dy: 80);
@@ -97,11 +128,18 @@ void main() {
     final List<MonacoEditorView> views = tester
         .widgetList<MonacoEditorView>(find.byType(MonacoEditorView))
         .toList();
-    expect(views[0].document.getLineCount(), 3);
+    // The inner editors render the real model documents: 2 original lines and
+    // 3 modified lines, no synthetic empty spacer line.
+    expect(views[0].document.getLineCount(), 2);
     expect(views[1].document.getLineCount(), 3);
-    // The original's middle display row is the empty alignment spacer.
-    expect(views[0].document.getLineContent(2), '');
     expect(views[1].document.getLineContent(2), 'b');
+    // Alignment comes from the original pane's alignment view zone (upstream
+    // `createFakeLinesDiv`): one row of missing height anchored after line 1.
+    final List<ViewZoneSpec> zones = views[0].viewZoneController!.zones;
+    expect(zones, hasLength(1));
+    expect(zones.single.kind, ViewZoneKind.diffSpacer);
+    expect(zones.single.afterModelLine, 1);
+    expect(zones.single.heightInPx, views[0].metrics.lineHeight);
     expect(tester.takeException(), isNull);
   });
 
@@ -233,6 +271,67 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'text props and readOnly/originalEditable reach the inner editors',
+    (WidgetTester tester) async {
+      // 1:1: `DiffEditorEditors._adjustOptionsForLeftHandSide` /
+      // `_adjustOptionsForRightHandSide`: the inner editors' readOnly is
+      // `!originalEditable` (original) and the editor `readOnly` (modified).
+      // The text-based widget keeps the read-only viewer defaults.
+      await tester.pumpWidget(
+        _host(
+          const SemiDiffEditor(originalText: 'a\nc', modifiedText: 'a\nb\nc'),
+        ),
+      );
+      await tester.pump();
+      List<DiffEditorPane> panes = tester
+          .widgetList<DiffEditorPane>(find.byType(DiffEditorPane))
+          .toList();
+      expect(panes, hasLength(2));
+      expect(panes[0].controller.readOnly, isTrue);
+      expect(panes[1].controller.readOnly, isTrue);
+      final List<MonacoEditorView> views = tester
+          .widgetList<MonacoEditorView>(find.byType(MonacoEditorView))
+          .toList();
+      expect(views[0].document.getLineCount(), 2);
+      expect(views[1].document.getLineCount(), 3);
+
+      // A props text update reaches the inner editors' documents.
+      await tester.pumpWidget(
+        _host(
+          const SemiDiffEditor(
+            originalText: 'a\nX\nY',
+            modifiedText: 'a\nX\nY\nZ',
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(views[0].document.getLineCount(), 3);
+      expect(views[0].document.getLineContent(3), 'Y');
+      expect(views[1].document.getLineCount(), 4);
+      expect(views[1].document.getLineContent(4), 'Z');
+
+      // `originalEditable: true` + `readOnly: false` make both panes writable.
+      await tester.pumpWidget(
+        _host(
+          const SemiDiffEditor(
+            originalText: 'a\nc',
+            modifiedText: 'a\nb\nc',
+            originalEditable: true,
+            readOnly: false,
+          ),
+        ),
+      );
+      await tester.pump();
+      panes = tester
+          .widgetList<DiffEditorPane>(find.byType(DiffEditorPane))
+          .toList();
+      expect(panes[0].controller.readOnly, isFalse);
+      expect(panes[1].controller.readOnly, isFalse);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('draws the overview ruler', (WidgetTester tester) async {
     await tester.pumpWidget(
       _host(
@@ -259,7 +358,7 @@ void main() {
     final List<MouseRegion> outer = tester
         .widgetList<MouseRegion>(
           find.ancestor(
-            of: find.byType(DiffPane).first,
+            of: find.byType(DiffEditorPane).first,
             matching: find.byType(MouseRegion),
           ),
         )
@@ -427,13 +526,10 @@ void main() {
       );
       await tester.pump();
 
-      List<MonacoEditorView> views() => tester
-          .widgetList<MonacoEditorView>(find.byType(MonacoEditorView))
-          .toList();
       // 1 change + 3 context + band + 3 context + 1 change.
       expect(find.text('34 hidden lines'), findsNWidgets(2));
-      expect(views()[0].document.getLineCount(), 9);
-      expect(views()[1].document.getLineCount(), 9);
+      expect(_projectedRows(tester, 0), 9);
+      expect(_projectedRows(tester, 1), 9);
 
       // Clicking the top strip reveals 20 lines (default revealLineCount) above
       // the band; the remaining 14 stay hidden and the context below is intact.
@@ -443,20 +539,22 @@ void main() {
       await tester.pump();
       expect(find.text('34 hidden lines'), findsNothing);
       expect(find.text('14 hidden lines'), findsNWidgets(2));
-      expect(views()[0].document.getLineCount(), 29);
-      expect(views()[1].document.getLineCount(), 29);
+      expect(_projectedRows(tester, 0), 29);
+      expect(_projectedRows(tester, 1), 29);
       expect(
-        views()[0].document.getLineContent(2),
+        _viewContent(tester, 0, 2),
         'u1',
         reason: 'top context before the hidden run is kept',
       );
-      expect(views()[0].document.getLineContent(8), 'u7');
+      expect(_viewContent(tester, 0, 8), 'u7');
+      // View row 25 is the first context row after the band; the old renderer's
+      // display row 26 included the band row itself.
       expect(
-        views()[0].document.getLineContent(26),
+        _viewContent(tester, 0, 25),
         'u38',
         reason: 'bottom context after the band is kept',
       );
-      expect(views()[1].document.getLineContent(8), 'u7');
+      expect(_viewContent(tester, 1, 8), 'u7');
       final Rect originalBand = tester.getRect(
         find.byKey(const ValueKey<String>('diff-unchanged-band-original')),
       );
@@ -472,8 +570,8 @@ void main() {
       );
       await tester.pump();
       expect(find.textContaining('hidden lines'), findsNothing);
-      expect(views()[0].document.getLineCount(), 42);
-      expect(views()[1].document.getLineCount(), 42);
+      expect(_projectedRows(tester, 0), 42);
+      expect(_projectedRows(tester, 1), 42);
       // `_runWithLowerScrollAnchor`: revealing below keeps content below the
       // region steady by scrolling down by the number of inserted rows.
       expect(scroll.scrollTop, greaterThan(0));
@@ -500,38 +598,35 @@ void main() {
       );
       await tester.pump();
 
-      List<MonacoEditorView> views() => tester
-          .widgetList<MonacoEditorView>(find.byType(MonacoEditorView))
-          .toList();
 
       await tester.tap(
         find.byKey(const ValueKey<String>('diff-reveal-above-original-1')),
       );
       await tester.pump();
       expect(find.text('29 hidden lines'), findsNWidgets(2));
-      expect(views()[0].document.getLineCount(), 14);
+      expect(_projectedRows(tester, 0), 14);
 
       await tester.tap(
         find.byKey(const ValueKey<String>('diff-reveal-above-original-1')),
       );
       await tester.pump();
       expect(find.text('24 hidden lines'), findsNWidgets(2));
-      expect(views()[0].document.getLineCount(), 19);
+      expect(_projectedRows(tester, 0), 19);
 
       await tester.tap(
         find.byKey(const ValueKey<String>('diff-reveal-below-original-1')),
       );
       await tester.pump();
       expect(find.text('19 hidden lines'), findsNWidgets(2));
-      expect(views()[0].document.getLineCount(), 24);
+      expect(_projectedRows(tester, 0), 24);
 
       // The centre of the band keeps the existing unfold-everything behavior.
       await tester.tap(find.text('19 hidden lines').first);
       await tester.pump(const Duration(milliseconds: 350));
       await tester.pump();
       expect(find.textContaining('hidden lines'), findsNothing);
-      expect(views()[0].document.getLineCount(), 42);
-      expect(views()[1].document.getLineCount(), 42);
+      expect(_projectedRows(tester, 0), 42);
+      expect(_projectedRows(tester, 1), 42);
       expect(tester.takeException(), isNull);
     },
   );

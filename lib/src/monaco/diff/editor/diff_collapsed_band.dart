@@ -284,25 +284,29 @@ class _DiffCollapsedBandWidgetState extends State<DiffCollapsedBandWidget> {
       );
     }
 
-    return Container(
-      key: ValueKey<String>('diff-unchanged-band-${widget.side}'),
-      // 1:1: `.diff-hidden-lines .center` background + the two inset shadows.
-      decoration: BoxDecoration(
-        color: widget.theme.unchangedRegionBackground,
-        border: Border.symmetric(
-          horizontal: BorderSide(color: widget.theme.border),
-        ),
-      ),
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          // Single tap unfolds (or collapses the persistent control). The
-          // label separately binds double click (upstream
-          // `diff.hiddenLines.expandAll`: "Double click to unfold"); keeping
-          // it on the label means the top/bottom strips and breadcrumbs stay
-          // immediate (no double-tap arena hold on them).
-          onTap: activate,
+    // Structural note: `/cursor over the band` is asserted through the band
+    // container's ancestor `MouseRegion`, so the pointing-hand region wraps the
+    // keyed container (the previous in-pane overlay had the same nesting).
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        // Single tap unfolds (or collapses the persistent control). The label
+        // separately binds double click (upstream `diff.hiddenLines.expandAll`:
+        // "Double click to unfold"); keeping it on the label means the
+        // top/bottom strips and breadcrumbs stay immediate (no double-tap arena
+        // hold on them).
+        onTap: activate,
+        child: Container(
+          key: ValueKey<String>('diff-unchanged-band-${widget.side}'),
+          // 1:1: `.diff-hidden-lines .center` background + the two inset
+          // shadows.
+          decoration: BoxDecoration(
+            color: widget.theme.unchangedRegionBackground,
+            border: Border.symmetric(
+              horizontal: BorderSide(color: widget.theme.border),
+            ),
+          ),
           child: Stack(
             children: <Widget>[
               // `style.css` `.monaco-editor .diff-hidden-lines .center`:

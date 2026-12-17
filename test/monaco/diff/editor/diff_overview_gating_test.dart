@@ -29,6 +29,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
+import 'package:semi_design_flutter/src/monaco/diff/editor/diff_editor_pane.dart';
 
 Widget _host(Widget child) => Directionality(
   textDirection: TextDirection.ltr,
@@ -112,8 +113,10 @@ void main() {
       await tester.pumpWidget(_host(editor(renderOverviewRuler: false)));
       await tester.pump();
       expect(find.byType(DiffOverviewRuler), findsNothing);
-      // The panes take the 30 px the ruler would have reserved.
-      final Size original = tester.getSize(find.byType(DiffPane).at(0));
+      // The panes take the 30 px the ruler would have reserved. The
+      // side-by-side layout renders the two inner editors (`DiffEditorPane`);
+      // the inline layout still uses the display-document `DiffPane`.
+      final Size original = tester.getSize(find.byType(DiffEditorPane).at(0));
       expect(original.width, greaterThan(400));
       expect(tester.takeException(), isNull);
     });

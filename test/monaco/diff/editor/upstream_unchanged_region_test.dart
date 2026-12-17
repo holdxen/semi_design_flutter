@@ -193,15 +193,41 @@ void main() {
       final List<MonacoEditorView> views = tester
           .widgetList<MonacoEditorView>(find.byType(MonacoEditorView))
           .toList();
-      expect(views[0].document.getLineCount(), 18);
-      expect(views[1].document.getLineCount(), 18);
-      // Rows 46..48 (lines 47..49) sit between the first band and the change.
-      expect(views[0].document.getLineContent(2), 'line 47');
-      expect(views[0].document.getLineContent(4), 'line 49');
-      expect(views[0].document.getLineContent(5), 'original 50');
-      expect(views[0].document.getLineContent(15), 'line 60');
-      expect(views[0].document.getLineContent(17), 'line 62');
-      expect(views[1].document.getLineContent(5), 'modified 50');
+      // The panes are real inner editors over the 100-line model documents; the
+      // 18 "rows" of the previous display-document renderer were the 16 visible
+      // model lines plus the two band placeholder rows.
+      expect(views[0].document.getLineCount(), 100);
+      expect(views[1].document.getLineCount(), 100);
+      expect(views[0].viewModel!.viewLineCount, 16);
+      expect(views[1].viewModel!.viewLineCount, 16);
+      // The visible sequence: 3 context lines, the 10 changed lines and the 3
+      // context lines before the second hidden run.
+      String contentAt(MonacoEditorView view, int viewRow) =>
+          view.viewModel!.getLine(viewRow).content;
+      expect(
+        <String>[
+          for (int row = 1; row <= 16; row++) contentAt(views[0], row),
+        ],
+        <String>[
+          'line 47',
+          'line 48',
+          'line 49',
+          'original 50',
+          'original 51',
+          'original 52',
+          'original 53',
+          'original 54',
+          'original 55',
+          'original 56',
+          'original 57',
+          'original 58',
+          'original 59',
+          'line 60',
+          'line 61',
+          'line 62',
+        ],
+      );
+      expect(contentAt(views[1], 4), 'modified 50');
       expect(tester.takeException(), isNull);
     },
   );

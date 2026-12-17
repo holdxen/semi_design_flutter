@@ -2,7 +2,39 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/monaco_editor.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
+import 'package:semi_design_flutter/src/monaco/diff/editor/diff_editor_pane.dart';
+import 'package:semi_design_flutter/src/monaco/diff/editor/diff_editor_view_zones.dart';
 import 'package:semi_design_flutter/src/monaco/codicon/codicon.dart';
+
+/// Rows one pane projects: visible model lines (`ViewModel.viewLineCount`, after
+/// `ViewModel.setHiddenAreas`) plus the collapsed-band placeholder rows and the
+/// alignment spacer rows (`PlaceholderViewZone` / `createFakeLinesDiv` upstream).
+int _projectedRows(WidgetTester tester, int pane) {
+  final MonacoEditorView view = tester
+      .widgetList<MonacoEditorView>(find.byType(MonacoEditorView))
+      .elementAt(pane);
+  final DiffEditorPane widget = tester
+      .widgetList<DiffEditorPane>(find.byType(DiffEditorPane))
+      .elementAt(pane);
+  final int bandRows = widget.projection.bands
+      .where((DiffBandZone zone) => zone.band.hiddenLineCount > 0)
+      .length;
+  final int spacerRows = widget.projection.spacers
+      .map((DiffSpacerZone zone) => (zone.heightPx / view.metrics.lineHeight).round())
+      .fold<int>(0, (int sum, int rows) => sum + rows);
+  return (view.viewModel?.viewLineCount ?? view.document.getLineCount()) +
+      bandRows +
+      spacerRows;
+}
+
+/// Content of one *view* row of a pane's inner editor (model line projected by
+/// `ViewModel`, hidden areas excluded).
+String _viewContent(WidgetTester tester, int pane, int viewRow) {
+  final MonacoEditorView view = tester
+      .widgetList<MonacoEditorView>(find.byType(MonacoEditorView))
+      .elementAt(pane);
+  return view.viewModel!.getLine(viewRow).content;
+}
 
 Widget _host(Widget child, {double height = 400}) => Directionality(
   textDirection: TextDirection.ltr,
@@ -212,12 +244,17 @@ void main() {
     final List<MonacoEditorView> views = tester
         .widgetList<MonacoEditorView>(find.byType(MonacoEditorView))
         .toList();
-    // 30 rows: 4 context rows, the band, then 25 rows (line 6..30).
+    // The panes keep rendering the 30-line model documents; the projection is
+    // 4 context rows, the band placeholder and rows 5..29 (line 6..30).
     expect(views[0].document.getLineCount(), 30);
     expect(views[1].document.getLineCount(), 30);
-    expect(views[1].document.getLineContent(5), '');
-    expect(views[1].document.getLineContent(6), 'same 6');
-    expect(views[0].document.getLineContent(6), 'same 6');
+    expect(_projectedRows(tester, 0), 30);
+    expect(_projectedRows(tester, 1), 30);
+    // Line 5 stays hidden (`ViewModel.setHiddenAreas`), so the projection has
+    // no row for it (upstream hides the whole range, head line included).
+    expect(views[1].viewModel!.hiddenAreas, contains(5));
+    expect(_viewContent(tester, 1, 5), 'same 6');
+    expect(_viewContent(tester, 0, 5), 'same 6');
     expect(tester.takeException(), isNull);
   });
 
@@ -301,14 +338,12 @@ void main() {
       // rows 100..116 (17 rows) are revealed, rows 5..99 (95 rows) stay hidden.
       expect(find.text('112 hidden lines'), findsNothing);
       expect(find.text('95 hidden lines'), findsNWidgets(2));
-      final List<MonacoEditorView> views = tester
-          .widgetList<MonacoEditorView>(find.byType(MonacoEditorView))
-          .toList();
-      // 4 context rows + band + rows 99..119 => target line 100 is row 6.
-      expect(views[0].document.getLineCount(), 26);
-      expect(views[1].document.getLineCount(), 26);
-      expect(views[0].document.getLineContent(6), 'same 100');
-      expect(views[1].document.getLineContent(6), 'same 100');
+      // 4 context rows + the band placeholder + rows 99..119: target line 100
+      // is view row 5.
+      expect(_projectedRows(tester, 0), 26);
+      expect(_projectedRows(tester, 1), 26);
+      expect(_viewContent(tester, 0, 5), 'same 100');
+      expect(_viewContent(tester, 1, 5), 'same 100');
       // Upstream only changes the hidden areas here; the revealed line sits
       // right below the band, already inside the viewport, so the shared scroll
       // offset stays put.
@@ -367,11 +402,19 @@ void main() {
           .widgetList<MonacoEditorView>(find.byType(MonacoEditorView))
           .toList();
       // 6 rows before the band + band + rows 9..27.
-      expect(views[0].document.getLineCount(), 26);
-      expect(views[1].document.getLineCount(), 26);
-      // Display line 8 is u7 on both panes (original line 10, modified line 8).
-      expect(views[0].document.getLineContent(8), 'u7');
-      expect(views[1].document.getLineContent(8), 'u7');
+      expect(_projectedRows(tester, 0), 26);
+      expect(_projectedRows(tester, 1), 26);
+      // The two deleted lines pad the modified pane with a 2-line alignment
+      // spacer view zone (`createFakeLinesDiv` upstream), so u7 lands on the
+      // same physical row on both panes: original view row 7 (no spacers) and
+      // modified view row 5 plus the 2 spacer rows.
+      final List<ViewZoneSpec> spacers = views[1].viewZoneController!.zones
+          .where((ViewZoneSpec zone) => zone.kind == ViewZoneKind.diffSpacer)
+          .toList();
+      expect(spacers, hasLength(1));
+      expect(spacers.single.heightInPx, 2 * views[1].metrics.lineHeight);
+      expect(_viewContent(tester, 0, 7), 'u7');
+      expect(_viewContent(tester, 1, 5), 'u7');
       expect(tester.takeException(), isNull);
     },
   );

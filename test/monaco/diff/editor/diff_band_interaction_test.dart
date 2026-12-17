@@ -15,8 +15,9 @@
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:semi_design_flutter/monaco_editor.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
+import 'package:semi_design_flutter/src/monaco/diff/editor/diff_editor_pane.dart';
+import 'package:semi_design_flutter/src/monaco/diff/editor/diff_editor_view_zones.dart';
 
 Widget _diffHost(Widget child, {double width = 800, double height = 400}) =>
     Directionality(
@@ -50,11 +51,26 @@ int _hiddenCount(WidgetTester tester) {
   return int.parse(match!.group(1)!);
 }
 
-int _rowCount(WidgetTester tester, int pane) => tester
-    .widgetList<MonacoEditorView>(find.byType(MonacoEditorView))
-    .elementAt(pane)
-    .document
-    .getLineCount();
+/// Rows one pane projects.
+///
+/// 1:1 with upstream `DiffEditorWidget`: the inner editor projects the *visible*
+/// model lines (`ViewModel.viewLineCount`, after `setHiddenAreas`) plus one
+/// placeholder row per collapsed unchanged region that still hides lines
+/// (`PlaceholderViewZone`). The old display-document renderer counted the same
+/// thing as document line count; spacer lines were synthetic rows there.
+int _rowCount(WidgetTester tester, int pane) {
+  final MonacoEditorView view = tester
+      .widgetList<MonacoEditorView>(find.byType(MonacoEditorView))
+      .elementAt(pane);
+  final DiffEditorPane paneWidget = tester
+      .widgetList<DiffEditorPane>(find.byType(DiffEditorPane))
+      .elementAt(pane);
+  final int bandRows = paneWidget.projection.bands
+      .where((DiffBandZone zone) => zone.band.hiddenLineCount > 0)
+      .length;
+  return (view.viewModel?.viewLineCount ?? view.document.getLineCount()) +
+      bandRows;
+}
 
 /// 40 lines: line 1 and line 40 changed; the run hides `same4`..`same35`
 /// (32 hidden rows, fold `4-36`, key line 2).

@@ -8,6 +8,13 @@
 // (`features/hideUnchangedRegionsFeature.ts`) and the collapsed band is a
 // `PlaceholderViewZone` overlay.
 //
+// Migration status: `SemiDiffEditor` uses this pane for the **side-by-side**
+// layout. The inline layout still renders through `DiffPane`'s display-document
+// renderer: upstream's inline view is the modified editor with deleted-code
+// *view zones* (`diffEditorViewZones.ts` + `inlineDiffDeletedCodeMargin.ts`),
+// which is a separate migration step (it needs the deleted-code margin/content
+// rendering). Both layouts share the same `DiffModel` and collapse state.
+//
 // This pane is the port's counterpart of one of those inner editors:
 //
 //   * the text is the real document (`controller.model`) rendered by
@@ -82,6 +89,7 @@ class DiffEditorPane extends StatefulWidget {
     this.onBreadcrumbTap,
     this.highlighter,
     this.sideLabel,
+    this.onPreviewKeyEvent,
   });
 
   /// The inner editor's controller — the source of truth for selections, edits
@@ -133,6 +141,15 @@ class DiffEditorPane extends StatefulWidget {
 
   /// `original` / `modified`; keep only for widget keys.
   final String? sideLabel;
+
+  /// Diff-editor key bindings that must win over the inner editor's keymap.
+  ///
+  /// Upstream binds F7 / Shift+F7 / Alt+F5 in the *diff editor's* context scope,
+  /// so the inner editors never consume them. The port's `MonacoEditorView`
+  /// dispatches through the standalone editor keymap first (where F7 belongs to
+  /// `editor.action.wordHighlight.next`), so the diff widget hands its handler
+  /// to the view as `onPreviewKeyEvent`, which runs before that dispatch.
+  final KeyEventResult Function(KeyEvent event)? onPreviewKeyEvent;
 
   @override
   State<DiffEditorPane> createState() => _DiffEditorPaneState();
@@ -207,34 +224,88 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
             color: widget.theme.diagonalFill,
           ),
         ),
+      // The band reserves its placeholder space through the zone; the widget
+      // itself is drawn as a pane overlay above the editor (see [_buildBands]):
+      // the port's `EditorViewport` does not forward pointer events into zone
+      // content, so taps/cursor would never reach a zone-hosted band. Upstream
+      // hosts the overlay's DOM node inside the `IViewZone`; the resulting
+      // geometry is identical (same rect, same 24/40/12 px height).
       for (final DiffBandZone zone in projection.bands)
         ViewZoneSpec(
           id: 'band-${zone.band.expandId}',
           afterModelLine: zone.afterModelLine,
           heightInPx: zone.heightPx,
           showInHiddenAreas: true,
-          hitPolicy: ViewZoneHitPolicy.capture,
+          hitPolicy: ViewZoneHitPolicy.nearestLine,
           kind: ViewZoneKind.diffCollapsed,
-          builder: (BuildContext context) => DiffCollapsedBandWidget(
-            band: zone.band,
-            side: _side,
-            metrics: widget.metrics,
-            textStyle: widget.textStyle,
-            theme: widget.theme,
-            showLineNumbers: widget.showLineNumbers,
-            gutterWidth: widget.gutterWidth,
-            persistentCollapseControl: widget.persistentCollapseControl,
-            onExpand: widget.onExpand,
-            onCollapse: widget.onCollapse,
-            onRevealAbove: widget.onRevealAbove,
-            onRevealBelow: widget.onRevealBelow,
-            onRevealByLines: widget.onRevealByLines,
-            breadcrumbsSource: widget.breadcrumbsSource,
-            onBreadcrumbTap: widget.onBreadcrumbTap,
-          ),
         ),
     ]);
   }
+
+  /// The collapsed unchanged-region bands, positioned at the placeholder zones
+  /// the view layout reserved (`PlaceholderViewZone` in upstream).
+  ///
+  /// They live above the editor content so the label, breadcrumbs and the
+  /// top/bottom reveal strips are hit-testable (the old display-document pane
+  /// did the same with a `Positioned` overlay).
+  Widget _buildBands() {
+    final List<DiffBandZone> bands = widget.projection.bands;
+    if (bands.isEmpty) return const SizedBox.shrink();
+    final Map<String, DiffBandZone> byZoneId = <String, DiffBandZone>{
+      for (final DiffBandZone zone in bands)
+        'band-${zone.band.expandId}': zone,
+    };
+    return ListenableBuilder(
+      listenable: Listenable.merge(<Listenable>[_zoneController, widget.scroll]),
+      builder: (BuildContext context, Widget? child) {
+        return LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            final ViewLayout layout = ViewLayout.compute(
+              metrics: widget.metrics,
+              viewModel: _viewModel,
+              scrollTop: widget.scroll.scrollTop,
+              viewportHeight: constraints.maxHeight,
+              viewZoneController: _zoneController,
+            );
+            final double scrollTop = widget.scroll.scrollTop;
+            return Stack(
+              children: <Widget>[
+                for (final ResolvedViewZone zone in layout.resolvedZones)
+                  if (zone.kind == ViewZoneKind.diffCollapsed &&
+                      zone.isVisible &&
+                      byZoneId.containsKey(zone.spec.id))
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: zone.top - scrollTop,
+                      height: zone.height,
+                      child: _buildBand(byZoneId[zone.spec.id]!.band),
+                    ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildBand(DiffCollapsedBand band) => DiffCollapsedBandWidget(
+    band: band,
+    side: _side,
+    metrics: widget.metrics,
+    textStyle: widget.textStyle,
+    theme: widget.theme,
+    showLineNumbers: widget.showLineNumbers,
+    gutterWidth: widget.gutterWidth,
+    persistentCollapseControl: widget.persistentCollapseControl,
+    onExpand: widget.onExpand,
+    onCollapse: widget.onCollapse,
+    onRevealAbove: widget.onRevealAbove,
+    onRevealBelow: widget.onRevealBelow,
+    onRevealByLines: widget.onRevealByLines,
+    breadcrumbsSource: widget.breadcrumbsSource,
+    onBreadcrumbTap: widget.onBreadcrumbTap,
+  );
 
   void _handlePointerSignal(PointerSignalEvent event) {
     if (event is! PointerScrollEvent) return;
@@ -310,6 +381,7 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
                       showCaretWhenUnfocused: false,
                       mouseStyle: EditorMouseStyle.text,
                       highlighter: widget.highlighter,
+                      onPreviewKeyEvent: widget.onPreviewKeyEvent,
                       onCaretMoved: (_) => setState(() {}),
                       onSelectionChanged: (_) => setState(() {}),
                       onContentWidthChanged: (_) => setState(() {}),
@@ -317,6 +389,9 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
                   ),
                 ],
               ),
+            ),
+            Positioned.fill(
+              child: _buildBands(),
             ),
             if (widget.showScrollbars)
               Positioned.fill(

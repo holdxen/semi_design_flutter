@@ -11,6 +11,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
+import 'package:semi_design_flutter/src/monaco/diff/editor/diff_editor_pane.dart';
 
 Widget _host(Widget child, {double width = 800, double height = 400}) =>
     Directionality(
@@ -23,6 +24,10 @@ Widget _host(Widget child, {double width = 800, double height = 400}) =>
         ),
       ),
     );
+
+/// The side-by-side layout renders two real inner editors (`DiffEditorPane`); the
+/// inline/unified layout still uses the display-document `DiffPane`.
+Finder _sideBySidePanes() => find.byType(DiffEditorPane);
 
 const SemiDiffEditor _editor = SemiDiffEditor(
   originalText: 'a\nc',
@@ -72,7 +77,7 @@ void main() {
       // 901 is above the breakpoint -> side by side (two aligned panes).
       await tester.pumpWidget(_host(_editor, width: 901));
       await tester.pump();
-      expect(find.byType(DiffPane), findsNWidgets(2));
+      expect(_sideBySidePanes(), findsNWidgets(2));
       expect(
         find.byKey(const ValueKey<String>('diff-gutter-unified')),
         findsNothing,
@@ -93,7 +98,7 @@ void main() {
     // 600 > 500 -> side by side even though it is below the default 900.
     await tester.pumpWidget(_host(editor, width: 600));
     await tester.pump();
-    expect(find.byType(DiffPane), findsNWidgets(2));
+    expect(_sideBySidePanes(), findsNWidgets(2));
 
     // 500 <= 500 -> inline.
     await tester.pumpWidget(_host(editor, width: 500));
@@ -117,7 +122,7 @@ void main() {
     // Narrow (below the default 900 breakpoint) but the option is off.
     await tester.pumpWidget(_host(editor, width: 500));
     await tester.pump();
-    expect(find.byType(DiffPane), findsNWidgets(2));
+    expect(_sideBySidePanes(), findsNWidgets(2));
     expect(tester.takeException(), isNull);
   });
 
@@ -162,7 +167,7 @@ void main() {
       // Wide: two panes, one band per pane.
       await tester.pumpWidget(_host(editor, width: 1000));
       await tester.pump();
-      expect(find.byType(DiffPane), findsNWidgets(2));
+      expect(_sideBySidePanes(), findsNWidgets(2));
       expect(find.text('14 hidden lines'), findsNWidgets(2));
 
       // Narrow: the same diff flips to the inline layout; the unified band
@@ -179,7 +184,7 @@ void main() {
       // Wide again: back to two panes and two bands.
       await tester.pumpWidget(_host(editor, width: 1000));
       await tester.pump();
-      expect(find.byType(DiffPane), findsNWidgets(2));
+      expect(_sideBySidePanes(), findsNWidgets(2));
       expect(find.text('14 hidden lines'), findsNWidgets(2));
       expect(tester.takeException(), isNull);
     },

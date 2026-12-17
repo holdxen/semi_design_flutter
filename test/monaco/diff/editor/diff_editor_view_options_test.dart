@@ -19,8 +19,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/monaco_editor.dart';
-import 'package:semi_design_flutter/src/monaco/diff/editor/diff_pane.dart'
-    show DiffPane;
+import 'package:semi_design_flutter/src/monaco/diff/editor/diff_editor_pane.dart'
+    show DiffEditorPane;
 
 void main() {
   group('onlyShowAccessibleDiffViewer', () {
@@ -41,7 +41,7 @@ void main() {
       );
       await tester.pump();
       expect(find.byType(DiffAccessibleViewer), findsNothing);
-      expect(find.byType(DiffPane), findsNWidgets(2));
+      expect(find.byType(DiffEditorPane), findsNWidgets(2));
     });
 
     testWidgets('on: the viewer replaces the panes and cannot be closed', (
@@ -65,7 +65,7 @@ void main() {
       );
       await tester.pump();
       expect(find.byType(DiffAccessibleViewer), findsOneWidget);
-      expect(find.byType(DiffPane), findsNothing);
+      expect(find.byType(DiffEditorPane), findsNothing);
 
       // Escape / the viewer's close action must not close a forced viewer
       // (upstream `shouldClose: !onlyShowAccessibleDiffViewer`).
@@ -97,7 +97,7 @@ void main() {
       await tester.pumpWidget(editor(onlyShow: false));
       await tester.pump();
       expect(find.byType(DiffAccessibleViewer), findsNothing);
-      expect(find.byType(DiffPane), findsNWidgets(2));
+      expect(find.byType(DiffEditorPane), findsNWidgets(2));
     });
   });
 
@@ -126,8 +126,8 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(editor());
       await tester.pump();
-      final Size original = tester.getSize(find.byType(DiffPane).at(0));
-      final Size modified = tester.getSize(find.byType(DiffPane).at(1));
+      final Size original = tester.getSize(find.byType(DiffEditorPane).at(0));
+      final Size modified = tester.getSize(find.byType(DiffEditorPane).at(1));
       // Content width 1200 - 30 px overview ruler
       // (`OverviewRulerFeature.ENTIRE_DIFF_OVERVIEW_WIDTH` = 2 * 15) = 1170;
       // half is 585, and the 6 px sash sits between the panes.
@@ -142,10 +142,10 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(editor(ratio: 0.3));
       await tester.pump();
-      final Size original = tester.getSize(find.byType(DiffPane).at(0));
+      final Size original = tester.getSize(find.byType(DiffEditorPane).at(0));
       // `SashLayout._computeSashLeft`: 0.3 * 1170 = 351.
       expect(original.width, closeTo(351, 1));
-      final Size modified = tester.getSize(find.byType(DiffPane).at(1));
+      final Size modified = tester.getSize(find.byType(DiffEditorPane).at(1));
       expect(modified.width, greaterThan(original.width * 2));
     });
 
@@ -157,14 +157,14 @@ void main() {
       await tester.pumpWidget(editor());
       await tester.pump();
       final double before = tester
-          .getSize(find.byType(DiffPane).at(0))
+          .getSize(find.byType(DiffEditorPane).at(0))
           .width;
       await tester.drag(
         find.byKey(const ValueKey<String>('diff-sash')),
         const Offset(120, 0),
       );
       await tester.pump();
-      final double after = tester.getSize(find.byType(DiffPane).at(0)).width;
+      final double after = tester.getSize(find.byType(DiffEditorPane).at(0)).width;
       // The drag recognizer consumes the touch slop before reporting deltas.
       expect(after, greaterThan(before + 50));
       expect(after, lessThan(before + 130));
@@ -181,7 +181,7 @@ void main() {
       // Let the double-tap timeout elapse so no gesture timer stays pending.
       await tester.pump(const Duration(milliseconds: 350));
       expect(
-        tester.getSize(find.byType(DiffPane).at(0)).width,
+        tester.getSize(find.byType(DiffEditorPane).at(0)).width,
         closeTo(before, 1),
       );
     });
@@ -194,14 +194,14 @@ void main() {
       await tester.pumpWidget(editor(resizing: false));
       await tester.pump();
       final double before = tester
-          .getSize(find.byType(DiffPane).at(0))
+          .getSize(find.byType(DiffEditorPane).at(0))
           .width;
       await tester.drag(
         find.byKey(const ValueKey<String>('diff-sash')),
         const Offset(120, 0),
       );
       await tester.pump();
-      expect(tester.getSize(find.byType(DiffPane).at(0)).width, before);
+      expect(tester.getSize(find.byType(DiffEditorPane).at(0)).width, before);
     });
   });
 }
