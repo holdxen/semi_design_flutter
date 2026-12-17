@@ -11794,10 +11794,15 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       if (indent >= targetIndent) continue;
       ancestors.add(line);
       targetIndent = indent;
-      if (ancestors.length >= maxLineCount || targetIndent == 0) break;
+      if (targetIndent == 0) break;
     }
     ancestors.sort();
-    return ancestors;
+    // Upstream `findScrollWidgetState` walks candidates from the outermost
+    // scope inwards and stops at `maxNumberStickyLines`; keep the outer scopes,
+    // not the innermost ones nearest the viewport top.
+    return ancestors.length <= maxLineCount
+        ? ancestors
+        : ancestors.sublist(0, maxLineCount);
   }
 
   /// Folding-model fallback (`StickyModelFromCandidateSyntaxFoldingProvider`):

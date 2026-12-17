@@ -138,6 +138,9 @@ class SemiDiffEditor extends StatefulWidget {
     this.hideOriginalLineNumbers = false,
     this.renderIndicators = true,
     this.accessibilityVerbose = false,
+    this.onlyShowAccessibleDiffViewer = false,
+    this.enableSplitViewResizing = true,
+    this.splitViewDefaultRatio = 0.5,
     this.layoutController,
   });
 
@@ -248,6 +251,26 @@ class SemiDiffEditor extends StatefulWidget {
   /// Appends [diffAccessibilityNavigationTip] to the semantic label.
   final bool accessibilityVerbose;
 
+  /// 1:1: `diffEditor.onlyShowAccessibleDiffViewer` (default `false`).
+  ///
+  /// When on, the accessible diff viewer replaces the panes permanently and
+  /// cannot be closed, mirroring `diffEditorWidget.ts`:
+  /// `_accessibleDiffViewerVisible = onlyShowAccessibleDiffViewer ? true :
+  /// shouldBeVisible` and the viewer's `shouldClose: !onlyShow...`.
+  final bool onlyShowAccessibleDiffViewer;
+
+  /// 1:1: `diffEditor.enableSplitViewResizing` (default `true`).
+  ///
+  /// When on, the sash between the panes can be dragged (and double-tapped to
+  /// reset to [splitViewDefaultRatio]); when off the split is pinned at
+  /// [splitViewDefaultRatio] (`DiffEditorSash._computeSashLeft`).
+  final bool enableSplitViewResizing;
+
+  /// 1:1: `diffEditor.splitViewDefaultRatio` (default `0.5`, clamped
+  /// `0.1..0.9` by `DiffEditorOptions`). The starting share of the width given
+  /// to the original pane.
+  final double splitViewDefaultRatio;
+
   /// Width-based layout state shared with a `MonacoDiffEditor` /
   /// `IDiffEditor` handle.
   ///
@@ -315,12 +338,21 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   /// starting from the cursor on line 1.
   int _changeIndex = -1;
 
+  /// Dragged sash position as a fraction of the content width, or null to use
+  /// `SemiDiffEditor.splitViewDefaultRatio` (upstream `SashLayout._sashRatio`).
+  double? _sashRatio;
+
   /// Accessible diff viewer state (`editor.action.accessibleDiffViewer.next` /
   /// `prev`, F7 / Shift+F7).
   bool _viewerVisible = false;
   List<DiffAccessibleGroup> _accessibleGroups = const <DiffAccessibleGroup>[];
   int _viewerGroupIndex = 0;
   int _viewerElementIndex = 0;
+
+  /// Upstream `_accessibleDiffViewerVisible`: the effective visibility is forced
+  /// on while `onlyShowAccessibleDiffViewer` is set.
+  bool get _viewerShown =>
+      widget.onlyShowAccessibleDiffViewer || _viewerVisible;
 
   /// Whether the last build laid the panes out side by side (or inline). The
   /// accessible viewer's reveal targets and navigation rows depend on it.
@@ -555,6 +587,16 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       );
     }
 
+    if (oldWidget.onlyShowAccessibleDiffViewer !=
+        widget.onlyShowAccessibleDiffViewer) {
+      if (widget.onlyShowAccessibleDiffViewer) {
+        _showAccessibleViewerOnly();
+      } else {
+        _viewerVisible = false;
+        _accessibleGroups = const <DiffAccessibleGroup>[];
+      }
+    }
+
     if (textChanged || algorithmChanged) {
       if (styleChanged) _measure();
       _rebuild();
@@ -639,6 +681,25 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     _accessibleGroups = const <DiffAccessibleGroup>[];
     _clearCollapseState();
     _applyRender();
+    if (widget.onlyShowAccessibleDiffViewer) _showAccessibleViewerOnly();
+  }
+
+  /// `onlyShowAccessibleDiffViewer`: force the viewer open with the current
+  /// change groups, mirroring upstream's derived
+  /// `_accessibleDiffViewerVisible` (always `true` when the option is on).
+  void _showAccessibleViewerOnly() {
+    final List<DiffAccessibleGroup> groups = computeAccessibleDiffViewerGroups(
+      _model.changes,
+      originalLineCount: _model.originalSource.length,
+      modifiedLineCount: _model.modifiedSource.length,
+    );
+    _accessibleGroups = groups;
+    _viewerGroupIndex = 0;
+    _viewerElementIndex = 0;
+    _viewerVisible = true;
+    if (groups.isNotEmpty) {
+      _changeIndex = groups.first.changeIndexes.first;
+    }
   }
 
   void _clearCollapseState() {
@@ -942,6 +1003,8 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   }
 
   void _closeAccessibleDiffViewer() {
+    // Upstream's viewer gets `shouldClose: !onlyShowAccessibleDiffViewer`.
+    if (widget.onlyShowAccessibleDiffViewer) return;
     if (!_viewerVisible) return;
     setState(() => _viewerVisible = false);
     // The viewer's autofocus node is disposed with the panel; hand focus back
@@ -1018,7 +1081,9 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
                   .changeIndexes
                   .first);
     setState(() {
-      _viewerVisible = false;
+      // `onlyShowAccessibleDiffViewer` keeps the viewer open (upstream's forced
+      // visibility); the reveal still moves the change navigation behind it.
+      if (!widget.onlyShowAccessibleDiffViewer) _viewerVisible = false;
       if (_model.changes.isNotEmpty) {
         _changeIndex = newChangeIndex.clamp(0, _model.changes.length - 1);
       }
@@ -1501,7 +1566,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
             // Last-resort clip: a scroll thumb must never paint outside the
             // diff editor's box, whatever the surrounding layout does.
             child: ClipRect(
-              child: _viewerVisible
+              child: _viewerShown
                   ? _buildViewer(diffTheme)
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,

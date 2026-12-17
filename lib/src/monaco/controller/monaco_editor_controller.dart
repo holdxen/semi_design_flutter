@@ -43,7 +43,11 @@ import '../textbuffer/selection.dart';
 import '../textbuffer/strings.dart' show nextCharLength, prevCharLength;
 import '../textbuffer/text_model_search.dart';
 import '../textbuffer/word_character_classifier.dart'
-    show WordCharacterClass, WordCharacterClassifier, getMapForWordSeparators;
+    show
+        WordCharacterClass,
+        WordCharacterClassifier,
+        getMapForWordSeparators,
+        usualWordSeparators;
 import 'clipboard.dart';
 import 'caret_operations.dart';
 import 'cursor_collection.dart';
@@ -2855,6 +2859,50 @@ class _MonacoEditorController implements MonacoEditorController {
       (Object? _) => _deleteWordPart(left: false),
       allowReadOnly: false,
     );
+    // `contrib/wordOperations` `DeleteWordCommand` ids. The `...Start/End...`
+    // variants do not use the whitespace heuristic (`whitespaceHeuristics`
+    // false upstream) and pick `WordStart`/`WordEnd` navigation; the bare
+    // `deleteWordLeft/Right` above already cover the heuristic variants.
+    _register(
+      'deleteWordStartLeft',
+      (Object? _) => _deleteWordNavigation(
+        left: true,
+        navigation: WordNavigationType.wordStart,
+      ),
+      allowReadOnly: false,
+    );
+    _register(
+      'deleteWordEndLeft',
+      (Object? _) => _deleteWordNavigation(
+        left: true,
+        navigation: WordNavigationType.wordEnd,
+      ),
+      allowReadOnly: false,
+    );
+    _register(
+      'deleteWordStartRight',
+      (Object? _) => _deleteWordNavigation(
+        left: false,
+        navigation: WordNavigationType.wordStart,
+      ),
+      allowReadOnly: false,
+    );
+    _register(
+      'deleteWordEndRight',
+      (Object? _) => _deleteWordNavigation(
+        left: false,
+        navigation: WordNavigationType.wordEnd,
+      ),
+      allowReadOnly: false,
+    );
+    // `deleteInsideWord` accepts `{ onlyWord?: boolean }`.
+    _register(
+      'deleteInsideWord',
+      (Object? argument) => _deleteInsideWord(
+        onlyWord: _deleteInsideWordOnlyWordArgument(argument),
+      ),
+      allowReadOnly: false,
+    );
     _register('tab', (Object? _) => _insertTab(), allowReadOnly: false);
     _register(
       'editor.action.insertLineBefore',
@@ -3158,9 +3206,61 @@ class _MonacoEditorController implements MonacoEditorController {
       (Object? _) => _addOccurrence(forward: false),
       allowReadOnly: true,
     );
+    // `editor.action.moveSelectionToNextFindMatch` /
+    // `editor.action.moveSelectionToPreviousFindMatch`: the last selection is
+    // *replaced* by the next/previous match instead of a new one being added.
+    _register(
+      'editor.action.moveSelectionToNextFindMatch',
+      (Object? _) => _moveSelectionToFindMatch(forward: true),
+      allowReadOnly: true,
+    );
+    _register(
+      'editor.action.moveSelectionToPreviousFindMatch',
+      (Object? _) => _moveSelectionToFindMatch(forward: false),
+      allowReadOnly: true,
+    );
     _register(
       'editor.action.selectHighlights',
       (Object? _) => _selectAllOccurrences(),
+      allowReadOnly: true,
+    );
+    // `editor.action.changeAll` is upstream `CompatChangeAll`, an alias of
+    // "Select All Occurrences of Find Match" with a different precondition
+    // (`writable && editorTextFocus`) and keybinding (CtrlCmd+F2).
+    _register(
+      'editor.action.changeAll',
+      (Object? _) => _selectAllOccurrences(),
+      allowReadOnly: false,
+    );
+    // `editor.action.addCursorsToTop` / `...Bottom` (`InsertCursorAtEndOfLineSelected`
+    // / `InsertCursorAtTopOfLineSelected` in `contrib/multicursor`).
+    _register(
+      'editor.action.addCursorsToTop',
+      (Object? _) => _addCursorsToLineEdge(toTop: true),
+      allowReadOnly: true,
+    );
+    _register(
+      'editor.action.addCursorsToBottom',
+      (Object? _) => _addCursorsToLineEdge(toTop: false),
+      allowReadOnly: true,
+    );
+    // `editor.action.focusNextCursor` / `editor.action.focusPreviousCursor`:
+    // rotate the cursor states so the next/previous cursor becomes primary.
+    // Upstream returns early on a read-only cursor configuration.
+    _register(
+      'editor.action.focusNextCursor',
+      (Object? _) {
+        if (readOnly) return;
+        _focusCursor(next: true);
+      },
+      allowReadOnly: true,
+    );
+    _register(
+      'editor.action.focusPreviousCursor',
+      (Object? _) {
+        if (readOnly) return;
+        _focusCursor(next: false);
+      },
       allowReadOnly: true,
     );
     _register('cursorUndo', (Object? _) => _cursorUndo(), allowReadOnly: true);
@@ -5534,6 +5634,143 @@ class _MonacoEditorController implements MonacoEditorController {
     _emit(selection: true, userInitiated: true);
   }
 
+  /// `editor.action.moveSelectionToNextFindMatch` and
+  /// `editor.action.moveSelectionToPreviousFindMatch` (`contrib/multicursor`
+  /// `MoveSelectionTo*FindMatchAction` → `MultiCursorSession`).
+  ///
+  /// Where "Add Selection to Next/Previous Find Match" appends the match, the
+  /// move variant *replaces the last added selection* with it
+  /// (`allSelections.slice(0, allSelections.length - 1).concat(match)`).
+  /// The search text comes from the primary selection (or the word under an
+  /// empty primary caret, which also selects the word on the first invocation
+  /// via the session's `currentMatch`), and the search starts at the last
+  /// selection's end (next) or start (previous), exactly like upstream.
+  void _moveSelectionToFindMatch({required bool forward}) {
+    final List<Selection> before = _cursors.selections;
+    if (before.isEmpty) return;
+    final Selection primary = _cursors.primarySelection;
+    final ({int start, int end}) primaryOffsets = _selectionOffsets(primary);
+
+    Selection? candidate;
+    if (primaryOffsets.start == primaryOffsets.end) {
+      // `MultiCursorSession.create` for an empty primary selection: whole-word
+      // and case-sensitive matching, and `currentMatch` is the word under the
+      // caret, so the first move selects that word.
+      final PositionRange? word = wordRangeAt(
+        _document,
+        primary.getPosition(),
+        wordSeparators: _options.wordSeparators,
+      );
+      if (word == null) return;
+      candidate = Selection(
+        word.start.lineNumber,
+        word.start.column,
+        word.end.lineNumber,
+        word.end.column,
+      );
+    } else {
+      final String searchText = _document
+          .getValueInRange(primary.getRange())
+          .replaceAll('\r\n', '\n');
+      // The default `selectedTextMatchMode: 'findOptions'` starts a Find
+      // session with matchCase/wholeWord off; only the single-empty-selection
+      // case above turns whole-word + match-case on. (`selectedTextMatchMode`
+      // itself is not exposed through `MonacoEditorOptions` yet, see the
+      // explicit exception in `options_registry.dart`.)
+      final SearchParams params = SearchParams(searchText, false, false, null);
+      final Selection lastSelection = before.last;
+      final Position searchStart = forward
+          ? lastSelection.getEndPosition()
+          : lastSelection.getStartPosition();
+      final FindMatch? match = forward
+          ? TextModelSearch.findNextMatch(
+              _document,
+              params,
+              searchStart,
+              false,
+            )
+          : TextModelSearch.findPreviousMatch(
+              _document,
+              params,
+              searchStart,
+              false,
+            );
+      if (match == null) return;
+      candidate = Selection(
+        match.range.startLineNumber,
+        match.range.startColumn,
+        match.range.endLineNumber,
+        match.range.endColumn,
+      );
+    }
+
+    final List<Selection> next = <Selection>[
+      ...before.sublist(0, before.length - 1),
+      candidate,
+    ];
+    _cursors.setSelections(next);
+    if (!Selection.selectionsArrEqual(before, _cursors.selections)) {
+      _emit(selection: true, userInitiated: _userCommandActive);
+    }
+  }
+
+  /// `editor.action.addCursorsToTop` / `editor.action.addCursorsToBottom`
+  /// (`InsertCursorAtTopOfLineSelected` / `InsertCursorAtEndOfLineSelected`).
+  ///
+  /// Every line from the primary selection's start line to the top/bottom of
+  /// the document gets a cursor spanning the primary selection's columns; the
+  /// primary cursor stays first (so the cursor on its own line stays primary).
+  void _addCursorsToLineEdge({required bool toTop}) {
+    final List<Selection> before = _cursors.selections;
+    if (before.isEmpty) return;
+    final Selection primary = before.first;
+    final int startLine = primary.startLineNumber;
+    final int startColumn = primary.startColumn;
+    final int endColumn = primary.endColumn;
+    final int lineCount = _document.getLineCount();
+    final List<Selection> next = <Selection>[];
+    if (toTop) {
+      for (int line = startLine; line >= 1; line--) {
+        next.add(Selection(line, startColumn, line, endColumn));
+      }
+    } else {
+      for (int line = startLine; line <= lineCount; line++) {
+        next.add(Selection(line, startColumn, line, endColumn));
+      }
+    }
+    _cursors.setSelections(next);
+    if (!Selection.selectionsArrEqual(before, _cursors.selections)) {
+      _emit(selection: true, userInitiated: _userCommandActive);
+    }
+  }
+
+  /// `editor.action.focusNextCursor` / `editor.action.focusPreviousCursor`
+  /// (`FocusNextCursor` / `FocusPreviousCursor`).
+  ///
+  /// The cursor-state array is rotated: `focusNextCursor` moves the primary
+  /// cursor to the end (so the previous second cursor becomes primary),
+  /// `focusPreviousCursor` moves the last cursor to the front. Upstream also
+  /// closes the current undo group (`model.pushStackElement()`).
+  void _focusCursor({required bool next}) {
+    if (_cursors.length <= 1) return;
+    _document.pushStackElement();
+    _editGroupType = null;
+    final List<CursorState> states = List<CursorState>.of(_cursors.states);
+    final CursorState moved = next ? states.removeAt(0) : states.removeLast();
+    if (next) {
+      states.add(moved);
+    } else {
+      states.insert(0, moved);
+    }
+    final List<Selection> before = _cursors.selections;
+    _cursors.setSelections(<Selection>[
+      for (final CursorState state in states) state.selection,
+    ]);
+    if (!Selection.selectionsArrEqual(before, _cursors.selections)) {
+      _emit(selection: true, userInitiated: _userCommandActive);
+    }
+  }
+
   void _duplicateSelection() {
     // `DuplicateSelectionAction`: every empty selection runs
     // `CopyLinesCommand(selection, true)` (copy the line down); every non-empty
@@ -5821,6 +6058,164 @@ class _MonacoEditorController implements MonacoEditorController {
     if (!Selection.selectionsArrEqual(before, _cursors.selections)) {
       _emit(selection: true, userInitiated: _userCommandActive);
     }
+  }
+
+  /// The `MoveWordCommand` family (`contrib/wordOperations`): word-start,
+  /// word-end and accessibility stops for left and right moves.
+  ///
+  /// `inSelectionMode` keeps the original anchor and only moves the active
+  /// end; plain moves collapse onto the stop. Like upstream every invocation
+  /// closes the current undo group (`model.pushStackElement()`), and the
+  /// commands stay available on read-only models (they only move cursors).
+  void _moveWordNavigation({
+    required bool left,
+    required WordNavigationType navigation,
+    required bool extend,
+    bool useDefaultWordSeparators = false,
+  }) {
+    _document.pushStackElement();
+    _editGroupType = null;
+    final WordCharacterClassifier wordSeparators = getMapForWordSeparators(
+      useDefaultWordSeparators ? usualWordSeparators : _options.wordSeparators,
+    );
+    final bool hasMulticursor = _cursors.length > 1;
+    final List<Selection> before = _cursors.selections;
+    final List<Selection> next = <Selection>[];
+    for (final Selection selection in before) {
+      final Position inPosition = Position(
+        selection.positionLineNumber,
+        selection.positionColumn,
+      );
+      final Position outPosition = left
+          ? moveWordLeft(
+              wordSeparators,
+              _document,
+              inPosition,
+              navigation,
+              hasMulticursor: hasMulticursor,
+            )
+          : moveWordRight(wordSeparators, _document, inPosition, navigation);
+      next.add(
+        extend
+            ? Selection(
+                selection.selectionStartLineNumber,
+                selection.selectionStartColumn,
+                outPosition.lineNumber,
+                outPosition.column,
+              )
+            : Selection.collapsed(outPosition),
+      );
+    }
+    _cursors.setSelections(next);
+    if (!Selection.selectionsArrEqual(before, _cursors.selections)) {
+      _emit(selection: true, userInitiated: _userCommandActive);
+    }
+  }
+
+  /// `DeleteWordStartLeft` / `DeleteWordEndLeft` / `DeleteWordStartRight` /
+  /// `DeleteWordEndRight` (`contrib/wordOperations`).
+  ///
+  /// Every cursor deletes the range `WordOperations.deleteWordLeft/Right`
+  /// returns (the selection itself when non-empty) with no whitespace
+  /// heuristic. Upstream substitutes an empty range at the start/end of the
+  /// file when the operation returns null, which is a no-op edit here.
+  void _deleteWordNavigation({
+    required bool left,
+    required WordNavigationType navigation,
+  }) {
+    final WordCharacterClassifier wordSeparators = getMapForWordSeparators(
+      _options.wordSeparators,
+    );
+    final List<_CursorEditCommand> commands = <_CursorEditCommand>[];
+    final List<Selection> selections = _cursors.selections;
+    for (int i = 0; i < selections.length; i++) {
+      final Selection selection = selections[i];
+      final bool autoClosingPairDelete =
+          selection.getRange().isEmptyRange() &&
+          canDeleteAutoClosingPair(
+            _document.getOffsetAt(
+              selection.positionLineNumber,
+              selection.positionColumn,
+            ),
+          );
+      final DeleteWordContext ctx = DeleteWordContext(
+        wordSeparators: wordSeparators,
+        model: _document,
+        selection: selection,
+        whitespaceHeuristics: false,
+        autoClosingPairDelete: autoClosingPairDelete,
+      );
+      final Range? range = left
+          ? deleteWordLeft(ctx, navigation)
+          : deleteWordRight(ctx, navigation);
+      final int start;
+      final int end;
+      if (range != null) {
+        start = _document.getOffsetAt(
+          range.startLineNumber,
+          range.startColumn,
+        );
+        end = _document.getOffsetAt(range.endLineNumber, range.endColumn);
+      } else {
+        // Upstream `DeleteWordLeftCommand` returns `Range(1,1,1,1)` at the
+        // beginning of the file and `DeleteWordRightCommand` the end-of-file
+        // position: an empty replacement.
+        final int lineCount = _document.getLineCount();
+        final Position position = left
+            ? const Position(1, 1)
+            : Position(lineCount, _document.getLineMaxColumn(lineCount));
+        start = _document.getOffsetAt(position.lineNumber, position.column);
+        end = start;
+      }
+      final _CursorEditCommand command = _CursorEditCommand(i);
+      command.operations.add(_CursorEditOp(start, end, ''));
+      command.collapseAtPreEditOffset = start;
+      commands.add(command);
+    }
+    _executePerCursorEdits(
+      commands,
+      groupType: _activeCommandId ?? 'deleteWord',
+    );
+  }
+
+  /// `deleteInsideWord` (`contrib/wordOperations` `DeleteInsideWord`).
+  void _deleteInsideWord({required bool onlyWord}) {
+    final WordCharacterClassifier wordSeparators = getMapForWordSeparators(
+      _options.wordSeparators,
+    );
+    final List<_CursorEditCommand> commands = <_CursorEditCommand>[];
+    final List<Selection> selections = _cursors.selections;
+    for (int i = 0; i < selections.length; i++) {
+      final Range range = deleteInsideWord(
+        wordSeparators,
+        _document,
+        selections[i],
+        onlyWord: onlyWord,
+      );
+      final int start = _document.getOffsetAt(
+        range.startLineNumber,
+        range.startColumn,
+      );
+      final int end = _document.getOffsetAt(
+        range.endLineNumber,
+        range.endColumn,
+      );
+      final _CursorEditCommand command = _CursorEditCommand(i);
+      command.operations.add(_CursorEditOp(start, end, ''));
+      command.collapseAtPreEditOffset = start;
+      commands.add(command);
+    }
+    _executePerCursorEdits(commands, groupType: 'deleteInsideWord');
+  }
+
+  /// `deleteInsideWord`'s `{ onlyWord?: boolean }` argument.
+  bool _deleteInsideWordOnlyWordArgument(Object? argument) {
+    if (argument is bool) return argument;
+    if (argument is Map) {
+      final Object? onlyWord = argument['onlyWord'];
+      return onlyWord == true;
+    }
+    return false;
   }
 
   /// `deleteWordPartLeft` / `deleteWordPartRight` (`contrib/

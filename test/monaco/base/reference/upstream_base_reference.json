@@ -1,0 +1,3181 @@
+{
+  "meta": {
+    "repo": "microsoft/vscode",
+    "commit": "bfbf12b35b9978b92b2d341e81ade49f2b18c68c",
+    "version": "1.148.0",
+    "capturedAt": "2026-12-17T07:53:40.297Z",
+    "runner": "tsx (imports src/vs/base/common TypeScript sources directly)",
+    "node": "v26.11.1",
+    "sourceHashes": {
+      "strings": "f34e9c1e27bab35f29547e1e9cacfd5eb9c32dd5acfd40148dbf5397e3804a56",
+      "arrays": "32c73a5345ad410ba5075fe9debc36102f95163ffa2da9a7933d1031776ec29c",
+      "arraysFind": "b170eb4ef83d61dabeb8aaa3355b006a95f575c6e5a9bba3176ac67f8b446a8b",
+      "map": "e66532ec19cf6accd524c9c64357942c4c5da7964bd295a7627b2bc867fb5c5a",
+      "charCode": "ddb45e08c0f66a253a52ca5eaafc705687ceda45229ce5c9a1aa64d0fb34e510",
+      "cancellation": "8c5e94b1875a53f9ff11ccd9190b6640b6afe88aad24a602a98384996fdee76e",
+      "assert": "16b9d0b4b5abe860fa90388d9db8202bc157efab7104acb5964e58dc25c020ad"
+    }
+  },
+  "strings": {
+    "escapeRegExpCharacters": [
+      {
+        "input": "",
+        "expected": ""
+      },
+      {
+        "input": "a",
+        "expected": "a"
+      },
+      {
+        "input": "abc def",
+        "expected": "abc def"
+      },
+      {
+        "input": "  \tabc",
+        "expected": "  \tabc"
+      },
+      {
+        "input": "a+b*c?",
+        "expected": "a\\+b\\*c\\?"
+      },
+      {
+        "input": "[]{}()^$|\\",
+        "expected": "\\[\\]\\{\\}\\(\\)\\^\\$\\|\\\\"
+      },
+      {
+        "input": "a.b/c",
+        "expected": "a\\.b/c"
+      },
+      {
+        "input": "é",
+        "expected": "é"
+      },
+      {
+        "input": "𝞗",
+        "expected": "𝞗"
+      },
+      {
+        "input": "áb",
+        "expected": "áb"
+      },
+      {
+        "input": "e️",
+        "expected": "e️"
+      },
+      {
+        "input": "👍🏽",
+        "expected": "👍🏽"
+      },
+      {
+        "input": "👨‍👩‍👧‍👦",
+        "expected": "👨‍👩‍👧‍👦"
+      },
+      {
+        "input": "🇯🇵",
+        "expected": "🇯🇵"
+      },
+      {
+        "input": "שלום",
+        "expected": "שלום"
+      },
+      {
+        "input": "a‏b",
+        "expected": "a‏b"
+      },
+      {
+        "input": "a֑b",
+        "expected": "a֑b"
+      },
+      {
+        "input": " ",
+        "expected": " "
+      },
+      {
+        "input": "﻿abc",
+        "expected": "﻿abc"
+      },
+      {
+        "input": "",
+        "expected": ""
+      },
+      {
+        "input": "\u001f",
+        "expected": "\u001f"
+      },
+      {
+        "input": "a\r\nb",
+        "expected": "a\r\nb"
+      }
+    ],
+    "isHighSurrogate": [
+      {
+        "code": 0,
+        "expected": false
+      },
+      {
+        "code": 65,
+        "expected": false
+      },
+      {
+        "code": 55295,
+        "expected": false
+      },
+      {
+        "code": 55296,
+        "expected": true
+      },
+      {
+        "code": 56319,
+        "expected": true
+      },
+      {
+        "code": 56320,
+        "expected": false
+      },
+      {
+        "code": 57343,
+        "expected": false
+      },
+      {
+        "code": 57344,
+        "expected": false
+      },
+      {
+        "code": 65535,
+        "expected": false
+      }
+    ],
+    "isLowSurrogate": [
+      {
+        "code": 0,
+        "expected": false
+      },
+      {
+        "code": 65,
+        "expected": false
+      },
+      {
+        "code": 55295,
+        "expected": false
+      },
+      {
+        "code": 55296,
+        "expected": false
+      },
+      {
+        "code": 56319,
+        "expected": false
+      },
+      {
+        "code": 56320,
+        "expected": true
+      },
+      {
+        "code": 57343,
+        "expected": true
+      },
+      {
+        "code": 57344,
+        "expected": false
+      },
+      {
+        "code": 65535,
+        "expected": false
+      }
+    ],
+    "computeCodePoint": [
+      {
+        "high": 55296,
+        "low": 56320,
+        "expected": 65536
+      },
+      {
+        "high": 55357,
+        "low": 56832,
+        "expected": 128512
+      },
+      {
+        "high": 56319,
+        "low": 57343,
+        "expected": 1114111
+      },
+      {
+        "high": 55296,
+        "low": 56319,
+        "expected": 65535
+      },
+      {
+        "high": 56320,
+        "low": 56320,
+        "expected": 1114112
+      }
+    ],
+    "getNextCodePoint": [
+      {
+        "str": "",
+        "len": 0,
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": null
+          }
+        ]
+      },
+      {
+        "str": "a",
+        "len": 1,
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 97
+          },
+          {
+            "offset": 1,
+            "expected": null
+          }
+        ]
+      },
+      {
+        "str": "abc def",
+        "len": 7,
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 97
+          },
+          {
+            "offset": 1,
+            "expected": 98
+          },
+          {
+            "offset": 2,
+            "expected": 99
+          },
+          {
+            "offset": 3,
+            "expected": 32
+          },
+          {
+            "offset": 4,
+            "expected": 100
+          },
+          {
+            "offset": 5,
+            "expected": 101
+          },
+          {
+            "offset": 6,
+            "expected": 102
+          },
+          {
+            "offset": 7,
+            "expected": null
+          }
+        ]
+      },
+      {
+        "str": "  \tabc",
+        "len": 6,
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 32
+          },
+          {
+            "offset": 1,
+            "expected": 32
+          },
+          {
+            "offset": 2,
+            "expected": 9
+          },
+          {
+            "offset": 3,
+            "expected": 97
+          },
+          {
+            "offset": 4,
+            "expected": 98
+          },
+          {
+            "offset": 5,
+            "expected": 99
+          },
+          {
+            "offset": 6,
+            "expected": null
+          }
+        ]
+      },
+      {
+        "str": "a+b*c?",
+        "len": 6,
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 97
+          },
+          {
+            "offset": 1,
+            "expected": 43
+          },
+          {
+            "offset": 2,
+            "expected": 98
+          },
+          {
+            "offset": 3,
+            "expected": 42
+          },
+          {
+            "offset": 4,
+            "expected": 99
+          },
+          {
+            "offset": 5,
+            "expected": 63
+          },
+          {
+            "offset": 6,
+            "expected": null
+          }
+        ]
+      },
+      {
+        "str": "[]{}()^$|\\",
+        "len": 10,
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 91
+          },
+          {
+            "offset": 1,
+            "expected": 93
+          },
+          {
+            "offset": 2,
+            "expected": 123
+          },
+          {
+            "offset": 3,
+            "expected": 125
+          },
+          {
+            "offset": 4,
+            "expected": 40
+          },
+          {
+            "offset": 5,
+            "expected": 41
+          },
+          {
+            "offset": 6,
+            "expected": 94
+          },
+          {
+            "offset": 7,
+            "expected": 36
+          },
+          {
+            "offset": 8,
+            "expected": 124
+          },
+          {
+            "offset": 9,
+            "expected": 92
+          },
+          {
+            "offset": 10,
+            "expected": null
+          }
+        ]
+      },
+      {
+        "str": "a.b/c",
+        "len": 5,
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 97
+          },
+          {
+            "offset": 1,
+            "expected": 46
+          },
+          {
+            "offset": 2,
+            "expected": 98
+          },
+          {
+            "offset": 3,
+            "expected": 47
+          },
+          {
+            "offset": 4,
+            "expected": 99
+          },
+          {
+            "offset": 5,
+            "expected": null
+          }
+        ]
+      },
+      {
+        "str": "é",
+        "len": 1,
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 233
+          },
+          {
+            "offset": 1,
+            "expected": null
+          }
+        ]
+      },
+      {
+        "str": "𝞗",
+        "len": 2,
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 120727
+          },
+          {
+            "offset": 1,
+            "expected": 57239
+          },
+          {
+            "offset": 2,
+            "expected": null
+          }
+        ]
+      },
+      {
+        "str": "áb",
+        "len": 3,
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 97
+          },
+          {
+            "offset": 1,
+            "expected": 769
+          },
+          {
+            "offset": 2,
+            "expected": 98
+          },
+          {
+            "offset": 3,
+            "expected": null
+          }
+        ]
+      },
+      {
+        "str": "e️",
+        "len": 2,
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 101
+          },
+          {
+            "offset": 1,
+            "expected": 65039
+          },
+          {
+            "offset": 2,
+            "expected": null
+          }
+        ]
+      },
+      {
+        "str": "👍🏽",
+        "len": 4,
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 128077
+          },
+          {
+            "offset": 1,
+            "expected": 56397
+          },
+          {
+            "offset": 2,
+            "expected": 127997
+          },
+          {
+            "offset": 3,
+            "expected": 57341
+          },
+          {
+            "offset": 4,
+            "expected": null
+          }
+        ]
+      },
+      {
+        "str": "👨‍👩‍👧‍👦",
+        "len": 11,
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 128104
+          },
+          {
+            "offset": 1,
+            "expected": 56424
+          },
+          {
+            "offset": 2,
+            "expected": 8205
+          },
+          {
+            "offset": 3,
+            "expected": 128105
+          },
+          {
+            "offset": 4,
+            "expected": 56425
+          },
+          {
+            "offset": 5,
+            "expected": 8205
+          },
+          {
+            "offset": 6,
+            "expected": 128103
+          },
+          {
+            "offset": 7,
+            "expected": 56423
+          },
+          {
+            "offset": 8,
+            "expected": 8205
+          },
+          {
+            "offset": 9,
+            "expected": 128102
+          },
+          {
+            "offset": 10,
+            "expected": 56422
+          },
+          {
+            "offset": 11,
+            "expected": null
+          }
+        ]
+      },
+      {
+        "str": "🇯🇵",
+        "len": 4,
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 127471
+          },
+          {
+            "offset": 1,
+            "expected": 56815
+          },
+          {
+            "offset": 2,
+            "expected": 127477
+          },
+          {
+            "offset": 3,
+            "expected": 56821
+          },
+          {
+            "offset": 4,
+            "expected": null
+          }
+        ]
+      },
+      {
+        "str": "שלום",
+        "len": 4,
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1513
+          },
+          {
+            "offset": 1,
+            "expected": 1500
+          },
+          {
+            "offset": 2,
+            "expected": 1493
+          },
+          {
+            "offset": 3,
+            "expected": 1501
+          },
+          {
+            "offset": 4,
+            "expected": null
+          }
+        ]
+      },
+      {
+        "str": "a‏b",
+        "len": 3,
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 97
+          },
+          {
+            "offset": 1,
+            "expected": 8207
+          },
+          {
+            "offset": 2,
+            "expected": 98
+          },
+          {
+            "offset": 3,
+            "expected": null
+          }
+        ]
+      },
+      {
+        "str": "a֑b",
+        "len": 3,
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 97
+          },
+          {
+            "offset": 1,
+            "expected": 1425
+          },
+          {
+            "offset": 2,
+            "expected": 98
+          },
+          {
+            "offset": 3,
+            "expected": null
+          }
+        ]
+      },
+      {
+        "str": " ",
+        "len": 1,
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 8232
+          },
+          {
+            "offset": 1,
+            "expected": null
+          }
+        ]
+      },
+      {
+        "str": "﻿abc",
+        "len": 4,
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 65279
+          },
+          {
+            "offset": 1,
+            "expected": 97
+          },
+          {
+            "offset": 2,
+            "expected": 98
+          },
+          {
+            "offset": 3,
+            "expected": 99
+          },
+          {
+            "offset": 4,
+            "expected": null
+          }
+        ]
+      },
+      {
+        "str": "",
+        "len": 1,
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 127
+          },
+          {
+            "offset": 1,
+            "expected": null
+          }
+        ]
+      },
+      {
+        "str": "\u001f",
+        "len": 1,
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 31
+          },
+          {
+            "offset": 1,
+            "expected": null
+          }
+        ]
+      },
+      {
+        "str": "a\r\nb",
+        "len": 4,
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 97
+          },
+          {
+            "offset": 1,
+            "expected": 13
+          },
+          {
+            "offset": 2,
+            "expected": 10
+          },
+          {
+            "offset": 3,
+            "expected": 98
+          },
+          {
+            "offset": 4,
+            "expected": null
+          }
+        ]
+      }
+    ],
+    "nextCharLength": [
+      {
+        "str": "",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "a",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "abc def",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          },
+          {
+            "offset": 2,
+            "expected": 1
+          },
+          {
+            "offset": 3,
+            "expected": 1
+          },
+          {
+            "offset": 4,
+            "expected": 1
+          },
+          {
+            "offset": 5,
+            "expected": 1
+          },
+          {
+            "offset": 6,
+            "expected": 1
+          },
+          {
+            "offset": 7,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "  \tabc",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          },
+          {
+            "offset": 2,
+            "expected": 1
+          },
+          {
+            "offset": 3,
+            "expected": 1
+          },
+          {
+            "offset": 4,
+            "expected": 1
+          },
+          {
+            "offset": 5,
+            "expected": 1
+          },
+          {
+            "offset": 6,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "a+b*c?",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          },
+          {
+            "offset": 2,
+            "expected": 1
+          },
+          {
+            "offset": 3,
+            "expected": 1
+          },
+          {
+            "offset": 4,
+            "expected": 1
+          },
+          {
+            "offset": 5,
+            "expected": 1
+          },
+          {
+            "offset": 6,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "[]{}()^$|\\",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          },
+          {
+            "offset": 2,
+            "expected": 1
+          },
+          {
+            "offset": 3,
+            "expected": 1
+          },
+          {
+            "offset": 4,
+            "expected": 1
+          },
+          {
+            "offset": 5,
+            "expected": 1
+          },
+          {
+            "offset": 6,
+            "expected": 1
+          },
+          {
+            "offset": 7,
+            "expected": 1
+          },
+          {
+            "offset": 8,
+            "expected": 1
+          },
+          {
+            "offset": 9,
+            "expected": 1
+          },
+          {
+            "offset": 10,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "a.b/c",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          },
+          {
+            "offset": 2,
+            "expected": 1
+          },
+          {
+            "offset": 3,
+            "expected": 1
+          },
+          {
+            "offset": 4,
+            "expected": 1
+          },
+          {
+            "offset": 5,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "é",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "𝞗",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 2
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          },
+          {
+            "offset": 2,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "áb",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 2
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          },
+          {
+            "offset": 2,
+            "expected": 1
+          },
+          {
+            "offset": 3,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "e️",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 2
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          },
+          {
+            "offset": 2,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "👍🏽",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 4
+          },
+          {
+            "offset": 1,
+            "expected": 3
+          },
+          {
+            "offset": 2,
+            "expected": 2
+          },
+          {
+            "offset": 3,
+            "expected": 1
+          },
+          {
+            "offset": 4,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "👨‍👩‍👧‍👦",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 11
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          },
+          {
+            "offset": 2,
+            "expected": 9
+          },
+          {
+            "offset": 3,
+            "expected": 8
+          },
+          {
+            "offset": 4,
+            "expected": 1
+          },
+          {
+            "offset": 5,
+            "expected": 6
+          },
+          {
+            "offset": 6,
+            "expected": 5
+          },
+          {
+            "offset": 7,
+            "expected": 1
+          },
+          {
+            "offset": 8,
+            "expected": 3
+          },
+          {
+            "offset": 9,
+            "expected": 2
+          },
+          {
+            "offset": 10,
+            "expected": 1
+          },
+          {
+            "offset": 11,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "🇯🇵",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 4
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          },
+          {
+            "offset": 2,
+            "expected": 2
+          },
+          {
+            "offset": 3,
+            "expected": 1
+          },
+          {
+            "offset": 4,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "שלום",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          },
+          {
+            "offset": 2,
+            "expected": 1
+          },
+          {
+            "offset": 3,
+            "expected": 1
+          },
+          {
+            "offset": 4,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "a‏b",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          },
+          {
+            "offset": 2,
+            "expected": 1
+          },
+          {
+            "offset": 3,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "a֑b",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 2
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          },
+          {
+            "offset": 2,
+            "expected": 1
+          },
+          {
+            "offset": 3,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": " ",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "﻿abc",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          },
+          {
+            "offset": 2,
+            "expected": 1
+          },
+          {
+            "offset": 3,
+            "expected": 1
+          },
+          {
+            "offset": 4,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "\u001f",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "a\r\nb",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 2
+          },
+          {
+            "offset": 2,
+            "expected": 1
+          },
+          {
+            "offset": 3,
+            "expected": 1
+          },
+          {
+            "offset": 4,
+            "expected": 1
+          }
+        ]
+      }
+    ],
+    "prevCharLength": [
+      {
+        "str": "",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "a",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "abc def",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          },
+          {
+            "offset": 2,
+            "expected": 1
+          },
+          {
+            "offset": 3,
+            "expected": 1
+          },
+          {
+            "offset": 4,
+            "expected": 1
+          },
+          {
+            "offset": 5,
+            "expected": 1
+          },
+          {
+            "offset": 6,
+            "expected": 1
+          },
+          {
+            "offset": 7,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "  \tabc",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          },
+          {
+            "offset": 2,
+            "expected": 1
+          },
+          {
+            "offset": 3,
+            "expected": 1
+          },
+          {
+            "offset": 4,
+            "expected": 1
+          },
+          {
+            "offset": 5,
+            "expected": 1
+          },
+          {
+            "offset": 6,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "a+b*c?",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          },
+          {
+            "offset": 2,
+            "expected": 1
+          },
+          {
+            "offset": 3,
+            "expected": 1
+          },
+          {
+            "offset": 4,
+            "expected": 1
+          },
+          {
+            "offset": 5,
+            "expected": 1
+          },
+          {
+            "offset": 6,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "[]{}()^$|\\",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          },
+          {
+            "offset": 2,
+            "expected": 1
+          },
+          {
+            "offset": 3,
+            "expected": 1
+          },
+          {
+            "offset": 4,
+            "expected": 1
+          },
+          {
+            "offset": 5,
+            "expected": 1
+          },
+          {
+            "offset": 6,
+            "expected": 1
+          },
+          {
+            "offset": 7,
+            "expected": 1
+          },
+          {
+            "offset": 8,
+            "expected": 1
+          },
+          {
+            "offset": 9,
+            "expected": 1
+          },
+          {
+            "offset": 10,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "a.b/c",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          },
+          {
+            "offset": 2,
+            "expected": 1
+          },
+          {
+            "offset": 3,
+            "expected": 1
+          },
+          {
+            "offset": 4,
+            "expected": 1
+          },
+          {
+            "offset": 5,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "é",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "𝞗",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          },
+          {
+            "offset": 2,
+            "expected": 2
+          }
+        ]
+      },
+      {
+        "str": "áb",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          },
+          {
+            "offset": 2,
+            "expected": 2
+          },
+          {
+            "offset": 3,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "e️",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          },
+          {
+            "offset": 2,
+            "expected": 2
+          }
+        ]
+      },
+      {
+        "str": "👍🏽",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          },
+          {
+            "offset": 2,
+            "expected": 2
+          },
+          {
+            "offset": 3,
+            "expected": 1
+          },
+          {
+            "offset": 4,
+            "expected": 4
+          }
+        ]
+      },
+      {
+        "str": "👨‍👩‍👧‍👦",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          },
+          {
+            "offset": 2,
+            "expected": 2
+          },
+          {
+            "offset": 3,
+            "expected": 3
+          },
+          {
+            "offset": 4,
+            "expected": 1
+          },
+          {
+            "offset": 5,
+            "expected": 5
+          },
+          {
+            "offset": 6,
+            "expected": 6
+          },
+          {
+            "offset": 7,
+            "expected": 1
+          },
+          {
+            "offset": 8,
+            "expected": 8
+          },
+          {
+            "offset": 9,
+            "expected": 9
+          },
+          {
+            "offset": 10,
+            "expected": 1
+          },
+          {
+            "offset": 11,
+            "expected": 11
+          }
+        ]
+      },
+      {
+        "str": "🇯🇵",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          },
+          {
+            "offset": 2,
+            "expected": 2
+          },
+          {
+            "offset": 3,
+            "expected": 1
+          },
+          {
+            "offset": 4,
+            "expected": 4
+          }
+        ]
+      },
+      {
+        "str": "שלום",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          },
+          {
+            "offset": 2,
+            "expected": 1
+          },
+          {
+            "offset": 3,
+            "expected": 1
+          },
+          {
+            "offset": 4,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "a‏b",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          },
+          {
+            "offset": 2,
+            "expected": 1
+          },
+          {
+            "offset": 3,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "a֑b",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          },
+          {
+            "offset": 2,
+            "expected": 2
+          },
+          {
+            "offset": 3,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": " ",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "﻿abc",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          },
+          {
+            "offset": 2,
+            "expected": 1
+          },
+          {
+            "offset": 3,
+            "expected": 1
+          },
+          {
+            "offset": 4,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "\u001f",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          }
+        ]
+      },
+      {
+        "str": "a\r\nb",
+        "offsets": [
+          {
+            "offset": 0,
+            "expected": 1
+          },
+          {
+            "offset": 1,
+            "expected": 1
+          },
+          {
+            "offset": 2,
+            "expected": 1
+          },
+          {
+            "offset": 3,
+            "expected": 2
+          },
+          {
+            "offset": 4,
+            "expected": 1
+          }
+        ]
+      }
+    ],
+    "charCount": [
+      {
+        "str": "",
+        "expected": 0
+      },
+      {
+        "str": "a",
+        "expected": 1
+      },
+      {
+        "str": "abc def",
+        "expected": 7
+      },
+      {
+        "str": "  \tabc",
+        "expected": 6
+      },
+      {
+        "str": "a+b*c?",
+        "expected": 6
+      },
+      {
+        "str": "[]{}()^$|\\",
+        "expected": 10
+      },
+      {
+        "str": "a.b/c",
+        "expected": 5
+      },
+      {
+        "str": "é",
+        "expected": 1
+      },
+      {
+        "str": "𝞗",
+        "expected": 1
+      },
+      {
+        "str": "áb",
+        "expected": 2
+      },
+      {
+        "str": "e️",
+        "expected": 1
+      },
+      {
+        "str": "👍🏽",
+        "expected": 1
+      },
+      {
+        "str": "👨‍👩‍👧‍👦",
+        "expected": 1
+      },
+      {
+        "str": "🇯🇵",
+        "expected": 1
+      },
+      {
+        "str": "שלום",
+        "expected": 4
+      },
+      {
+        "str": "a‏b",
+        "expected": 3
+      },
+      {
+        "str": "a֑b",
+        "expected": 2
+      },
+      {
+        "str": " ",
+        "expected": 1
+      },
+      {
+        "str": "﻿abc",
+        "expected": 4
+      },
+      {
+        "str": "",
+        "expected": 1
+      },
+      {
+        "str": "\u001f",
+        "expected": 1
+      },
+      {
+        "str": "a\r\nb",
+        "expected": 3
+      }
+    ],
+    "firstNonWhitespaceIndex": [
+      {
+        "str": "",
+        "expected": -1
+      },
+      {
+        "str": "a",
+        "expected": 0
+      },
+      {
+        "str": "abc def",
+        "expected": 0
+      },
+      {
+        "str": "  \tabc",
+        "expected": 3
+      },
+      {
+        "str": "a+b*c?",
+        "expected": 0
+      },
+      {
+        "str": "[]{}()^$|\\",
+        "expected": 0
+      },
+      {
+        "str": "a.b/c",
+        "expected": 0
+      },
+      {
+        "str": "é",
+        "expected": 0
+      },
+      {
+        "str": "𝞗",
+        "expected": 0
+      },
+      {
+        "str": "áb",
+        "expected": 0
+      },
+      {
+        "str": "e️",
+        "expected": 0
+      },
+      {
+        "str": "👍🏽",
+        "expected": 0
+      },
+      {
+        "str": "👨‍👩‍👧‍👦",
+        "expected": 0
+      },
+      {
+        "str": "🇯🇵",
+        "expected": 0
+      },
+      {
+        "str": "שלום",
+        "expected": 0
+      },
+      {
+        "str": "a‏b",
+        "expected": 0
+      },
+      {
+        "str": "a֑b",
+        "expected": 0
+      },
+      {
+        "str": " ",
+        "expected": 0
+      },
+      {
+        "str": "﻿abc",
+        "expected": 0
+      },
+      {
+        "str": "",
+        "expected": 0
+      },
+      {
+        "str": "\u001f",
+        "expected": 0
+      },
+      {
+        "str": "a\r\nb",
+        "expected": 0
+      }
+    ],
+    "lastNonWhitespaceIndex": [
+      {
+        "str": "",
+        "expected": -1
+      },
+      {
+        "str": "a",
+        "expected": 0
+      },
+      {
+        "str": "abc def",
+        "expected": 6
+      },
+      {
+        "str": "  \tabc",
+        "expected": 5
+      },
+      {
+        "str": "a+b*c?",
+        "expected": 5
+      },
+      {
+        "str": "[]{}()^$|\\",
+        "expected": 9
+      },
+      {
+        "str": "a.b/c",
+        "expected": 4
+      },
+      {
+        "str": "é",
+        "expected": 0
+      },
+      {
+        "str": "𝞗",
+        "expected": 1
+      },
+      {
+        "str": "áb",
+        "expected": 2
+      },
+      {
+        "str": "e️",
+        "expected": 1
+      },
+      {
+        "str": "👍🏽",
+        "expected": 3
+      },
+      {
+        "str": "👨‍👩‍👧‍👦",
+        "expected": 10
+      },
+      {
+        "str": "🇯🇵",
+        "expected": 3
+      },
+      {
+        "str": "שלום",
+        "expected": 3
+      },
+      {
+        "str": "a‏b",
+        "expected": 2
+      },
+      {
+        "str": "a֑b",
+        "expected": 2
+      },
+      {
+        "str": " ",
+        "expected": 0
+      },
+      {
+        "str": "﻿abc",
+        "expected": 3
+      },
+      {
+        "str": "",
+        "expected": 0
+      },
+      {
+        "str": "\u001f",
+        "expected": 0
+      },
+      {
+        "str": "a\r\nb",
+        "expected": 3
+      }
+    ],
+    "getLeadingWhitespace": [
+      {
+        "str": "",
+        "expected": "",
+        "variants": [
+          {
+            "start": 0,
+            "expected": ""
+          },
+          {
+            "start": 1,
+            "expected": ""
+          },
+          {
+            "start": 2,
+            "expected": ""
+          },
+          {
+            "start": 0,
+            "expected": ""
+          }
+        ]
+      },
+      {
+        "str": "a",
+        "expected": "",
+        "variants": [
+          {
+            "start": 0,
+            "expected": ""
+          },
+          {
+            "start": 1,
+            "expected": ""
+          },
+          {
+            "start": 2,
+            "expected": ""
+          },
+          {
+            "start": 1,
+            "expected": ""
+          }
+        ]
+      },
+      {
+        "str": "abc def",
+        "expected": "",
+        "variants": [
+          {
+            "start": 0,
+            "expected": ""
+          },
+          {
+            "start": 1,
+            "expected": ""
+          },
+          {
+            "start": 2,
+            "expected": ""
+          },
+          {
+            "start": 7,
+            "expected": ""
+          }
+        ]
+      },
+      {
+        "str": "  \tabc",
+        "expected": "  \t",
+        "variants": [
+          {
+            "start": 0,
+            "expected": "  \t"
+          },
+          {
+            "start": 1,
+            "expected": " \t"
+          },
+          {
+            "start": 2,
+            "expected": "\t"
+          },
+          {
+            "start": 6,
+            "expected": ""
+          }
+        ]
+      },
+      {
+        "str": "a+b*c?",
+        "expected": "",
+        "variants": [
+          {
+            "start": 0,
+            "expected": ""
+          },
+          {
+            "start": 1,
+            "expected": ""
+          },
+          {
+            "start": 2,
+            "expected": ""
+          },
+          {
+            "start": 6,
+            "expected": ""
+          }
+        ]
+      },
+      {
+        "str": "[]{}()^$|\\",
+        "expected": "",
+        "variants": [
+          {
+            "start": 0,
+            "expected": ""
+          },
+          {
+            "start": 1,
+            "expected": ""
+          },
+          {
+            "start": 2,
+            "expected": ""
+          },
+          {
+            "start": 10,
+            "expected": ""
+          }
+        ]
+      },
+      {
+        "str": "a.b/c",
+        "expected": "",
+        "variants": [
+          {
+            "start": 0,
+            "expected": ""
+          },
+          {
+            "start": 1,
+            "expected": ""
+          },
+          {
+            "start": 2,
+            "expected": ""
+          },
+          {
+            "start": 5,
+            "expected": ""
+          }
+        ]
+      },
+      {
+        "str": "é",
+        "expected": "",
+        "variants": [
+          {
+            "start": 0,
+            "expected": ""
+          },
+          {
+            "start": 1,
+            "expected": ""
+          },
+          {
+            "start": 2,
+            "expected": ""
+          },
+          {
+            "start": 1,
+            "expected": ""
+          }
+        ]
+      },
+      {
+        "str": "𝞗",
+        "expected": "",
+        "variants": [
+          {
+            "start": 0,
+            "expected": ""
+          },
+          {
+            "start": 1,
+            "expected": ""
+          },
+          {
+            "start": 2,
+            "expected": ""
+          },
+          {
+            "start": 2,
+            "expected": ""
+          }
+        ]
+      },
+      {
+        "str": "áb",
+        "expected": "",
+        "variants": [
+          {
+            "start": 0,
+            "expected": ""
+          },
+          {
+            "start": 1,
+            "expected": ""
+          },
+          {
+            "start": 2,
+            "expected": ""
+          },
+          {
+            "start": 3,
+            "expected": ""
+          }
+        ]
+      },
+      {
+        "str": "e️",
+        "expected": "",
+        "variants": [
+          {
+            "start": 0,
+            "expected": ""
+          },
+          {
+            "start": 1,
+            "expected": ""
+          },
+          {
+            "start": 2,
+            "expected": ""
+          },
+          {
+            "start": 2,
+            "expected": ""
+          }
+        ]
+      },
+      {
+        "str": "👍🏽",
+        "expected": "",
+        "variants": [
+          {
+            "start": 0,
+            "expected": ""
+          },
+          {
+            "start": 1,
+            "expected": ""
+          },
+          {
+            "start": 2,
+            "expected": ""
+          },
+          {
+            "start": 4,
+            "expected": ""
+          }
+        ]
+      },
+      {
+        "str": "👨‍👩‍👧‍👦",
+        "expected": "",
+        "variants": [
+          {
+            "start": 0,
+            "expected": ""
+          },
+          {
+            "start": 1,
+            "expected": ""
+          },
+          {
+            "start": 2,
+            "expected": ""
+          },
+          {
+            "start": 11,
+            "expected": ""
+          }
+        ]
+      },
+      {
+        "str": "🇯🇵",
+        "expected": "",
+        "variants": [
+          {
+            "start": 0,
+            "expected": ""
+          },
+          {
+            "start": 1,
+            "expected": ""
+          },
+          {
+            "start": 2,
+            "expected": ""
+          },
+          {
+            "start": 4,
+            "expected": ""
+          }
+        ]
+      },
+      {
+        "str": "שלום",
+        "expected": "",
+        "variants": [
+          {
+            "start": 0,
+            "expected": ""
+          },
+          {
+            "start": 1,
+            "expected": ""
+          },
+          {
+            "start": 2,
+            "expected": ""
+          },
+          {
+            "start": 4,
+            "expected": ""
+          }
+        ]
+      },
+      {
+        "str": "a‏b",
+        "expected": "",
+        "variants": [
+          {
+            "start": 0,
+            "expected": ""
+          },
+          {
+            "start": 1,
+            "expected": ""
+          },
+          {
+            "start": 2,
+            "expected": ""
+          },
+          {
+            "start": 3,
+            "expected": ""
+          }
+        ]
+      },
+      {
+        "str": "a֑b",
+        "expected": "",
+        "variants": [
+          {
+            "start": 0,
+            "expected": ""
+          },
+          {
+            "start": 1,
+            "expected": ""
+          },
+          {
+            "start": 2,
+            "expected": ""
+          },
+          {
+            "start": 3,
+            "expected": ""
+          }
+        ]
+      },
+      {
+        "str": " ",
+        "expected": "",
+        "variants": [
+          {
+            "start": 0,
+            "expected": ""
+          },
+          {
+            "start": 1,
+            "expected": ""
+          },
+          {
+            "start": 2,
+            "expected": ""
+          },
+          {
+            "start": 1,
+            "expected": ""
+          }
+        ]
+      },
+      {
+        "str": "﻿abc",
+        "expected": "",
+        "variants": [
+          {
+            "start": 0,
+            "expected": ""
+          },
+          {
+            "start": 1,
+            "expected": ""
+          },
+          {
+            "start": 2,
+            "expected": ""
+          },
+          {
+            "start": 4,
+            "expected": ""
+          }
+        ]
+      },
+      {
+        "str": "",
+        "expected": "",
+        "variants": [
+          {
+            "start": 0,
+            "expected": ""
+          },
+          {
+            "start": 1,
+            "expected": ""
+          },
+          {
+            "start": 2,
+            "expected": ""
+          },
+          {
+            "start": 1,
+            "expected": ""
+          }
+        ]
+      },
+      {
+        "str": "\u001f",
+        "expected": "",
+        "variants": [
+          {
+            "start": 0,
+            "expected": ""
+          },
+          {
+            "start": 1,
+            "expected": ""
+          },
+          {
+            "start": 2,
+            "expected": ""
+          },
+          {
+            "start": 1,
+            "expected": ""
+          }
+        ]
+      },
+      {
+        "str": "a\r\nb",
+        "expected": "",
+        "variants": [
+          {
+            "start": 0,
+            "expected": ""
+          },
+          {
+            "start": 1,
+            "expected": ""
+          },
+          {
+            "start": 2,
+            "expected": ""
+          },
+          {
+            "start": 4,
+            "expected": ""
+          }
+        ]
+      }
+    ],
+    "containsRTL": [
+      {
+        "str": "",
+        "expected": false
+      },
+      {
+        "str": "a",
+        "expected": false
+      },
+      {
+        "str": "abc def",
+        "expected": false
+      },
+      {
+        "str": "  \tabc",
+        "expected": false
+      },
+      {
+        "str": "a+b*c?",
+        "expected": false
+      },
+      {
+        "str": "[]{}()^$|\\",
+        "expected": false
+      },
+      {
+        "str": "a.b/c",
+        "expected": false
+      },
+      {
+        "str": "é",
+        "expected": false
+      },
+      {
+        "str": "𝞗",
+        "expected": false
+      },
+      {
+        "str": "áb",
+        "expected": false
+      },
+      {
+        "str": "e️",
+        "expected": false
+      },
+      {
+        "str": "👍🏽",
+        "expected": false
+      },
+      {
+        "str": "👨‍👩‍👧‍👦",
+        "expected": false
+      },
+      {
+        "str": "🇯🇵",
+        "expected": false
+      },
+      {
+        "str": "שלום",
+        "expected": true
+      },
+      {
+        "str": "a‏b",
+        "expected": true
+      },
+      {
+        "str": "a֑b",
+        "expected": false
+      },
+      {
+        "str": " ",
+        "expected": false
+      },
+      {
+        "str": "﻿abc",
+        "expected": false
+      },
+      {
+        "str": "",
+        "expected": false
+      },
+      {
+        "str": "\u001f",
+        "expected": false
+      },
+      {
+        "str": "a\r\nb",
+        "expected": false
+      },
+      {
+        "str": "֑",
+        "expected": false
+      },
+      {
+        "str": "؜",
+        "expected": true
+      },
+      {
+        "str": "‎",
+        "expected": false
+      },
+      {
+        "str": "‏",
+        "expected": true
+      },
+      {
+        "str": "יִ",
+        "expected": true
+      },
+      {
+        "str": "ﹰ",
+        "expected": true
+      },
+      {
+        "str": "aאb",
+        "expected": true
+      },
+      {
+        "str": "a؈b",
+        "expected": true
+      }
+    ],
+    "isBasicASCII": [
+      {
+        "str": "",
+        "expected": true
+      },
+      {
+        "str": "a",
+        "expected": true
+      },
+      {
+        "str": "abc def",
+        "expected": true
+      },
+      {
+        "str": "  \tabc",
+        "expected": true
+      },
+      {
+        "str": "a+b*c?",
+        "expected": true
+      },
+      {
+        "str": "[]{}()^$|\\",
+        "expected": true
+      },
+      {
+        "str": "a.b/c",
+        "expected": true
+      },
+      {
+        "str": "é",
+        "expected": false
+      },
+      {
+        "str": "𝞗",
+        "expected": false
+      },
+      {
+        "str": "áb",
+        "expected": false
+      },
+      {
+        "str": "e️",
+        "expected": false
+      },
+      {
+        "str": "👍🏽",
+        "expected": false
+      },
+      {
+        "str": "👨‍👩‍👧‍👦",
+        "expected": false
+      },
+      {
+        "str": "🇯🇵",
+        "expected": false
+      },
+      {
+        "str": "שלום",
+        "expected": false
+      },
+      {
+        "str": "a‏b",
+        "expected": false
+      },
+      {
+        "str": "a֑b",
+        "expected": false
+      },
+      {
+        "str": " ",
+        "expected": false
+      },
+      {
+        "str": "﻿abc",
+        "expected": false
+      },
+      {
+        "str": "",
+        "expected": false
+      },
+      {
+        "str": "\u001f",
+        "expected": false
+      },
+      {
+        "str": "a\r\nb",
+        "expected": true
+      },
+      {
+        "str": "\u0000",
+        "expected": false
+      },
+      {
+        "str": "\u001f",
+        "expected": false
+      },
+      {
+        "str": "",
+        "expected": false
+      },
+      {
+        "str": "a~",
+        "expected": true
+      },
+      {
+        "str": " ",
+        "expected": false
+      }
+    ],
+    "containsUnusualLineTerminators": [
+      {
+        "str": "",
+        "expected": false
+      },
+      {
+        "str": "a",
+        "expected": false
+      },
+      {
+        "str": "abc def",
+        "expected": false
+      },
+      {
+        "str": "  \tabc",
+        "expected": false
+      },
+      {
+        "str": "a+b*c?",
+        "expected": false
+      },
+      {
+        "str": "[]{}()^$|\\",
+        "expected": false
+      },
+      {
+        "str": "a.b/c",
+        "expected": false
+      },
+      {
+        "str": "é",
+        "expected": false
+      },
+      {
+        "str": "𝞗",
+        "expected": false
+      },
+      {
+        "str": "áb",
+        "expected": false
+      },
+      {
+        "str": "e️",
+        "expected": false
+      },
+      {
+        "str": "👍🏽",
+        "expected": false
+      },
+      {
+        "str": "👨‍👩‍👧‍👦",
+        "expected": false
+      },
+      {
+        "str": "🇯🇵",
+        "expected": false
+      },
+      {
+        "str": "שלום",
+        "expected": false
+      },
+      {
+        "str": "a‏b",
+        "expected": false
+      },
+      {
+        "str": "a֑b",
+        "expected": false
+      },
+      {
+        "str": " ",
+        "expected": true
+      },
+      {
+        "str": "﻿abc",
+        "expected": false
+      },
+      {
+        "str": "",
+        "expected": false
+      },
+      {
+        "str": "\u001f",
+        "expected": false
+      },
+      {
+        "str": "a\r\nb",
+        "expected": false
+      }
+    ],
+    "startsWithUTF8BOM": [
+      {
+        "str": "﻿abc",
+        "expected": true
+      },
+      {
+        "str": "abc",
+        "expected": false
+      },
+      {
+        "str": "",
+        "expected": false
+      },
+      {
+        "str": "﻿",
+        "expected": true
+      },
+      {
+        "str": "a﻿b",
+        "expected": false
+      }
+    ],
+    "UTF8_BOM_CHARACTER": "﻿"
+  },
+  "arrays": {
+    "forEachAdjacent": [
+      [
+        null,
+        1
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        2,
+        3
+      ],
+      [
+        3,
+        null
+      ]
+    ],
+    "forEachWithNeighbors": [
+      [
+        null,
+        1,
+        2
+      ],
+      [
+        1,
+        2,
+        3
+      ],
+      [
+        2,
+        3,
+        null
+      ]
+    ],
+    "groupAdjacentBy": [
+      [
+        1,
+        2
+      ],
+      [
+        4,
+        5
+      ],
+      [
+        7,
+        8
+      ]
+    ],
+    "pushMany": [
+      1,
+      2,
+      3,
+      4
+    ],
+    "equals": [
+      {
+        "one": [
+          1,
+          2
+        ],
+        "other": [
+          1,
+          2
+        ],
+        "expected": true
+      },
+      {
+        "one": [
+          1,
+          2
+        ],
+        "other": [
+          1
+        ],
+        "expected": false
+      },
+      {
+        "one": null,
+        "other": [],
+        "expected": false
+      },
+      {
+        "one": [
+          "a",
+          "b"
+        ],
+        "other": [
+          "a",
+          "b"
+        ],
+        "expected": true
+      },
+      {
+        "one": [
+          1
+        ],
+        "other": [
+          2
+        ],
+        "expected": false
+      }
+    ],
+    "compareByReverseOrder": {
+      "sortedAscending": [
+        1,
+        2,
+        3
+      ],
+      "sortedDescending": [
+        3,
+        2,
+        1
+      ]
+    },
+    "numberComparator": {
+      "ascending": [
+        1,
+        2,
+        3
+      ],
+      "negative": -2,
+      "positive": 2,
+      "zero": 0
+    },
+    "findLastIdxMonotonous": [
+      {
+        "label": "item < 0",
+        "findLastIdxMonotonous": -1,
+        "findFirstIdxMonotonousOrArrLen": 5,
+        "findLastMonotonous": null,
+        "findFirstMonotonous": null
+      },
+      {
+        "label": "item <= 1",
+        "findLastIdxMonotonous": 0,
+        "findFirstIdxMonotonousOrArrLen": 5,
+        "findLastMonotonous": 1,
+        "findFirstMonotonous": null
+      },
+      {
+        "label": "item < 3",
+        "findLastIdxMonotonous": 0,
+        "findFirstIdxMonotonousOrArrLen": 5,
+        "findLastMonotonous": 1,
+        "findFirstMonotonous": null
+      },
+      {
+        "label": "item < 6",
+        "findLastIdxMonotonous": 2,
+        "findFirstIdxMonotonousOrArrLen": 0,
+        "findLastMonotonous": 5,
+        "findFirstMonotonous": 1
+      },
+      {
+        "label": "item < 10",
+        "findLastIdxMonotonous": 4,
+        "findFirstIdxMonotonousOrArrLen": 0,
+        "findLastMonotonous": 9,
+        "findFirstMonotonous": 1
+      }
+    ],
+    "findLastIdxMonotonousStartEnd": [
+      {
+        "startIdx": 1,
+        "endIdxEx": 4,
+        "findLastIdxMonotonous": 2,
+        "findFirstIdxMonotonousOrArrLen": 1
+      },
+      {
+        "startIdx": 2,
+        "endIdxEx": 5,
+        "findLastIdxMonotonous": 2,
+        "findFirstIdxMonotonousOrArrLen": 5
+      },
+      {
+        "startIdx": 3,
+        "endIdxEx": 3,
+        "findLastIdxMonotonous": 2,
+        "findFirstIdxMonotonousOrArrLen": 3
+      }
+    ],
+    "checkAdjacentItems": [
+      {
+        "items": [
+          1,
+          2,
+          3
+        ],
+        "ascending": true,
+        "expected": true
+      },
+      {
+        "items": [
+          1,
+          3,
+          2
+        ],
+        "ascending": false,
+        "expected": false
+      },
+      {
+        "items": [],
+        "ascending": true,
+        "expected": true
+      },
+      {
+        "items": [
+          1
+        ],
+        "ascending": true,
+        "expected": true
+      }
+    ]
+  },
+  "map": {
+    "afterMutations": {
+      "forEachValues": [
+        "b"
+      ],
+      "getKey1": [
+        "b"
+      ],
+      "getKey3": []
+    }
+  },
+  "charCode": {
+    "Tab": 9,
+    "LineFeed": 10,
+    "CarriageReturn": 13,
+    "Space": 32,
+    "Comma": 44,
+    "Digit0": 48,
+    "Digit9": 57,
+    "Semicolon": 59,
+    "A": 65,
+    "Z": 90,
+    "a": 97,
+    "z": 122,
+    "UTF8_BOM": 65279
+  },
+  "cancellation": {
+    "beforeCancel": false,
+    "afterCancel": true,
+    "noneIsCancellationRequested": false,
+    "cancelledIsCancellationRequested": true
+  }
+}

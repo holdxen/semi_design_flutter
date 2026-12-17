@@ -72,6 +72,7 @@ import '../../textbuffer/position.dart';
 import '../../textbuffer/range.dart';
 import '../../textbuffer/selection.dart';
 import 'diff_theme.dart';
+import 'diff_editor_api.dart' show revealFirstDiffCommandId;
 import 'diff_unchanged_runs.dart';
 import 'semi_diff_editor.dart';
 import 'diff_view_model.dart';
@@ -207,6 +208,14 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
   DiffEditorBreadcrumbsSource? _loadedBreadcrumbs;
   int _breadcrumbRequest = 0;
   CancellationTokenSource? _breadcrumbToken;
+
+  /// View handles for both panes, used by the port-internal
+  /// [revealFirstDiffCommandId] command (a host's
+  /// `MonacoDiffEditor.revealFirstDiff` dispatches it when the facade's own
+  /// handles are not attached). The editors detach the handles when they
+  /// unmount; the widget disposes them afterwards.
+  final SemiCodeEditorHandle _originalHandle = SemiCodeEditorHandle();
+  final SemiCodeEditorHandle _modifiedHandle = SemiCodeEditorHandle();
 
   /// Text last used to resolve breadcrumbs and reset fold/reveal state. Kept
   /// separate from [_lastOriginal] / [_lastModified] so a theme or option
@@ -351,6 +360,8 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
     }
     _breadcrumbToken?.cancel();
     _breadcrumbToken = null;
+    _originalHandle.dispose();
+    _modifiedHandle.dispose();
     diffBreadcrumbsSourceFactoryListenable.removeListener(
       _onBreadcrumbsFactoryChanged,
     );
@@ -421,6 +432,19 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
       '转到上一个差异（无障碍）',
       'Go to Previous Difference',
       -1,
+    );
+    controller.registerCommand(
+      revealFirstDiffCommandId,
+      (_) {
+        if (alive()) _revealFirstDiff();
+      },
+      allowReadOnly: true,
+      metadata: const MonacoCommandMetadata(
+        id: revealFirstDiffCommandId,
+        title: '显示第一个差异',
+        category: category,
+        aliases: <String>['Reveal First Diff'],
+      ),
     );
     controller.registerCommand(
       'diffEditor.toggleCollapseUnchangedRegions',
@@ -1476,6 +1500,37 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
     });
   }
 
+  /// Centers the first change, mirroring upstream `revealFirstDiff()` ->
+  /// `_goTo(diffs[0])` (`diffEditorWidget.ts`): the facade moves the modified
+  /// cursor; this method scrolls the viewport with `revealRangeInCenter`.
+  ///
+  /// With the split panes mounted the pane handles know about view zones and
+  /// hidden-line offsets, so they reveal the exact modified range. In the
+  /// aligned-preview mode (`SemiDiffEditor`, no handles) it falls back to the
+  /// shared scroll state with the fixed line-height arithmetic.
+  void _revealFirstDiff() {
+    if (_changes.isEmpty || !mounted) return;
+    final DetailedLineRangeMapping first = _changes.first;
+    setState(() => _hunkIndex = 0);
+    final LineRange modified = first.modified;
+    if (_modifiedHandle.isAttached) {
+      _modifiedHandle.revealRange(
+        Range(
+          modified.startLineNumber,
+          1,
+          modified.endLineNumberExclusive,
+          1,
+        ),
+        revealType: MonacoRevealType.center,
+      );
+      return;
+    }
+    final double lineHeight = _lineHeight();
+    final double top = (modified.startLineNumber - 1) * lineHeight;
+    final double centered = top - (_scroll.viewportHeight - lineHeight) / 2;
+    _scroll.setScrollPosition(top: centered < 0 ? 0 : centered);
+  }
+
   /// F7 / Shift+F7 (accessible diff viewer next/prev) and Alt+F5 /
   /// Alt+Shift+F5 (`workbench.action.compareEditor.nextChange` / `previousChange`).
   ///
@@ -1748,6 +1803,7 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
                       Expanded(
                         child: SemiCodeEditor(
                           controller: widget.originalController,
+                          handle: _originalHandle,
                           theme: widget.theme,
                           options: widget.options,
                           scrollState: _scroll,
@@ -1766,6 +1822,7 @@ class _EditableDiffEditorState extends State<EditableDiffEditor> {
                       Expanded(
                         child: SemiCodeEditor(
                           controller: widget.modifiedController,
+                          handle: _modifiedHandle,
                           theme: widget.theme,
                           options: widget.options,
                           scrollState: _scroll,

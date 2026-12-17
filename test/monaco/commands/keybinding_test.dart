@@ -190,11 +190,11 @@ void main() {
       );
       expect(
         linux.resolve(chord(EditorKey.arrowRight, ctrl: true)),
-        'cursorWordRight',
+        'cursorWordEndRight',
       );
       expect(
         windows.resolve(chord(EditorKey.arrowRight, ctrl: true, shift: true)),
-        'cursorWordRightSelect',
+        'cursorWordEndRightSelect',
       );
     });
 

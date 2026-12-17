@@ -43,7 +43,7 @@ import '../editor_view/monaco_builtin_themes.dart'
     show MonacoTheme, MonacoThemes;
 import '../editor_view/editor_scroll_state.dart' show EditorScrollState;
 import '../editor_view/semi_code_editor.dart'
-    show MonacoEditorViewState, SemiCodeEditorHandle;
+    show MonacoEditorViewState, MonacoRevealType, SemiCodeEditorHandle;
 import '../language/formatting.dart';
 import '../language/language_configuration.dart';
 import '../language/marker_service.dart';
@@ -323,6 +323,36 @@ class MonacoModelService {
 /// share the state with the widget). `goToDiff` and the accessible diff viewer
 /// methods execute the upstream command ids on the modified controller, which
 /// `EditableDiffEditor` registers while mounted.
+
+/// 1:1 with upstream `IDiffEditorViewState` (`editorCommon.ts`): each inner
+/// editor's serializable view state plus the diff model's serialized state.
+///
+/// `MonacoEditorViewState` is the port's `ICodeEditorViewState` (selections,
+/// scroll offsets, collapsed folds). The port has no separate
+/// `contributionsState`.
+class DiffEditorViewState {
+  const DiffEditorViewState({
+    required this.original,
+    required this.modified,
+    this.modelState,
+  });
+
+  final MonacoEditorViewState? original;
+  final MonacoEditorViewState? modified;
+
+  /// The serialized unchanged-region state (`DiffEditorViewModel.serializeState`).
+  ///
+  /// The port's collapse/reveal state lives in the `EditableDiffEditor` widget,
+  /// which does not publish a serializer yet, so this stays `null` (documented
+  /// gap, same field upstream).
+  final Object? modelState;
+
+  @override
+  String toString() =>
+      'DiffEditorViewState(original: $original, modified: $modified, '
+      'modelState: $modelState)';
+}
+
 class MonacoDiffEditor extends ChangeNotifier {
   MonacoDiffEditor({
     required this.original,
@@ -374,6 +404,17 @@ class MonacoDiffEditor extends ChangeNotifier {
   /// [saveViewState] can only report selection state.
   late final EditorScrollState scrollState;
   late final bool _ownsScrollState;
+
+  /// View-level handle for the original pane.
+  ///
+  /// Pass `handle: diff.originalHandle` to the hosting `SemiCodeEditor` so
+  /// [saveViewState] / [restoreViewState] capture the real scroll offset and
+  /// collapsed folds; while unattached the API falls back to the controller's
+  /// selections and the shared [scrollState].
+  final SemiCodeEditorHandle originalHandle = SemiCodeEditorHandle();
+
+  /// View-level handle for the modified pane (see [originalHandle]).
+  final SemiCodeEditorHandle modifiedHandle = SemiCodeEditorHandle();
 
   bool _disposed = false;
 
@@ -490,50 +531,46 @@ class MonacoDiffEditor extends ChangeNotifier {
 
   /// Upstream `IDiffEditor.saveViewState()` (`diffEditorWidget.ts`).
   ///
-  /// Captures both inner editors' cursor state and the shared scroll offset;
-  /// `modelState` (the collapsed unchanged regions) is not published by the
-  /// widget yet and stays `null`.
+  /// Captures both inner editors' view states (cursor state, scroll offsets and
+  /// collapsed folds) through [originalHandle] / [modifiedHandle] when a widget
+  /// attached them; unattached panes fall back to the controller selections
+  /// plus the shared [scrollState]. `modelState` (the collapsed unchanged
+  /// regions) is not published by the widget yet and stays `null`.
   DiffEditorViewState saveViewState() {
     if (_disposed) {
       return const DiffEditorViewState(original: null, modified: null);
     }
     return DiffEditorViewState(
-      original: _savePaneViewState(originalController),
-      modified: _savePaneViewState(modifiedController),
+      original: _savePaneViewState(originalHandle, originalController),
+      modified: _savePaneViewState(modifiedHandle, modifiedController),
     );
   }
 
   /// Upstream `IDiffEditor.restoreViewState(state)`.
   ///
   /// Requires both pane states (upstream guards on `s.original && s.modified`);
-  /// restores selections first, then the shared scroll offset, like upstream's
-  /// `restoreViewState` where the scroll restore happens inside the inner
-  /// editors after their cursor state lands.
+  /// attached panes restore through their handles (cursor state first, scroll
+  /// after the next frame, as the port's editor does), unattached panes restore
+  /// the controller selections and the shared [scrollState] directly.
   void restoreViewState(DiffEditorViewState state) {
     if (_disposed) return;
-    final DiffEditorPaneViewState? originalState = state.original;
-    final DiffEditorPaneViewState? modifiedState = state.modified;
+    final MonacoEditorViewState? originalState = state.original;
+    final MonacoEditorViewState? modifiedState = state.modified;
     if (originalState == null || modifiedState == null) return;
-    _restorePaneViewState(originalController, originalState);
-    _restorePaneViewState(modifiedController, modifiedState);
-    final double scrollTop = originalState.scrollTop != 0
-        ? originalState.scrollTop
-        : modifiedState.scrollTop;
-    final double scrollLeft = originalState.scrollLeft != 0
-        ? originalState.scrollLeft
-        : modifiedState.scrollLeft;
-    scrollState.setScrollPosition(top: scrollTop, left: scrollLeft);
+    _restorePaneViewState(originalHandle, originalController, originalState);
+    _restorePaneViewState(modifiedHandle, modifiedController, modifiedState);
   }
 
   /// Upstream `IDiffEditor.revealFirstDiff()` (`diffEditorWidget.ts`).
   ///
   /// Upstream waits for the diff, then `_goTo(diffs[0])`: it moves the modified
   /// editor's cursor to the first change's start and reveals the change
-  /// centered. The port computes the diff synchronously, sets the modified
-  /// cursor the same way, and dispatches the port-internal
-  /// [revealFirstDiffCommandId] command so a mounted `EditableDiffEditor`
-  /// (which owns the viewport) scrolls both panes; without a mounted widget the
-  /// cursor move still happens.
+  /// centered (`revealRangeInCenter`). The port computes the diff
+  /// synchronously, sets the modified cursor the same way, then:
+  ///   * with [modifiedHandle] attached, reveals the change range centered
+  ///     through the handle (which owns the shared scroll offset);
+  ///   * otherwise dispatches the port-internal [revealFirstDiffCommandId]
+  ///     command, which a mounted `EditableDiffEditor` handles.
   void revealFirstDiff() {
     if (_disposed) return;
     final LinesDiff diff = _computeLinesDiff();
@@ -542,6 +579,18 @@ class MonacoDiffEditor extends ChangeNotifier {
     modifiedController.setSelections(<Selection>[
       Selection.collapsed(Position(modified.startLineNumber, 1)),
     ]);
+    if (modifiedHandle.isAttached) {
+      modifiedHandle.revealRange(
+        Range(
+          modified.startLineNumber,
+          1,
+          modified.endLineNumberExclusive,
+          1,
+        ),
+        revealType: MonacoRevealType.center,
+      );
+      return;
+    }
     modifiedController.executeCommand(revealFirstDiffCommandId);
   }
 
@@ -664,47 +713,36 @@ class MonacoDiffEditor extends ChangeNotifier {
     return true;
   }
 
-  DiffEditorPaneViewState _savePaneViewState(
+  /// View state of one pane: the attached editor's full state when available
+  /// (`SemiCodeEditorHandle.saveViewState`: selections, scroll, collapsed
+  /// folds), else a headless fallback from the controller's selections plus the
+  /// shared [scrollState].
+  MonacoEditorViewState _savePaneViewState(
+    SemiCodeEditorHandle handle,
     MonacoEditorController controller,
   ) {
-    final List<DiffEditorCursorState> cursors = <DiffEditorCursorState>[
-      for (final Selection selection in controller.selections)
-        DiffEditorCursorState(
-          inSelectionMode:
-              selection.selectionStartLineNumber !=
-                  selection.positionLineNumber ||
-              selection.selectionStartColumn != selection.positionColumn,
-          selectionStart: Position(
-            selection.selectionStartLineNumber,
-            selection.selectionStartColumn,
-          ),
-          position: Position(
-            selection.positionLineNumber,
-            selection.positionColumn,
-          ),
-        ),
-    ];
-    return DiffEditorPaneViewState(
-      cursorState: cursors,
+    final MonacoEditorViewState? attached = handle.saveViewState();
+    if (attached != null) return attached;
+    return MonacoEditorViewState(
+      selections: List<Selection>.unmodifiable(controller.selections),
       scrollTop: scrollState.scrollTop,
       scrollLeft: scrollState.scrollLeft,
     );
   }
 
   void _restorePaneViewState(
+    SemiCodeEditorHandle handle,
     MonacoEditorController controller,
-    DiffEditorPaneViewState state,
+    MonacoEditorViewState state,
   ) {
-    if (state.cursorState.isEmpty) return;
-    controller.setSelections(<Selection>[
-      for (final DiffEditorCursorState cursor in state.cursorState)
-        Selection(
-          cursor.selectionStart.lineNumber,
-          cursor.selectionStart.column,
-          cursor.position.lineNumber,
-          cursor.position.column,
-        ),
-    ]);
+    if (handle.isAttached) {
+      handle.restoreViewState(state);
+      return;
+    }
+    if (state.selections.isNotEmpty) {
+      controller.setSelections(state.selections);
+    }
+    scrollState.setScrollPosition(top: state.scrollTop, left: state.scrollLeft);
   }
 
   @override
@@ -713,6 +751,8 @@ class MonacoDiffEditor extends ChangeNotifier {
     _disposed = true;
     layoutController.removeListener(_onLayoutChanged);
     if (_ownsLayout) layoutController.dispose();
+    originalHandle.dispose();
+    modifiedHandle.dispose();
     if (_ownsScrollState) scrollState.dispose();
     originalController.dispose();
     modifiedController.dispose();

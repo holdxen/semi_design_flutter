@@ -126,8 +126,8 @@ List<KeybindingRule> defaultMonacoKeybindings({
     );
     addPair(
       _c(EditorKey.arrowRight, alt: true),
-      'cursorWordRight',
-      'cursorWordRightSelect',
+      'cursorWordEndRight',
+      'cursorWordEndRightSelect',
     );
     // Word-part movement: Ctrl+Alt+Arrow on macOS (upstream
     // `wordPartOperations.ts` binds these only on macOS).
@@ -170,8 +170,8 @@ List<KeybindingRule> defaultMonacoKeybindings({
     );
     addPair(
       _c(EditorKey.arrowRight, ctrl: true),
-      'cursorWordRight',
-      'cursorWordRightSelect',
+      'cursorWordEndRight',
+      'cursorWordEndRightSelect',
     );
   }
 
@@ -400,6 +400,25 @@ List<KeybindingRule> defaultMonacoKeybindings({
   }
   add(ctrlCmd(EditorKey.keyD), 'editor.action.addSelectionToNextFindMatch');
   add(ctrlCmd(EditorKey.keyL, shift: true), 'editor.action.selectHighlights');
+  // `editor.action.moveSelectionToNextFindMatch`: CtrlCmd+K CtrlCmd+D.
+  addChord(
+    ctrlCmd(EditorKey.keyK),
+    ctrlCmd(EditorKey.keyD),
+    'editor.action.moveSelectionToNextFindMatch',
+    'editorFocus',
+  );
+  // `editor.action.changeAll`: CtrlCmd+F2 (`editorTextFocus`, writable).
+  addWhen(
+    ctrlCmd(EditorKey.f2),
+    'editor.action.changeAll',
+    'editorTextFocus && !editorReadonly',
+  );
+  // `editor.action.insertCursorAtEndOfEachLineSelected`: Shift+Alt+I.
+  addWhen(
+    _c(EditorKey.keyI, shift: true, alt: true),
+    'editor.action.insertCursorAtEndOfEachLineSelected',
+    'editorTextFocus',
+  );
   add(ctrlCmd(EditorKey.keyU), 'cursorUndo');
   if (!linux) {
     addWhen(
