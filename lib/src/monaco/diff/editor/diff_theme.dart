@@ -9,6 +9,8 @@
 //   diffEditor.diagonalFill            #cccccc33 (dark) / #22222233 (light)
 //   diffEditor.unchangedRegionBackground            sideBar.background
 //   diffEditor.unchangedRegionForeground            foreground
+//   diffEditor.unchangedRegionShadow                #000000 (dark/hcDark) /
+//                                                   #737373BF (light/hcLight)
 //   diffEditor.insertedTextBorder                   null in vs/vs-dark; hcDark
 //                                                   #33ff2eff, hcLight #374E06
 //   diffEditor.removedTextBorder                    null in vs/vs-dark; hcDark
@@ -20,6 +22,12 @@
 //   diffEditorGutter.*                              null; falls back to the line colour
 //   diffEditor.border                               null in vs/vs-dark; hc themes use
 //                                                   contrastBorder
+//
+// `diffEditor.move.border` (#8b8b8b9c) and `diffEditor.moveActive.border`
+// (#FFA500) are *not* resolved here: their only consumers are the moved-block
+// decorations and the moved-blocks connector overlay
+// (`MovedBlocksLinesFeature` / `diffEditorDecorations.ts`), which this port does
+// not render yet (audit D2-02). They become live when that feature is ported.
 //
 // The line/text colours keep their alpha so the glyphs stay readable.
 
@@ -38,6 +46,7 @@ class SemiDiffTheme {
     required this.gutterRemoved,
     required this.unchangedRegionBackground,
     required this.unchangedRegionForeground,
+    required this.unchangedRegionShadow,
     required this.overviewInserted,
     required this.overviewRemoved,
     required this.border,
@@ -71,6 +80,15 @@ class SemiDiffTheme {
 
   /// `diffEditor.unchangedRegionForeground`.
   final Color unchangedRegionForeground;
+
+  /// `diffEditor.unchangedRegionShadow`.
+  ///
+  /// 1:1: `registrations.contribution.ts` registers it as
+  /// `{ dark: '#000000', light: '#737373BF', hcDark: '#000000',
+  /// hcLight: '#737373BF' }`. `style.css` uses it for the inset box-shadows at
+  /// the top and bottom of the unchanged-region overlay's centre row
+  /// (`.diff-hidden-lines .center`), which `DiffPane` paints as two gradients.
+  final Color unchangedRegionShadow;
 
   /// `diffEditorOverview.insertedForeground` (visible fallback).
   final Color overviewInserted;
@@ -106,6 +124,7 @@ class SemiDiffTheme {
     gutterRemoved: Color(0x33FF0000),
     unchangedRegionBackground: Color(0xFFF3F3F3),
     unchangedRegionForeground: Color(0xFF616161),
+    unchangedRegionShadow: Color(0xBF737373),
     // Upstream falls back to `diffEditor.insertedTextBackground` /
     // `removedTextBackground` with `transparent(2)` (alpha * 2).
     overviewInserted: Color(0x809CCC2C),
@@ -124,6 +143,7 @@ class SemiDiffTheme {
     gutterRemoved: Color(0x33FF0000),
     unchangedRegionBackground: Color(0xFF252526),
     unchangedRegionForeground: Color(0xFFCCCCCC),
+    unchangedRegionShadow: Color(0xFF000000),
     overviewInserted: Color(0x669CCC2C),
     overviewRemoved: Color(0x66FF0000),
     border: Color(0xFF2A2A2A),
@@ -169,6 +189,10 @@ class SemiDiffTheme {
       unchangedRegionForeground: c(
         'diffEditor.unchangedRegionForeground',
         c('foreground', base.unchangedRegionForeground),
+      ),
+      unchangedRegionShadow: c(
+        'diffEditor.unchangedRegionShadow',
+        base.unchangedRegionShadow,
       ),
       overviewInserted: c(
         'diffEditorOverview.insertedForeground',

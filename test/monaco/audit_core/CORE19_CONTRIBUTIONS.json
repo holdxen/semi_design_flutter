@@ -1,0 +1,680 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-17T09:19:39.385806+00:00",
+  "audit_id": "MON-CORE-19",
+  "manifest_name": "Additional VS Code editor contributions",
+  "manifest_status_at_audit": "UNVERIFIED",
+  "upstream": {
+    "repo": "vscode",
+    "path": "src/vs/editor/contrib",
+    "commit": "bfbf12b35b9978b92b2d341e81ade49f2b18c68c",
+    "describe": "1.134.0-8734-gbfbf12b35b9"
+  },
+  "method": [
+    "枚举 `src/vs/editor/contrib` 全部顶层目录，与 manifest 中 64 个 feature 条目的 source 文件路径对齐",
+    "feature 归属规则：feature entry 的 source.files 里出现的 `src/vs/editor/contrib/<dir>/...` 即视为该 dir 归属该 feature",
+    "对无 feature 归属的目录逐文件读源码，按实际 Flutter 实现/缺失/替代判定状态；引用的 lib 路径与行号均来自只读 grep/读文件",
+    "symbolIcons 用脚本逐个比对上游 registerColor 键与 Dart 主题色表；peekView 同法核对 16 个主题色"
+  ],
+  "stats": {
+    "upstream_contrib_dirs": 60,
+    "manifest_core19_file_index_total": 20,
+    "additional_impl_files_vs_file_index_runtime": {
+      "audited_impl_files": 12,
+      "manifest_file_index_runtime_files": 12,
+      "audited_style_files": 4,
+      "manifest_file_index_style_files": 4,
+      "audited_test_files": 4,
+      "manifest_file_index_test_files": 4
+    },
+    "manifest_core19_file_index_breakdown": {
+      "files": 20,
+      "runtime_files": 12,
+      "style_files": 4,
+      "test_or_example_files": 4
+    },
+    "file_index_matches_additional_dirs": true,
+    "dirs_with_feature_owner": 53,
+    "additional_dirs": 7,
+    "additional_dir_names": [
+      "editorState",
+      "message",
+      "peekView",
+      "quickAccess",
+      "structuralDiff",
+      "symbolIcons",
+      "zoneWidget"
+    ],
+    "additional_files": 20,
+    "additional_impl_files": 12,
+    "additional_lines": 3940,
+    "by_status": {
+      "PARTIAL": 4,
+      "SUBSTITUTE": 1,
+      "MISSING": 1,
+      "IMPLEMENTED": 1
+    },
+    "manifest_core19_source_files": 380,
+    "manifest_core19_file_count": 380
+  },
+  "dir_feature_ownership": {
+    "anchorSelect": [
+      "MON-F-01"
+    ],
+    "bracketMatching": [
+      "MON-F-02"
+    ],
+    "caretOperations": [
+      "MON-F-03"
+    ],
+    "clipboard": [
+      "MON-F-04"
+    ],
+    "codeAction": [
+      "MON-F-05"
+    ],
+    "codelens": [
+      "MON-F-07"
+    ],
+    "colorPicker": [
+      "MON-F-09"
+    ],
+    "comment": [
+      "MON-F-10"
+    ],
+    "contextmenu": [
+      "MON-F-11"
+    ],
+    "cursorUndo": [
+      "MON-F-12"
+    ],
+    "diffEditorBreadcrumbs": [
+      "MON-F-14"
+    ],
+    "dnd": [
+      "MON-F-15"
+    ],
+    "documentSymbols": [
+      "MON-F-16"
+    ],
+    "dropOrPasteInto": [
+      "MON-F-17"
+    ],
+    "editorState": [],
+    "find": [
+      "MON-F-18"
+    ],
+    "floatingMenu": [
+      "MON-F-19"
+    ],
+    "folding": [
+      "MON-F-20"
+    ],
+    "fontZoom": [
+      "MON-F-21"
+    ],
+    "format": [
+      "MON-F-22"
+    ],
+    "gotoError": [
+      "MON-F-23"
+    ],
+    "gotoSymbol": [
+      "MON-F-25"
+    ],
+    "gpu": [
+      "MON-F-26"
+    ],
+    "hover": [
+      "MON-F-27"
+    ],
+    "inPlaceReplace": [
+      "MON-F-29"
+    ],
+    "indentation": [
+      "MON-F-30"
+    ],
+    "inlayHints": [
+      "MON-F-31"
+    ],
+    "inlineCompletions": [
+      "MON-F-32"
+    ],
+    "inlineProgress": [
+      "MON-F-33"
+    ],
+    "insertFinalNewLine": [
+      "MON-F-34"
+    ],
+    "lineSelection": [
+      "MON-F-36"
+    ],
+    "linesOperations": [
+      "MON-F-37"
+    ],
+    "linkedEditing": [
+      "MON-F-38"
+    ],
+    "links": [
+      "MON-F-39"
+    ],
+    "longLinesHelper": [
+      "MON-F-40"
+    ],
+    "message": [],
+    "middleScroll": [
+      "MON-F-41"
+    ],
+    "multicursor": [
+      "MON-F-42"
+    ],
+    "parameterHints": [
+      "MON-F-43"
+    ],
+    "peekView": [],
+    "placeholderText": [
+      "MON-F-44"
+    ],
+    "quickAccess": [],
+    "readOnlyMessage": [
+      "MON-F-48"
+    ],
+    "rename": [
+      "MON-F-50"
+    ],
+    "sectionHeaders": [
+      "MON-F-51"
+    ],
+    "semanticTokens": [
+      "MON-F-52"
+    ],
+    "smartSelect": [
+      "MON-F-53"
+    ],
+    "snippet": [
+      "MON-F-54"
+    ],
+    "stickyScroll": [
+      "MON-F-55"
+    ],
+    "structuralDiff": [],
+    "suggest": [
+      "MON-F-56"
+    ],
+    "symbolIcons": [],
+    "toggleTabFocusMode": [
+      "MON-F-58"
+    ],
+    "tokenization": [
+      "MON-F-59"
+    ],
+    "unicodeHighlighter": [
+      "MON-F-60"
+    ],
+    "unusualLineTerminators": [
+      "MON-F-61"
+    ],
+    "wordHighlighter": [
+      "MON-F-62"
+    ],
+    "wordOperations": [
+      "MON-F-63"
+    ],
+    "wordPartOperations": [
+      "MON-F-64"
+    ],
+    "zoneWidget": []
+  },
+  "items": [
+    {
+      "id": "MON-CORE-19-E1",
+      "contrib": "editorState",
+      "upstream_behavior": "EditorState/EditorStateCancellationTokenSource/TextModelCancellationTokenSource：按 Value/Selection/Position/Scroll 标志拍快照并校验，编辑器变动时取消长运行动作；keybindingCancellation 提供 IEditorCancellationTokens、`cancellableOperation` context key、`editor.cancelOperation`（Escape）命令。被 format/rename/dropOrPasteInto/gotoSymbol 等动作使用。",
+      "upstream_symbols": [
+        "EditorState",
+        "CodeEditorStateFlag",
+        "EditorStateCancellationTokenSource",
+        "TextModelCancellationTokenSource",
+        "IEditorCancellationTokens",
+        "EditorKeybindingCancellationTokenSource",
+        "cancellableOperation",
+        "editor.cancelOperation"
+      ],
+      "status": "PARTIAL",
+      "flutter_files": [
+        "lib/src/monaco/controller/monaco_editor_controller.dart",
+        "lib/src/monaco/editor_view/drop_into_editor.dart",
+        "lib/src/monaco/language/language_features.dart"
+      ],
+      "flutter_symbols": [
+        "CancellationTokenSource",
+        "_formatDocument/_formatSelection 的 version+selection 取消",
+        "DropOrPasteEditOperation 的 content+selection 取消"
+      ],
+      "evidence": [
+        "lib/src/monaco/language/language_features.dart:25 `class CancellationTokenSource`（只有 token 原语）",
+        "lib/src/monaco/controller/monaco_editor_controller.dart:4186-4212 `_formatDocument` 用 document version + primary selection 比对实现 EditorStateCancellationTokenSource 的 Value|Selection 语义（注释 4201 明确引用 EditorStateCancellationTokenSource）",
+        "lib/src/monaco/editor_view/drop_into_editor.dart:1578-1590 drop/paste 操作以 content/selection 变更取消（注释引用 EditorStateCancellationTokenSource）",
+        "全仓 grep 无 `cancellableOperation`、无 `editor.cancelOperation`、无 `EditorState` 类（仅注释）"
+      ],
+      "gaps": [
+        "无通用 EditorState 快照/validate（Position/Scroll 标志未实现）；无 cancellableOperation context key；无 editor.cancelOperation(Escape) 命令；取消逻辑按调用点复制，非上游集中式实现"
+      ],
+      "claimed_by_features": [
+        "MON-F-22",
+        "MON-F-50",
+        "MON-F-56"
+      ],
+      "portable_upstream_tests": [
+        "src/vs/editor/contrib/editorState/test/browser/editorState.test.ts"
+      ],
+      "upstream_files": [
+        {
+          "path": "src/vs/editor/contrib/editorState/test/browser/editorState.test.ts",
+          "rel_path": "test/browser/editorState.test.ts",
+          "lines": 106,
+          "kind": "test"
+        },
+        {
+          "path": "src/vs/editor/contrib/editorState/browser/editorState.ts",
+          "rel_path": "browser/editorState.ts",
+          "lines": 144,
+          "kind": "impl"
+        },
+        {
+          "path": "src/vs/editor/contrib/editorState/browser/keybindingCancellation.ts",
+          "rel_path": "browser/keybindingCancellation.ts",
+          "lines": 106,
+          "kind": "impl"
+        }
+      ],
+      "upstream_file_count": 3,
+      "upstream_lines": 356,
+      "upstream_impl_files": [
+        "src/vs/editor/contrib/editorState/browser/editorState.ts",
+        "src/vs/editor/contrib/editorState/browser/keybindingCancellation.ts"
+      ],
+      "upstream_test_files": [
+        "src/vs/editor/contrib/editorState/test/browser/editorState.test.ts"
+      ]
+    },
+    {
+      "id": "MON-CORE-19-E2",
+      "contrib": "message",
+      "upstream_behavior": "MessageController：在编辑器内锚点位置显示临时消息（content widget，ABOVE/BELOW + 箭头），拥有 `messageVisible` context key、`leaveEditorMessage`(Escape) 命令；支持 string 与 IMarkdownString（链接可打开）、`aria.alert` 播报；在光标移动/失焦/模型切换/鼠标移出锚点带/销毁时关闭。ReadOnlyMessageController 复用其显示 readOnlyMessage。",
+      "upstream_symbols": [
+        "MessageController",
+        "MessageWidget",
+        "messageVisible",
+        "leaveEditorMessage"
+      ],
+      "status": "PARTIAL",
+      "flutter_files": [
+        "lib/src/monaco/controller/read_only_message.dart",
+        "lib/src/monaco/editor_view/semi_code_editor.dart",
+        "lib/src/monaco/controller/monaco_editor_controller.dart"
+      ],
+      "flutter_symbols": [
+        "MonacoMessageController",
+        "messageVisible context key",
+        "leaveEditorMessage 命令",
+        "_buildMessageOverlay",
+        "readOnlyMessage 选项"
+      ],
+      "evidence": [
+        "lib/src/monaco/controller/read_only_message.dart:33-75 MonacoMessageController（showMessage/closeMessage/isVisible/position）",
+        "lib/src/monaco/controller/monaco_editor_controller.dart:1599 `messageVisible` context key；:3309 `leaveEditorMessage` 命令",
+        "lib/src/monaco/editor_view/semi_code_editor.dart:12434-12540 `_buildMessageOverlay`（锚点 ABOVE/BELOW、8px 箭头、`editorHoverWidget.*` 配色、Semantics liveRegion 播报）",
+        "lib/src/monaco/editor_view/semi_code_editor.dart:2760-2796 鼠标移出 ±3 行锚点带关闭；:2798-2810 失焦关闭"
+      ],
+      "gaps": [
+        "showMessage 只接受 String，不支持 IMarkdownString/链接（上游 openLinkFromMarkdown）",
+        "无 content widget 的 positionAffinity=Right 细节（用固定像素偏移近似）"
+      ],
+      "claimed_by_features": [
+        "MON-F-48"
+      ],
+      "portable_upstream_tests": [
+        "src/vs/editor/contrib/message/test/browser/messageController.test.ts"
+      ],
+      "upstream_files": [
+        {
+          "path": "src/vs/editor/contrib/message/test/browser/messageController.test.ts",
+          "rel_path": "test/browser/messageController.test.ts",
+          "lines": 29,
+          "kind": "test"
+        },
+        {
+          "path": "src/vs/editor/contrib/message/browser/messageController.css",
+          "rel_path": "browser/messageController.css",
+          "lines": 85,
+          "kind": "style"
+        },
+        {
+          "path": "src/vs/editor/contrib/message/browser/messageController.ts",
+          "rel_path": "browser/messageController.ts",
+          "lines": 228,
+          "kind": "impl"
+        }
+      ],
+      "upstream_file_count": 3,
+      "upstream_lines": 342,
+      "upstream_impl_files": [
+        "src/vs/editor/contrib/message/browser/messageController.ts"
+      ],
+      "upstream_test_files": [
+        "src/vs/editor/contrib/message/test/browser/messageController.test.ts"
+      ]
+    },
+    {
+      "id": "MON-CORE-19-E3",
+      "contrib": "peekView",
+      "upstream_behavior": "PeekViewWidget（继承 zoneWidget）：在编辑器内嵌一个标题栏+操作栏+内嵌子编辑器+结果列表的 zone widget；IPeekViewService 保证每个编辑器只有一个 exclusive peek；`inReferenceSearchEditor` context key；16 个 peekView 主题色；onDidClose 事件；resize sash。",
+      "upstream_symbols": [
+        "PeekViewWidget",
+        "IPeekViewService",
+        "PeekContext",
+        "inReferenceSearchEditor"
+      ],
+      "status": "SUBSTITUTE",
+      "flutter_files": [
+        "lib/src/monaco/editor_view/semi_code_editor.dart",
+        "lib/src/monaco/editor_view/upstream_theme_colors.dart",
+        "lib/src/monaco/language/navigation.dart"
+      ],
+      "flutter_symbols": [
+        "_openDefinitionPicker(forcePicker: true)",
+        "_openReferencePicker(forcePicker: true)",
+        "peekView* 主题色（16/16）"
+      ],
+      "evidence": [
+        "lib/src/monaco/editor_view/semi_code_editor.dart:1387-1396 peekDefinition/peekReferences 复用“强制打开列表 picker”，不是内嵌子编辑器 zone widget",
+        "lib/src/monaco/editor_view/upstream_theme_colors.dart 中 16 个上游 peekView* 主题色全部存在（脚本核对 16/16）",
+        "全仓 grep 无 PeekViewWidget / IPeekViewService / inReferenceSearchEditor"
+      ],
+      "gaps": [
+        "无内嵌子编辑器 + 标题/操作栏的 PeekViewWidget；无 exclusive 管理服务；无 inReferenceSearchEditor context key；无 peek resize sash"
+      ],
+      "claimed_by_features": [
+        "MON-F-25",
+        "MON-F-49"
+      ],
+      "portable_upstream_tests": [],
+      "upstream_files": [
+        {
+          "path": "src/vs/editor/contrib/peekView/browser/peekView.ts",
+          "rel_path": "browser/peekView.ts",
+          "lines": 297,
+          "kind": "impl"
+        },
+        {
+          "path": "src/vs/editor/contrib/peekView/browser/media/peekViewWidget.css",
+          "rel_path": "browser/media/peekViewWidget.css",
+          "lines": 86,
+          "kind": "style"
+        }
+      ],
+      "upstream_file_count": 2,
+      "upstream_lines": 383,
+      "upstream_impl_files": [
+        "src/vs/editor/contrib/peekView/browser/peekView.ts"
+      ],
+      "upstream_test_files": []
+    },
+    {
+      "id": "MON-CORE-19-E4",
+      "contrib": "quickAccess",
+      "upstream_behavior": "quickAccess 基座与三个内建 provider：editorNavigationQuickAccess（前缀、输入历史、next/prev、pickable 导航基类）、gotoLineQuickAccess（line/col/offset 解析、零基偏移开关）、gotoSymbolQuickAccess（@ 符号大纲、:kind 过滤、fuzzy 打分、preview）；commandsQuickAccess（VS Code 侧命令面板 provider）。",
+      "upstream_symbols": [
+        "AbstractGotoLineQuickAccessProvider",
+        "GotoSymbolQuickAccessProvider",
+        "AbstractEditorNavigationQuickAccessProvider",
+        "CommandsQuickAccessProvider"
+      ],
+      "status": "PARTIAL",
+      "flutter_files": [
+        "lib/src/monaco/controller/goto_line.dart",
+        "lib/src/monaco/editor_view/semi_code_editor.dart",
+        "lib/src/monaco/commands/command_catalog.dart"
+      ],
+      "flutter_symbols": [
+        "GotoLineParser/GotoLinePreferences",
+        "_openSymbolPicker/_openGotoLine",
+        "MonacoQuickAccessCommands.quickCommand/quickHelp",
+        "MonacoViewCommands.quickOutline"
+      ],
+      "evidence": [
+        "lib/src/monaco/controller/goto_line.dart:1-20 1:1 移植 gotoLineQuickAccess.parsePosition（含零基偏移 storage key）",
+        "test/monaco/controller/goto_line_upstream_test.dart 与 test/monaco/editor_view/goto_line_upstream_test.dart 逐条照抄上游 gotoLineQuickAccess.test.ts 向量",
+        "lib/src/monaco/editor_view/semi_code_editor.dart:1342-1405 quickCommand/quickHelp/quickOutline/gotoLine 的视图入口；5530/5564/5599 goto-line bar + 解析 + 零基开关",
+        "test/monaco/editor_view/quick_outline_upstream_test.dart 引用 gotoSymbolQuickAccess.ts + editorNavigationQuickAccess.ts 的 fuzzy/kind/预览语义",
+        "lib/src/monaco/commands/command_catalog.dart:281 命令过滤排序（quickCommand 数据源）"
+      ],
+      "gaps": [
+        "无通用 QuickAccessProvider 基座（前缀路由/输入历史/next-prev/持久 storage）；gotoSymbolQuickAccess 的 `@`/`:` 前缀输入框与树形结果以自有 picker 近似；commandsQuickAccess 的 VS Code 命令服务接入不存在"
+      ],
+      "claimed_by_features": [
+        "MON-F-24",
+        "MON-F-45",
+        "MON-F-47"
+      ],
+      "portable_upstream_tests": [
+        "src/vs/editor/contrib/quickAccess/test/browser/gotoLineQuickAccess.test.ts"
+      ],
+      "upstream_files": [
+        {
+          "path": "src/vs/editor/contrib/quickAccess/test/browser/gotoLineQuickAccess.test.ts",
+          "rel_path": "test/browser/gotoLineQuickAccess.test.ts",
+          "lines": 139,
+          "kind": "test"
+        },
+        {
+          "path": "src/vs/editor/contrib/quickAccess/browser/commandsQuickAccess.ts",
+          "rel_path": "browser/commandsQuickAccess.ts",
+          "lines": 61,
+          "kind": "impl"
+        },
+        {
+          "path": "src/vs/editor/contrib/quickAccess/browser/editorNavigationQuickAccess.ts",
+          "rel_path": "browser/editorNavigationQuickAccess.ts",
+          "lines": 246,
+          "kind": "impl"
+        },
+        {
+          "path": "src/vs/editor/contrib/quickAccess/browser/gotoLineQuickAccess.ts",
+          "rel_path": "browser/gotoLineQuickAccess.ts",
+          "lines": 244,
+          "kind": "impl"
+        },
+        {
+          "path": "src/vs/editor/contrib/quickAccess/browser/gotoSymbolQuickAccess.ts",
+          "rel_path": "browser/gotoSymbolQuickAccess.ts",
+          "lines": 488,
+          "kind": "impl"
+        }
+      ],
+      "upstream_file_count": 5,
+      "upstream_lines": 1178,
+      "upstream_impl_files": [
+        "src/vs/editor/contrib/quickAccess/browser/commandsQuickAccess.ts",
+        "src/vs/editor/contrib/quickAccess/browser/editorNavigationQuickAccess.ts",
+        "src/vs/editor/contrib/quickAccess/browser/gotoLineQuickAccess.ts",
+        "src/vs/editor/contrib/quickAccess/browser/gotoSymbolQuickAccess.ts"
+      ],
+      "upstream_test_files": [
+        "src/vs/editor/contrib/quickAccess/test/browser/gotoLineQuickAccess.test.ts"
+      ]
+    },
+    {
+      "id": "MON-CORE-19-E5",
+      "contrib": "structuralDiff",
+      "upstream_behavior": "StructuralDiffs.compute：用 editor worker 文本 diff + structuralDiffProvider 语言特性注册表产出结构差异（StructuralDiffResult/Tree/Coverage），受 `diffEditor.maxComputationTime` 限制并抛 TimeoutError；`_executeStructuralDiffProvider` 命令暴露给 VS Code。",
+      "upstream_symbols": [
+        "StructuralDiffs",
+        "StructuralDiffProvider",
+        "StructuralDiffResult",
+        "_executeStructuralDiffProvider"
+      ],
+      "status": "MISSING",
+      "flutter_files": [],
+      "flutter_symbols": [],
+      "evidence": [
+        "全仓 grep `structural`/`StructuralDiff` 无实现（仅 textmate state_stack 的 structural equality 与 diff 的 computeMoves 命名无关）",
+        "lib/src/monaco/language/language_features.dart 无 structuralDiffProvider 注册表；Monaco 0.57 standalone 也未导出结构差异 API"
+      ],
+      "gaps": [
+        "整个贡献缺失：worker diff + provider 注册表 + StructuralDiffResult 类型 + 命令入口"
+      ],
+      "claimed_by_features": [],
+      "portable_upstream_tests": [
+        "src/vs/editor/contrib/structuralDiff/test/common/structuralDiff.test.ts"
+      ],
+      "upstream_files": [
+        {
+          "path": "src/vs/editor/contrib/structuralDiff/test/common/structuralDiff.test.ts",
+          "rel_path": "test/common/structuralDiff.test.ts",
+          "lines": 533,
+          "kind": "test"
+        },
+        {
+          "path": "src/vs/editor/contrib/structuralDiff/common/structuralDiff.contribution.ts",
+          "rel_path": "common/structuralDiff.contribution.ts",
+          "lines": 33,
+          "kind": "impl"
+        },
+        {
+          "path": "src/vs/editor/contrib/structuralDiff/common/structuralDiff.ts",
+          "rel_path": "common/structuralDiff.ts",
+          "lines": 315,
+          "kind": "impl"
+        }
+      ],
+      "upstream_file_count": 3,
+      "upstream_lines": 881,
+      "upstream_impl_files": [
+        "src/vs/editor/contrib/structuralDiff/common/structuralDiff.contribution.ts",
+        "src/vs/editor/contrib/structuralDiff/common/structuralDiff.ts"
+      ],
+      "upstream_test_files": [
+        "src/vs/editor/contrib/structuralDiff/test/common/structuralDiff.test.ts"
+      ]
+    },
+    {
+      "id": "MON-CORE-19-E6",
+      "contrib": "symbolIcons",
+      "upstream_behavior": "注册 33 个 `symbolIcon.*Foreground` 主题色（outline/breadcrumb/suggest 使用的符号颜色），并配 symbolIcons.css。",
+      "upstream_symbols": [
+        "SYMBOL_ICON_ARRAY_FOREGROUND",
+        "SYMBOL_ICON_CLASS_FOREGROUND",
+        "symbolIcon.*"
+      ],
+      "status": "IMPLEMENTED",
+      "flutter_files": [
+        "lib/src/monaco/editor_view/upstream_theme_colors.dart"
+      ],
+      "flutter_symbols": [
+        "symbolIcon.* 主题色表（light/dark/hcDark/hcLight）"
+      ],
+      "evidence": [
+        "上游 33 个 `symbolIcon.*` registerColor 键与 lib/src/monaco/editor_view/upstream_theme_colors.dart 中 33 个键逐一比对：missing=0, extra=0（脚本核对）",
+        "主题色由 MonacoBuiltinTheme 消费；outline/breadcrumb/suggest 的图标渲染属于 MON-F-16/MON-F-56 等条目"
+      ],
+      "gaps": [],
+      "claimed_by_features": [],
+      "portable_upstream_tests": [],
+      "upstream_files": [
+        {
+          "path": "src/vs/editor/contrib/symbolIcons/browser/symbolIcons.css",
+          "rel_path": "browser/symbolIcons.css",
+          "lines": 75,
+          "kind": "style"
+        },
+        {
+          "path": "src/vs/editor/contrib/symbolIcons/browser/symbolIcons.ts",
+          "rel_path": "browser/symbolIcons.ts",
+          "lines": 124,
+          "kind": "impl"
+        }
+      ],
+      "upstream_file_count": 2,
+      "upstream_lines": 199,
+      "upstream_impl_files": [
+        "src/vs/editor/contrib/symbolIcons/browser/symbolIcons.ts"
+      ],
+      "upstream_test_files": []
+    },
+    {
+      "id": "MON-CORE-19-E7",
+      "contrib": "zoneWidget",
+      "upstream_behavior": "ZoneWidget 基类：把任意高度 widget 作为 view zone 插入编辑器，提供 showFrame/showArrow/frameColor/arrowColor/isResizeable(sash)/heightInLines/ordinal、布局/滚动跟随、overlay widget 定位、show/hide/dispose；PeekViewWidget、find widget、marker navigation 等都继承它。",
+      "upstream_symbols": [
+        "ZoneWidget",
+        "IOptions",
+        "IStyles",
+        "ViewZoneDelegate"
+      ],
+      "status": "PARTIAL",
+      "flutter_files": [
+        "lib/src/monaco/editor_view/view_zones.dart",
+        "lib/src/monaco/editor_view/monaco_editor_view.dart",
+        "lib/src/monaco/editor_view/semi_code_editor.dart"
+      ],
+      "flutter_symbols": [
+        "ViewZoneSpec",
+        "ViewZoneController",
+        "ResolvedViewZone",
+        "_buildMarkerNavigationOverlay",
+        "_buildMessageOverlay"
+      ],
+      "evidence": [
+        "lib/src/monaco/editor_view/view_zones.dart:1-30 声明 1:1 参考 `browser/viewParts/viewZones.ts` + `common/viewLayout/linesLayout.ts`；:1-511 实现 IViewZone 级 whitespace/ordinal/hidden-area/height 语义",
+        "test/monaco/editor_view/view_zones_test.dart、view_zones_widget_test.dart、monaco_editor_view_zones_test.dart 覆盖 view zone 布局",
+        "marker navigation/message 等“zone 风格”浮层由 semi_code_editor.dart:11225+/12434+ 各自手写（框架/箭头/标题栏不复用基类）",
+        "全仓 grep 无 ZoneWidget/IOptions 等价的可复用基类，无 isResizeable sash"
+      ],
+      "gaps": [
+        "无 ZoneWidget 基类（frame/arrow/isResizeable sash/overlay widget 定位/keepEditorSelection 的统一实现）；各浮层各自手写定位与样式，易漂移"
+      ],
+      "claimed_by_features": [
+        "MON-CORE-02",
+        "MON-CORE-11"
+      ],
+      "portable_upstream_tests": [],
+      "upstream_files": [
+        {
+          "path": "src/vs/editor/contrib/zoneWidget/browser/zoneWidget.css",
+          "rel_path": "browser/zoneWidget.css",
+          "lines": 17,
+          "kind": "style"
+        },
+        {
+          "path": "src/vs/editor/contrib/zoneWidget/browser/zoneWidget.ts",
+          "rel_path": "browser/zoneWidget.ts",
+          "lines": 584,
+          "kind": "impl"
+        }
+      ],
+      "upstream_file_count": 2,
+      "upstream_lines": 601,
+      "upstream_impl_files": [
+        "src/vs/editor/contrib/zoneWidget/browser/zoneWidget.ts"
+      ],
+      "upstream_test_files": []
+    }
+  ],
+  "verdict": {
+    "can_move_to_verified": false,
+    "reason": "structuralDiff 整个贡献 MISSING；peekView 无 PeekViewWidget（SUBSTITUTE）；editorState 无 cancelling 基座；且未执行任何上游行为验收测试",
+    "recommended_status": "PARTIAL",
+    "recommended_status_reason": "7 个贡献中 1 IMPLEMENTED(symbolIcons) / 4 PARTIAL / 1 MISSING / 1 SUBSTITUTE：存在可识别实现且已确认缺少上游行为，符合 PARTIAL 定义"
+  },
+  "remaining_gaps": [
+    "structuralDiff（worker diff + structuralDiffProvider 注册表 + `_executeStructuralDiffProvider`）未移植",
+    "peekView 的内嵌子编辑器 PeekViewWidget / IPeekViewService / inReferenceSearchEditor 缺失",
+    "editorState 的通用 EditorState + cancellableOperation + editor.cancelOperation(Escape) 未移植",
+    "zoneWidget 无可复用基类，各浮层手写并已出现差异",
+    "message 不支持 IMarkdownString/链接",
+    "quickAccess 无通用 QuickAccessProvider 基座（history/prefix/next-prev）",
+    "以上均无源自上游的对照测试（本审计仅静态证据）"
+  ]
+}

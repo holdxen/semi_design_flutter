@@ -19,6 +19,7 @@ import 'package:flutter/foundation.dart'
     show ChangeNotifier, ValueListenable, ValueNotifier;
 
 import '../commands/keybinding.dart';
+import '../commands/context_key_service.dart' show ContextKeyService;
 import '../controller/clipboard.dart';
 import '../controller/editor_options.dart';
 import '../controller/monaco_editor_controller.dart';
@@ -37,7 +38,12 @@ import '../diff/editor/diff_editor_api.dart'
         DiffComputationResult,
         revealFirstDiffCommandId,
         toLineChanges;
+import '../diff/editor/diff_editor_context_keys.dart'
+    show DiffEditorContextKeyValues, applyDiffEditorContextKeys;
+import '../diff/editor/diff_editor_model_state.dart'
+    show DiffEditorModelState, DiffEditorModelStateHandle;
 import '../diff/line_range.dart' show LineRange;
+import '../diff/lines_diff_computers.dart' show LinesDiffComputers;
 import '../editor_view/monaco_builtin_themes.dart'
     show MonacoTheme, MonacoThemes;
 import '../editor_view/editor_scroll_state.dart' show EditorScrollState;
@@ -341,10 +347,13 @@ class DiffEditorViewState {
 
   /// The serialized unchanged-region state (`DiffEditorViewModel.serializeState`).
   ///
-  /// The port's collapse/reveal state lives in the `SemiDiffEditor` widget,
-  /// which does not publish a serializer yet, so this stays `null` (documented
-  /// gap, same field upstream).
-  final Object? modelState;
+  /// 1:1: `diffEditorWidget.ts` `saveViewState()` stores
+  /// `this._diffModel.get()?.serializeState()` here and `restoreViewState()`
+  /// passes it to `restoreSerializedState`. The port's collapse/reveal state
+  /// lives in the `SemiDiffEditor` widget, which publishes it through
+  /// [MonacoDiffEditor.modelStateHandle]; while no widget is attached this
+  /// stays `null`, like upstream without a diff model.
+  final DiffEditorModelState? modelState;
 
   @override
   String toString() =>
@@ -414,6 +423,17 @@ class MonacoDiffEditor extends ChangeNotifier {
 
   /// View-level handle for the modified pane (see [originalHandle]).
   final SemiCodeEditorHandle modifiedHandle = SemiCodeEditorHandle();
+
+  /// The unchanged-region state handle, shared with a hosting
+  /// `SemiDiffEditor` (`modelStateHandle: diff.modelStateHandle`).
+  ///
+  /// 1:1 with `IDiffEditor.saveViewState()`'s `modelState` slot
+  /// (`diffEditorWidget.ts`, `diffEditorViewModel.ts` `serializeState` /
+  /// `restoreSerializedState`). While no widget is attached the handle has no
+  /// state, and `saveViewState` reports `modelState: null` like upstream does
+  /// without a diff model.
+  final DiffEditorModelStateHandle modelStateHandle =
+      DiffEditorModelStateHandle();
 
   bool _disposed = false;
 
@@ -528,6 +548,91 @@ class MonacoDiffEditor extends ChangeNotifier {
     );
   }
 
+  // ---------------------------------------------------------------------------
+  // Editability (`diffEditor.originalEditable` + the inner editors' `readOnly`)
+  // ---------------------------------------------------------------------------
+
+  /// `diffEditorOriginalWritable`: the original pane is writable iff
+  /// `diffEditor.originalEditable` is on.
+  ///
+  /// 1:1: `components/diffEditorEditors.ts` `_adjustOptionsForLeftHandSide`:
+  /// `result.readOnly = !this._options.originalEditable.get()` — the editor
+  /// `readOnly` option does *not* affect the original pane.
+  bool get originalWritable => _diffOptions.originalEditable;
+
+  /// `diffEditorModifiedWritable`: the modified pane is writable iff the inner
+  /// editors' `readOnly` is off.
+  ///
+  /// 1:1: `_adjustOptionsForRightHandSide` keeps the editor options' `readOnly`
+  /// (no override), and `diffEditorWidget.ts` binds
+  /// `diffEditorModifiedWritable` to `!readOnly`.
+  bool get modifiedWritable => !_editorOptions.readOnly;
+
+  /// The diff editor's context-key values (`MonacoDiffEditor.applyContextKeys`).
+  ///
+  /// `isInDiffEditor` defaults to `true` (the diff editor's scoped context key
+  /// service upstream always has it set); the pane-focus and viewer keys are
+  /// supplied by the caller because they describe the hosting widget, not the
+  /// headless facade.
+  DiffEditorContextKeyValues contextKeyValues({
+    bool isInDiffEditor = true,
+    bool isInDiffLeftEditor = false,
+    bool isInDiffRightEditor = false,
+    bool accessibleDiffViewerVisible = false,
+  }) {
+    _syncSimpleDiff();
+    final List<String> originalLines = _currentOriginalLines();
+    final List<String> modifiedLines = _currentModifiedLines();
+    final LinesDiff diff = _computeLinesDiff(
+      originalLines: originalLines,
+      modifiedLines: modifiedLines,
+    );
+    return DiffEditorContextKeyValues(
+      renderSideBySide: layoutController.renderSideBySide,
+      renderSideBySideInAutomaticMode:
+          layoutController.renderSideBySideInAutomaticMode,
+      temporaryInlineMode: layoutController.temporaryInlineMode,
+      couldShowInlineViewBecauseOfSize:
+          layoutController.couldShowInlineViewBecauseOfSize,
+      originalEditable: _diffOptions.originalEditable,
+      readOnly: _editorOptions.readOnly,
+      hasChanges: diff.changes.isNotEmpty,
+      isInEmbeddedEditor: _diffOptions.isInEmbeddedEditor,
+      isInDiffEditor: isInDiffEditor,
+      isInDiffLeftEditor: isInDiffLeftEditor,
+      isInDiffRightEditor: isInDiffRightEditor,
+      comparingMovedCode: false,
+      accessibleDiffViewerVisible: accessibleDiffViewerVisible,
+      originalUri: original.id,
+      modifiedUri: modified.id,
+    );
+  }
+
+  /// Applies the inner editors' own context keys (`MonacoEditorController.
+  /// applyContextKeys`) and then the diff editor's overlay
+  /// (`applyDiffEditorContextKeys`), which is what the upstream
+  /// `DiffEditorWidget` does for its two inner editors.
+  void applyContextKeys(
+    ContextKeyService context, {
+    bool isInDiffEditor = true,
+    bool isInDiffLeftEditor = false,
+    bool isInDiffRightEditor = false,
+    bool accessibleDiffViewerVisible = false,
+  }) {
+    if (_disposed) return;
+    originalController.applyContextKeys(context);
+    modifiedController.applyContextKeys(context);
+    applyDiffEditorContextKeys(
+      context,
+      contextKeyValues(
+        isInDiffEditor: isInDiffEditor,
+        isInDiffLeftEditor: isInDiffLeftEditor,
+        isInDiffRightEditor: isInDiffRightEditor,
+        accessibleDiffViewerVisible: accessibleDiffViewerVisible,
+      ),
+    );
+  }
+
   /// Upstream `IDiffEditor.saveViewState()` (`diffEditorWidget.ts`).
   ///
   /// Captures both inner editors' view states (cursor state, scroll offsets and
@@ -542,6 +647,7 @@ class MonacoDiffEditor extends ChangeNotifier {
     return DiffEditorViewState(
       original: _savePaneViewState(originalHandle, originalController),
       modified: _savePaneViewState(modifiedHandle, modifiedController),
+      modelState: modelStateHandle.saveModelState(),
     );
   }
 
@@ -558,7 +664,25 @@ class MonacoDiffEditor extends ChangeNotifier {
     if (originalState == null || modifiedState == null) return;
     _restorePaneViewState(originalHandle, originalController, originalState);
     _restorePaneViewState(modifiedHandle, modifiedController, modifiedState);
+    // 1:1: `diffEditorWidget.ts` restores the untouched-region state *after* the
+    // two inner editors, and only when the saved state carried one.
+    if (state.modelState != null) {
+      modelStateHandle.restoreModelState(state.modelState);
+    }
   }
+
+  /// `diffEditor.collapseAllUnchangedRegions`
+  /// (`DiffEditorWidget.collapseAllUnchangedRegions()`).
+  ///
+  /// Returns whether a mounted `SemiDiffEditor` consumed the command (through
+  /// [modelStateHandle]); without one there is no unchanged-region view state to
+  /// change.
+  bool collapseAllUnchangedRegions() =>
+      modelStateHandle.collapseAllUnchangedRegions();
+
+  /// `diffEditor.showAllUnchangedRegions`
+  /// (`DiffEditorWidget.showAllUnchangedRegions()`).
+  bool showAllUnchangedRegions() => modelStateHandle.showAllUnchangedRegions();
 
   /// Upstream `IDiffEditor.revealFirstDiff()` (`diffEditorWidget.ts`).
   ///
@@ -591,6 +715,41 @@ class MonacoDiffEditor extends ChangeNotifier {
       return;
     }
     modifiedController.executeCommand(revealFirstDiffCommandId);
+  }
+
+  /// `diffEditor.toggleUseInlineViewWhenSpaceIsLimited`
+  /// (`ToggleUseInlineViewWhenSpaceIsLimited` in `commands.ts`).
+  ///
+  /// Upstream's action flips the `diffEditor.useInlineViewWhenSpaceIsLimited`
+  /// *configuration value*; the port's equivalent is the matching
+  /// `DiffEditorOptions` field, so this method flips it and re-applies the
+  /// layout state — `DiffEditorOptions.updateOptions` resets a temporary inline
+  /// layout when that option changes, exactly as upstream does.
+  void toggleUseInlineViewWhenSpaceIsLimited() {
+    if (_disposed) return;
+    updateOptions(
+      diffOptions: _diffOptions.copyWith(
+        useInlineViewWhenSpaceIsLimited:
+            !_diffOptions.useInlineViewWhenSpaceIsLimited,
+      ),
+    );
+  }
+
+  /// `diffEditor.toggleShowMovedCodeBlocks` (`ToggleShowMovedCodeBlocks`).
+  ///
+  /// Flips `diffEditor.experimental.showMoves`. Moves are only requested when
+  /// the effective layout is side by side (`diffEditorOptions.ts` `showMoves` =
+  /// `experimental.showMoves && renderSideBySide`), which
+  /// `getDiffComputationResult().moves` reflects.
+  void toggleShowMovedCodeBlocks() {
+    if (_disposed) return;
+    updateOptions(
+      diffOptions: _diffOptions.copyWith(
+        experimental: _diffOptions.experimental.copyWith(
+          showMoves: !_diffOptions.experimental.showMoves,
+        ),
+      ),
+    );
   }
 
   /// Replaces the editor / diff options and re-applies them to the inner
@@ -655,7 +814,9 @@ class MonacoDiffEditor extends ChangeNotifier {
     }
     _cachedSimpleOriginal = originalValue;
     _cachedSimpleModified = modifiedValue;
-    final LinesDiff diff = DefaultLinesDiffComputer().computeDiff(
+    final LinesDiff diff = LinesDiffComputers.resolve(
+      _diffOptions.diffAlgorithm,
+    ).computeDiff(
       _splitDiffLines(originalValue),
       _splitDiffLines(modifiedValue),
       ILinesDiffComputerOptions(
@@ -688,7 +849,7 @@ class MonacoDiffEditor extends ChangeNotifier {
   }) {
     final bool showMoves =
         _diffOptions.experimental.showMoves && renderSideBySide;
-    return DefaultLinesDiffComputer().computeDiff(
+    return LinesDiffComputers.resolve(_diffOptions.diffAlgorithm).computeDiff(
       originalLines ?? _currentOriginalLines(),
       modifiedLines ?? _currentModifiedLines(),
       ILinesDiffComputerOptions(

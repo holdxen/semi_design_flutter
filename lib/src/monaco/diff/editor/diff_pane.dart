@@ -518,6 +518,19 @@ class _DiffPaneState extends State<DiffPane> {
             ),
             child: Stack(
               children: <Widget>[
+                // 1:1: `style.css` `.monaco-editor .diff-hidden-lines .center`:
+                //
+                // ```css
+                // height: 24px;
+                // box-shadow: inset 0 -5px 5px -7px var(--vscode-diffEditor-unchangedRegionShadow),
+                //             inset 0 5px 5px -7px var(--vscode-diffEditor-unchangedRegionShadow);
+                // ```
+                //
+                // Flutter decorations have no inset box-shadow, so the two
+                // inset shadows become two short gradients anchored to the
+                // band's top and bottom edges. The band itself is one row tall,
+                // so the 5px shadow length is clamped to half the row.
+                ..._buildBandShadows(),
                 Positioned.fill(
                   // Monaco centres the label in the editor's *content* area: the
                   // margin column is reserved for the fold control. Without the
@@ -626,6 +639,59 @@ class _DiffPaneState extends State<DiffPane> {
         ),
       ),
     );
+  }
+
+  /// The two inset shadows of the unchanged-region overlay's centre row.
+  ///
+  /// 1:1 reference: `style.css`
+  ///
+  /// ```css
+  /// .monaco-editor .diff-hidden-lines .center {
+  ///   height: 24px;
+  ///   box-shadow: inset 0 -5px 5px -7px var(--vscode-diffEditor-unchangedRegionShadow),
+  ///               inset 0 5px 5px -7px var(--vscode-diffEditor-unchangedRegionShadow);
+  /// }
+  /// ```
+  ///
+  /// Flutter's `BoxDecoration` only draws *outer* shadows, so the two inset
+  /// shadows become two gradients anchored to the band's top and bottom edges.
+  /// The 5px length is clamped to half the row height (the port's band is one
+  /// row, upstream's centre is a fixed 24px) and the `-7px` spread — which makes
+  /// upstream's shadow a soft edge wash rather than an opaque bar — is emitted
+  /// as the gradient's fade.
+  List<Widget> _buildBandShadows() {
+    final double rowHeight = widget.metrics.lineHeight;
+    final double shadowLength = math.min(5.0, rowHeight / 2);
+    if (shadowLength <= 0) return const <Widget>[];
+    final Color shadow = widget.theme.unchangedRegionShadow;
+    final Color faded = shadow.withValues(alpha: 0);
+    Widget gradient({required bool above}) => IgnorePointer(
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: above ? Alignment.topCenter : Alignment.bottomCenter,
+            end: above ? Alignment.bottomCenter : Alignment.topCenter,
+            colors: <Color>[shadow, faded],
+          ),
+        ),
+      ),
+    );
+    return <Widget>[
+      Positioned(
+        left: 0,
+        right: 0,
+        top: 0,
+        height: shadowLength,
+        child: gradient(above: true),
+      ),
+      Positioned(
+        left: 0,
+        right: 0,
+        bottom: 0,
+        height: shadowLength,
+        child: gradient(above: false),
+      ),
+    ];
   }
 
   Widget _buildRevealStrip({

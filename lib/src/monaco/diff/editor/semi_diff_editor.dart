@@ -84,6 +84,7 @@ import '../range_mapping.dart' show DetailedLineRangeMapping;
 import 'diff_accessible_viewer.dart';
 import 'diff_breadcrumbs.dart';
 import 'diff_editor_options.dart';
+import 'diff_editor_model_state.dart';
 import 'diff_overview_ruler.dart';
 import 'diff_pane.dart';
 import 'diff_theme.dart';
@@ -113,6 +114,7 @@ class SemiDiffEditor extends StatefulWidget {
     this.diffTheme,
     this.ignoreTrimWhitespace = true,
     this.maxComputationTimeMs = 5000,
+    this.diffAlgorithm = DiffAlgorithm.advanced,
     this.hideUnchangedRegions = false,
     this.contextLineCount = 3,
     this.minimumLineCount = 3,
@@ -121,6 +123,8 @@ class SemiDiffEditor extends StatefulWidget {
     this.showIndentGuides = true,
     this.showScrollbars = true,
     this.showOverviewRuler = true,
+    this.renderOverviewRuler,
+    this.showEmptyDecorations = true,
     this.renderSideBySide = true,
     this.renderSideBySideInlineBreakpoint = 900,
     this.useInlineViewWhenSpaceIsLimited = true,
@@ -141,6 +145,7 @@ class SemiDiffEditor extends StatefulWidget {
     this.enableSplitViewResizing = true,
     this.splitViewDefaultRatio = 0.5,
     this.layoutController,
+    this.modelStateHandle,
   });
 
   final String originalText;
@@ -156,6 +161,14 @@ class SemiDiffEditor extends StatefulWidget {
 
   final bool ignoreTrimWhitespace;
   final int maxComputationTimeMs;
+
+  /// 1:1: `diffEditor.diffAlgorithm` (Monaco default `'advanced'`).
+  ///
+  /// Selects the lines-diff computer: `legacy` → `LegacyLinesDiffComputer`,
+  /// `advanced` → `DefaultLinesDiffComputer`; `advanced-external` /
+  /// `advanced-wasm` fall back to the default computer because the port has no
+  /// editor web worker / WASM module (see [DiffAlgorithm]).
+  final DiffAlgorithm diffAlgorithm;
 
   /// 1:1: `diffEditor.hideUnchangedRegions.enabled` (Monaco default `false`).
   final bool hideUnchangedRegions;
@@ -174,7 +187,35 @@ class SemiDiffEditor extends StatefulWidget {
   final bool showLineNumbers;
   final bool showIndentGuides;
   final bool showScrollbars;
+
+  /// Port-compatibility alias of [renderOverviewRuler].
+  ///
+  /// Kept because it predates the option wiring; [renderOverviewRuler] takes
+  /// precedence when it is set. Upstream only has `diffEditor.renderOverviewRuler`.
   final bool showOverviewRuler;
+
+  /// 1:1: `diffEditor.renderOverviewRuler` (default `true`).
+  ///
+  /// `false` gates the whole overview-ruler part, exactly like
+  /// `diffEditorWidget.ts`:
+  ///
+  /// ```ts
+  /// this._overviewRulerPart = derivedDisposable(this, reader =>
+  ///   !this._options.renderOverviewRuler.read(reader) ? undefined : ...);
+  /// ```
+  ///
+  /// When `null` the widget falls back to [showOverviewRuler].
+  final bool? renderOverviewRuler;
+
+  /// 1:1: `diffEditor.experimental.showEmptyDecorations` (default `true`).
+  ///
+  /// For an empty inner change range, `components/diffEditorDecorations.ts`
+  /// uses the `diff-range-empty` decoration (a 3px `border-left` in the text
+  /// background colour) when this is on, and the ordinary `char-insert` /
+  /// `char-delete` decoration — which paints nothing on a zero-width range —
+  /// when it is off. The port paints the existing 2px `anchor` bar for the empty
+  /// range (see `DiffModel._addInline` for the geometry deviation).
+  final bool showEmptyDecorations;
 
   /// 1:1: `diffEditor.renderSideBySide` (default `true`).
   ///
@@ -278,6 +319,18 @@ class SemiDiffEditor extends StatefulWidget {
   /// `resetWidthBasedLayout` / `temporaryInlineMode` apply to the widget.
   final DiffEditorLayoutController? layoutController;
 
+  /// The unchanged-region state handle shared with a `MonacoDiffEditor`.
+  ///
+  /// 1:1 with `IDiffEditorViewState.modelState` (`diffEditorWidget.ts`
+  /// `saveViewState` / `restoreViewState` + `diffEditorViewModel.ts`
+  /// `serializeState` / `restoreSerializedState`) and with the
+  /// `diffEditor.collapseAllUnchangedRegions` /
+  /// `diffEditor.showAllUnchangedRegions` widget methods.
+  ///
+  /// Pass `diff.modelStateHandle` so `saveViewState()` captures the collapse /
+  /// reveal state of this mounted widget and `restoreViewState()` restores it.
+  final DiffEditorModelStateHandle? modelStateHandle;
+
   final EditorScrollState? scrollState;
   final SyntaxHighlighter? originalHighlighter;
   final SyntaxHighlighter? modifiedHighlighter;
@@ -314,7 +367,12 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   ];
   static const double _lineNumberPadding = 10;
   static const double _minGutterWidth = 40;
-  static const double _overviewWidth = 12;
+
+  /// Whether the overview-ruler part is rendered
+  /// (`diffEditor.renderOverviewRuler`; [SemiDiffEditor.showOverviewRuler] is
+  /// the port's legacy alias).
+  bool get _overviewRulerEnabled =>
+      widget.renderOverviewRuler ?? widget.showOverviewRuler;
 
   Document? _originalDocument;
   Document? _modifiedDocument;
@@ -680,6 +738,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       modifiedLines: _toLines(widget.modifiedText),
       ignoreTrimWhitespace: widget.ignoreTrimWhitespace,
       maxComputationTimeMs: widget.maxComputationTimeMs,
+      diffAlgorithm: widget.diffAlgorithm,
     );
     _changeIndex = -1;
     _viewerVisible = false;
@@ -727,6 +786,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     final DiffRender side = _model.render(
       theme: _diffTheme,
       hideUnchangedRegions: widget.hideUnchangedRegions,
+      showEmptyDecorations: widget.showEmptyDecorations,
       contextLineCount: widget.contextLineCount,
       minimumLineCount: widget.minimumLineCount,
       expanded: _expanded,
@@ -741,6 +801,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     final UnifiedDiffRender unified = _model.renderUnified(
       theme: _diffTheme,
       hideUnchangedRegions: widget.hideUnchangedRegions,
+      showEmptyDecorations: widget.showEmptyDecorations,
       contextLineCount: widget.contextLineCount,
       minimumLineCount: widget.minimumLineCount,
       expanded: _expanded,
@@ -1621,7 +1682,11 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   Widget build(BuildContext context) {
     final SemiDiffTheme diffTheme = _diffTheme;
     final double gutterWidth = _gutterWidth();
-    final double rulerWidth = widget.showOverviewRuler ? _overviewWidth : 0;
+    // 1:1: `OverviewRulerFeature.ENTIRE_DIFF_OVERVIEW_WIDTH` (30) is the width
+    // the diff editor reserves and subtracts from the panes' width.
+    final double rulerWidth = _overviewRulerEnabled
+        ? DiffOverviewRuler.entireDiffOverviewWidth
+        : 0;
     final String baseLabel =
         widget.semanticLabel ??
         'Diff, ${widget.languageId}, '

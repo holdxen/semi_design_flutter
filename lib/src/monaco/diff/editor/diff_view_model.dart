@@ -20,6 +20,8 @@ import 'dart:ui' show Color;
 import '../../editor_view/editor_decoration.dart';
 import '../../textbuffer/range.dart';
 import '../diff.dart';
+import '../lines_diff_computers.dart' show LinesDiffComputers;
+import 'diff_editor_options.dart' show DiffAlgorithm;
 import 'diff_theme.dart';
 import 'diff_unchanged_runs.dart';
 
@@ -157,6 +159,38 @@ class DiffCollapseReveal {
   String toString() => 'DiffCollapseReveal(top: $top, bottom: $bottom)';
 }
 
+/// One collapsible unchanged run together with the modified line ranges it
+/// covers, as `UnchangedRegion` exposes them upstream.
+///
+/// 1:1 reference: `diffEditorViewModel.ts` `UnchangedRegion`:
+///   * `modifiedUnchangedRange` — the whole run (context rows included);
+///   * `getHiddenModifiedRange()` — the rows the band currently hides.
+///
+/// `DiffEditorViewModel.restoreSerializedState` scans the regions by
+/// `modifiedUnchangedRange.intersect(range)` and then calls
+/// `setHiddenModifiedRange(range)`; both ranges are needed for that.
+class DiffHiddenRun {
+  const DiffHiddenRun({
+    required this.run,
+    required this.modifiedUnchangedRange,
+    required this.hiddenModifiedRange,
+  });
+
+  /// The run in the row coordinates of the layout it was computed for.
+  final DiffUnchangedRun run;
+
+  /// `UnchangedRegion.modifiedUnchangedRange`: the run's modified lines.
+  final LineRange? modifiedUnchangedRange;
+
+  /// `UnchangedRegion.getHiddenModifiedRange()`: the hidden modified lines.
+  final LineRange? hiddenModifiedRange;
+
+  @override
+  String toString() =>
+      'DiffHiddenRun(run: $run, modified: $modifiedUnchangedRange, '
+      'hidden: $hiddenModifiedRange)';
+}
+
 /// Everything both panes need for one frame.
 class DiffRender {
   const DiffRender({
@@ -221,13 +255,21 @@ class DiffModel {
   final List<DetailedLineRangeMapping> changes;
 
   /// Runs the diff algorithm and aligns the two sides.
+  ///
+  /// [diffAlgorithm] selects the lines-diff computer exactly like upstream
+  /// `diffEditor.diffAlgorithm` (`resolveLinesDiffComputer` in
+  /// `editorWebWorker.ts` over `linesDiffComputers`): `legacy` →
+  /// `LegacyLinesDiffComputer`, `advanced` → `DefaultLinesDiffComputer`,
+  /// `advanced-external` / `advanced-wasm` → the port's documented fallback to
+  /// `DefaultLinesDiffComputer` (see `LinesDiffComputers`).
   factory DiffModel.compute({
     required List<String> originalLines,
     required List<String> modifiedLines,
     bool ignoreTrimWhitespace = true,
     int maxComputationTimeMs = 5000,
+    DiffAlgorithm diffAlgorithm = DiffAlgorithm.advanced,
   }) {
-    final LinesDiff diff = DefaultLinesDiffComputer().computeDiff(
+    final LinesDiff diff = LinesDiffComputers.resolve(diffAlgorithm).computeDiff(
       originalLines,
       modifiedLines,
       ILinesDiffComputerOptions(
@@ -300,10 +342,110 @@ class DiffModel {
     return DiffModel._(originalLines, modifiedLines, rows, diff.changes);
   }
 
+  /// The collapsible unchanged runs of [rows] for the current collapse
+  /// settings, in the same coordinates `DiffModel.render` collapses.
+  ///
+  /// Used by the view state serialization (`DiffEditorViewModel.serializeState`
+  /// / `restoreSerializedState`) to map the serialized hidden modified ranges
+  /// back to the runs they belong to.
+  List<DiffUnchangedRun> unchangedRuns({
+    int contextLineCount = 3,
+    int minimumLineCount = 3,
+  }) => computeDiffUnchangedRuns(
+    rows,
+    contextLineCount: contextLineCount,
+    minimumLineCount: minimumLineCount,
+  );
+
+  /// The inline/unified row list: removed rows are shown above the modified
+  /// rows that replace them (`renderUnified`).
+  List<DiffRow> get unifiedRows {
+    final List<DiffRow> base = <DiffRow>[];
+    for (final DiffRow row in rows) {
+      switch (row.kind) {
+        case DiffRowKind.unchanged:
+        case DiffRowKind.deleted:
+        case DiffRowKind.inserted:
+          base.add(row);
+        case DiffRowKind.modified:
+          base.add(DiffRow(row.originalLine, null, DiffRowKind.deleted));
+          base.add(DiffRow(null, row.modifiedLine, DiffRowKind.inserted));
+        case DiffRowKind.collapsed:
+          break;
+      }
+    }
+    return base;
+  }
+
+  /// The collapsible unchanged runs of the inline/unified row list.
+  List<DiffUnchangedRun> unifiedUnchangedRuns({
+    int contextLineCount = 3,
+    int minimumLineCount = 3,
+  }) => computeDiffUnchangedRuns(
+    unifiedRows,
+    contextLineCount: contextLineCount,
+    minimumLineCount: minimumLineCount,
+  );
+
+  /// The unchanged runs of [unified] rows, each with the modified line ranges it
+  /// covers (`UnchangedRegion.modifiedUnchangedRange`) and hides
+  /// (`getHiddenModifiedRange`).
+  ///
+  /// Used to restore `DiffEditorViewModel.restoreSerializedState`: upstream maps
+  /// the serialized hidden modified ranges onto the regions whose
+  /// `modifiedUnchangedRange.intersect(range)` is non-empty.
+  List<DiffHiddenRun> hiddenRuns({
+    int contextLineCount = 3,
+    int minimumLineCount = 3,
+    bool unified = false,
+  }) {
+    final List<DiffRow> source = unified ? unifiedRows : rows;
+    final List<DiffUnchangedRun> runs = computeDiffUnchangedRuns(
+      source,
+      contextLineCount: contextLineCount,
+      minimumLineCount: minimumLineCount,
+    );
+    return <DiffHiddenRun>[
+      for (final DiffUnchangedRun run in runs)
+        DiffHiddenRun(
+          run: run,
+          modifiedUnchangedRange: _modifiedLineRangeOf(
+            source,
+            run.startRow,
+            run.endRowExclusive,
+          ),
+          hiddenModifiedRange: _modifiedLineRangeOf(
+            source,
+            run.hiddenStartRow,
+            run.hiddenEndRowExclusive,
+          ),
+        ),
+    ];
+  }
+
+  /// The modified line range covered by rows `[startRow, endRowExclusive)`.
+  static LineRange? _modifiedLineRangeOf(
+    List<DiffRow> rows,
+    int startRow,
+    int endRowExclusive,
+  ) {
+    int? start;
+    int? end;
+    for (int index = startRow; index < endRowExclusive; index++) {
+      if (index < 0 || index >= rows.length) continue;
+      final int? line = rows[index].modifiedLine;
+      if (line == null) continue;
+      start ??= line;
+      end = line;
+    }
+    return start == null || end == null ? null : LineRange(start, end + 1);
+  }
+
   /// Applies the collapse settings and produces the frame data.
   DiffRender render({
     required SemiDiffTheme theme,
     bool hideUnchangedRegions = false,
+    bool showEmptyDecorations = true,
     int contextLineCount = 3,
     int minimumLineCount = 3,
     Set<int> expanded = const <int>{},
@@ -431,6 +573,7 @@ class DiffModel {
           theme.removedText,
           theme.removedTextBorder,
           originalDecorations,
+          showEmptyDecorations: showEmptyDecorations,
         );
         _addInline(
           mapping.modifiedRange,
@@ -439,6 +582,7 @@ class DiffModel {
           theme.insertedText,
           theme.insertedTextBorder,
           modifiedDecorations,
+          showEmptyDecorations: showEmptyDecorations,
         );
       }
     }
@@ -460,6 +604,7 @@ class DiffModel {
   UnifiedDiffRender renderUnified({
     required SemiDiffTheme theme,
     bool hideUnchangedRegions = false,
+    bool showEmptyDecorations = true,
     int contextLineCount = 3,
     int minimumLineCount = 3,
     Set<int> expanded = const <int>{},
@@ -468,20 +613,7 @@ class DiffModel {
     bool compactMode = false,
     bool hideOriginalLineNumbers = false,
   }) {
-    final List<DiffRow> base = <DiffRow>[];
-    for (final DiffRow row in rows) {
-      switch (row.kind) {
-        case DiffRowKind.unchanged:
-        case DiffRowKind.deleted:
-        case DiffRowKind.inserted:
-          base.add(row);
-        case DiffRowKind.modified:
-          base.add(DiffRow(row.originalLine, null, DiffRowKind.deleted));
-          base.add(DiffRow(null, row.modifiedLine, DiffRowKind.inserted));
-        case DiffRowKind.collapsed:
-          break;
-      }
-    }
+    final List<DiffRow> base = unifiedRows;
 
     final List<_UnchangedRun> runs = hideUnchangedRegions
         ? _unchangedRuns(base, contextLineCount, minimumLineCount)
@@ -586,6 +718,7 @@ class DiffModel {
           theme.removedText,
           theme.removedTextBorder,
           decorations,
+          showEmptyDecorations: showEmptyDecorations,
         );
         _addInline(
           mapping.modifiedRange,
@@ -594,6 +727,7 @@ class DiffModel {
           theme.insertedText,
           theme.insertedTextBorder,
           decorations,
+          showEmptyDecorations: showEmptyDecorations,
         );
       }
     }
@@ -613,8 +747,48 @@ class DiffModel {
     Map<int, int> lineToDisplay,
     Color color,
     Color? borderColor,
-    List<EditorDecoration> out,
-  ) {
+    List<EditorDecoration> out, {
+    bool showEmptyDecorations = true,
+  }) {
+    // 1:1: `components/diffEditorDecorations.ts` picks the empty-decoration
+    // options for an empty inner range:
+    //
+    // ```ts
+    // options: (i.originalRange.isEmpty() && showEmptyDecorations)
+    //   ? diffDeleteDecorationEmpty : diffDeleteDecoration
+    // ```
+    //
+    // `diffDeleteDecorationEmpty` / `diffAddDecorationEmpty`
+    // (`registrations.contribution.ts`) are the ordinary `char-delete` /
+    // `char-insert` options plus the `diff-range-empty` class, whose stylesheet
+    // rule (`style.css`) is a 3px `border-left` in the corresponding text
+    // background colour (and `margin-left: -1px` for the deleted side). An
+    // empty range with the *ordinary* decoration paints nothing, because a
+    // zero-width range has no glyphs to fill.
+    //
+    // The port has no zero-width "border-left" decoration primitive; the
+    // existing [EditorDecoration.anchor] kind (`selection-anchor`: a 2px
+    // vertical bar at a collapsed position) is the closest available shape. The
+    // port therefore paints a 2px bar at the change boundary instead of the
+    // upstream 3px border (documented deviation: 3px → 2px, no -1px offset).
+    if (range.isEmptyRange()) {
+      if (!showEmptyDecorations) return;
+      final int? emptyDisplayLine = lineToDisplay[range.startLineNumber];
+      if (emptyDisplayLine == null) return;
+      out.add(
+        EditorDecoration.anchor(
+          range: Range(
+            emptyDisplayLine,
+            range.startColumn,
+            emptyDisplayLine,
+            range.startColumn,
+          ),
+          color: color,
+        ),
+      );
+      return;
+    }
+
     final int startLine = range.startLineNumber;
     final int endLine = range.endLineNumber;
 

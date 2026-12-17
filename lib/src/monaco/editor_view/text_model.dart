@@ -39,6 +39,9 @@
 // `test/monaco/textbuffer/reference/`.
 
 
+import 'text_model_tokens.dart';
+import '../language/tokenization/tokenization_types.dart'
+    show TokenizedToken, TokenizationSupport;
 import '../textbuffer/decorations.dart'
     show
         DecorationChangeAccessor,
@@ -126,6 +129,19 @@ class TextModel implements SearchableModel {
     _document.trimAutoWhitespace = _options.trimAutoWhitespace;
   }
 
+  /// Model-level tokenization part (`ITokenizationTextModelPart`).
+  ///
+  /// Lazy: it only allocates its caches once a tokenizer support is installed
+  /// ([setTokensProvider]) or tokens are requested; a model with no support
+  /// reports empty token streams like upstream's `nullTokenize`.
+  late final TextModelTokenization _tokenization = TextModelTokenization(this);
+
+  /// 1:1: `getLanguageId()`.
+  String _languageId = 'plaintext';
+
+  final List<void Function(String languageId)> _languageListeners =
+      <void Function(String languageId)>[];
+
   /// Creates a model over [text].
   ///
   /// 1:1: `TextModel.createFromString` (the common standalone path).
@@ -149,9 +165,10 @@ class TextModel implements SearchableModel {
     bool trimAutoWhitespace = true,
     DecorationProvider? decorationProvider,
     DecorationProvider? fontTokenDecorationProvider,
+    String? languageId,
   }) {
     final Document document = Document.create(text, defaultEOL: defaultEOL);
-    return TextModel._(
+    final TextModel model = TextModel._(
       document,
       _resolveOptions(
         document,
@@ -165,6 +182,8 @@ class TextModel implements SearchableModel {
       decorationProvider: decorationProvider,
       fontTokenDecorationProvider: fontTokenDecorationProvider,
     );
+    if (languageId != null) model._languageId = languageId;
+    return model;
   }
 
   /// Wraps an existing document (used by tests and by the view layers).
@@ -181,21 +200,25 @@ class TextModel implements SearchableModel {
     int? defaultEOL,
     DecorationProvider? decorationProvider,
     DecorationProvider? fontTokenDecorationProvider,
-  }) =>
-      TextModel._(
+    String? languageId,
+  }) {
+    final TextModel model = TextModel._(
+      document,
+      _resolveOptions(
         document,
-        _resolveOptions(
-          document,
-          tabSize: tabSize,
-          indentSize: indentSize,
-          insertSpaces: insertSpaces,
-          detectIndentation: detectIndentation,
-          trimAutoWhitespace: trimAutoWhitespace,
-          defaultEOL: defaultEOL ?? document.defaultEOL,
-        ),
-        decorationProvider: decorationProvider,
-        fontTokenDecorationProvider: fontTokenDecorationProvider,
-      );
+        tabSize: tabSize,
+        indentSize: indentSize,
+        insertSpaces: insertSpaces,
+        detectIndentation: detectIndentation,
+        trimAutoWhitespace: trimAutoWhitespace,
+        defaultEOL: defaultEOL ?? document.defaultEOL,
+      ),
+      decorationProvider: decorationProvider,
+      fontTokenDecorationProvider: fontTokenDecorationProvider,
+    );
+    if (languageId != null) model._languageId = languageId;
+    return model;
+  }
 
   /// 1:1: `TextModel.resolveOptions(textBuffer, options)`.
   static TextModelResolvedOptions _resolveOptions(
@@ -278,8 +301,61 @@ class TextModel implements SearchableModel {
   /// tracks it 0-based, so the wrapper presents +1 (a fresh model is at 1).
   int getAlternativeVersionId() => _document.getAlternativeVersionId() + 1;
 
-  /// 1:1: `getLanguageId()`; the port stores it on the view side for now.
-  String get languageId => 'plaintext';
+  /// 1:1: `getLanguageId()`.
+  String get languageId => _languageId;
+
+  /// 1:1: `setLanguage(languageId)`.
+  ///
+  /// Fires the language listeners and invalidates the token store, whose
+  /// tokenizer support belongs to the previous language.
+  void setLanguage(String languageId) {
+    if (_languageId == languageId) return;
+    _languageId = languageId;
+    _tokenization.resetTokenization();
+    for (final void Function(String) listener
+        in List<void Function(String)>.of(_languageListeners)) {
+      listener(languageId);
+    }
+  }
+
+  /// Registers a listener for [setLanguage].
+  void addLanguageListener(void Function(String languageId) listener) =>
+      _languageListeners.add(listener);
+
+  /// Removes a language listener.
+  void removeLanguageListener(void Function(String languageId) listener) =>
+      _languageListeners.remove(listener);
+
+  // ---------------------------------------------------------------------------
+  // Tokenization (`ITokenizationTextModelPart`).
+  // ---------------------------------------------------------------------------
+
+  /// The model's tokenization part.
+  TextModelTokenization get tokenization => _tokenization;
+
+  /// 1:1: `setTokensProvider()`; null disables tokenization.
+  void setTokensProvider(TokenizationSupport? support) =>
+      _tokenization.setTokensProvider(support);
+
+  /// 1:1: `setTokens()` test seam.
+  void setTokensForTesting(int lineNumber, List<TokenizedToken> tokens) =>
+      _tokenization.setTokens(lineNumber, tokens);
+
+  /// 1:1: `getLineTokens(lineNumber)`.
+  ModelLineTokens getLineTokens(int lineNumber) =>
+      _tokenization.getLineTokens(lineNumber);
+
+  /// 1:1: `onDidChangeTokens`.
+  void addTokenChangeListener(
+    void Function(ModelTokensChangedEvent event) listener,
+  ) =>
+      _tokenization.addTokenChangeListener(listener);
+
+  /// Removes a listener added with [addTokenChangeListener].
+  void removeTokenChangeListener(
+    void Function(ModelTokensChangedEvent event) listener,
+  ) =>
+      _tokenization.removeTokenChangeListener(listener);
 
   // ---------------------------------------------------------------------------
   // Options
@@ -1251,6 +1327,13 @@ class TextModel implements SearchableModel {
     }
   }
 
+  /// Invalidates the token store for the changed suffix before forwarding the
+  /// content event (upstream `_onDidChangeContent` -> `_invalidateLineTokens`).
+  void _forwardContent(DocumentContentChangedEvent e) {
+    _tokenization.handleContentChanged(e);
+    _forward(e);
+  }
+
   /// Bridges `Document`'s decoration event to the model-level event.
   void _forwardDecorations(ModelDecorationsChangedEvent e) {
     for (final void Function(ModelDecorationsChangedEvent) listener
@@ -1267,7 +1350,7 @@ class TextModel implements SearchableModel {
   /// makes disposal testable.
   void attach() {
     if (_attached) return;
-    _document.addContentListener(_forward);
+    _document.addContentListener(_forwardContent);
     _document.addDecorationsChangedListener(_forwardDecorations);
     _attached = true;
   }
@@ -1277,13 +1360,15 @@ class TextModel implements SearchableModel {
   /// Releases listeners and the document.
   void dispose() {
     if (_attached) {
-      _document.removeContentListener(_forward);
+      _document.removeContentListener(_forwardContent);
       _document.removeDecorationsChangedListener(_forwardDecorations);
       _attached = false;
     }
     _listeners.clear();
     _optionsListeners.clear();
     _decorationListeners.clear();
+    _languageListeners.clear();
+    _tokenization.dispose();
     _document.dispose();
   }
 }

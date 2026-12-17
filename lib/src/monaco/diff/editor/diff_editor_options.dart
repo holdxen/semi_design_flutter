@@ -26,6 +26,76 @@ import '../range_mapping.dart' show DetailedLineRangeMapping;
 /// and `on` override it for both diff panes.
 enum DiffWordWrap { off, on, inherit }
 
+/// Upstream `diffEditor.diffAlgorithm` (`IDiffEditorBaseOptions.diffAlgorithm`,
+/// `common/config/diffEditor.ts`): the lines-diff computer used for the editor
+/// diff.
+///
+/// 1:1 with `validateDiffEditorOptions` (`diffEditorOptions.ts`):
+///
+/// ```ts
+/// diffAlgorithm: validateStringSetOption(options.diffAlgorithm,
+///   defaults.diffAlgorithm, ['legacy', 'advanced', 'advanced-external',
+///   'advanced-wasm'], { 'smart': 'legacy', 'experimental': 'advanced' })
+/// ```
+///
+/// so `smart` / `experimental` are renamed aliases and any other value falls
+/// back to the default `advanced` (`diffEditorDefaultOptions.diffAlgorithm`).
+///
+/// The name → computer mapping is `resolveLinesDiffComputer`
+/// (`common/services/editorWebWorker.ts`) over `linesDiffComputers`
+/// (`common/diff/linesDiffComputers.ts`):
+///
+/// | option | upstream computer |
+/// |---|---|
+/// | `legacy` | `linesDiffComputers.getLegacy()` (`LegacyLinesDiffComputer`) |
+/// | `advanced` | `linesDiffComputers.getDefault()` (`DefaultLinesDiffComputer`) |
+/// | `advanced-external` | `linesDiffComputers.getAdvancedExternal()` (worker) |
+/// | `advanced-wasm` | `linesDiffComputers.getAdvancedWasm()` (WASM) |
+///
+/// `advanced-external` / `advanced-wasm` need the editor web worker / WASM
+/// module, which the Dart port does not have; it falls back to the `advanced`
+/// computer for both (documented deviation, see
+/// `LinesDiffComputers.getAdvancedExternal`).
+enum DiffAlgorithm {
+  legacy,
+  advanced,
+  advancedExternal,
+  advancedWasm;
+
+  /// The upstream option string (`diffEditor.diffAlgorithm`).
+  String get upstreamName => switch (this) {
+    DiffAlgorithm.legacy => 'legacy',
+    DiffAlgorithm.advanced => 'advanced',
+    DiffAlgorithm.advancedExternal => 'advanced-external',
+    DiffAlgorithm.advancedWasm => 'advanced-wasm',
+  };
+
+  /// 1:1 with `stringSet` (`common/config/editorOptions.ts`) and the
+  /// `validateDiffEditorOptions` call that feeds it: renamed aliases first,
+  /// then the allowed set, else the upstream default (`advanced`).
+  ///
+  /// `null` (option not set) is also the default.
+  static DiffAlgorithm parse(String? value) {
+    switch (value) {
+      // `renamedValues` in `validateDiffEditorOptions`.
+      case 'smart':
+        return DiffAlgorithm.legacy;
+      case 'experimental':
+        return DiffAlgorithm.advanced;
+      case 'legacy':
+        return DiffAlgorithm.legacy;
+      case 'advanced':
+        return DiffAlgorithm.advanced;
+      case 'advanced-external':
+        return DiffAlgorithm.advancedExternal;
+      case 'advanced-wasm':
+        return DiffAlgorithm.advancedWasm;
+      default:
+        return DiffAlgorithm.advanced;
+    }
+  }
+}
+
 /// Navigation tip appended to the diff editor's aria/semantic labels when
 /// `diffEditor.accessibilityVerbose` is on.
 ///
@@ -178,6 +248,7 @@ double _clampedRatio(double? value) {
 /// | `diffCodeLens` | `false` |
 /// | `renderOverviewRuler` | `true` |
 /// | `diffWordWrap` | `inherit` |
+/// | `diffAlgorithm` | `advanced` |
 /// | `accessibilityVerbose` | `false` |
 /// | `experimental.showMoves` | `false` |
 /// | `experimental.showEmptyDecorations` | `true` |
@@ -215,6 +286,7 @@ class DiffEditorOptions {
     bool? diffCodeLens,
     bool? renderOverviewRuler,
     DiffWordWrap? diffWordWrap,
+    DiffAlgorithm? diffAlgorithm,
     bool? accessibilityVerbose,
     DiffExperimentalOptions? experimental,
     DiffHideUnchangedRegionsOptions? hideUnchangedRegions,
@@ -240,6 +312,7 @@ class DiffEditorOptions {
        diffCodeLens = diffCodeLens ?? false,
        renderOverviewRuler = renderOverviewRuler ?? true,
        diffWordWrap = diffWordWrap ?? DiffWordWrap.inherit,
+       diffAlgorithm = diffAlgorithm ?? DiffAlgorithm.advanced,
        accessibilityVerbose = accessibilityVerbose ?? false,
        experimental = experimental ?? DiffExperimentalOptions(),
        hideUnchangedRegions =
@@ -300,6 +373,13 @@ class DiffEditorOptions {
 
   /// `diffEditor.diffWordWrap` (default `inherit`).
   final DiffWordWrap diffWordWrap;
+
+  /// `diffEditor.diffAlgorithm` (default `advanced`).
+  ///
+  /// Selects the lines-diff computer; see [DiffAlgorithm] for the upstream
+  /// validation (renamed `smart` / `experimental` aliases, invalid values fall
+  /// back to `advanced`) and the computer mapping.
+  final DiffAlgorithm diffAlgorithm;
 
   /// `diffEditor.accessibilityVerbose` (default `false`).
   final bool accessibilityVerbose;
@@ -384,6 +464,7 @@ class DiffEditorOptions {
     bool? diffCodeLens,
     bool? renderOverviewRuler,
     DiffWordWrap? diffWordWrap,
+    DiffAlgorithm? diffAlgorithm,
     bool? accessibilityVerbose,
     DiffExperimentalOptions? experimental,
     DiffHideUnchangedRegionsOptions? hideUnchangedRegions,
@@ -412,6 +493,7 @@ class DiffEditorOptions {
     diffCodeLens: diffCodeLens ?? this.diffCodeLens,
     renderOverviewRuler: renderOverviewRuler ?? this.renderOverviewRuler,
     diffWordWrap: diffWordWrap ?? this.diffWordWrap,
+    diffAlgorithm: diffAlgorithm ?? this.diffAlgorithm,
     accessibilityVerbose: accessibilityVerbose ?? this.accessibilityVerbose,
     experimental: experimental ?? this.experimental,
     hideUnchangedRegions: hideUnchangedRegions ?? this.hideUnchangedRegions,
@@ -451,6 +533,7 @@ class DiffEditorOptions {
       other.diffCodeLens == diffCodeLens &&
       other.renderOverviewRuler == renderOverviewRuler &&
       other.diffWordWrap == diffWordWrap &&
+      other.diffAlgorithm == diffAlgorithm &&
       other.accessibilityVerbose == accessibilityVerbose &&
       other.experimental == experimental &&
       other.hideUnchangedRegions == hideUnchangedRegions &&
@@ -481,6 +564,7 @@ class DiffEditorOptions {
     diffCodeLens,
     renderOverviewRuler,
     diffWordWrap,
+    diffAlgorithm,
     accessibilityVerbose,
     experimental,
     hideUnchangedRegions,
@@ -501,6 +585,7 @@ class DiffEditorOptions {
       'ignoreTrimWhitespace: $ignoreTrimWhitespace, '
       'originalEditable: $originalEditable, '
       'diffWordWrap: $diffWordWrap, '
+      'diffAlgorithm: ${diffAlgorithm.upstreamName}, '
       'compactMode: $compactMode, '
       'hideOriginalLineNumbers: $hideOriginalLineNumbers, '
       'hideUnchangedRegions: $hideUnchangedRegions, '

@@ -22,6 +22,24 @@ class DiffOverviewRuler extends StatelessWidget {
     required this.foreground,
   });
 
+  /// 1:1: `OverviewRulerFeature.ONE_OVERVIEW_WIDTH` (`15`) in
+  /// `features/overviewRulerFeature.ts`: the width of **one** of the two
+  /// overview rulers (the original pane's and the modified pane's).
+  static const double oneOverviewWidth = 15;
+
+  /// 1:1: `OverviewRulerFeature.ENTIRE_DIFF_OVERVIEW_WIDTH`
+  /// (`ONE_OVERVIEW_WIDTH * 2` = `30`): the width the diff editor reserves for
+  /// the two overview rulers, and the value added to the inner editors'
+  /// `revealHorizontalRightPadding` / reported content width
+  /// (`diffEditorEditors.ts`).
+  ///
+  /// The ruler paints the removed markers on the left half (the original
+  /// pane's ruler, upstream at `right = freeSpace + ONE_OVERVIEW_WIDTH`) and the
+  /// inserted markers on the right half (upstream at `right = 0`); with
+  /// `freeSpace = ENTIRE_DIFF_OVERVIEW_WIDTH - 2 * ONE_OVERVIEW_WIDTH = 0` the
+  /// two halves are exactly [oneOverviewWidth] wide.
+  static const double entireDiffOverviewWidth = oneOverviewWidth * 2;
+
   final List<DiffRow> rows;
   final EditorLineMetrics metrics;
   final EditorScrollState scroll;

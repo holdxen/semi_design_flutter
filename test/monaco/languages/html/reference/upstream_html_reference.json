@@ -1,0 +1,8356 @@
+{
+  "meta": {
+    "schema": "monaco-html-language-reference/v1",
+    "capturedWith": "vscode-html-languageservice@5.2.0 (from monaco-editor 0.57.0 node_modules)",
+    "monacoCheckout": "MONACO_CHECKOUT env var, or ~/Documents/Code/Html/monaco-editor (local default)",
+    "monacoCommit": "85549d05",
+    "htmlLanguageServiceVersion": "5.2.0",
+    "coordinates": "1-based lines and columns; ranges are [startLine, startColumn, endLine, endColumn]",
+    "captureScript": "test/monaco/languages/html/tools/capture_upstream.mjs",
+    "notes": [
+      "The language service is created like the Monaco HTML worker: getLanguageService({ useDefaultDataProvider: true }).",
+      "Scanner token streams come from createScanner(text, 0, WithinContent, emitPseudoCloseTags); the second variant of each case uses emitPseudoCloseTags=true (the parser mode).",
+      "Offsets are 0-based UTF-16 offsets; lengths are getTokenLength() values; errors are getTokenError() strings (untranslated @vscode/l10n messages here).",
+      "The parser tree records tag/start/startTagEnd/end/endTagStart/closed/attributes in upstream Node semantics (attributes are last-write-wins name/value pairs, valueless attributes are null).",
+      "Symbol kinds are LSP SymbolKind numbers (8 = Field); names are nodeToName output (tag + #id + .class list). Ranges are Node ranges; selectionRange equals range in findDocumentSymbols2.",
+      "Flat symbols come from findDocumentSymbols (depth-first walk of the hierarchical tree, containerName = parent symbol name or \"\" at the root).",
+      "Folding range lines are 1-based inclusive; kinds are comment/region or null; rangeLimit is applied like HTMLFolding.limitRanges.",
+      "Links are captured twice: with the VS Code server getDocumentContext resolution (file:///project/index.html in workspace file:///project) and with documentContext=null (the Monaco HTML worker passes null).",
+      "Upstream HTML has no validation API: vscode-html-languageservice exports no doValidation and VS Code htmlMode.ts implements no doValidation. Dart validation is a documented extension.",
+      "Completion, hover, highlights, rename, selection ranges, formatting (js-beautify) and color providers are not part of this capture."
+    ]
+  },
+  "data": {
+    "voidElements": [
+      "area",
+      "base",
+      "br",
+      "col",
+      "embed",
+      "hr",
+      "img",
+      "input",
+      "link",
+      "meta",
+      "param",
+      "source",
+      "track",
+      "wbr"
+    ],
+    "pathTagAndAttr": {
+      "a": [
+        "href"
+      ],
+      "area": [
+        "href"
+      ],
+      "body": [
+        "background"
+      ],
+      "blockquote": [
+        "cite"
+      ],
+      "del": [
+        "cite"
+      ],
+      "form": [
+        "action"
+      ],
+      "frame": [
+        "src",
+        "longdesc"
+      ],
+      "img": [
+        "src",
+        "longdesc"
+      ],
+      "ins": [
+        "cite"
+      ],
+      "link": [
+        "href"
+      ],
+      "object": [
+        "data"
+      ],
+      "q": [
+        "cite"
+      ],
+      "script": [
+        "src"
+      ],
+      "audio": [
+        "src"
+      ],
+      "button": [
+        "formaction"
+      ],
+      "command": [
+        "icon"
+      ],
+      "embed": [
+        "src"
+      ],
+      "html": [
+        "manifest"
+      ],
+      "input": [
+        "src",
+        "formaction"
+      ],
+      "source": [
+        "src"
+      ],
+      "track": [
+        "src"
+      ],
+      "video": [
+        "src",
+        "poster"
+      ]
+    }
+  },
+  "offsets": [
+    {
+      "name": "simple",
+      "text": "abcdef",
+      "lineCount": 1,
+      "positions": [
+        {
+          "offset": 0,
+          "position": [
+            1,
+            1
+          ]
+        },
+        {
+          "offset": 1,
+          "position": [
+            1,
+            2
+          ]
+        },
+        {
+          "offset": 2,
+          "position": [
+            1,
+            3
+          ]
+        },
+        {
+          "offset": 3,
+          "position": [
+            1,
+            4
+          ]
+        },
+        {
+          "offset": 4,
+          "position": [
+            1,
+            5
+          ]
+        },
+        {
+          "offset": 5,
+          "position": [
+            1,
+            6
+          ]
+        },
+        {
+          "offset": 6,
+          "position": [
+            1,
+            7
+          ]
+        }
+      ]
+    },
+    {
+      "name": "two_lines",
+      "text": "ab\ncd",
+      "lineCount": 2,
+      "positions": [
+        {
+          "offset": 0,
+          "position": [
+            1,
+            1
+          ]
+        },
+        {
+          "offset": 1,
+          "position": [
+            1,
+            2
+          ]
+        },
+        {
+          "offset": 2,
+          "position": [
+            1,
+            3
+          ]
+        },
+        {
+          "offset": 3,
+          "position": [
+            2,
+            1
+          ]
+        },
+        {
+          "offset": 4,
+          "position": [
+            2,
+            2
+          ]
+        },
+        {
+          "offset": 5,
+          "position": [
+            2,
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "name": "crlf",
+      "text": "ab\r\ncd",
+      "lineCount": 2,
+      "positions": [
+        {
+          "offset": 0,
+          "position": [
+            1,
+            1
+          ]
+        },
+        {
+          "offset": 1,
+          "position": [
+            1,
+            2
+          ]
+        },
+        {
+          "offset": 2,
+          "position": [
+            1,
+            3
+          ]
+        },
+        {
+          "offset": 3,
+          "position": [
+            1,
+            4
+          ]
+        },
+        {
+          "offset": 4,
+          "position": [
+            2,
+            1
+          ]
+        },
+        {
+          "offset": 5,
+          "position": [
+            2,
+            2
+          ]
+        },
+        {
+          "offset": 6,
+          "position": [
+            2,
+            3
+          ]
+        }
+      ]
+    },
+    {
+      "name": "trailing_eol",
+      "text": "ab\n",
+      "lineCount": 2,
+      "positions": [
+        {
+          "offset": 0,
+          "position": [
+            1,
+            1
+          ]
+        },
+        {
+          "offset": 1,
+          "position": [
+            1,
+            2
+          ]
+        },
+        {
+          "offset": 2,
+          "position": [
+            1,
+            3
+          ]
+        },
+        {
+          "offset": 3,
+          "position": [
+            2,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "name": "empty",
+      "text": "",
+      "lineCount": 1,
+      "positions": [
+        {
+          "offset": 0,
+          "position": [
+            1,
+            1
+          ]
+        }
+      ]
+    },
+    {
+      "name": "emoji",
+      "text": "a😀b",
+      "lineCount": 1,
+      "positions": [
+        {
+          "offset": 0,
+          "position": [
+            1,
+            1
+          ]
+        },
+        {
+          "offset": 1,
+          "position": [
+            1,
+            2
+          ]
+        },
+        {
+          "offset": 2,
+          "position": [
+            1,
+            3
+          ]
+        },
+        {
+          "offset": 3,
+          "position": [
+            1,
+            4
+          ]
+        },
+        {
+          "offset": 4,
+          "position": [
+            1,
+            5
+          ]
+        }
+      ]
+    }
+  ],
+  "scanner": [
+    {
+      "name": "empty",
+      "text": "",
+      "emitPseudoCloseTags": false,
+      "tokens": []
+    },
+    {
+      "name": "empty_pseudo",
+      "text": "",
+      "emitPseudoCloseTags": true,
+      "tokens": []
+    },
+    {
+      "name": "content",
+      "text": "hello world",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "Content",
+          "offset": 0,
+          "length": 11,
+          "text": "hello world",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "content_pseudo",
+      "text": "hello world",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "Content",
+          "offset": 0,
+          "length": 11,
+          "text": "hello world",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "basic_tags",
+      "text": "<div><span>x</span></div>",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 4,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "StartTagOpen",
+          "offset": 5,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 6,
+          "length": 4,
+          "text": "span",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 10,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "Content",
+          "offset": 11,
+          "length": 1,
+          "text": "x",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 12,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 14,
+          "length": 4,
+          "text": "span",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 18,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 19,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 21,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 24,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "basic_tags_pseudo",
+      "text": "<div><span>x</span></div>",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 4,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "StartTagOpen",
+          "offset": 5,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 6,
+          "length": 4,
+          "text": "span",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 10,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "Content",
+          "offset": 11,
+          "length": 1,
+          "text": "x",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 12,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 14,
+          "length": 4,
+          "text": "span",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 18,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 19,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 21,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 24,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "attributes",
+      "text": "<div class=\"a\" id=b data-x>y</div>",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 4,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 5,
+          "length": 5,
+          "text": "class",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "DelimiterAssign",
+          "offset": 10,
+          "length": 1,
+          "text": "=",
+          "error": null,
+          "stateAfter": "BeforeAttributeValue"
+        },
+        {
+          "type": "AttributeValue",
+          "offset": 11,
+          "length": 3,
+          "text": "\"a\"",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 14,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 15,
+          "length": 2,
+          "text": "id",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "DelimiterAssign",
+          "offset": 17,
+          "length": 1,
+          "text": "=",
+          "error": null,
+          "stateAfter": "BeforeAttributeValue"
+        },
+        {
+          "type": "AttributeValue",
+          "offset": 18,
+          "length": 1,
+          "text": "b",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 19,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 20,
+          "length": 6,
+          "text": "data-x",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 26,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "Content",
+          "offset": 27,
+          "length": 1,
+          "text": "y",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 28,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 30,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 33,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "attributes_pseudo",
+      "text": "<div class=\"a\" id=b data-x>y</div>",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 4,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 5,
+          "length": 5,
+          "text": "class",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "DelimiterAssign",
+          "offset": 10,
+          "length": 1,
+          "text": "=",
+          "error": null,
+          "stateAfter": "BeforeAttributeValue"
+        },
+        {
+          "type": "AttributeValue",
+          "offset": 11,
+          "length": 3,
+          "text": "\"a\"",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 14,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 15,
+          "length": 2,
+          "text": "id",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "DelimiterAssign",
+          "offset": 17,
+          "length": 1,
+          "text": "=",
+          "error": null,
+          "stateAfter": "BeforeAttributeValue"
+        },
+        {
+          "type": "AttributeValue",
+          "offset": 18,
+          "length": 1,
+          "text": "b",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 19,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 20,
+          "length": 6,
+          "text": "data-x",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 26,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "Content",
+          "offset": 27,
+          "length": 1,
+          "text": "y",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 28,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 30,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 33,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "quoted_attribute",
+      "text": "<input type=\"text\" value='v'>",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 5,
+          "text": "input",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 6,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 7,
+          "length": 4,
+          "text": "type",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "DelimiterAssign",
+          "offset": 11,
+          "length": 1,
+          "text": "=",
+          "error": null,
+          "stateAfter": "BeforeAttributeValue"
+        },
+        {
+          "type": "AttributeValue",
+          "offset": 12,
+          "length": 6,
+          "text": "\"text\"",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 18,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 19,
+          "length": 5,
+          "text": "value",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "DelimiterAssign",
+          "offset": 24,
+          "length": 1,
+          "text": "=",
+          "error": null,
+          "stateAfter": "BeforeAttributeValue"
+        },
+        {
+          "type": "AttributeValue",
+          "offset": 25,
+          "length": 3,
+          "text": "'v'",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 28,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "quoted_attribute_pseudo",
+      "text": "<input type=\"text\" value='v'>",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 5,
+          "text": "input",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 6,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 7,
+          "length": 4,
+          "text": "type",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "DelimiterAssign",
+          "offset": 11,
+          "length": 1,
+          "text": "=",
+          "error": null,
+          "stateAfter": "BeforeAttributeValue"
+        },
+        {
+          "type": "AttributeValue",
+          "offset": 12,
+          "length": 6,
+          "text": "\"text\"",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 18,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 19,
+          "length": 5,
+          "text": "value",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "DelimiterAssign",
+          "offset": 24,
+          "length": 1,
+          "text": "=",
+          "error": null,
+          "stateAfter": "BeforeAttributeValue"
+        },
+        {
+          "type": "AttributeValue",
+          "offset": 25,
+          "length": 3,
+          "text": "'v'",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 28,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "unquoted_attribute",
+      "text": "<a href=index.html>link</a>",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 1,
+          "text": "a",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 2,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 3,
+          "length": 4,
+          "text": "href",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "DelimiterAssign",
+          "offset": 7,
+          "length": 1,
+          "text": "=",
+          "error": null,
+          "stateAfter": "BeforeAttributeValue"
+        },
+        {
+          "type": "AttributeValue",
+          "offset": 8,
+          "length": 10,
+          "text": "index.html",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 18,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "Content",
+          "offset": 19,
+          "length": 4,
+          "text": "link",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 23,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 25,
+          "length": 1,
+          "text": "a",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 26,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "unquoted_attribute_pseudo",
+      "text": "<a href=index.html>link</a>",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 1,
+          "text": "a",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 2,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 3,
+          "length": 4,
+          "text": "href",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "DelimiterAssign",
+          "offset": 7,
+          "length": 1,
+          "text": "=",
+          "error": null,
+          "stateAfter": "BeforeAttributeValue"
+        },
+        {
+          "type": "AttributeValue",
+          "offset": 8,
+          "length": 10,
+          "text": "index.html",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 18,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "Content",
+          "offset": 19,
+          "length": 4,
+          "text": "link",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 23,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 25,
+          "length": 1,
+          "text": "a",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 26,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "valueless_attribute",
+      "text": "<input disabled>",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 5,
+          "text": "input",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 6,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 7,
+          "length": 8,
+          "text": "disabled",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 15,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "valueless_attribute_pseudo",
+      "text": "<input disabled>",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 5,
+          "text": "input",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 6,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 7,
+          "length": 8,
+          "text": "disabled",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 15,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "self_close",
+      "text": "<br/><img src=\"a.png\"/>",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 2,
+          "text": "br",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagSelfClose",
+          "offset": 3,
+          "length": 2,
+          "text": "/>",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "StartTagOpen",
+          "offset": 5,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 6,
+          "length": 3,
+          "text": "img",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 9,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 10,
+          "length": 3,
+          "text": "src",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "DelimiterAssign",
+          "offset": 13,
+          "length": 1,
+          "text": "=",
+          "error": null,
+          "stateAfter": "BeforeAttributeValue"
+        },
+        {
+          "type": "AttributeValue",
+          "offset": 14,
+          "length": 7,
+          "text": "\"a.png\"",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagSelfClose",
+          "offset": 21,
+          "length": 2,
+          "text": "/>",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "self_close_pseudo",
+      "text": "<br/><img src=\"a.png\"/>",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 2,
+          "text": "br",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagSelfClose",
+          "offset": 3,
+          "length": 2,
+          "text": "/>",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "StartTagOpen",
+          "offset": 5,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 6,
+          "length": 3,
+          "text": "img",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 9,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 10,
+          "length": 3,
+          "text": "src",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "DelimiterAssign",
+          "offset": 13,
+          "length": 1,
+          "text": "=",
+          "error": null,
+          "stateAfter": "BeforeAttributeValue"
+        },
+        {
+          "type": "AttributeValue",
+          "offset": 14,
+          "length": 7,
+          "text": "\"a.png\"",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagSelfClose",
+          "offset": 21,
+          "length": 2,
+          "text": "/>",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "void_no_close",
+      "text": "<br><hr><img src=x>",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 2,
+          "text": "br",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 3,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "StartTagOpen",
+          "offset": 4,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 5,
+          "length": 2,
+          "text": "hr",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 7,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "StartTagOpen",
+          "offset": 8,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 9,
+          "length": 3,
+          "text": "img",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 12,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 13,
+          "length": 3,
+          "text": "src",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "DelimiterAssign",
+          "offset": 16,
+          "length": 1,
+          "text": "=",
+          "error": null,
+          "stateAfter": "BeforeAttributeValue"
+        },
+        {
+          "type": "AttributeValue",
+          "offset": 17,
+          "length": 1,
+          "text": "x",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 18,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "void_no_close_pseudo",
+      "text": "<br><hr><img src=x>",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 2,
+          "text": "br",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 3,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "StartTagOpen",
+          "offset": 4,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 5,
+          "length": 2,
+          "text": "hr",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 7,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "StartTagOpen",
+          "offset": 8,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 9,
+          "length": 3,
+          "text": "img",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 12,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 13,
+          "length": 3,
+          "text": "src",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "DelimiterAssign",
+          "offset": 16,
+          "length": 1,
+          "text": "=",
+          "error": null,
+          "stateAfter": "BeforeAttributeValue"
+        },
+        {
+          "type": "AttributeValue",
+          "offset": 17,
+          "length": 1,
+          "text": "x",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 18,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "comment",
+      "text": "<!-- a comment -->",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartCommentTag",
+          "offset": 0,
+          "length": 4,
+          "text": "<!--",
+          "error": null,
+          "stateAfter": "WithinComment"
+        },
+        {
+          "type": "Comment",
+          "offset": 4,
+          "length": 11,
+          "text": " a comment ",
+          "error": null,
+          "stateAfter": "WithinComment"
+        },
+        {
+          "type": "EndCommentTag",
+          "offset": 15,
+          "length": 3,
+          "text": "-->",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "comment_pseudo",
+      "text": "<!-- a comment -->",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartCommentTag",
+          "offset": 0,
+          "length": 4,
+          "text": "<!--",
+          "error": null,
+          "stateAfter": "WithinComment"
+        },
+        {
+          "type": "Comment",
+          "offset": 4,
+          "length": 11,
+          "text": " a comment ",
+          "error": null,
+          "stateAfter": "WithinComment"
+        },
+        {
+          "type": "EndCommentTag",
+          "offset": 15,
+          "length": 3,
+          "text": "-->",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "multiline_comment",
+      "text": "<!--\nmulti\nline\n-->",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartCommentTag",
+          "offset": 0,
+          "length": 4,
+          "text": "<!--",
+          "error": null,
+          "stateAfter": "WithinComment"
+        },
+        {
+          "type": "Comment",
+          "offset": 4,
+          "length": 12,
+          "text": "\nmulti\nline\n",
+          "error": null,
+          "stateAfter": "WithinComment"
+        },
+        {
+          "type": "EndCommentTag",
+          "offset": 16,
+          "length": 3,
+          "text": "-->",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "multiline_comment_pseudo",
+      "text": "<!--\nmulti\nline\n-->",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartCommentTag",
+          "offset": 0,
+          "length": 4,
+          "text": "<!--",
+          "error": null,
+          "stateAfter": "WithinComment"
+        },
+        {
+          "type": "Comment",
+          "offset": 4,
+          "length": 12,
+          "text": "\nmulti\nline\n",
+          "error": null,
+          "stateAfter": "WithinComment"
+        },
+        {
+          "type": "EndCommentTag",
+          "offset": 16,
+          "length": 3,
+          "text": "-->",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "doctype",
+      "text": "<!DOCTYPE html><html></html>",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartDoctypeTag",
+          "offset": 0,
+          "length": 9,
+          "text": "<!DOCTYPE",
+          "error": null,
+          "stateAfter": "WithinDoctype"
+        },
+        {
+          "type": "Doctype",
+          "offset": 9,
+          "length": 5,
+          "text": " html",
+          "error": null,
+          "stateAfter": "WithinDoctype"
+        },
+        {
+          "type": "EndDoctypeTag",
+          "offset": 14,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "StartTagOpen",
+          "offset": 15,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 16,
+          "length": 4,
+          "text": "html",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 20,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 21,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 23,
+          "length": 4,
+          "text": "html",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 27,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "doctype_pseudo",
+      "text": "<!DOCTYPE html><html></html>",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartDoctypeTag",
+          "offset": 0,
+          "length": 9,
+          "text": "<!DOCTYPE",
+          "error": null,
+          "stateAfter": "WithinDoctype"
+        },
+        {
+          "type": "Doctype",
+          "offset": 9,
+          "length": 5,
+          "text": " html",
+          "error": null,
+          "stateAfter": "WithinDoctype"
+        },
+        {
+          "type": "EndDoctypeTag",
+          "offset": 14,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "StartTagOpen",
+          "offset": 15,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 16,
+          "length": 4,
+          "text": "html",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 20,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 21,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 23,
+          "length": 4,
+          "text": "html",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 27,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "doctype_no_end",
+      "text": "<!doctype html",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartDoctypeTag",
+          "offset": 0,
+          "length": 9,
+          "text": "<!doctype",
+          "error": null,
+          "stateAfter": "WithinDoctype"
+        },
+        {
+          "type": "Doctype",
+          "offset": 9,
+          "length": 5,
+          "text": " html",
+          "error": null,
+          "stateAfter": "WithinDoctype"
+        }
+      ]
+    },
+    {
+      "name": "doctype_no_end_pseudo",
+      "text": "<!doctype html",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartDoctypeTag",
+          "offset": 0,
+          "length": 9,
+          "text": "<!doctype",
+          "error": null,
+          "stateAfter": "WithinDoctype"
+        },
+        {
+          "type": "Doctype",
+          "offset": 9,
+          "length": 5,
+          "text": " html",
+          "error": null,
+          "stateAfter": "WithinDoctype"
+        }
+      ]
+    },
+    {
+      "name": "unclosed_comment",
+      "text": "<!-- open\nmore",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartCommentTag",
+          "offset": 0,
+          "length": 4,
+          "text": "<!--",
+          "error": null,
+          "stateAfter": "WithinComment"
+        },
+        {
+          "type": "Comment",
+          "offset": 4,
+          "length": 10,
+          "text": " open\nmore",
+          "error": null,
+          "stateAfter": "WithinComment"
+        }
+      ]
+    },
+    {
+      "name": "unclosed_comment_pseudo",
+      "text": "<!-- open\nmore",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartCommentTag",
+          "offset": 0,
+          "length": 4,
+          "text": "<!--",
+          "error": null,
+          "stateAfter": "WithinComment"
+        },
+        {
+          "type": "Comment",
+          "offset": 4,
+          "length": 10,
+          "text": " open\nmore",
+          "error": null,
+          "stateAfter": "WithinComment"
+        }
+      ]
+    },
+    {
+      "name": "script",
+      "text": "<script>var x = 1;</script>",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 6,
+          "text": "script",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 7,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinScriptContent"
+        },
+        {
+          "type": "Script",
+          "offset": 8,
+          "length": 10,
+          "text": "var x = 1;",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 18,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 20,
+          "length": 6,
+          "text": "script",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 26,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "script_pseudo",
+      "text": "<script>var x = 1;</script>",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 6,
+          "text": "script",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 7,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinScriptContent"
+        },
+        {
+          "type": "Script",
+          "offset": 8,
+          "length": 10,
+          "text": "var x = 1;",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 18,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 20,
+          "length": 6,
+          "text": "script",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 26,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "script_attributes",
+      "text": "<script type=\"text/javascript\" src=\"a.js\">x()</script>",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 6,
+          "text": "script",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 7,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 8,
+          "length": 4,
+          "text": "type",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "DelimiterAssign",
+          "offset": 12,
+          "length": 1,
+          "text": "=",
+          "error": null,
+          "stateAfter": "BeforeAttributeValue"
+        },
+        {
+          "type": "AttributeValue",
+          "offset": 13,
+          "length": 17,
+          "text": "\"text/javascript\"",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 30,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 31,
+          "length": 3,
+          "text": "src",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "DelimiterAssign",
+          "offset": 34,
+          "length": 1,
+          "text": "=",
+          "error": null,
+          "stateAfter": "BeforeAttributeValue"
+        },
+        {
+          "type": "AttributeValue",
+          "offset": 35,
+          "length": 6,
+          "text": "\"a.js\"",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 41,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinScriptContent"
+        },
+        {
+          "type": "Script",
+          "offset": 42,
+          "length": 3,
+          "text": "x()",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 45,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 47,
+          "length": 6,
+          "text": "script",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 53,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "script_attributes_pseudo",
+      "text": "<script type=\"text/javascript\" src=\"a.js\">x()</script>",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 6,
+          "text": "script",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 7,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 8,
+          "length": 4,
+          "text": "type",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "DelimiterAssign",
+          "offset": 12,
+          "length": 1,
+          "text": "=",
+          "error": null,
+          "stateAfter": "BeforeAttributeValue"
+        },
+        {
+          "type": "AttributeValue",
+          "offset": 13,
+          "length": 17,
+          "text": "\"text/javascript\"",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 30,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 31,
+          "length": 3,
+          "text": "src",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "DelimiterAssign",
+          "offset": 34,
+          "length": 1,
+          "text": "=",
+          "error": null,
+          "stateAfter": "BeforeAttributeValue"
+        },
+        {
+          "type": "AttributeValue",
+          "offset": 35,
+          "length": 6,
+          "text": "\"a.js\"",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 41,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinScriptContent"
+        },
+        {
+          "type": "Script",
+          "offset": 42,
+          "length": 3,
+          "text": "x()",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 45,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 47,
+          "length": 6,
+          "text": "script",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 53,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "script_type_module",
+      "text": "<script type=\"module\">import \"x\";</script>",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 6,
+          "text": "script",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 7,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 8,
+          "length": 4,
+          "text": "type",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "DelimiterAssign",
+          "offset": 12,
+          "length": 1,
+          "text": "=",
+          "error": null,
+          "stateAfter": "BeforeAttributeValue"
+        },
+        {
+          "type": "AttributeValue",
+          "offset": 13,
+          "length": 8,
+          "text": "\"module\"",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 21,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinScriptContent"
+        },
+        {
+          "type": "Script",
+          "offset": 22,
+          "length": 11,
+          "text": "import \"x\";",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 33,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 35,
+          "length": 6,
+          "text": "script",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 41,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "script_type_module_pseudo",
+      "text": "<script type=\"module\">import \"x\";</script>",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 6,
+          "text": "script",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 7,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 8,
+          "length": 4,
+          "text": "type",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "DelimiterAssign",
+          "offset": 12,
+          "length": 1,
+          "text": "=",
+          "error": null,
+          "stateAfter": "BeforeAttributeValue"
+        },
+        {
+          "type": "AttributeValue",
+          "offset": 13,
+          "length": 8,
+          "text": "\"module\"",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 21,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinScriptContent"
+        },
+        {
+          "type": "Script",
+          "offset": 22,
+          "length": 11,
+          "text": "import \"x\";",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 33,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 35,
+          "length": 6,
+          "text": "script",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 41,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "script_type_text_html",
+      "text": "<script type=\"text/html\"><div></div></script>",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 6,
+          "text": "script",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 7,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 8,
+          "length": 4,
+          "text": "type",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "DelimiterAssign",
+          "offset": 12,
+          "length": 1,
+          "text": "=",
+          "error": null,
+          "stateAfter": "BeforeAttributeValue"
+        },
+        {
+          "type": "AttributeValue",
+          "offset": 13,
+          "length": 11,
+          "text": "\"text/html\"",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 24,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "StartTagOpen",
+          "offset": 25,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 26,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 29,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 30,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 32,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 35,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 36,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 38,
+          "length": 6,
+          "text": "script",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 44,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "script_type_text_html_pseudo",
+      "text": "<script type=\"text/html\"><div></div></script>",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 6,
+          "text": "script",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 7,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 8,
+          "length": 4,
+          "text": "type",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "DelimiterAssign",
+          "offset": 12,
+          "length": 1,
+          "text": "=",
+          "error": null,
+          "stateAfter": "BeforeAttributeValue"
+        },
+        {
+          "type": "AttributeValue",
+          "offset": 13,
+          "length": 11,
+          "text": "\"text/html\"",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 24,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "StartTagOpen",
+          "offset": 25,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 26,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 29,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 30,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 32,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 35,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 36,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 38,
+          "length": 6,
+          "text": "script",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 44,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "script_with_comment",
+      "text": "<script><!--\nvar x = 1;\n--></script>",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 6,
+          "text": "script",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 7,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinScriptContent"
+        },
+        {
+          "type": "Script",
+          "offset": 8,
+          "length": 19,
+          "text": "<!--\nvar x = 1;\n-->",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 27,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 29,
+          "length": 6,
+          "text": "script",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 35,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "script_with_comment_pseudo",
+      "text": "<script><!--\nvar x = 1;\n--></script>",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 6,
+          "text": "script",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 7,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinScriptContent"
+        },
+        {
+          "type": "Script",
+          "offset": 8,
+          "length": 19,
+          "text": "<!--\nvar x = 1;\n-->",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 27,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 29,
+          "length": 6,
+          "text": "script",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 35,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "script_embedded_script",
+      "text": "<script><!--<script>x</script>--></script>",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 6,
+          "text": "script",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 7,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinScriptContent"
+        },
+        {
+          "type": "Script",
+          "offset": 8,
+          "length": 25,
+          "text": "<!--<script>x</script>-->",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 33,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 35,
+          "length": 6,
+          "text": "script",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 41,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "script_embedded_script_pseudo",
+      "text": "<script><!--<script>x</script>--></script>",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 6,
+          "text": "script",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 7,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinScriptContent"
+        },
+        {
+          "type": "Script",
+          "offset": 8,
+          "length": 25,
+          "text": "<!--<script>x</script>-->",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 33,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 35,
+          "length": 6,
+          "text": "script",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 41,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "style",
+      "text": "<style>a { color: red; }</style>",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 5,
+          "text": "style",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 6,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinStyleContent"
+        },
+        {
+          "type": "Styles",
+          "offset": 7,
+          "length": 17,
+          "text": "a { color: red; }",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 24,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 26,
+          "length": 5,
+          "text": "style",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 31,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "style_pseudo",
+      "text": "<style>a { color: red; }</style>",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 5,
+          "text": "style",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 6,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinStyleContent"
+        },
+        {
+          "type": "Styles",
+          "offset": 7,
+          "length": 17,
+          "text": "a { color: red; }",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 24,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 26,
+          "length": 5,
+          "text": "style",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 31,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "style_type",
+      "text": "<style type=\"text/css\">.a{}</style>",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 5,
+          "text": "style",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 6,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 7,
+          "length": 4,
+          "text": "type",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "DelimiterAssign",
+          "offset": 11,
+          "length": 1,
+          "text": "=",
+          "error": null,
+          "stateAfter": "BeforeAttributeValue"
+        },
+        {
+          "type": "AttributeValue",
+          "offset": 12,
+          "length": 10,
+          "text": "\"text/css\"",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 22,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinStyleContent"
+        },
+        {
+          "type": "Styles",
+          "offset": 23,
+          "length": 4,
+          "text": ".a{}",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 27,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 29,
+          "length": 5,
+          "text": "style",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 34,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "style_type_pseudo",
+      "text": "<style type=\"text/css\">.a{}</style>",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 5,
+          "text": "style",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 6,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 7,
+          "length": 4,
+          "text": "type",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "DelimiterAssign",
+          "offset": 11,
+          "length": 1,
+          "text": "=",
+          "error": null,
+          "stateAfter": "BeforeAttributeValue"
+        },
+        {
+          "type": "AttributeValue",
+          "offset": 12,
+          "length": 10,
+          "text": "\"text/css\"",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 22,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinStyleContent"
+        },
+        {
+          "type": "Styles",
+          "offset": 23,
+          "length": 4,
+          "text": ".a{}",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 27,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 29,
+          "length": 5,
+          "text": "style",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 34,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "unclosed_start_tag",
+      "text": "<div",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinTag"
+        }
+      ]
+    },
+    {
+      "name": "unclosed_start_tag_pseudo",
+      "text": "<div",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinTag"
+        }
+      ]
+    },
+    {
+      "name": "unterminated_attribute",
+      "text": "<div class=\"x",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 4,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 5,
+          "length": 5,
+          "text": "class",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "DelimiterAssign",
+          "offset": 10,
+          "length": 1,
+          "text": "=",
+          "error": null,
+          "stateAfter": "BeforeAttributeValue"
+        },
+        {
+          "type": "AttributeValue",
+          "offset": 11,
+          "length": 2,
+          "text": "\"x",
+          "error": null,
+          "stateAfter": "WithinTag"
+        }
+      ]
+    },
+    {
+      "name": "unterminated_attribute_pseudo",
+      "text": "<div class=\"x",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 4,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 5,
+          "length": 5,
+          "text": "class",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "DelimiterAssign",
+          "offset": 10,
+          "length": 1,
+          "text": "=",
+          "error": null,
+          "stateAfter": "BeforeAttributeValue"
+        },
+        {
+          "type": "AttributeValue",
+          "offset": 11,
+          "length": 2,
+          "text": "\"x",
+          "error": null,
+          "stateAfter": "WithinTag"
+        }
+      ]
+    },
+    {
+      "name": "nested_angle",
+      "text": "<div <span>x</span>",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 4,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Unknown",
+          "offset": 5,
+          "length": 1,
+          "text": "<",
+          "error": "Unexpected character in tag.",
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 6,
+          "length": 4,
+          "text": "span",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 10,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "Content",
+          "offset": 11,
+          "length": 1,
+          "text": "x",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 12,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 14,
+          "length": 4,
+          "text": "span",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 18,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "nested_angle_pseudo",
+      "text": "<div <span>x</span>",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 4,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 5,
+          "length": 0,
+          "text": "",
+          "error": "Closing bracket missing.",
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "StartTagOpen",
+          "offset": 5,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 6,
+          "length": 4,
+          "text": "span",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 10,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "Content",
+          "offset": 11,
+          "length": 1,
+          "text": "x",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 12,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 14,
+          "length": 4,
+          "text": "span",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 18,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "end_tag_whitespace",
+      "text": "</ div>",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "EndTagOpen",
+          "offset": 0,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 2,
+          "length": 1,
+          "text": " ",
+          "error": "Tag name must directly follow the open bracket.",
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 3,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 6,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "end_tag_whitespace_pseudo",
+      "text": "</ div>",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "EndTagOpen",
+          "offset": 0,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 2,
+          "length": 1,
+          "text": " ",
+          "error": "Tag name must directly follow the open bracket.",
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 3,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 6,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "stray_bracket",
+      "text": "< > ",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 1,
+          "length": 1,
+          "text": " ",
+          "error": "Tag name must directly follow the open bracket.",
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 2,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "Content",
+          "offset": 3,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "stray_bracket_pseudo",
+      "text": "< > ",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 1,
+          "length": 1,
+          "text": " ",
+          "error": "Tag name must directly follow the open bracket.",
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 2,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "Content",
+          "offset": 3,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "attr_value_with_slash",
+      "text": "<foo bar=http://foo/>",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 3,
+          "text": "foo",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 4,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 5,
+          "length": 3,
+          "text": "bar",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "DelimiterAssign",
+          "offset": 8,
+          "length": 1,
+          "text": "=",
+          "error": null,
+          "stateAfter": "BeforeAttributeValue"
+        },
+        {
+          "type": "AttributeValue",
+          "offset": 9,
+          "length": 10,
+          "text": "http://foo",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagSelfClose",
+          "offset": 19,
+          "length": 2,
+          "text": "/>",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "attr_value_with_slash_pseudo",
+      "text": "<foo bar=http://foo/>",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 3,
+          "text": "foo",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 4,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 5,
+          "length": 3,
+          "text": "bar",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "DelimiterAssign",
+          "offset": 8,
+          "length": 1,
+          "text": "=",
+          "error": null,
+          "stateAfter": "BeforeAttributeValue"
+        },
+        {
+          "type": "AttributeValue",
+          "offset": 9,
+          "length": 10,
+          "text": "http://foo",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagSelfClose",
+          "offset": 19,
+          "length": 2,
+          "text": "/>",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "entities",
+      "text": "<p>&amp; &lt; &nbsp;</p>",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 1,
+          "text": "p",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 2,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "Content",
+          "offset": 3,
+          "length": 17,
+          "text": "&amp; &lt; &nbsp;",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 20,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 22,
+          "length": 1,
+          "text": "p",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 23,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "entities_pseudo",
+      "text": "<p>&amp; &lt; &nbsp;</p>",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 1,
+          "text": "p",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 2,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "Content",
+          "offset": 3,
+          "length": 17,
+          "text": "&amp; &lt; &nbsp;",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 20,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 22,
+          "length": 1,
+          "text": "p",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 23,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "crlf",
+      "text": "<div>\r\n  <span>x</span>\r\n</div>\r\n",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 4,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "Content",
+          "offset": 5,
+          "length": 4,
+          "text": "\r\n  ",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "StartTagOpen",
+          "offset": 9,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 10,
+          "length": 4,
+          "text": "span",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 14,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "Content",
+          "offset": 15,
+          "length": 1,
+          "text": "x",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 16,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 18,
+          "length": 4,
+          "text": "span",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 22,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "Content",
+          "offset": 23,
+          "length": 2,
+          "text": "\r\n",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 25,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 27,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 30,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "Content",
+          "offset": 31,
+          "length": 2,
+          "text": "\r\n",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "crlf_pseudo",
+      "text": "<div>\r\n  <span>x</span>\r\n</div>\r\n",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 4,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "Content",
+          "offset": 5,
+          "length": 4,
+          "text": "\r\n  ",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "StartTagOpen",
+          "offset": 9,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 10,
+          "length": 4,
+          "text": "span",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 14,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "Content",
+          "offset": 15,
+          "length": 1,
+          "text": "x",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 16,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 18,
+          "length": 4,
+          "text": "span",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 22,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "Content",
+          "offset": 23,
+          "length": 2,
+          "text": "\r\n",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 25,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 27,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 30,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "Content",
+          "offset": 31,
+          "length": 2,
+          "text": "\r\n",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "emoji",
+      "text": "<div title=\"😀\">😀</div>",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 4,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 5,
+          "length": 5,
+          "text": "title",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "DelimiterAssign",
+          "offset": 10,
+          "length": 1,
+          "text": "=",
+          "error": null,
+          "stateAfter": "BeforeAttributeValue"
+        },
+        {
+          "type": "AttributeValue",
+          "offset": 11,
+          "length": 4,
+          "text": "\"😀\"",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 15,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "Content",
+          "offset": 16,
+          "length": 2,
+          "text": "😀",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 18,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 20,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 23,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "emoji_pseudo",
+      "text": "<div title=\"😀\">😀</div>",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 4,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 5,
+          "length": 5,
+          "text": "title",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "DelimiterAssign",
+          "offset": 10,
+          "length": 1,
+          "text": "=",
+          "error": null,
+          "stateAfter": "BeforeAttributeValue"
+        },
+        {
+          "type": "AttributeValue",
+          "offset": 11,
+          "length": 4,
+          "text": "\"😀\"",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 15,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "Content",
+          "offset": 16,
+          "length": 2,
+          "text": "😀",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 18,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 20,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 23,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "missing_start_tag_name",
+      "text": "< >",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 1,
+          "length": 1,
+          "text": " ",
+          "error": "Tag name must directly follow the open bracket.",
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 2,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "missing_start_tag_name_pseudo",
+      "text": "< >",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 1,
+          "length": 1,
+          "text": " ",
+          "error": "Tag name must directly follow the open bracket.",
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 2,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "missing_end_tag_name",
+      "text": "</>",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "EndTagOpen",
+          "offset": 0,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 2,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "missing_end_tag_name_pseudo",
+      "text": "</>",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "EndTagOpen",
+          "offset": 0,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 2,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "unquoted_value_before_self_close",
+      "text": "<br class=x/>",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 2,
+          "text": "br",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 3,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 4,
+          "length": 5,
+          "text": "class",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "DelimiterAssign",
+          "offset": 9,
+          "length": 1,
+          "text": "=",
+          "error": null,
+          "stateAfter": "BeforeAttributeValue"
+        },
+        {
+          "type": "AttributeValue",
+          "offset": 10,
+          "length": 1,
+          "text": "x",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagSelfClose",
+          "offset": 11,
+          "length": 2,
+          "text": "/>",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "unquoted_value_before_self_close_pseudo",
+      "text": "<br class=x/>",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 2,
+          "text": "br",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 3,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 4,
+          "length": 5,
+          "text": "class",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "DelimiterAssign",
+          "offset": 9,
+          "length": 1,
+          "text": "=",
+          "error": null,
+          "stateAfter": "BeforeAttributeValue"
+        },
+        {
+          "type": "AttributeValue",
+          "offset": 10,
+          "length": 1,
+          "text": "x",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagSelfClose",
+          "offset": 11,
+          "length": 2,
+          "text": "/>",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "attribute_no_space",
+      "text": "<div class=\"a\"id=\"b\">",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 4,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 5,
+          "length": 5,
+          "text": "class",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "DelimiterAssign",
+          "offset": 10,
+          "length": 1,
+          "text": "=",
+          "error": null,
+          "stateAfter": "BeforeAttributeValue"
+        },
+        {
+          "type": "AttributeValue",
+          "offset": 11,
+          "length": 3,
+          "text": "\"a\"",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Unknown",
+          "offset": 14,
+          "length": 1,
+          "text": "i",
+          "error": "Unexpected character in tag.",
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Unknown",
+          "offset": 15,
+          "length": 1,
+          "text": "d",
+          "error": "Unexpected character in tag.",
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Unknown",
+          "offset": 16,
+          "length": 1,
+          "text": "=",
+          "error": "Unexpected character in tag.",
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Unknown",
+          "offset": 17,
+          "length": 1,
+          "text": "\"",
+          "error": "Unexpected character in tag.",
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Unknown",
+          "offset": 18,
+          "length": 1,
+          "text": "b",
+          "error": "Unexpected character in tag.",
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Unknown",
+          "offset": 19,
+          "length": 1,
+          "text": "\"",
+          "error": "Unexpected character in tag.",
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 20,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "attribute_no_space_pseudo",
+      "text": "<div class=\"a\"id=\"b\">",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 4,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "AttributeName",
+          "offset": 5,
+          "length": 5,
+          "text": "class",
+          "error": null,
+          "stateAfter": "AfterAttributeName"
+        },
+        {
+          "type": "DelimiterAssign",
+          "offset": 10,
+          "length": 1,
+          "text": "=",
+          "error": null,
+          "stateAfter": "BeforeAttributeValue"
+        },
+        {
+          "type": "AttributeValue",
+          "offset": 11,
+          "length": 3,
+          "text": "\"a\"",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Unknown",
+          "offset": 14,
+          "length": 1,
+          "text": "i",
+          "error": "Unexpected character in tag.",
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Unknown",
+          "offset": 15,
+          "length": 1,
+          "text": "d",
+          "error": "Unexpected character in tag.",
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Unknown",
+          "offset": 16,
+          "length": 1,
+          "text": "=",
+          "error": "Unexpected character in tag.",
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Unknown",
+          "offset": 17,
+          "length": 1,
+          "text": "\"",
+          "error": "Unexpected character in tag.",
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Unknown",
+          "offset": 18,
+          "length": 1,
+          "text": "b",
+          "error": "Unexpected character in tag.",
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "Unknown",
+          "offset": 19,
+          "length": 1,
+          "text": "\"",
+          "error": "Unexpected character in tag.",
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 20,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "process_instruction",
+      "text": "<?xml version=\"1.0\" encoding=\"utf-8\"?>",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "Unknown",
+          "offset": 1,
+          "length": 36,
+          "text": "?xml version=\"1.0\" encoding=\"utf-8\"?",
+          "error": "Start tag name expected.",
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 37,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "process_instruction_pseudo",
+      "text": "<?xml version=\"1.0\" encoding=\"utf-8\"?>",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "Unknown",
+          "offset": 1,
+          "length": 36,
+          "text": "?xml version=\"1.0\" encoding=\"utf-8\"?",
+          "error": "Start tag name expected.",
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 37,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "cdata_like",
+      "text": "<div><![CDATA[x]]></div>",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 4,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "StartTagOpen",
+          "offset": 5,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "Unknown",
+          "offset": 6,
+          "length": 11,
+          "text": "![CDATA[x]]",
+          "error": "Start tag name expected.",
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 17,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 18,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 20,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 23,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "cdata_like_pseudo",
+      "text": "<div><![CDATA[x]]></div>",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 4,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "StartTagOpen",
+          "offset": 5,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "Unknown",
+          "offset": 6,
+          "length": 11,
+          "text": "![CDATA[x]]",
+          "error": "Start tag name expected.",
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 17,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 18,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 20,
+          "length": 3,
+          "text": "div",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 23,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "comment_short",
+      "text": "<!-->",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartCommentTag",
+          "offset": 0,
+          "length": 4,
+          "text": "<!--",
+          "error": null,
+          "stateAfter": "WithinComment"
+        },
+        {
+          "type": "Comment",
+          "offset": 4,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinComment"
+        }
+      ]
+    },
+    {
+      "name": "comment_short_pseudo",
+      "text": "<!-->",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartCommentTag",
+          "offset": 0,
+          "length": 4,
+          "text": "<!--",
+          "error": null,
+          "stateAfter": "WithinComment"
+        },
+        {
+          "type": "Comment",
+          "offset": 4,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinComment"
+        }
+      ]
+    },
+    {
+      "name": "doctype_html5",
+      "text": "<!DOCTYPE html>",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartDoctypeTag",
+          "offset": 0,
+          "length": 9,
+          "text": "<!DOCTYPE",
+          "error": null,
+          "stateAfter": "WithinDoctype"
+        },
+        {
+          "type": "Doctype",
+          "offset": 9,
+          "length": 5,
+          "text": " html",
+          "error": null,
+          "stateAfter": "WithinDoctype"
+        },
+        {
+          "type": "EndDoctypeTag",
+          "offset": 14,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "doctype_html5_pseudo",
+      "text": "<!DOCTYPE html>",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartDoctypeTag",
+          "offset": 0,
+          "length": 9,
+          "text": "<!DOCTYPE",
+          "error": null,
+          "stateAfter": "WithinDoctype"
+        },
+        {
+          "type": "Doctype",
+          "offset": 9,
+          "length": 5,
+          "text": " html",
+          "error": null,
+          "stateAfter": "WithinDoctype"
+        },
+        {
+          "type": "EndDoctypeTag",
+          "offset": 14,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "script_end_with_space",
+      "text": "<script>x</script >",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 6,
+          "text": "script",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 7,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinScriptContent"
+        },
+        {
+          "type": "Script",
+          "offset": 8,
+          "length": 1,
+          "text": "x",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 9,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 11,
+          "length": 6,
+          "text": "script",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 17,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 18,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "script_end_with_space_pseudo",
+      "text": "<script>x</script >",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 6,
+          "text": "script",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 7,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinScriptContent"
+        },
+        {
+          "type": "Script",
+          "offset": 8,
+          "length": 1,
+          "text": "x",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 9,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 11,
+          "length": 6,
+          "text": "script",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 17,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 18,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "style_end_with_space",
+      "text": "<style>.a{}</style >",
+      "emitPseudoCloseTags": false,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 5,
+          "text": "style",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 6,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinStyleContent"
+        },
+        {
+          "type": "Styles",
+          "offset": 7,
+          "length": 4,
+          "text": ".a{}",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 11,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 13,
+          "length": 5,
+          "text": "style",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 18,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 19,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    },
+    {
+      "name": "style_end_with_space_pseudo",
+      "text": "<style>.a{}</style >",
+      "emitPseudoCloseTags": true,
+      "tokens": [
+        {
+          "type": "StartTagOpen",
+          "offset": 0,
+          "length": 1,
+          "text": "<",
+          "error": null,
+          "stateAfter": "AfterOpeningStartTag"
+        },
+        {
+          "type": "StartTag",
+          "offset": 1,
+          "length": 5,
+          "text": "style",
+          "error": null,
+          "stateAfter": "WithinTag"
+        },
+        {
+          "type": "StartTagClose",
+          "offset": 6,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinStyleContent"
+        },
+        {
+          "type": "Styles",
+          "offset": 7,
+          "length": 4,
+          "text": ".a{}",
+          "error": null,
+          "stateAfter": "WithinContent"
+        },
+        {
+          "type": "EndTagOpen",
+          "offset": 11,
+          "length": 2,
+          "text": "</",
+          "error": null,
+          "stateAfter": "AfterOpeningEndTag"
+        },
+        {
+          "type": "EndTag",
+          "offset": 13,
+          "length": 5,
+          "text": "style",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "Whitespace",
+          "offset": 18,
+          "length": 1,
+          "text": " ",
+          "error": null,
+          "stateAfter": "WithinEndTag"
+        },
+        {
+          "type": "EndTagClose",
+          "offset": 19,
+          "length": 1,
+          "text": ">",
+          "error": null,
+          "stateAfter": "WithinContent"
+        }
+      ]
+    }
+  ],
+  "parser": [
+    {
+      "name": "empty",
+      "text": "",
+      "roots": []
+    },
+    {
+      "name": "content_only",
+      "text": "just text",
+      "roots": []
+    },
+    {
+      "name": "valid_nested",
+      "text": "<div><span>x</span></div>",
+      "roots": [
+        {
+          "tag": "div",
+          "start": 0,
+          "startTagEnd": 5,
+          "end": 25,
+          "endTagStart": 19,
+          "closed": true,
+          "attributes": null,
+          "children": [
+            {
+              "tag": "span",
+              "start": 5,
+              "startTagEnd": 11,
+              "end": 19,
+              "endTagStart": 12,
+              "closed": true,
+              "attributes": null,
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "valid_void",
+      "text": "<div><br><img src=\"a.png\"></div>",
+      "roots": [
+        {
+          "tag": "div",
+          "start": 0,
+          "startTagEnd": 5,
+          "end": 32,
+          "endTagStart": 26,
+          "closed": true,
+          "attributes": null,
+          "children": [
+            {
+              "tag": "br",
+              "start": 5,
+              "startTagEnd": 9,
+              "end": 9,
+              "endTagStart": null,
+              "closed": true,
+              "attributes": null,
+              "children": []
+            },
+            {
+              "tag": "img",
+              "start": 9,
+              "startTagEnd": 26,
+              "end": 26,
+              "endTagStart": null,
+              "closed": true,
+              "attributes": [
+                {
+                  "name": "src",
+                  "value": "\"a.png\""
+                }
+              ],
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "void_with_end_tag",
+      "text": "<div><br>x</br></div>",
+      "roots": [
+        {
+          "tag": "div",
+          "start": 0,
+          "startTagEnd": 5,
+          "end": 21,
+          "endTagStart": 15,
+          "closed": true,
+          "attributes": null,
+          "children": [
+            {
+              "tag": "br",
+              "start": 5,
+              "startTagEnd": 9,
+              "end": 9,
+              "endTagStart": null,
+              "closed": true,
+              "attributes": null,
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "self_closing",
+      "text": "<div><span/></div>",
+      "roots": [
+        {
+          "tag": "div",
+          "start": 0,
+          "startTagEnd": 5,
+          "end": 18,
+          "endTagStart": 12,
+          "closed": true,
+          "attributes": null,
+          "children": [
+            {
+              "tag": "span",
+              "start": 5,
+              "startTagEnd": 12,
+              "end": 12,
+              "endTagStart": null,
+              "closed": true,
+              "attributes": null,
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "unclosed_element",
+      "text": "<div><span>x",
+      "roots": [
+        {
+          "tag": "div",
+          "start": 0,
+          "startTagEnd": 5,
+          "end": 12,
+          "endTagStart": null,
+          "closed": false,
+          "attributes": null,
+          "children": [
+            {
+              "tag": "span",
+              "start": 5,
+              "startTagEnd": 11,
+              "end": 12,
+              "endTagStart": null,
+              "closed": false,
+              "attributes": null,
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "mismatched_tags",
+      "text": "<div><span>x</div></span>",
+      "roots": [
+        {
+          "tag": "div",
+          "start": 0,
+          "startTagEnd": 5,
+          "end": 18,
+          "endTagStart": 12,
+          "closed": true,
+          "attributes": null,
+          "children": [
+            {
+              "tag": "span",
+              "start": 5,
+              "startTagEnd": 11,
+              "end": 12,
+              "endTagStart": null,
+              "closed": false,
+              "attributes": null,
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "stray_end_tag",
+      "text": "x</div><span>y</span>",
+      "roots": [
+        {
+          "tag": "span",
+          "start": 7,
+          "startTagEnd": 13,
+          "end": 21,
+          "endTagStart": 14,
+          "closed": true,
+          "attributes": null,
+          "children": []
+        }
+      ]
+    },
+    {
+      "name": "attribute_valueless",
+      "text": "<input disabled>",
+      "roots": [
+        {
+          "tag": "input",
+          "start": 0,
+          "startTagEnd": 16,
+          "end": 16,
+          "endTagStart": null,
+          "closed": true,
+          "attributes": [
+            {
+              "name": "disabled",
+              "value": null
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "name": "attribute_quoted",
+      "text": "<div class=\"a b\" id='x'>y</div>",
+      "roots": [
+        {
+          "tag": "div",
+          "start": 0,
+          "startTagEnd": 24,
+          "end": 31,
+          "endTagStart": 25,
+          "closed": true,
+          "attributes": [
+            {
+              "name": "class",
+              "value": "\"a b\""
+            },
+            {
+              "name": "id",
+              "value": "'x'"
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "name": "duplicate_attributes",
+      "text": "<div class=\"a\" class=\"b\">y</div>",
+      "roots": [
+        {
+          "tag": "div",
+          "start": 0,
+          "startTagEnd": 25,
+          "end": 32,
+          "endTagStart": 26,
+          "closed": true,
+          "attributes": [
+            {
+              "name": "class",
+              "value": "\"b\""
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "name": "script_content",
+      "text": "<script>if (a < b) {}</script>",
+      "roots": [
+        {
+          "tag": "script",
+          "start": 0,
+          "startTagEnd": 8,
+          "end": 30,
+          "endTagStart": 21,
+          "closed": true,
+          "attributes": null,
+          "children": []
+        }
+      ]
+    },
+    {
+      "name": "style_content",
+      "text": "<style>a { color: red; }</style>",
+      "roots": [
+        {
+          "tag": "style",
+          "start": 0,
+          "startTagEnd": 7,
+          "end": 32,
+          "endTagStart": 24,
+          "closed": true,
+          "attributes": null,
+          "children": []
+        }
+      ]
+    },
+    {
+      "name": "comment",
+      "text": "<div><!-- note --><span>x</span></div>",
+      "roots": [
+        {
+          "tag": "div",
+          "start": 0,
+          "startTagEnd": 5,
+          "end": 38,
+          "endTagStart": 32,
+          "closed": true,
+          "attributes": null,
+          "children": [
+            {
+              "tag": "span",
+              "start": 18,
+              "startTagEnd": 24,
+              "end": 32,
+              "endTagStart": 25,
+              "closed": true,
+              "attributes": null,
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "doctype",
+      "text": "<!DOCTYPE html>\n<html><body>x</body></html>",
+      "roots": [
+        {
+          "tag": "html",
+          "start": 16,
+          "startTagEnd": 22,
+          "end": 43,
+          "endTagStart": 36,
+          "closed": true,
+          "attributes": null,
+          "children": [
+            {
+              "tag": "body",
+              "start": 22,
+              "startTagEnd": 28,
+              "end": 36,
+              "endTagStart": 29,
+              "closed": true,
+              "attributes": null,
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "one_liner",
+      "text": "<div><b>a</b><i>b</i></div>",
+      "roots": [
+        {
+          "tag": "div",
+          "start": 0,
+          "startTagEnd": 5,
+          "end": 27,
+          "endTagStart": 21,
+          "closed": true,
+          "attributes": null,
+          "children": [
+            {
+              "tag": "b",
+              "start": 5,
+              "startTagEnd": 8,
+              "end": 13,
+              "endTagStart": 9,
+              "closed": true,
+              "attributes": null,
+              "children": []
+            },
+            {
+              "tag": "i",
+              "start": 13,
+              "startTagEnd": 16,
+              "end": 21,
+              "endTagStart": 17,
+              "closed": true,
+              "attributes": null,
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "crlf",
+      "text": "<div>\r\n  <span>x</span>\r\n</div>\r\n",
+      "roots": [
+        {
+          "tag": "div",
+          "start": 0,
+          "startTagEnd": 5,
+          "end": 31,
+          "endTagStart": 25,
+          "closed": true,
+          "attributes": null,
+          "children": [
+            {
+              "tag": "span",
+              "start": 9,
+              "startTagEnd": 15,
+              "end": 23,
+              "endTagStart": 16,
+              "closed": true,
+              "attributes": null,
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "emoji",
+      "text": "<div title=\"😀\">😀</div>",
+      "roots": [
+        {
+          "tag": "div",
+          "start": 0,
+          "startTagEnd": 16,
+          "end": 24,
+          "endTagStart": 18,
+          "closed": true,
+          "attributes": [
+            {
+              "name": "title",
+              "value": "\"😀\""
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "name": "uppercase",
+      "text": "<DIV ID=\"x\" Class=\"a\">y</DIV>",
+      "roots": [
+        {
+          "tag": "DIV",
+          "start": 0,
+          "startTagEnd": 22,
+          "end": 29,
+          "endTagStart": 23,
+          "closed": true,
+          "attributes": [
+            {
+              "name": "ID",
+              "value": "\"x\""
+            },
+            {
+              "name": "Class",
+              "value": "\"a\""
+            }
+          ],
+          "children": []
+        }
+      ]
+    },
+    {
+      "name": "no_start_tag_close",
+      "text": "<div <span>x</span>",
+      "roots": [
+        {
+          "tag": "div",
+          "start": 0,
+          "startTagEnd": null,
+          "end": 5,
+          "endTagStart": null,
+          "closed": false,
+          "attributes": null,
+          "children": []
+        },
+        {
+          "tag": "span",
+          "start": 5,
+          "startTagEnd": 11,
+          "end": 19,
+          "endTagStart": 12,
+          "closed": true,
+          "attributes": null,
+          "children": []
+        }
+      ]
+    },
+    {
+      "name": "extra_close",
+      "text": "<div>x</div></div>",
+      "roots": [
+        {
+          "tag": "div",
+          "start": 0,
+          "startTagEnd": 5,
+          "end": 12,
+          "endTagStart": 6,
+          "closed": true,
+          "attributes": null,
+          "children": []
+        }
+      ]
+    },
+    {
+      "name": "nested_unclosed_parents",
+      "text": "<ul><li>a<li>b</ul>",
+      "roots": [
+        {
+          "tag": "ul",
+          "start": 0,
+          "startTagEnd": 4,
+          "end": 19,
+          "endTagStart": 14,
+          "closed": true,
+          "attributes": null,
+          "children": [
+            {
+              "tag": "li",
+              "start": 4,
+              "startTagEnd": 8,
+              "end": 14,
+              "endTagStart": null,
+              "closed": false,
+              "attributes": null,
+              "children": [
+                {
+                  "tag": "li",
+                  "start": 9,
+                  "startTagEnd": 13,
+                  "end": 14,
+                  "endTagStart": null,
+                  "closed": false,
+                  "attributes": null,
+                  "children": []
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "symbols": [
+    {
+      "name": "empty",
+      "text": "",
+      "hierarchical": [],
+      "flat": []
+    },
+    {
+      "name": "content_only",
+      "text": "just text",
+      "hierarchical": [],
+      "flat": []
+    },
+    {
+      "name": "basic",
+      "text": "<div><span>x</span></div>",
+      "hierarchical": [
+        {
+          "name": "div",
+          "kind": 8,
+          "range": [
+            1,
+            1,
+            1,
+            26
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            26
+          ],
+          "children": [
+            {
+              "name": "span",
+              "kind": 8,
+              "range": [
+                1,
+                6,
+                1,
+                20
+              ],
+              "selectionRange": [
+                1,
+                6,
+                1,
+                20
+              ]
+            }
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "div",
+          "kind": 8,
+          "range": [
+            1,
+            1,
+            1,
+            26
+          ],
+          "containerName": ""
+        },
+        {
+          "name": "span",
+          "kind": 8,
+          "range": [
+            1,
+            6,
+            1,
+            20
+          ],
+          "containerName": "div"
+        }
+      ]
+    },
+    {
+      "name": "id_class",
+      "text": "<div id=\"main\" class=\"a b\"><span class=\"c\">x</span></div>",
+      "hierarchical": [
+        {
+          "name": "div#main.a.b",
+          "kind": 8,
+          "range": [
+            1,
+            1,
+            1,
+            58
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            58
+          ],
+          "children": [
+            {
+              "name": "span.c",
+              "kind": 8,
+              "range": [
+                1,
+                28,
+                1,
+                52
+              ],
+              "selectionRange": [
+                1,
+                28,
+                1,
+                52
+              ]
+            }
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "div#main.a.b",
+          "kind": 8,
+          "range": [
+            1,
+            1,
+            1,
+            58
+          ],
+          "containerName": ""
+        },
+        {
+          "name": "span.c",
+          "kind": 8,
+          "range": [
+            1,
+            28,
+            1,
+            52
+          ],
+          "containerName": "div#main.a.b"
+        }
+      ]
+    },
+    {
+      "name": "id_with_quotes",
+      "text": "<div id='q'>x</div>",
+      "hierarchical": [
+        {
+          "name": "div#q",
+          "kind": 8,
+          "range": [
+            1,
+            1,
+            1,
+            20
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            20
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "div#q",
+          "kind": 8,
+          "range": [
+            1,
+            1,
+            1,
+            20
+          ],
+          "containerName": ""
+        }
+      ]
+    },
+    {
+      "name": "uppercase",
+      "text": "<DIV ID=\"x\" CLASS=\"a\">y</DIV>",
+      "hierarchical": [
+        {
+          "name": "DIV",
+          "kind": 8,
+          "range": [
+            1,
+            1,
+            1,
+            30
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            30
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "DIV",
+          "kind": 8,
+          "range": [
+            1,
+            1,
+            1,
+            30
+          ],
+          "containerName": ""
+        }
+      ]
+    },
+    {
+      "name": "valueless_class",
+      "text": "<div class=\"\">x</div>",
+      "hierarchical": [
+        {
+          "name": "div.",
+          "kind": 8,
+          "range": [
+            1,
+            1,
+            1,
+            22
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            22
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "div.",
+          "kind": 8,
+          "range": [
+            1,
+            1,
+            1,
+            22
+          ],
+          "containerName": ""
+        }
+      ]
+    },
+    {
+      "name": "void_elements",
+      "text": "<div><br><img src=\"a\"></div>",
+      "hierarchical": [
+        {
+          "name": "div",
+          "kind": 8,
+          "range": [
+            1,
+            1,
+            1,
+            29
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            29
+          ],
+          "children": [
+            {
+              "name": "br",
+              "kind": 8,
+              "range": [
+                1,
+                6,
+                1,
+                10
+              ],
+              "selectionRange": [
+                1,
+                6,
+                1,
+                10
+              ]
+            },
+            {
+              "name": "img",
+              "kind": 8,
+              "range": [
+                1,
+                10,
+                1,
+                23
+              ],
+              "selectionRange": [
+                1,
+                10,
+                1,
+                23
+              ]
+            }
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "div",
+          "kind": 8,
+          "range": [
+            1,
+            1,
+            1,
+            29
+          ],
+          "containerName": ""
+        },
+        {
+          "name": "br",
+          "kind": 8,
+          "range": [
+            1,
+            6,
+            1,
+            10
+          ],
+          "containerName": "div"
+        },
+        {
+          "name": "img",
+          "kind": 8,
+          "range": [
+            1,
+            10,
+            1,
+            23
+          ],
+          "containerName": "div"
+        }
+      ]
+    },
+    {
+      "name": "one_liner",
+      "text": "<div><b>a</b><i>b</i></div>",
+      "hierarchical": [
+        {
+          "name": "div",
+          "kind": 8,
+          "range": [
+            1,
+            1,
+            1,
+            28
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            28
+          ],
+          "children": [
+            {
+              "name": "b",
+              "kind": 8,
+              "range": [
+                1,
+                6,
+                1,
+                14
+              ],
+              "selectionRange": [
+                1,
+                6,
+                1,
+                14
+              ]
+            },
+            {
+              "name": "i",
+              "kind": 8,
+              "range": [
+                1,
+                14,
+                1,
+                22
+              ],
+              "selectionRange": [
+                1,
+                14,
+                1,
+                22
+              ]
+            }
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "div",
+          "kind": 8,
+          "range": [
+            1,
+            1,
+            1,
+            28
+          ],
+          "containerName": ""
+        },
+        {
+          "name": "b",
+          "kind": 8,
+          "range": [
+            1,
+            6,
+            1,
+            14
+          ],
+          "containerName": "div"
+        },
+        {
+          "name": "i",
+          "kind": 8,
+          "range": [
+            1,
+            14,
+            1,
+            22
+          ],
+          "containerName": "div"
+        }
+      ]
+    },
+    {
+      "name": "unclosed",
+      "text": "<div><span>x",
+      "hierarchical": [
+        {
+          "name": "div",
+          "kind": 8,
+          "range": [
+            1,
+            1,
+            1,
+            13
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            13
+          ],
+          "children": [
+            {
+              "name": "span",
+              "kind": 8,
+              "range": [
+                1,
+                6,
+                1,
+                13
+              ],
+              "selectionRange": [
+                1,
+                6,
+                1,
+                13
+              ]
+            }
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "div",
+          "kind": 8,
+          "range": [
+            1,
+            1,
+            1,
+            13
+          ],
+          "containerName": ""
+        },
+        {
+          "name": "span",
+          "kind": 8,
+          "range": [
+            1,
+            6,
+            1,
+            13
+          ],
+          "containerName": "div"
+        }
+      ]
+    },
+    {
+      "name": "comment_doctype",
+      "text": "<!DOCTYPE html>\n<!-- c -->\n<div>x</div>",
+      "hierarchical": [
+        {
+          "name": "div",
+          "kind": 8,
+          "range": [
+            3,
+            1,
+            3,
+            13
+          ],
+          "selectionRange": [
+            3,
+            1,
+            3,
+            13
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "div",
+          "kind": 8,
+          "range": [
+            3,
+            1,
+            3,
+            13
+          ],
+          "containerName": ""
+        }
+      ]
+    },
+    {
+      "name": "crlf",
+      "text": "<div>\r\n  <span>x</span>\r\n</div>\r\n",
+      "hierarchical": [
+        {
+          "name": "div",
+          "kind": 8,
+          "range": [
+            1,
+            1,
+            3,
+            7
+          ],
+          "selectionRange": [
+            1,
+            1,
+            3,
+            7
+          ],
+          "children": [
+            {
+              "name": "span",
+              "kind": 8,
+              "range": [
+                2,
+                3,
+                2,
+                17
+              ],
+              "selectionRange": [
+                2,
+                3,
+                2,
+                17
+              ]
+            }
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "div",
+          "kind": 8,
+          "range": [
+            1,
+            1,
+            3,
+            7
+          ],
+          "containerName": ""
+        },
+        {
+          "name": "span",
+          "kind": 8,
+          "range": [
+            2,
+            3,
+            2,
+            17
+          ],
+          "containerName": "div"
+        }
+      ]
+    },
+    {
+      "name": "emoji",
+      "text": "<div title=\"😀\">😀</div>",
+      "hierarchical": [
+        {
+          "name": "div",
+          "kind": 8,
+          "range": [
+            1,
+            1,
+            1,
+            25
+          ],
+          "selectionRange": [
+            1,
+            1,
+            1,
+            25
+          ]
+        }
+      ],
+      "flat": [
+        {
+          "name": "div",
+          "kind": 8,
+          "range": [
+            1,
+            1,
+            1,
+            25
+          ],
+          "containerName": ""
+        }
+      ]
+    }
+  ],
+  "folding": [
+    {
+      "name": "basic",
+      "text": "<div>\n  <span>x</span>\n</div>\n",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 2,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "one_line",
+      "text": "<div><span>x</span></div>\n",
+      "rangeLimit": null,
+      "ranges": []
+    },
+    {
+      "name": "nested",
+      "text": "<div>\n  <section>\n    <p>x</p>\n  </section>\n</div>\n",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 2,
+          "endLine": 3,
+          "kind": null
+        },
+        {
+          "startLine": 1,
+          "endLine": 4,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "close_on_same_line",
+      "text": "<div>\n  <span>x</span></div>\n",
+      "rangeLimit": null,
+      "ranges": []
+    },
+    {
+      "name": "comment",
+      "text": "<!-- one\ntwo -->\n<div>x</div>\n",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 2,
+          "kind": "comment"
+        }
+      ]
+    },
+    {
+      "name": "comment_one_line",
+      "text": "<!-- one -->\n<div>x</div>\n",
+      "rangeLimit": null,
+      "ranges": []
+    },
+    {
+      "name": "region",
+      "text": "<!-- #region A -->\n<div>x</div>\n<!-- #endregion -->\n",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 3,
+          "kind": "region"
+        }
+      ]
+    },
+    {
+      "name": "region_indented",
+      "text": "\n  <!-- #region A -->\n  <div>x</div>\n  <!-- #endregion -->\n",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 2,
+          "endLine": 4,
+          "kind": "region"
+        }
+      ]
+    },
+    {
+      "name": "region_multiline",
+      "text": "<!-- #region A\ntext -->\n<div>x</div>\n<!-- #endregion\nmore -->\n",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 4,
+          "kind": "region"
+        }
+      ]
+    },
+    {
+      "name": "region_no_end",
+      "text": "<!-- #region A -->\n<div>x</div>\n",
+      "rangeLimit": null,
+      "ranges": []
+    },
+    {
+      "name": "region_in_element",
+      "text": "<div>\n<!-- #region x -->\n<span>y</span>\n<!-- #endregion -->\n</div>\n",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 2,
+          "endLine": 4,
+          "kind": "region"
+        },
+        {
+          "startLine": 1,
+          "endLine": 4,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "void_elements",
+      "text": "<div>\n  <br>\n  <img src=\"a\">\n</div>\n",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 3,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "void_with_end_tag",
+      "text": "<div>\n  <br>x</br>\n</div>\n",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 2,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "script",
+      "text": "<script>\nvar x = 1;\n</script>\n",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 2,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "style",
+      "text": "<style>\n.a{color:red}\n</style>\n",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 2,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "empty",
+      "text": "",
+      "rangeLimit": null,
+      "ranges": []
+    },
+    {
+      "name": "blank_lines",
+      "text": "\n\n",
+      "rangeLimit": null,
+      "ranges": []
+    },
+    {
+      "name": "crlf",
+      "text": "<div>\r\n  <span>x</span>\r\n</div>\r\n",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 2,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "emoji",
+      "text": "<div title=\"😀\">\n😀\n</div>\n",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 2,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "unclosed_element",
+      "text": "<div>\n  <span>x\n",
+      "rangeLimit": null,
+      "ranges": []
+    },
+    {
+      "name": "nested_limit_2",
+      "text": "<div>\n  <section>\n    <p>x</p>\n  </section>\n</div>\n",
+      "rangeLimit": 2,
+      "ranges": [
+        {
+          "startLine": 2,
+          "endLine": 3,
+          "kind": null
+        },
+        {
+          "startLine": 1,
+          "endLine": 4,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "nested_limit_1",
+      "text": "<div>\n  <section>\n    <p>x</p>\n  </section>\n</div>\n",
+      "rangeLimit": 1,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 4,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "many_limit_3",
+      "text": "<div>\n<a>x</a>\n<b>x</b>\n<c>x</c>\n<d>x</d>\n</div>\n",
+      "rangeLimit": 3,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 5,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "nested4",
+      "text": "<a>\n<b>\n<c>\n<d>\nx\n</d>\n</c>\n</b>\n</a>\n",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 4,
+          "endLine": 5,
+          "kind": null
+        },
+        {
+          "startLine": 3,
+          "endLine": 6,
+          "kind": null
+        },
+        {
+          "startLine": 2,
+          "endLine": 7,
+          "kind": null
+        },
+        {
+          "startLine": 1,
+          "endLine": 8,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "nested4_limit_2",
+      "text": "<a>\n<b>\n<c>\n<d>\nx\n</d>\n</c>\n</b>\n</a>\n",
+      "rangeLimit": 2,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 8,
+          "kind": null
+        },
+        {
+          "startLine": 2,
+          "endLine": 7,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "siblings_limit_1",
+      "text": "<a>\nx\n</a>\n<b>\ny\n</b>\n<c>\nz\n</c>\n",
+      "rangeLimit": 1,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 2,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "siblings",
+      "text": "<a>\nx\n</a>\n<b>\ny\n</b>\n<c>\nz\n</c>\n",
+      "rangeLimit": null,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 2,
+          "kind": null
+        },
+        {
+          "startLine": 4,
+          "endLine": 5,
+          "kind": null
+        },
+        {
+          "startLine": 7,
+          "endLine": 8,
+          "kind": null
+        }
+      ]
+    },
+    {
+      "name": "sibling_mixed_nested",
+      "text": "<a>\n<b>\nx\n</b>\n<c>\ny\n</c>\n</a>\n",
+      "rangeLimit": 2,
+      "ranges": [
+        {
+          "startLine": 1,
+          "endLine": 7,
+          "kind": null
+        },
+        {
+          "startLine": 2,
+          "endLine": 3,
+          "kind": null
+        }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "name": "href_relative",
+      "text": "<a href=\"other.html\">x</a>",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            20
+          ],
+          "target": "file:///project/other.html"
+        }
+      ],
+      "withoutContext": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            20
+          ],
+          "target": "other.html"
+        }
+      ]
+    },
+    {
+      "name": "href_single_quotes",
+      "text": "<a href='other.html'>x</a>",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            20
+          ],
+          "target": "file:///project/other.html"
+        }
+      ],
+      "withoutContext": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            20
+          ],
+          "target": "other.html"
+        }
+      ]
+    },
+    {
+      "name": "href_unquoted",
+      "text": "<a href=other.html>x</a>",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            19
+          ],
+          "target": "file:///project/other.html"
+        }
+      ],
+      "withoutContext": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            19
+          ],
+          "target": "other.html"
+        }
+      ]
+    },
+    {
+      "name": "src_relative",
+      "text": "<img src=\"images/a.png\">",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [
+        {
+          "range": [
+            1,
+            11,
+            1,
+            23
+          ],
+          "target": "file:///project/images/a.png"
+        }
+      ],
+      "withoutContext": [
+        {
+          "range": [
+            1,
+            11,
+            1,
+            23
+          ],
+          "target": "images/a.png"
+        }
+      ]
+    },
+    {
+      "name": "src_slash_absolute",
+      "text": "<img src=\"/assets/a.png\">",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [
+        {
+          "range": [
+            1,
+            11,
+            1,
+            24
+          ],
+          "target": "file:///project/assets/a.png"
+        }
+      ],
+      "withoutContext": [
+        {
+          "range": [
+            1,
+            11,
+            1,
+            24
+          ],
+          "target": "/assets/a.png"
+        }
+      ]
+    },
+    {
+      "name": "href_absolute_http",
+      "text": "<a href=\"https://example.com/x\">x</a>",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            31
+          ],
+          "target": "https://example.com/x"
+        }
+      ],
+      "withoutContext": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            31
+          ],
+          "target": "https://example.com/x"
+        }
+      ]
+    },
+    {
+      "name": "href_protocol_relative",
+      "text": "<a href=\"//example.com/x\">x</a>",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            25
+          ],
+          "target": "http://example.com/x"
+        }
+      ],
+      "withoutContext": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            25
+          ],
+          "target": "http://example.com/x"
+        }
+      ]
+    },
+    {
+      "name": "href_parent",
+      "text": "<a href=\"../up.html\">x</a>",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            20
+          ],
+          "target": "file:///up.html"
+        }
+      ],
+      "withoutContext": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            20
+          ],
+          "target": "../up.html"
+        }
+      ]
+    },
+    {
+      "name": "href_subdir",
+      "text": "<a href=\"sub/dir/x.css\">x</a>",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            23
+          ],
+          "target": "file:///project/sub/dir/x.css"
+        }
+      ],
+      "withoutContext": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            23
+          ],
+          "target": "sub/dir/x.css"
+        }
+      ]
+    },
+    {
+      "name": "href_fragment_only",
+      "text": "<div id=\"target\"></div>\n<a href=\"#target\">x</a>",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [
+        {
+          "range": [
+            2,
+            10,
+            2,
+            17
+          ],
+          "target": "file:///project/index.html#1,9"
+        }
+      ],
+      "withoutContext": [
+        {
+          "range": [
+            2,
+            10,
+            2,
+            17
+          ],
+          "target": "file:///project/index.html#1,9"
+        }
+      ]
+    },
+    {
+      "name": "href_fragment_missing",
+      "text": "<a href=\"#missing\">x</a>",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            18
+          ],
+          "target": "file:///project/index.html"
+        }
+      ],
+      "withoutContext": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            18
+          ],
+          "target": "file:///project/index.html"
+        }
+      ]
+    },
+    {
+      "name": "href_empty",
+      "text": "<a href=\"\">x</a>",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [],
+      "withoutContext": []
+    },
+    {
+      "name": "href_space",
+      "text": "<a href=\" \">x</a>",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [],
+      "withoutContext": []
+    },
+    {
+      "name": "href_javascript",
+      "text": "<a href=\"javascript:void(0)\">x</a>",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [],
+      "withoutContext": []
+    },
+    {
+      "name": "href_with_newline",
+      "text": "<a href=\"a\nb.html\">x</a>",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [],
+      "withoutContext": []
+    },
+    {
+      "name": "multiple_links",
+      "text": "<a href=\"a.html\"><img src=\"b.png\"></a>",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            16
+          ],
+          "target": "file:///project/a.html"
+        },
+        {
+          "range": [
+            1,
+            28,
+            1,
+            33
+          ],
+          "target": "file:///project/b.png"
+        }
+      ],
+      "withoutContext": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            16
+          ],
+          "target": "a.html"
+        },
+        {
+          "range": [
+            1,
+            28,
+            1,
+            33
+          ],
+          "target": "b.png"
+        }
+      ]
+    },
+    {
+      "name": "non_path_attribute",
+      "text": "<a title=\"x.html\" href=\"a.html\">x</a>",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [
+        {
+          "range": [
+            1,
+            25,
+            1,
+            31
+          ],
+          "target": "file:///project/a.html"
+        }
+      ],
+      "withoutContext": [
+        {
+          "range": [
+            1,
+            25,
+            1,
+            31
+          ],
+          "target": "a.html"
+        }
+      ]
+    },
+    {
+      "name": "wrong_tag_attribute",
+      "text": "<a src=\"a.html\">x</a>",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            15
+          ],
+          "target": "file:///project/a.html"
+        }
+      ],
+      "withoutContext": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            15
+          ],
+          "target": "a.html"
+        }
+      ]
+    },
+    {
+      "name": "img_href_not_path",
+      "text": "<img href=\"a.html\">",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [
+        {
+          "range": [
+            1,
+            12,
+            1,
+            18
+          ],
+          "target": "file:///project/a.html"
+        }
+      ],
+      "withoutContext": [
+        {
+          "range": [
+            1,
+            12,
+            1,
+            18
+          ],
+          "target": "a.html"
+        }
+      ]
+    },
+    {
+      "name": "video_poster",
+      "text": "<video src=\"v.mp4\" poster=\"p.png\"></video>",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [
+        {
+          "range": [
+            1,
+            13,
+            1,
+            18
+          ],
+          "target": "file:///project/v.mp4"
+        },
+        {
+          "range": [
+            1,
+            28,
+            1,
+            33
+          ],
+          "target": "file:///project/p.png"
+        }
+      ],
+      "withoutContext": [
+        {
+          "range": [
+            1,
+            13,
+            1,
+            18
+          ],
+          "target": "v.mp4"
+        },
+        {
+          "range": [
+            1,
+            28,
+            1,
+            33
+          ],
+          "target": "p.png"
+        }
+      ]
+    },
+    {
+      "name": "form_action",
+      "text": "<form action=\"send.php\"></form>",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [
+        {
+          "range": [
+            1,
+            15,
+            1,
+            23
+          ],
+          "target": "file:///project/send.php"
+        }
+      ],
+      "withoutContext": [
+        {
+          "range": [
+            1,
+            15,
+            1,
+            23
+          ],
+          "target": "send.php"
+        }
+      ]
+    },
+    {
+      "name": "object_data",
+      "text": "<object data=\"a.bin\"></object>",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [
+        {
+          "range": [
+            1,
+            15,
+            1,
+            20
+          ],
+          "target": "file:///project/a.bin"
+        }
+      ],
+      "withoutContext": [
+        {
+          "range": [
+            1,
+            15,
+            1,
+            20
+          ],
+          "target": "a.bin"
+        }
+      ]
+    },
+    {
+      "name": "base_tag",
+      "text": "<base href=\"sub/\">\n<a href=\"a.html\">x</a>",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [
+        {
+          "range": [
+            2,
+            10,
+            2,
+            16
+          ],
+          "target": "file:///project/a.html"
+        }
+      ],
+      "withoutContext": [
+        {
+          "range": [
+            2,
+            10,
+            2,
+            16
+          ],
+          "target": "a.html"
+        }
+      ]
+    },
+    {
+      "name": "base_tag_absolute",
+      "text": "<base href=\"https://example.com/dir/\">\n<a href=\"a.html\">x</a>",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [
+        {
+          "range": [
+            2,
+            10,
+            2,
+            16
+          ],
+          "target": "https://example.com/dir/a.html"
+        }
+      ],
+      "withoutContext": [
+        {
+          "range": [
+            2,
+            10,
+            2,
+            16
+          ],
+          "target": "a.html"
+        }
+      ]
+    },
+    {
+      "name": "link_tag_href",
+      "text": "<link rel=\"stylesheet\" href=\"style.css\">",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [
+        {
+          "range": [
+            1,
+            30,
+            1,
+            39
+          ],
+          "target": "file:///project/style.css"
+        }
+      ],
+      "withoutContext": [
+        {
+          "range": [
+            1,
+            30,
+            1,
+            39
+          ],
+          "target": "style.css"
+        }
+      ]
+    },
+    {
+      "name": "script_src",
+      "text": "<script src=\"app.js\"></script>",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [
+        {
+          "range": [
+            1,
+            14,
+            1,
+            20
+          ],
+          "target": "file:///project/app.js"
+        }
+      ],
+      "withoutContext": [
+        {
+          "range": [
+            1,
+            14,
+            1,
+            20
+          ],
+          "target": "app.js"
+        }
+      ]
+    },
+    {
+      "name": "handlebars_language",
+      "text": "<a href=\"{{url}}\">x</a>",
+      "uri": "file:///project/index.html",
+      "languageId": "handlebars",
+      "withContext": [],
+      "withoutContext": []
+    },
+    {
+      "name": "crlf",
+      "text": "<a href=\"a.html\">x</a>\r\n<img src=\"b.png\">\r\n",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            16
+          ],
+          "target": "file:///project/a.html"
+        },
+        {
+          "range": [
+            2,
+            11,
+            2,
+            16
+          ],
+          "target": "file:///project/b.png"
+        }
+      ],
+      "withoutContext": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            16
+          ],
+          "target": "a.html"
+        },
+        {
+          "range": [
+            2,
+            11,
+            2,
+            16
+          ],
+          "target": "b.png"
+        }
+      ]
+    },
+    {
+      "name": "emoji",
+      "text": "<a href=\"😀.html\">x</a>",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            17
+          ],
+          "target": "file:///project/😀.html"
+        }
+      ],
+      "withoutContext": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            17
+          ],
+          "target": "😀.html"
+        }
+      ]
+    },
+    {
+      "name": "empty_document",
+      "text": "",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [],
+      "withoutContext": []
+    },
+    {
+      "name": "unclosed_tag",
+      "text": "<a href=\"a.html\"",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            16
+          ],
+          "target": "file:///project/a.html"
+        }
+      ],
+      "withoutContext": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            16
+          ],
+          "target": "a.html"
+        }
+      ]
+    },
+    {
+      "name": "href_query_fragment",
+      "text": "<a href=\"a.html?v=1#top\">x</a>",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            24
+          ],
+          "target": "file:///project/a.html%3Fv=1%23top"
+        }
+      ],
+      "withoutContext": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            24
+          ],
+          "target": "file:///a.html"
+        }
+      ]
+    },
+    {
+      "name": "href_dot",
+      "text": "<a href=\"./a.html\">x</a>",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            18
+          ],
+          "target": "file:///project/a.html"
+        }
+      ],
+      "withoutContext": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            18
+          ],
+          "target": "./a.html"
+        }
+      ]
+    },
+    {
+      "name": "base_then_subdir",
+      "text": "<base href=\"sub/\">\n<a href=\"x/y.html\">x</a>",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [
+        {
+          "range": [
+            2,
+            10,
+            2,
+            18
+          ],
+          "target": "file:///project/x/y.html"
+        }
+      ],
+      "withoutContext": [
+        {
+          "range": [
+            2,
+            10,
+            2,
+            18
+          ],
+          "target": "x/y.html"
+        }
+      ]
+    },
+    {
+      "name": "base_empty",
+      "text": "<base href=\"\">\n<a href=\"a.html\">x</a>",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [
+        {
+          "range": [
+            2,
+            10,
+            2,
+            16
+          ],
+          "target": "file:///project/a.html"
+        }
+      ],
+      "withoutContext": [
+        {
+          "range": [
+            2,
+            10,
+            2,
+            16
+          ],
+          "target": "a.html"
+        }
+      ]
+    },
+    {
+      "name": "two_bases",
+      "text": "<base href=\"one/\">\n<base href=\"two/\">\n<a href=\"a.html\">x</a>",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [
+        {
+          "range": [
+            2,
+            13,
+            2,
+            17
+          ],
+          "target": "file:///project/two"
+        },
+        {
+          "range": [
+            3,
+            10,
+            3,
+            16
+          ],
+          "target": "file:///project/a.html"
+        }
+      ],
+      "withoutContext": [
+        {
+          "range": [
+            2,
+            13,
+            2,
+            17
+          ],
+          "target": "two/"
+        },
+        {
+          "range": [
+            3,
+            10,
+            3,
+            16
+          ],
+          "target": "a.html"
+        }
+      ]
+    },
+    {
+      "name": "body_background",
+      "text": "<body background=\"bg.png\">",
+      "uri": "file:///project/index.html",
+      "languageId": "html",
+      "withContext": [
+        {
+          "range": [
+            1,
+            19,
+            1,
+            25
+          ],
+          "target": "file:///project/bg.png"
+        }
+      ],
+      "withoutContext": [
+        {
+          "range": [
+            1,
+            19,
+            1,
+            25
+          ],
+          "target": "bg.png"
+        }
+      ]
+    }
+  ]
+}

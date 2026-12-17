@@ -224,3 +224,49 @@ class DiffComputationResult {
 /// the diff widget, so a widget can register this command to center the first
 /// change while the facade sets the modified cursor.
 const String revealFirstDiffCommandId = 'diffEditor.revealFirstDiff';
+
+/// The diff editor command ids registered by upstream `commands.ts`
+/// (`src/vs/editor/browser/widget/diffEditor/commands.ts`, `bfbf12b35b9`).
+///
+/// The port exposes the ones whose behaviour exists as `MonacoDiffEditor`
+/// methods; the constants let a host register commands / menus / keybindings
+/// under the upstream ids:
+///
+/// | id | upstream class | port status |
+/// |---|---|---|
+/// | `diffEditor.toggleCollapseUnchangedRegions` | `ToggleCollapseUnchangedRegions` | not implemented: it toggles the `diffEditor.hideUnchangedRegions.enabled` *configuration value*, which is a widget option in the port |
+/// | `diffEditor.toggleShowMovedCodeBlocks` | `ToggleShowMovedCodeBlocks` | `MonacoDiffEditor.toggleShowMovedCodeBlocks()` |
+/// | `diffEditor.toggleUseInlineViewWhenSpaceIsLimited` | `ToggleUseInlineViewWhenSpaceIsLimited` | `MonacoDiffEditor.toggleUseInlineViewWhenSpaceIsLimited()` |
+/// | `diffEditor.switchSide` | `SwitchSide` | not implemented: upstream swaps the two inner editors' models; the port's facade binds its models for the editor's lifetime |
+/// | `diffEditor.exitCompareMove` | `ExitCompareMove` | not implemented: moved-block compare is not rendered (audit D2-02) |
+/// | `diffEditor.collapseAllUnchangedRegions` | `CollapseAllUnchangedRegions` | `MonacoDiffEditor.collapseAllUnchangedRegions()` |
+/// | `diffEditor.showAllUnchangedRegions` | `ShowAllUnchangedRegions` | `MonacoDiffEditor.showAllUnchangedRegions()` |
+/// | `diffEditor.revert` | `RevertHunkOrSelection` | not implemented: no revert feature / hunk toolbar yet (audit D2-13/D2-14) |
+/// | `editor.action.accessibleDiffViewer.next` (F7) | `AccessibleDiffViewerNext` | `MonacoDiffEditor.accessibleDiffViewerNext()`; the widget handles F7 directly |
+/// | `editor.action.accessibleDiffViewer.prev` (Shift+F7) | `AccessibleDiffViewerPrev` | `MonacoDiffEditor.accessibleDiffViewerPrev()`; the widget handles Shift+F7 directly |
+///
+/// `diffEditor.computeDiff` is **not** a command upstream: it is the telemetry
+/// event name logged by `diffProviderFactoryService.ts`
+/// (`telemetryService.publicLog2('diffEditor.computeDiff', ...)`), so there is no
+/// command surface to port for it.
+const String toggleCollapseUnchangedRegionsCommandId =
+    'diffEditor.toggleCollapseUnchangedRegions';
+const String toggleShowMovedCodeBlocksCommandId =
+    'diffEditor.toggleShowMovedCodeBlocks';
+const String toggleUseInlineViewWhenSpaceIsLimitedCommandId =
+    'diffEditor.toggleUseInlineViewWhenSpaceIsLimited';
+const String switchSideCommandId = 'diffEditor.switchSide';
+const String exitCompareMoveCommandId = 'diffEditor.exitCompareMove';
+const String collapseAllUnchangedRegionsCommandId =
+    'diffEditor.collapseAllUnchangedRegions';
+const String showAllUnchangedRegionsCommandId =
+    'diffEditor.showAllUnchangedRegions';
+const String revertCommandId = 'diffEditor.revert';
+const String accessibleDiffViewerNextCommandId =
+    'editor.action.accessibleDiffViewer.next';
+const String accessibleDiffViewerPrevCommandId =
+    'editor.action.accessibleDiffViewer.prev';
+
+/// `diffEditor.computeDiff`: the upstream **telemetry event** name
+/// (`diffProviderFactoryService.ts`), not a command id.
+const String computeDiffTelemetryEventName = 'diffEditor.computeDiff';

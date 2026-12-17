@@ -1,0 +1,711 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-17T09:19:39.754159+00:00",
+  "scope": "WP0-K：MON-CORE-19 / MON-CORE-21 审计证据（只读 lib/，写范围仅 test/monaco/audit_core/）",
+  "baselines": {
+    "vscode": {
+      "path": "/Users/zhouguiqing/Documents/Code/Html/vscode",
+      "commit": "bfbf12b35b9978b92b2d341e81ade49f2b18c68c",
+      "describe": "1.134.0-8734-gbfbf12b35b9"
+    },
+    "monaco": {
+      "path": "/Users/zhouguiqing/Documents/Code/Html/monaco-editor",
+      "commit": "85549d055d7a548764ccba1a4cc3753810ef9166",
+      "describe": "v0.58.0-dev-20261111-4-g85549d05"
+    },
+    "flutter_workdir": "/Users/zhouguiqing/Documents/Code/Flutter/semi_design_flutter"
+  },
+  "artifacts": {
+    "CORE19_CONTRIBUTIONS.json": "MON-CORE-19：60 个 contrib 目录归属 + 7 个额外贡献逐项状态/位置/证据",
+    "CORE21_TEST_CORPUS.json": "MON-CORE-21：485 个上游测试文件逐项分类/可移植性/对照测试",
+    "AUDIT_CORE_SUMMARY.json": "两条 CORE 的统计汇总、结论、建议 manifest 文案",
+    "README.md": "人读版审计说明"
+  },
+  "core19": {
+    "stats": {
+      "upstream_contrib_dirs": 60,
+      "manifest_core19_file_index_total": 20,
+      "additional_impl_files_vs_file_index_runtime": {
+        "audited_impl_files": 12,
+        "manifest_file_index_runtime_files": 12,
+        "audited_style_files": 4,
+        "manifest_file_index_style_files": 4,
+        "audited_test_files": 4,
+        "manifest_file_index_test_files": 4
+      },
+      "manifest_core19_file_index_breakdown": {
+        "files": 20,
+        "runtime_files": 12,
+        "style_files": 4,
+        "test_or_example_files": 4
+      },
+      "file_index_matches_additional_dirs": true,
+      "dirs_with_feature_owner": 53,
+      "additional_dirs": 7,
+      "additional_dir_names": [
+        "editorState",
+        "message",
+        "peekView",
+        "quickAccess",
+        "structuralDiff",
+        "symbolIcons",
+        "zoneWidget"
+      ],
+      "additional_files": 20,
+      "additional_impl_files": 12,
+      "additional_lines": 3940,
+      "by_status": {
+        "PARTIAL": 4,
+        "SUBSTITUTE": 1,
+        "MISSING": 1,
+        "IMPLEMENTED": 1
+      },
+      "manifest_core19_source_files": 380,
+      "manifest_core19_file_count": 380
+    },
+    "verdict": {
+      "can_move_to_verified": false,
+      "reason": "structuralDiff 整个贡献 MISSING；peekView 无 PeekViewWidget（SUBSTITUTE）；editorState 无 cancelling 基座；且未执行任何上游行为验收测试",
+      "recommended_status": "PARTIAL",
+      "recommended_status_reason": "7 个贡献中 1 IMPLEMENTED(symbolIcons) / 4 PARTIAL / 1 MISSING / 1 SUBSTITUTE：存在可识别实现且已确认缺少上游行为，符合 PARTIAL 定义"
+    },
+    "items_by_status": {
+      "MON-CORE-19-E1": "PARTIAL",
+      "MON-CORE-19-E2": "PARTIAL",
+      "MON-CORE-19-E3": "SUBSTITUTE",
+      "MON-CORE-19-E4": "PARTIAL",
+      "MON-CORE-19-E5": "MISSING",
+      "MON-CORE-19-E6": "IMPLEMENTED",
+      "MON-CORE-19-E7": "PARTIAL"
+    },
+    "remaining_gaps": [
+      "structuralDiff（worker diff + structuralDiffProvider 注册表 + `_executeStructuralDiffProvider`）未移植",
+      "peekView 的内嵌子编辑器 PeekViewWidget / IPeekViewService / inReferenceSearchEditor 缺失",
+      "editorState 的通用 EditorState + cancellableOperation + editor.cancelOperation(Escape) 未移植",
+      "zoneWidget 无可复用基类，各浮层手写并已出现差异",
+      "message 不支持 IMarkdownString/链接",
+      "quickAccess 无通用 QuickAccessProvider 基座（history/prefix/next-prev）",
+      "以上均无源自上游的对照测试（本审计仅静态证据）"
+    ]
+  },
+  "core21": {
+    "stats": {
+      "total_files": 485,
+      "test_ts_files": 113,
+      "helper_ts_files": 22,
+      "manifest_source_file_count": 485,
+      "manifest_file_index_files": 267,
+      "files_mapped_to_other_manifest_entries": 0,
+      "unmapped_files": 485,
+      "by_kind": {
+        "test": 113,
+        "helper": 22,
+        "snapshot": 114,
+        "doc": 1,
+        "fixture": 235
+      },
+      "by_portability": {
+        "NEEDS_HARNESS": 34,
+        "N_A": 142,
+        "DIRECT": 309
+      },
+      "test_case_count_total": 1815,
+      "files_with_dart_counterpart": 23,
+      "files_with_indexed_impl_dir": 345,
+      "files_with_unindexed_impl_dir": 140
+    },
+    "verdict": {
+      "can_move_to_verified": false,
+      "reason": "未执行任何上游测试，也未为语料逐项编写 Flutter 对照测试；VERIFIED 需要源自上游行为的验收证据",
+      "recommended_status": "UNVERIFIED 保持（但 open_issues 可按本清单收窄）",
+      "recommended_status_reason": "该条目是“测试语料归属”库存项，本审计完成的是分类与可移植性评估，未完成“逐项对照测试”这一步；按 legend 不得升级"
+    },
+    "categories": [
+      {
+        "category": "browser",
+        "files": 4,
+        "kinds": {
+          "test": 1,
+          "helper": 3
+        },
+        "portability": {
+          "NEEDS_HARNESS": 1,
+          "N_A": 3
+        },
+        "test_case_count": 5,
+        "impl_dir": "src/vs/editor/browser",
+        "impl_dir_manifest_indexed_files": 127,
+        "candidate_manifest_entries": [
+          "MON-CORE-02",
+          "MON-CORE-06",
+          "MON-CORE-07",
+          "MON-CORE-08",
+          "MON-CORE-11",
+          "MON-CORE-12",
+          "MON-CORE-15",
+          "MON-F-06",
+          "MON-F-13"
+        ]
+      },
+      {
+        "category": "browser/commands",
+        "files": 3,
+        "kinds": {
+          "test": 3
+        },
+        "portability": {
+          "NEEDS_HARNESS": 3
+        },
+        "test_case_count": 34,
+        "impl_dir": "src/vs/editor/common/commands",
+        "impl_dir_manifest_indexed_files": 0,
+        "candidate_manifest_entries": []
+      },
+      {
+        "category": "browser/config",
+        "files": 4,
+        "kinds": {
+          "test": 3,
+          "helper": 1
+        },
+        "portability": {
+          "NEEDS_HARNESS": 3,
+          "N_A": 1
+        },
+        "test_case_count": 66,
+        "impl_dir": "src/vs/editor/browser/config",
+        "impl_dir_manifest_indexed_files": 7,
+        "candidate_manifest_entries": [
+          "MON-CORE-11"
+        ]
+      },
+      {
+        "category": "browser/controller",
+        "files": 9,
+        "kinds": {
+          "test": 7,
+          "helper": 2
+        },
+        "portability": {
+          "NEEDS_HARNESS": 7,
+          "N_A": 2
+        },
+        "test_case_count": 347,
+        "impl_dir": "src/vs/editor/browser/controller",
+        "impl_dir_manifest_indexed_files": 22,
+        "candidate_manifest_entries": [
+          "MON-CORE-12"
+        ]
+      },
+      {
+        "category": "browser/diff",
+        "files": 1,
+        "kinds": {
+          "helper": 1
+        },
+        "portability": {
+          "N_A": 1
+        },
+        "test_case_count": 0,
+        "impl_dir": "src/vs/editor/browser/widget/diffEditor",
+        "impl_dir_manifest_indexed_files": 26,
+        "candidate_manifest_entries": [
+          "MON-CORE-02",
+          "MON-CORE-15",
+          "MON-F-13"
+        ]
+      },
+      {
+        "category": "browser/gpu",
+        "files": 6,
+        "kinds": {
+          "helper": 1,
+          "test": 5
+        },
+        "portability": {
+          "N_A": 6
+        },
+        "test_case_count": 32,
+        "impl_dir": "src/vs/editor/browser/gpu",
+        "impl_dir_manifest_indexed_files": 0,
+        "candidate_manifest_entries": []
+      },
+      {
+        "category": "browser/services",
+        "files": 2,
+        "kinds": {
+          "test": 2
+        },
+        "portability": {
+          "NEEDS_HARNESS": 2
+        },
+        "test_case_count": 27,
+        "impl_dir": "src/vs/editor/browser/services",
+        "impl_dir_manifest_indexed_files": 1,
+        "candidate_manifest_entries": [
+          "MON-CORE-02"
+        ]
+      },
+      {
+        "category": "browser/view",
+        "files": 8,
+        "kinds": {
+          "test": 8
+        },
+        "portability": {
+          "NEEDS_HARNESS": 8
+        },
+        "test_case_count": 51,
+        "impl_dir": "src/vs/editor/browser/view",
+        "impl_dir_manifest_indexed_files": 8,
+        "candidate_manifest_entries": [
+          "MON-CORE-08",
+          "MON-CORE-11"
+        ]
+      },
+      {
+        "category": "browser/viewModel",
+        "files": 4,
+        "kinds": {
+          "test": 3,
+          "helper": 1
+        },
+        "portability": {
+          "NEEDS_HARNESS": 3,
+          "N_A": 1
+        },
+        "test_case_count": 38,
+        "impl_dir": "src/vs/editor/common/viewModel",
+        "impl_dir_manifest_indexed_files": 12,
+        "candidate_manifest_entries": [
+          "MON-CORE-11"
+        ]
+      },
+      {
+        "category": "browser/widget",
+        "files": 6,
+        "kinds": {
+          "test": 6
+        },
+        "portability": {
+          "NEEDS_HARNESS": 6
+        },
+        "test_case_count": 55,
+        "impl_dir": "src/vs/editor/browser/widget",
+        "impl_dir_manifest_indexed_files": 30,
+        "candidate_manifest_entries": [
+          "MON-CORE-02",
+          "MON-CORE-15",
+          "MON-F-06",
+          "MON-F-13"
+        ]
+      },
+      {
+        "category": "common",
+        "files": 2,
+        "kinds": {
+          "helper": 2
+        },
+        "portability": {
+          "N_A": 2
+        },
+        "test_case_count": 0,
+        "impl_dir": "src/vs/editor/common",
+        "impl_dir_manifest_indexed_files": 106,
+        "candidate_manifest_entries": [
+          "MON-CORE-03",
+          "MON-CORE-04",
+          "MON-CORE-05",
+          "MON-CORE-08",
+          "MON-CORE-09",
+          "MON-CORE-10",
+          "MON-CORE-11",
+          "MON-CORE-13",
+          "MON-CORE-16"
+        ]
+      },
+      {
+        "category": "common/controller",
+        "files": 1,
+        "kinds": {
+          "test": 1
+        },
+        "portability": {
+          "DIRECT": 1
+        },
+        "test_case_count": 2,
+        "impl_dir": "src/vs/editor/common/cursor",
+        "impl_dir_manifest_indexed_files": 0,
+        "candidate_manifest_entries": []
+      },
+      {
+        "category": "common/core",
+        "files": 12,
+        "kinds": {
+          "test": 10,
+          "helper": 2
+        },
+        "portability": {
+          "DIRECT": 10,
+          "N_A": 2
+        },
+        "test_case_count": 51,
+        "impl_dir": "src/vs/editor/common/core",
+        "impl_dir_manifest_indexed_files": 0,
+        "candidate_manifest_entries": []
+      },
+      {
+        "category": "common/diff",
+        "files": 1,
+        "kinds": {
+          "test": 1
+        },
+        "portability": {
+          "DIRECT": 1
+        },
+        "test_case_count": 49,
+        "impl_dir": "src/vs/editor/common/diff",
+        "impl_dir_manifest_indexed_files": 17,
+        "candidate_manifest_entries": [
+          "MON-CORE-10"
+        ]
+      },
+      {
+        "category": "common/languages",
+        "files": 1,
+        "kinds": {
+          "test": 1
+        },
+        "portability": {
+          "DIRECT": 1
+        },
+        "test_case_count": 13,
+        "impl_dir": "src/vs/editor/common/languages",
+        "impl_dir_manifest_indexed_files": 25,
+        "candidate_manifest_entries": [
+          "MON-CORE-09"
+        ]
+      },
+      {
+        "category": "common/model",
+        "files": 19,
+        "kinds": {
+          "test": 18,
+          "helper": 1
+        },
+        "portability": {
+          "DIRECT": 18,
+          "N_A": 1
+        },
+        "test_case_count": 364,
+        "impl_dir": "src/vs/editor/common/model",
+        "impl_dir_manifest_indexed_files": 43,
+        "candidate_manifest_entries": [
+          "MON-CORE-03",
+          "MON-CORE-04"
+        ]
+      },
+      {
+        "category": "common/model/bracketPairColorizer",
+        "files": 8,
+        "kinds": {
+          "test": 8
+        },
+        "portability": {
+          "DIRECT": 8
+        },
+        "test_case_count": 32,
+        "impl_dir": "src/vs/editor/common/model/bracketPairsTextModelPart",
+        "impl_dir_manifest_indexed_files": 14,
+        "candidate_manifest_entries": [
+          "MON-CORE-03"
+        ]
+      },
+      {
+        "category": "common/model/linesTextBuffer",
+        "files": 2,
+        "kinds": {
+          "test": 2
+        },
+        "portability": {
+          "DIRECT": 2
+        },
+        "test_case_count": 41,
+        "impl_dir": "src/vs/editor/common/model/pieceTreeTextBuffer",
+        "impl_dir_manifest_indexed_files": 4,
+        "candidate_manifest_entries": [
+          "MON-CORE-03",
+          "MON-CORE-04"
+        ]
+      },
+      {
+        "category": "common/model/pieceTreeTextBuffer",
+        "files": 1,
+        "kinds": {
+          "test": 1
+        },
+        "portability": {
+          "DIRECT": 1
+        },
+        "test_case_count": 87,
+        "impl_dir": "src/vs/editor/common/model/pieceTreeTextBuffer",
+        "impl_dir_manifest_indexed_files": 4,
+        "candidate_manifest_entries": [
+          "MON-CORE-03",
+          "MON-CORE-04"
+        ]
+      },
+      {
+        "category": "common/modes",
+        "files": 5,
+        "kinds": {
+          "test": 4,
+          "helper": 1
+        },
+        "portability": {
+          "DIRECT": 4,
+          "N_A": 1
+        },
+        "test_case_count": 43,
+        "impl_dir": "src/vs/editor/common/languages",
+        "impl_dir_manifest_indexed_files": 25,
+        "candidate_manifest_entries": [
+          "MON-CORE-09"
+        ]
+      },
+      {
+        "category": "common/modes/supports",
+        "files": 9,
+        "kinds": {
+          "helper": 4,
+          "test": 5
+        },
+        "portability": {
+          "N_A": 4,
+          "DIRECT": 5
+        },
+        "test_case_count": 49,
+        "impl_dir": "src/vs/editor/common/languages/supports",
+        "impl_dir_manifest_indexed_files": 9,
+        "candidate_manifest_entries": [
+          "MON-CORE-09"
+        ]
+      },
+      {
+        "category": "common/services",
+        "files": 14,
+        "kinds": {
+          "test": 11,
+          "helper": 3
+        },
+        "portability": {
+          "DIRECT": 11,
+          "N_A": 3
+        },
+        "test_case_count": 130,
+        "impl_dir": "src/vs/editor/common/services",
+        "impl_dir_manifest_indexed_files": 1,
+        "candidate_manifest_entries": [
+          "MON-CORE-03",
+          "MON-CORE-16"
+        ]
+      },
+      {
+        "category": "common/view",
+        "files": 1,
+        "kinds": {
+          "test": 1
+        },
+        "portability": {
+          "DIRECT": 1
+        },
+        "test_case_count": 3,
+        "impl_dir": "src/vs/editor/common/viewModel",
+        "impl_dir_manifest_indexed_files": 12,
+        "candidate_manifest_entries": [
+          "MON-CORE-11"
+        ]
+      },
+      {
+        "category": "common/viewLayout",
+        "files": 4,
+        "kinds": {
+          "test": 4
+        },
+        "portability": {
+          "DIRECT": 4
+        },
+        "test_case_count": 155,
+        "impl_dir": "src/vs/editor/common/viewLayout",
+        "impl_dir_manifest_indexed_files": 0,
+        "candidate_manifest_entries": []
+      },
+      {
+        "category": "common/viewLayout/__snapshots__",
+        "files": 114,
+        "kinds": {
+          "snapshot": 114
+        },
+        "portability": {
+          "N_A": 114
+        },
+        "test_case_count": 0,
+        "impl_dir": "src/vs/editor/common/viewLayout",
+        "impl_dir_manifest_indexed_files": 0,
+        "candidate_manifest_entries": []
+      },
+      {
+        "category": "common/viewModel",
+        "files": 5,
+        "kinds": {
+          "test": 5
+        },
+        "portability": {
+          "DIRECT": 5
+        },
+        "test_case_count": 129,
+        "impl_dir": "src/vs/editor/common/viewModel",
+        "impl_dir_manifest_indexed_files": 12,
+        "candidate_manifest_entries": [
+          "MON-CORE-11"
+        ]
+      },
+      {
+        "category": "node/diffing",
+        "files": 4,
+        "kinds": {
+          "doc": 1,
+          "test": 3
+        },
+        "portability": {
+          "N_A": 1,
+          "DIRECT": 2,
+          "NEEDS_HARNESS": 1
+        },
+        "test_case_count": 12,
+        "impl_dir": "src/vs/editor/common/diff",
+        "impl_dir_manifest_indexed_files": 17,
+        "candidate_manifest_entries": [
+          "MON-CORE-10"
+        ]
+      },
+      {
+        "category": "node/diffing/fixtures",
+        "files": 235,
+        "kinds": {
+          "fixture": 235
+        },
+        "portability": {
+          "DIRECT": 235
+        },
+        "test_case_count": 0,
+        "impl_dir": "src/vs/editor/common/diff",
+        "impl_dir_manifest_indexed_files": 17,
+        "candidate_manifest_entries": [
+          "MON-CORE-10"
+        ]
+      }
+    ],
+    "findings": [
+      {
+        "id": "MON-CORE-21-F1",
+        "summary": "全部 485 个上游测试文件只被 MON-CORE-21 机械持有，没有任何 feature/core 条目在 source 中引用它们（0 条映射）。"
+      },
+      {
+        "id": "MON-CORE-21-F2",
+        "summary": "可移植性（485 文件）：DIRECT 309 / NEEDS_HARNESS 34 / N_A 142。其中 113 个 .test.ts = common 纯逻辑 72 (DIRECT) + node 差分算法 2 (DIRECT) + node fixtures runner 1 (NEEDS_HARNESS) + browser/DOM 33 (NEEDS_HARNESS) + browser/gpu 5 (N_A)；另 235 个 node/diffing 语料为 DIRECT 数据、114 个 __snapshots__ 与 22 个 helper、1 个 README 为 N_A。"
+      },
+      {
+        "id": "MON-CORE-21-F3",
+        "summary": "node/diffing/fixtures 已被 test/monaco/diff/fixtures 镜像，并由 test/monaco/diff/upstream_diff_fixtures_test.dart（MON-CORE-10）以“上游运行时输出”为预期执行，属事实上已映射但 manifest 未链接。"
+      },
+      {
+        "id": "MON-CORE-21-F4",
+        "summary": "若按目录反查上游实现 owner，140 个测试文件的 impl 目录没有任何 manifest 条目索引其实现文件（common/core、common/modes、common/viewLayout、browser/gpu、browser/viewModel 等），说明归属缺口不只在测试侧。"
+      },
+      {
+        "id": "MON-CORE-21-F5",
+        "summary": "manifest 内部计数不一致：MON-CORE-21 source.file_count=485 但 file_index.files=267（test_or_example_files=267）；同一 485 文件集合两处计数冲突。"
+      }
+    ],
+    "remaining_gaps": [
+      "72 个可直译的 common 测试尚无逐文件 Dart 对照测试（现有多数 Dart 测试是手写行为测试，非上游用例复制）",
+      "25 个 browser 测试需要 Flutter widget/AX harness 才能移植（目标平台可做，但需要先建 harness）",
+      "9 个 GPU/快照类文件确认为 N_A 需要 lead/用户确认（本审计不自行使用 NOT_APPLICABLE）",
+      "239 个差分语料虽已镜像，manifest 未链接到 MON-CORE-10，归属仍显示未映射"
+    ]
+  },
+  "manifest_inconsistencies": [
+    {
+      "entry": "MON-CORE-21",
+      "field": "source.file_count vs file_index.files",
+      "values": [
+        485,
+        267
+      ],
+      "note": "上游 src/vs/editor/test 实际 485 文件；file_index 记 267/267 test_or_example_files，建议 lead 修正"
+    },
+    {
+      "entry": "MON-CORE-19",
+      "field": "source.file_count vs file_index.files",
+      "values": [
+        380,
+        20
+      ],
+      "note": "source 记录全部 380 个 contrib 文件（与 CORE-06/07 重复），而 file_index 只计 20 = 本审计的 7 个额外目录；两处口径不同但 file_index 与审计结果一致"
+    }
+  ],
+  "recommended_manifest_text": {
+    "MON-CORE-19": {
+      "status_recommended": "PARTIAL",
+      "status_basis": "静态源码对照 + Flutter 实现核对（只读）：`src/vs/editor/contrib` 60 个目录中 53 个有 feature 归属，7 个额外贡献逐项判定为 1 IMPLEMENTED（symbolIcons，33/33 主题色键）、4 PARTIAL（editorState/message/quickAccess/zoneWidget）、1 MISSING（structuralDiff）、1 SUBSTITUTE（peekView）；未执行 Upstream 行为验收测试，因此不高于 PARTIAL。",
+      "differences_add": [
+        {
+          "id": "MON-CORE-19-D2",
+          "summary": "7 个额外贡献逐项状态见 test/monaco/audit_core/CORE19_CONTRIBUTIONS.json：structuralDiff 完全缺失；peekView 以列表 picker 替代、无内嵌 PeekViewWidget；editorState 无 cancellableOperation/editor.cancelOperation 与通用 EditorState；zoneWidget 无复用基类；message 不支持 IMarkdownString/链接；quickAccess 无通用 provider 基座。"
+        },
+        {
+          "id": "MON-CORE-19-D3",
+          "summary": "file_index 的 20 个文件（runtime 12 / style 4 / test 4）正是 7 个额外目录的 20 个文件，与本次枚举逐一吻合；source 的 380 个文件是全部 contrib 文件（与 MON-CORE-06/07 重复持有），不代表本条目范围。"
+        }
+      ],
+      "open_issues_recommended": [
+        "structuralDiff 未移植（worker diff + structuralDiffProvider 注册表 + `_executeStructuralDiffProvider` 命令）——需单独立项。",
+        "peekView/editorState/zoneWidget 需补齐上游行为后再谈 VERIFIED；Verifier 需先执行上游派生对照测试。"
+      ],
+      "evidence_add": [
+        "test/monaco/audit_core/CORE19_CONTRIBUTIONS.json（7 项逐条状态/位置/证据，20 上游文件，3940 行）",
+        "test/monaco/audit_core/README.md#MON-CORE-19"
+      ]
+    },
+    "MON-CORE-21": {
+      "status_recommended": "UNVERIFIED（保持）",
+      "status_basis": "485 个上游测试文件全部完成分类与可移植性评估（113 test / 22 helper / 114 snapshot / 235 fixture / 1 doc；DIRECT 309 / NEEDS_HARNESS 34 / N_A 142），但没有任何文件映射到 feature 条目，也未编写逐项 Flutter 对照测试，因此不满足 VERIFIED/PARTIAL 所需的上游派生验收证据。",
+      "differences_update": [
+        {
+          "id": "MON-CORE-21-D1",
+          "summary": "485 个测试文件已在 test/monaco/audit_core/CORE21_TEST_CORPUS.json 中逐文件标注 kind/可移植性/impl 目录/候选条目/既有 Dart 对照测试；仍未逐项编写 Flutter 对照测试。"
+        },
+        {
+          "id": "MON-CORE-21-D2",
+          "summary": "本轮仍未执行 Upstream 测试；23 个文件已有 Dart 侧既有对照测试（多为手写行为测试），其中 node/diffing 235 个语料文件经 MON-CORE-10 的 upstream_diff_fixtures_test.dart 事实上消费。"
+        }
+      ],
+      "open_issues_recommended": [
+        "为 72 个 common 可直译测试建立逐文件 Dart 对照测试（优先 common/model、common/core、common/viewLayout）。",
+        "为 33 个 browser/DOM 测试搭建 Flutter widget/AX harness 后再移植。",
+        "确认 119 个 N_A（114 快照 + 5 GPU）与 22 个上游 helper 的处理方式（不得未经确认记 NOT_APPLICABLE）。",
+        "修正 file_index 计数（267 → 485）并在 source 中把 node/diffing 语料链接到 MON-CORE-10。"
+      ],
+      "evidence_add": [
+        "test/monaco/audit_core/CORE21_TEST_CORPUS.json（485 文件逐项分类）",
+        "test/monaco/audit_core/README.md#MON-CORE-21"
+      ]
+    }
+  },
+  "reproduce": [
+    "flutter test test/monaco/audit_core",
+    "dart analyze test/monaco/audit_core",
+    "python3 tool/…（本审计生成脚本未入库；数据由审计时一次性脚本产出，防漂移靠本目录测试 + 上游 checkout 校验）"
+  ]
+}
