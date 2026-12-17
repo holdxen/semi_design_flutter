@@ -15,7 +15,7 @@
 //    grapheme cluster segmentation library) instead of manually merging only
 //    surrogate pairs, mirroring upstream `GraphemeIterator`.
 
-import 'package:characters/characters.dart' show CharacterRange;
+import 'package:characters/characters.dart';
 
 /// 1:1: `escapeRegExpCharacters`.
 ///
@@ -44,15 +44,16 @@ int computeCodePoint(int highSurrogate, int lowSurrogate) =>
 /// variation selectors and ZWJ emoji sequences move/delete as one cluster,
 /// matching upstream `GraphemeIterator.nextGraphemeLength`.
 int nextCharLength(String str, int offset) {
-  // Upstream `GraphemeIterator.nextGraphemeLength` reports 1 (the last code
-  // unit) at or past the end of the string; captured in
+  // Upstream `GraphemeIterator.nextGraphemeLength` reports 1 at or past the end
+  // of the string; captured in
   // `test/monaco/base/reference/upstream_base_reference.json`.
   if (offset < 0 || offset >= str.length) return 1;
-  // A start offset inside a cluster continues that cluster to its end
-  // (upstream GraphemeIterator starts at the given offset and walks forward).
-  final CharacterRange range = CharacterRange.at(str, offset);
-  final int end = str.length - range.stringAfterLength;
-  return end - offset;
+  // Segment the suffix from [offset]. This matches upstream for cluster
+  // boundaries; a suffix starting with a ZWJ joins the following pictographs
+  // in upstream's context-free break tree but starts a new cluster here
+  // (documented divergence, asserted in `strings_portability_test.dart`).
+  final Characters rest = str.substring(offset).characters;
+  return rest.first.length;
 }
 
 /// 1:1: `prevCharLength` — the length in UTF-16 code units of the grapheme
@@ -61,11 +62,10 @@ int prevCharLength(String str, int endOffset) {
   // Upstream reports 1 at offset 0 (captured in the base reference).
   if (endOffset <= 0) return 1;
   final int end = endOffset > str.length ? str.length : endOffset;
-  // A start offset inside a cluster walks back to that cluster's start
-  // (upstream GraphemeIterator.prevGraphemeLength).
-  final CharacterRange range = CharacterRange.at(str, end - 1);
-  final int clusterStart = range.stringBeforeLength;
-  return end - clusterStart;
+  // Same context-free caveat as [nextCharLength] for offsets inside a ZWJ
+  // sequence.
+  final Characters before = str.substring(0, end).characters;
+  return before.last.length;
 }
 
 /// 1:1: `getNextCodePoint` — the full code point at [offset].

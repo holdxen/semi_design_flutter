@@ -481,15 +481,12 @@ void main() {
       expect(controller.value, 'function foo(\nbar: string\n){}');
     });
 
-    test('a language configuration whose regex Dart rejects does not crash', () {
-      // The port's JavaScript/TypeScript configuration currently declares the
-      // upstream decrease pattern with a missing closing `]`
-      // (`^\s*[}\]\).*$`), which is not even a valid JavaScript regex. The
-      // action must not throw; the (valid) increase pattern still applies.
-      // This guard test is a port-defect probe, not an upstream behaviour
-      // claim — the language configuration lives outside this work package.
+    test('works with the shipped JavaScript language configuration', () {
+      // End-to-end through the port's own `javascript` configuration (the
+      // upstream TS test configuration, with one known defect in the
+      // decrease pattern, see below). The increase rule is enough here.
       final MonacoEditorController controller = MonacoEditorController(
-        text: 'function foo(\nbar: string\n){}',
+        text: 'function foo(\nbar: string',
         languageId: 'javascript',
         options: MonacoEditorOptions(
           detectIndentation: false,
@@ -499,7 +496,23 @@ void main() {
       );
       addTearDown(controller.dispose);
       expect(controller.executeCommand('editor.action.reindentlines'), isTrue);
-      expect(controller.value, 'function foo(\n    bar: string\n){}');
+      expect(controller.value, 'function foo(\n    bar: string');
+    });
+
+    test('an indentation regex Dart rejects is treated as no-match', () {
+      // Guard for the port's JavaScript/TypeScript decrease pattern
+      // (`^\s*[}\]\).*$`), which is missing its closing `]` and is invalid
+      // even in JavaScript; reindent must not throw when a language
+      // configuration carries it. This is a defect guard, not an upstream
+      // behaviour claim (the configuration file is outside this work package).
+      final IndentRulesSupport rules = IndentRulesSupport(
+        const IndentationRules(
+          increaseIndentPattern: r'^.*\{$',
+          decreaseIndentPattern: r'^\s*[}\]\).*$',
+        ),
+      );
+      expect(rules.shouldDecrease('}'), isFalse);
+      expect(rules.shouldIncrease('{'), isTrue);
     });
   });
 

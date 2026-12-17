@@ -215,12 +215,15 @@ void main() {
         mac.resolve(chord(EditorKey.f2), context(hasRenameProvider: false)),
         isNull,
       );
+      // Cmd/Ctrl+F2 is not rename: upstream binds `editor.action.changeAll`
+      // (`CompatChangeAll` kbOpts primary `CtrlCmd | KeyCode.F2`,
+      // `editorTextFocus`, writable precondition — `multicursor.ts:831`).
       expect(
         mac.resolve(
           chord(EditorKey.f2, meta: true),
           context(),
         ),
-        isNull,
+        'editor.action.changeAll',
       );
     });
   });

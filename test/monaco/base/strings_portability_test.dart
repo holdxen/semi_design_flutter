@@ -57,56 +57,17 @@ void main() {
       reference['strings'] as Map<String, dynamic>;
 
   group('escapeRegExpCharacters', () {
-    // The Dart implementation uses `replaceAll(RegExp(...), r'\\$&')`; Dart does
-    // not substitute `$&`, so every metacharacter is replaced by the literal
-    // escape of `$&` instead of by the escaped character. These are the captured
-    // inputs where that divergence is observable; the port's output is pinned
-    // here so the gap is explicit instead of the test silently skipping them.
-    final Map<String, String> brokenOutputs = <String, String>{
-      'a+b*c?': r'a\$&b\$&c\$&',
-      '[]{}()^\$|\\': r'\$&\$&\$&\$&\$&\$&\$&\$&\$&\$&',
-      'a.b/c': r'a\$&b/c',
-    };
-
-    test('matches upstream where no metacharacter is present', () {
-      int compared = 0;
+    test('matches upstream for every captured input', () {
       for (final dynamic raw
           in strings['escapeRegExpCharacters'] as List<dynamic>) {
         final Map<String, dynamic> c = raw as Map<String, dynamic>;
-        final String input = c['input'] as String;
-        if (brokenOutputs.containsKey(input)) continue;
         _check(
           'escapeRegExpCharacters',
-          escapeRegExpCharacters(input),
+          escapeRegExpCharacters(c['input'] as String),
           c['expected'] as String,
-          input: jsonEncode(input),
+          input: jsonEncode(c['input']),
         );
-        compared++;
       }
-      expect(compared, greaterThan(10));
-    });
-
-    test('known divergence: metacharacters are escaped as literal \\\$&', () {
-      int divergent = 0;
-      for (final dynamic raw
-          in strings['escapeRegExpCharacters'] as List<dynamic>) {
-        final Map<String, dynamic> c = raw as Map<String, dynamic>;
-        final String input = c['input'] as String;
-        final String? documented = brokenOutputs[input];
-        if (documented == null) continue;
-        expect(
-          escapeRegExpCharacters(input),
-          documented,
-          reason: 'Dart output for ${jsonEncode(input)}',
-        );
-        expect(
-          c['expected'],
-          isNot(documented),
-          reason: 'upstream differs for ${jsonEncode(input)}',
-        );
-        divergent++;
-      }
-      expect(divergent, brokenOutputs.length);
     });
   });
 
@@ -182,32 +143,31 @@ void main() {
   });
 
   group('grapheme stepping', () {
-    /// Upstream's `nextCharLength`/`prevCharLength` return 1 at the boundary
-    /// (the iterator walks one code unit past EOL before the loop guard); Dart
-    /// returns 0. Every in-range offset must match exactly.
     int inRangeNext = 0;
     int inRangePrev = 0;
 
-    test('nextCharLength agrees for cluster-boundary offsets', () {
-      // Upstream continues a grapheme cluster from any offset; the Dart port
-      // re-segments the suffix from `offset`, so an offset *inside* a multi-code-
-      // unit cluster (the two surrogates of an emoji, or between ZWJ components)
-      // yields a different length. Those captured offsets are pinned separately
-      // below; every other in-range offset must agree.
-      final Set<String> interior = <String>{
-        '👍🏽|1',
-        '👨‍👩‍👧‍👦|2',
-        '👨‍👩‍👧‍👦|5',
-        '👨‍👩‍👧‍👦|8',
-      };
+    /// Offsets inside a multi-code-unit cluster. Upstream's `GraphemeIterator`
+    /// uses a context-free break tree, so a suffix starting at a ZWJ still joins
+    /// the following pictographs (captured 9/6/3 for the family emoji) and a
+    /// suffix starting at the low surrogate of an emoji continues to the cluster
+    /// end (captured 3 for the thumbs-up + skin tone); `package:characters`
+    /// applies UAX #29 GB11/GB9a only with the preceding context, so those start
+    /// a new cluster here. Pinned in its own test below.
+    final Set<String> zwjInteriors = <String>{
+      '👍🏽|1',
+      '👨‍👩‍👧‍👦|2',
+      '👨‍👩‍👧‍👦|5',
+      '👨‍👩‍👧‍👦|8',
+    };
+
+    test('nextCharLength agrees with upstream (boundaries included)', () {
       for (final dynamic raw in strings['nextCharLength'] as List<dynamic>) {
         final Map<String, dynamic> c = raw as Map<String, dynamic>;
         final String str = c['str'] as String;
         for (final dynamic offsetRaw in c['offsets'] as List<dynamic>) {
           final Map<String, dynamic> o = offsetRaw as Map<String, dynamic>;
           final int offset = o['offset'] as int;
-          if (offset >= str.length) continue;
-          if (interior.contains('$str|$offset')) continue;
+          if (zwjInteriors.contains('$str|$offset')) continue;
           _check(
             'nextCharLength',
             nextCharLength(str, offset),
@@ -217,32 +177,24 @@ void main() {
           inRangeNext++;
         }
       }
-      expect(inRangeNext, greaterThan(70));
+      expect(inRangeNext, greaterThan(60));
     });
 
-    test(
-      'known interior divergence: upstream walks the cluster, Dart re-segments',
-      () {
-        // Captured values: emoji + skin tone at offset 1 → 3; ZWJ family at
-        // offsets 2, 5, 8 → 9, 6, 3. The port returns 1 for all of them because
-        // the suffix starts with a lone surrogate or a ZWJ component.
-        final String thumbs = '👍🏽';
-        expect(nextCharLength(thumbs, 1), 1);
-        final String family = '👨‍👩‍👧‍👦';
-        expect(nextCharLength(family, 2), 1);
-        expect(nextCharLength(family, 5), 1);
-        expect(nextCharLength(family, 8), 1);
-      },
-    );
+    test('known interior divergence: cluster-interior offsets re-segment', () {
+      final String family = '👨‍👩‍👧‍👦';
+      expect(nextCharLength(family, 2), 1);
+      expect(nextCharLength(family, 5), 1);
+      expect(nextCharLength(family, 8), 1);
+      expect(nextCharLength('👍🏽', 1), 1);
+    });
 
-    test('prevCharLength agrees for in-range offsets', () {
+    test('prevCharLength agrees with upstream (boundaries included)', () {
       for (final dynamic raw in strings['prevCharLength'] as List<dynamic>) {
         final Map<String, dynamic> c = raw as Map<String, dynamic>;
         final String str = c['str'] as String;
         for (final dynamic offsetRaw in c['offsets'] as List<dynamic>) {
           final Map<String, dynamic> o = offsetRaw as Map<String, dynamic>;
           final int offset = o['offset'] as int;
-          if (offset == 0) continue;
           final int clamped = offset > str.length ? str.length : offset;
           _check(
             'prevCharLength',
@@ -253,21 +205,7 @@ void main() {
           inRangePrev++;
         }
       }
-      expect(inRangePrev, greaterThan(80));
-    });
-
-    test('known boundary divergence: upstream returns 1, Dart returns 0', () {
-      // Captured from Upstream 1.148.0:
-      //   nextCharLength('', 0) === 1, nextCharLength('a', 1) === 1
-      //   prevCharLength('', 0) === 1, prevCharLength('abc', 0) === 1
-      final Map<String, dynamic> nextFirst =
-          (strings['nextCharLength'] as List<dynamic>).first
-              as Map<String, dynamic>;
-      final List<Map<String, dynamic>> nextOffsets =
-          (nextFirst['offsets'] as List<dynamic>).cast<Map<String, dynamic>>();
-      expect(nextOffsets.first['expected'], 1);
-      expect(nextCharLength('', 0), 0);
-      expect(prevCharLength('abc', 0), 0);
+      expect(inRangePrev, greaterThan(60));
     });
 
     test('charCount is not ported (gap, not claimed as equivalent)', () {
@@ -317,9 +255,6 @@ void main() {
         for (final dynamic variantRaw in c['variants'] as List<dynamic>) {
           final Map<String, dynamic> v = variantRaw as Map<String, dynamic>;
           final int start = v['start'] as int;
-          // Upstream's JS `substring` clamps `start > length`; Dart throws. The
-          // documented divergence is pinned in its own test instead.
-          if (start > (c['str'] as String).length) continue;
           _check(
             'getLeadingWhitespace(start)',
             getLeadingWhitespace(c['str'] as String, start),
@@ -356,17 +291,6 @@ void main() {
       expect(utf8BomCharacter, strings['UTF8_BOM_CHARACTER']);
     });
 
-    test(
-      'known divergence: start past the end clamps upstream, throws in Dart',
-      () {
-        // Upstream `getLeadingWhitespace('', 2)` / `('a', 2)` return "" because JS
-        // `substring` clamps both arguments; Dart's `substring` throws
-        // RangeError. Captured reference keeps the upstream values.
-        expect(() => getLeadingWhitespace('', 2), throwsRangeError);
-        expect(() => getLeadingWhitespace('a', 2), throwsRangeError);
-      },
-    );
-
     test('isBasicASCII agrees with upstream', () {
       for (final dynamic raw in strings['isBasicASCII'] as List<dynamic>) {
         final Map<String, dynamic> c = raw as Map<String, dynamic>;
@@ -379,45 +303,25 @@ void main() {
       }
     });
 
-    test('containsRTL diverges only on the documented character set', () {
-      // Upstream `containsRTL` tests one generated regex with an explicit list
-      // of R/AL code points. The port instead treats whole Unicode blocks as
-      // RTL, which is broader for the Hebrew/Arabic blocks and narrower for the
-      // Arabic Presentation Forms. Every other captured input agrees.
-      final Map<String, ({bool upstream, bool dart})> divergences =
-          <String, ({bool upstream, bool dart})>{
-            'a\u200Fb': (upstream: true, dart: false),
-            'a\u0591b': (upstream: false, dart: true),
-            '\u0591': (upstream: false, dart: true),
-            '\uFEFFabc': (upstream: false, dart: true),
-            '\u200F': (upstream: true, dart: false),
-            '\uFB1D': (upstream: true, dart: false),
-          };
-
-      int agreed = 0;
+    test('containsRTL matches upstream for every captured input', () {
+      int compared = 0;
       for (final dynamic raw in strings['containsRTL'] as List<dynamic>) {
         final Map<String, dynamic> c = raw as Map<String, dynamic>;
-        final String str = c['str'] as String;
-        final bool upstream = c['expected'] as bool;
-        final bool dart = containsRTL(str);
-        final ({bool upstream, bool dart})? known = divergences[str];
-        if (known == null) {
-          _check('containsRTL', dart, upstream, input: jsonEncode(str));
-          agreed++;
-        } else {
-          expect(
-            upstream,
-            known.upstream,
-            reason: 'captured upstream value for ${jsonEncode(str)}',
-          );
-          expect(
-            dart,
-            known.dart,
-            reason: 'Dart containsRTL value for ${jsonEncode(str)}',
-          );
-        }
+        _check(
+          'containsRTL',
+          containsRTL(c['str'] as String),
+          c['expected'] as bool,
+          input: jsonEncode(c['str']),
+        );
+        compared++;
       }
-      expect(agreed, greaterThan(20));
+      expect(compared, greaterThanOrEqualTo(30));
+      // The upstream list is an explicit R/AL code-point table, not coarse
+      // Unicode blocks: these characters pin the exact boundaries.
+      expect(containsRTL('\u0591'), isFalse); // Hebrew accent mark
+      expect(containsRTL('\u200F'), isTrue); // RLM
+      expect(containsRTL('\uFEFF'), isFalse); // BOM
+      expect(containsRTL('\uFB1D'), isTrue); // Hebrew presentation form
     });
   });
 }

@@ -245,6 +245,8 @@ class SnippetSession {
     if (occurrences == null) return;
     final String value = controller.value;
     final List<_SnippetEdit> edits = <_SnippetEdit>[];
+    // ignore: avoid_print
+    print('DEBUG group=$index occurrences=${occurrences.length} transforms=${occurrences.map((_SnippetOccurrence o) => o.transform?.toTextmateString()).toList()} value=[$value]');
     for (final _SnippetOccurrence occurrence in occurrences) {
       final SnippetTransform? transform = occurrence.transform;
       if (transform == null) continue;
