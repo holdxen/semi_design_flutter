@@ -2118,9 +2118,6 @@ FontWeight _fontWeightOf(double value) {
   return FontWeight.values[weight - 1];
 }
 
-String _totalText(String template, int n) =>
-    template.replaceFirst(r'${total}', '$n');
-
 /// Widget-internal metrics and provenance anchors (upstream values kept out of
 /// the theme). See tool/generate_transfer.py for the 50 = 47 FIELDS + 3 MOTION
 /// + 0 INTERNAL accounting — the HARDCODES (另列) snippets below are checked to

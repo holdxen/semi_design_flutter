@@ -3,7 +3,7 @@
 > **审计警示（2026-12-16）：** 本页是里程碑自评，**不是独立移植审计结论**。
 > 独立的阶段 1 审计见仓库根目录 `PORTING_AUDIT.md` 与
 > `PORTING_MONACO_MANIFEST.json`：Monaco 专项 86 条（84 行为项 + 2 support 库存项）中
-> 25 条 VERIFIED，0 MISSING / 52 PARTIAL / 1 APPROXIMATE / 5 UNVERIFIED / 1 NOT_APPLICABLE
+> 26 条 VERIFIED，0 MISSING / 51 PARTIAL / 1 APPROXIMATE / 5 UNVERIFIED / 1 NOT_APPLICABLE
 > （support 两项另计 UNVERIFIED）；已有 find 38、options 20、keybindings 20、diff 15、
 > tokenization 15 场景及 caret/line/wordPart 等 Upstream 行为测试，但多数条目仍以回归测试为主。
 > 下文的“完成”不得再用于对外声明完整移植。
