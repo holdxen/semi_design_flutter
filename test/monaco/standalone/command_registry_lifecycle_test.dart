@@ -140,30 +140,33 @@ void main() {
       monaco.detachEditor(controller);
     });
 
-    test('controller.unregisterCommand removes the command and its metadata', () {
-      final MonacoEditorController controller = MonacoEditorController(
-        text: 'a',
-      );
-      addTearDown(controller.dispose);
-      controller.registerCommand('custom.host', (Object? argument) {});
-      expect(controller.isCommandRegistered('custom.host'), isTrue);
-      expect(
-        controller.commandMetadata.any(
-          (MonacoCommandMetadata d) => d.id == 'custom.host',
-        ),
-        isTrue,
-      );
-      expect(controller.unregisterCommand('custom.host'), isTrue);
-      expect(controller.isCommandRegistered('custom.host'), isFalse);
-      expect(
-        controller.commandMetadata.any(
-          (MonacoCommandMetadata d) => d.id == 'custom.host',
-        ),
-        isFalse,
-      );
-      expect(controller.unregisterCommand('custom.host'), isFalse);
-      expect(controller.unregisterCommand('does.not.exist'), isFalse);
-    });
+    test(
+      'controller.unregisterCommand removes the command and its metadata',
+      () {
+        final MonacoEditorController controller = MonacoEditorController(
+          text: 'a',
+        );
+        addTearDown(controller.dispose);
+        controller.registerCommand('custom.host', (Object? argument) {});
+        expect(controller.isCommandRegistered('custom.host'), isTrue);
+        expect(
+          controller.commandMetadata.any(
+            (MonacoCommandMetadata d) => d.id == 'custom.host',
+          ),
+          isTrue,
+        );
+        expect(controller.unregisterCommand('custom.host'), isTrue);
+        expect(controller.isCommandRegistered('custom.host'), isFalse);
+        expect(
+          controller.commandMetadata.any(
+            (MonacoCommandMetadata d) => d.id == 'custom.host',
+          ),
+          isFalse,
+        );
+        expect(controller.unregisterCommand('custom.host'), isFalse);
+        expect(controller.unregisterCommand('does.not.exist'), isFalse);
+      },
+    );
   });
 
   group('widget + facade', () {
@@ -201,32 +204,33 @@ void main() {
       expect(calls, 1);
     });
 
-    testWidgets('commands registered after the widget mounts reach the editor', (
-      WidgetTester tester,
-    ) async {
-      final Monaco monaco = Monaco();
-      addTearDown(monaco.dispose);
-      final MonacoEditorController controller = MonacoEditorController(
-        text: 'abc',
-      );
-      addTearDown(controller.dispose);
-      await tester.pumpWidget(
-        _host(SemiCodeEditor(controller: controller, monaco: monaco)),
-      );
-      await tester.pump();
+    testWidgets(
+      'commands registered after the widget mounts reach the editor',
+      (WidgetTester tester) async {
+        final Monaco monaco = Monaco();
+        addTearDown(monaco.dispose);
+        final MonacoEditorController controller = MonacoEditorController(
+          text: 'abc',
+        );
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(
+          _host(SemiCodeEditor(controller: controller, monaco: monaco)),
+        );
+        await tester.pump();
 
-      int calls = 0;
-      final MonacoSubscription subscription = monaco.addCommand(
-        MonacoCommandDescriptor(
-          id: 'custom.late',
-          handler: (Object? argument) => calls++,
-        ),
-      );
-      expect(controller.executeCommand('custom.late'), isTrue);
-      expect(calls, 1);
+        int calls = 0;
+        final MonacoSubscription subscription = monaco.addCommand(
+          MonacoCommandDescriptor(
+            id: 'custom.late',
+            handler: (Object? argument) => calls++,
+          ),
+        );
+        expect(controller.executeCommand('custom.late'), isTrue);
+        expect(calls, 1);
 
-      subscription.dispose();
-      expect(controller.executeCommand('custom.late'), isFalse);
-    });
+        subscription.dispose();
+        expect(controller.executeCommand('custom.late'), isFalse);
+      },
+    );
   });
 }

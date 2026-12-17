@@ -552,6 +552,19 @@ abstract interface class MonacoEditorController {
   void undo();
   void redo();
 
+  /// Closes the current undo group (upstream `ICodeEditor.pushUndoStop`).
+  ///
+  /// Returns false on a read-only model, where upstream also refuses to push
+  /// an undo stop. Hosts call this around a batch of [executeCommand]/
+  /// [applyTextInput] calls that should undo as one step.
+  bool pushUndoStop();
+
+  /// Removes the most recent undo stop (upstream `ICodeEditor.popUndoStop`).
+  ///
+  /// Returns false on a read-only model. Only the stop is removed; the edits
+  /// themselves stay in the undo stack.
+  bool popUndoStop();
+
   /// Applies text coming from the platform input client (M2).
   ///
   /// [newText] is the full document text after the platform edit;
@@ -2304,6 +2317,23 @@ class _MonacoEditorController implements MonacoEditorController {
   void redo() {
     _checkNotDisposed();
     _document.redo();
+  }
+
+  @override
+  bool pushUndoStop() {
+    _checkNotDisposed();
+    if (readOnly) return false;
+    _document.pushStackElement();
+    _editGroupType = null;
+    return true;
+  }
+
+  @override
+  bool popUndoStop() {
+    _checkNotDisposed();
+    if (readOnly) return false;
+    _document.popStackElement();
+    return true;
   }
 
   // ---------------------------------------------------------------------------

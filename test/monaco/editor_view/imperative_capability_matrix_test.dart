@@ -600,10 +600,7 @@ void main() {
         ),
       );
       await tester.pump();
-      expect(
-        find.byKey(const ValueKey<String>('prop-content')),
-        findsNothing,
-      );
+      expect(find.byKey(const ValueKey<String>('prop-content')), findsNothing);
       expect(
         find.byKey(const ValueKey<String>('runtime-content')),
         findsOneWidget,
@@ -640,6 +637,66 @@ void main() {
       expect(handle.removeGlyphMarker(marker), isTrue);
       await tester.pump();
       expect(handle.glyphMarkers, isEmpty);
+    });
+  });
+
+  group('editing and undo stops', () {
+    testWidgets('host callbacks and undo stops behave like ICodeEditor', (
+      WidgetTester tester,
+    ) async {
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'abc',
+      );
+      addTearDown(controller.dispose);
+      final List<String> changed = <String>[];
+      await _pump(tester, controller, onChanged: changed.add);
+
+      // Programmatic value updates are not user edits, so onChanged stays
+      // silent (the host can still listen to the controller events).
+      controller.value = 'abc';
+      await tester.pump();
+      expect(changed, isEmpty);
+
+      // Editing commands report through onChanged.
+      expect(controller.executeCommand('editor.action.insertNewline'), isTrue);
+      await tester.pump();
+      expect(changed, hasLength(1));
+
+      // pushUndoStop closes the open typing group, so the next edit is a
+      // separate undo step.
+      expect(controller.pushUndoStop(), isTrue);
+      expect(
+        controller.applyTextInput(
+          'X\nabc',
+          selectionAnchorOffset: 1,
+          selectionExtentOffset: 1,
+        ),
+        isTrue,
+      );
+      expect(controller.pushUndoStop(), isTrue);
+      expect(
+        controller.applyTextInput(
+          'XY\nabc',
+          selectionAnchorOffset: 2,
+          selectionExtentOffset: 2,
+        ),
+        isTrue,
+      );
+      expect(controller.pushUndoStop(), isTrue);
+      expect(controller.value, 'XY\nabc');
+
+      controller.undo();
+      expect(controller.value, 'X\nabc');
+      controller.undo();
+      expect(controller.value, '\nabc');
+      controller.undo();
+      expect(controller.value, 'abc');
+
+      // popUndoStop is accepted on a writable model and refused when read-only.
+      expect(controller.popUndoStop(), isTrue);
+      controller.options = controller.options.copyWith(readOnly: true);
+      expect(controller.pushUndoStop(), isFalse);
+      expect(controller.popUndoStop(), isFalse);
     });
   });
 

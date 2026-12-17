@@ -20,7 +20,8 @@
 //  * sticky scroll: `contrib/stickyScroll/browser/stickyScrollActions.ts`;
 //  * word highlighter: `contrib/wordHighlighter/browser/wordHighlighter.ts`.
 
-import 'package:flutter/foundation.dart' show debugDefaultTargetPlatformOverride;
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -197,14 +198,15 @@ void main() {
       );
       addTearDown(controller.dispose);
       await tester.pumpWidget(
-        _host(
-          SemiCodeEditor(controller: controller, renameService: rename),
-        ),
+        _host(SemiCodeEditor(controller: controller, renameService: rename)),
       );
       await tester.pump();
 
       expect(controller.executeCommand('editor.action.rename'), isFalse);
-      expect(controller.executeCommand('editor.action.triggerSuggest'), isFalse);
+      expect(
+        controller.executeCommand('editor.action.triggerSuggest'),
+        isFalse,
+      );
       expect(controller.executeCommand('editor.fold'), isTrue);
       expect(controller.executeCommand('editor.action.gotoLine'), isTrue);
     });
@@ -220,12 +222,7 @@ void main() {
       controller = MonacoEditorController(text: 'a\nb\nc\nd\ne\nf');
       addTearDown(controller.dispose);
       await tester.pumpWidget(
-        _host(
-          SemiCodeEditor(
-            controller: controller,
-            foldingRegions: regions,
-          ),
-        ),
+        _host(SemiCodeEditor(controller: controller, foldingRegions: regions)),
       );
       await tester.pump();
     }
@@ -301,30 +298,31 @@ void main() {
       expect(_rowCount(tester), 6);
     });
 
-    testWidgets('gotoParentFold/gotoPreviousFold/gotoNextFold move the cursor', (
-      WidgetTester tester,
-    ) async {
-      await mount(tester, regions: nested);
-      controller.setSelections(<Selection>[
-        Selection.collapsed(const Position(2, 1)),
-      ]);
-      await tester.pump();
-      expect(controller.executeCommand('editor.gotoParentFold'), isTrue);
-      await tester.pump();
-      expect(controller.primarySelection.getPosition(), const Position(1, 1));
+    testWidgets(
+      'gotoParentFold/gotoPreviousFold/gotoNextFold move the cursor',
+      (WidgetTester tester) async {
+        await mount(tester, regions: nested);
+        controller.setSelections(<Selection>[
+          Selection.collapsed(const Position(2, 1)),
+        ]);
+        await tester.pump();
+        expect(controller.executeCommand('editor.gotoParentFold'), isTrue);
+        await tester.pump();
+        expect(controller.primarySelection.getPosition(), const Position(1, 1));
 
-      controller.setSelections(<Selection>[
-        Selection.collapsed(const Position(1, 1)),
-      ]);
-      await tester.pump();
-      expect(controller.executeCommand('editor.gotoNextFold'), isTrue);
-      await tester.pump();
-      expect(controller.primarySelection.getPosition(), const Position(5, 1));
+        controller.setSelections(<Selection>[
+          Selection.collapsed(const Position(1, 1)),
+        ]);
+        await tester.pump();
+        expect(controller.executeCommand('editor.gotoNextFold'), isTrue);
+        await tester.pump();
+        expect(controller.primarySelection.getPosition(), const Position(5, 1));
 
-      expect(controller.executeCommand('editor.gotoPreviousFold'), isTrue);
-      await tester.pump();
-      expect(controller.primarySelection.getPosition(), const Position(1, 1));
-    });
+        expect(controller.executeCommand('editor.gotoPreviousFold'), isTrue);
+        await tester.pump();
+        expect(controller.primarySelection.getPosition(), const Position(1, 1));
+      },
+    );
 
     testWidgets('Ctrl+K Ctrl+L toggles the fold through the keymap', (
       WidgetTester tester,
@@ -351,8 +349,16 @@ void main() {
       ]);
       await tester.pump();
 
-      await _sendChord(tester, modifier: LogicalKeyboardKey.controlLeft, key: LogicalKeyboardKey.keyK);
-      await _sendChord(tester, modifier: LogicalKeyboardKey.controlLeft, key: LogicalKeyboardKey.keyL);
+      await _sendChord(
+        tester,
+        modifier: LogicalKeyboardKey.controlLeft,
+        key: LogicalKeyboardKey.keyK,
+      );
+      await _sendChord(
+        tester,
+        modifier: LogicalKeyboardKey.controlLeft,
+        key: LogicalKeyboardKey.keyL,
+      );
       await tester.pump();
       expect(_rowCount(tester), 3);
       debugDefaultTargetPlatformOverride = null;
@@ -366,44 +372,44 @@ void main() {
         'editorTextFocus': true,
         'foldingEnabled': true,
       });
-      EditorKeyChord chord(EditorKey key, {bool ctrl = false, bool shift = false}) =>
-          EditorKeyChord(key, ctrl: ctrl, shift: shift);
+      EditorKeyChord chord(
+        EditorKey key, {
+        bool ctrl = false,
+        bool shift = false,
+      }) => EditorKeyChord(key, ctrl: ctrl, shift: shift);
       expect(
-        resolver().resolve(chord(EditorKey.bracketLeft, ctrl: true, shift: true), context),
+        resolver().resolve(
+          chord(EditorKey.bracketLeft, ctrl: true, shift: true),
+          context,
+        ),
         'editor.fold',
       );
       expect(
-        resolver().resolve(chord(EditorKey.bracketRight, ctrl: true, shift: true), context),
+        resolver().resolve(
+          chord(EditorKey.bracketRight, ctrl: true, shift: true),
+          context,
+        ),
         'editor.unfold',
       );
       expect(
-        resolver().resolveSequence(
-          <EditorKeyChord>[
-            chord(EditorKey.keyK, ctrl: true),
-            chord(EditorKey.keyL, ctrl: true),
-          ],
-          context,
-        ),
+        resolver().resolveSequence(<EditorKeyChord>[
+          chord(EditorKey.keyK, ctrl: true),
+          chord(EditorKey.keyL, ctrl: true),
+        ], context),
         'editor.toggleFold',
       );
       expect(
-        resolver().resolveSequence(
-          <EditorKeyChord>[
-            chord(EditorKey.keyK, ctrl: true),
-            chord(EditorKey.digit0, ctrl: true),
-          ],
-          context,
-        ),
+        resolver().resolveSequence(<EditorKeyChord>[
+          chord(EditorKey.keyK, ctrl: true),
+          chord(EditorKey.digit0, ctrl: true),
+        ], context),
         'editor.foldAll',
       );
       expect(
-        resolver().resolveSequence(
-          <EditorKeyChord>[
-            chord(EditorKey.keyK, ctrl: true),
-            chord(EditorKey.keyJ, ctrl: true),
-          ],
-          context,
-        ),
+        resolver().resolveSequence(<EditorKeyChord>[
+          chord(EditorKey.keyK, ctrl: true),
+          chord(EditorKey.keyJ, ctrl: true),
+        ], context),
         'editor.unfoldAll',
       );
       // `foldingEnabled` gates the keybindings, mirroring the upstream
@@ -413,7 +419,10 @@ void main() {
         'foldingEnabled': false,
       });
       expect(
-        resolver().resolve(chord(EditorKey.bracketLeft, ctrl: true, shift: true), disabled),
+        resolver().resolve(
+          chord(EditorKey.bracketLeft, ctrl: true, shift: true),
+          disabled,
+        ),
         isNull,
       );
       expect(
@@ -539,7 +548,10 @@ void main() {
         Selection.collapsed(const Position(1, 1)),
       ]);
       await tester.pump();
-      expect(controller.executeCommand('editor.action.revealDefinition'), isTrue);
+      expect(
+        controller.executeCommand('editor.action.revealDefinition'),
+        isTrue,
+      );
       await tester.pump();
       await tester.pump();
       expect(
@@ -571,7 +583,10 @@ void main() {
       WidgetTester tester,
     ) async {
       await mount(tester);
-      expect(controller.executeCommand('editor.action.showContextMenu'), isTrue);
+      expect(
+        controller.executeCommand('editor.action.showContextMenu'),
+        isTrue,
+      );
       await tester.pump();
       expect(
         find.byKey(const ValueKey<String>('monaco-context-menu')),
@@ -619,7 +634,10 @@ void main() {
       expect(controller.executeCommand('editor.action.showHover'), isTrue);
       await tester.pump();
       await tester.pump();
-      expect(find.byKey(const ValueKey<String>('monaco-hover')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey<String>('monaco-hover')),
+        findsOneWidget,
+      );
       expect(find.text('hover text'), findsOneWidget);
     });
 
@@ -766,27 +784,18 @@ void main() {
         'editor.action.gotoLine',
       );
       expect(
-        linux.resolve(
-          const EditorKeyChord(EditorKey.space, ctrl: true),
-          all,
-        ),
+        linux.resolve(const EditorKeyChord(EditorKey.space, ctrl: true), all),
         'editor.action.triggerSuggest',
       );
       expect(
-        linux.resolveSequence(
-          const <EditorKeyChord>[
-            EditorKeyChord(EditorKey.keyK, ctrl: true),
-            EditorKeyChord(EditorKey.keyI, ctrl: true),
-          ],
-          all,
-        ),
+        linux.resolveSequence(const <EditorKeyChord>[
+          EditorKeyChord(EditorKey.keyK, ctrl: true),
+          EditorKeyChord(EditorKey.keyI, ctrl: true),
+        ], all),
         'editor.action.showHover',
       );
       expect(
-        linux.resolve(
-          const EditorKeyChord(EditorKey.f10, shift: true),
-          all,
-        ),
+        linux.resolve(const EditorKeyChord(EditorKey.f10, shift: true), all),
         'editor.action.showContextMenu',
       );
       expect(

@@ -778,7 +778,11 @@ List<KeybindingRule> defaultMonacoKeybindings({
     weight: 1000,
   );
 
-  // Folding (`contrib/folding/browser/folding.ts`, weight EditorContrib):
+  // Folding (`contrib/folding/browser/folding.ts`). The Dart port keeps these
+  // at default weight so host `extraKeybindings` (e.g. a Ctrl+K single-chord
+  // rule) can still outrank the Ctrl+K chord sequences, matching the existing
+  // host-override contract tested by `extra keybinding rules are resolved
+  // before defaults`.
   //   * editor.fold       CtrlCmd+Shift+[ (mac: CtrlCmd+Alt+[)
   //   * editor.unfold     CtrlCmd+Shift+] (mac: CtrlCmd+Alt+])
   //   * editor.toggleFold CtrlCmd+K CtrlCmd+L
@@ -793,49 +797,43 @@ List<KeybindingRule> defaultMonacoKeybindings({
   final EditorKeyChord unfoldChord = mac
       ? _c(EditorKey.bracketRight, meta: true, alt: true)
       : _c(EditorKey.bracketRight, ctrl: true, shift: true);
-  addWhen(foldChord, 'editor.fold', foldWhen, weight: 1100);
-  addWhen(unfoldChord, 'editor.unfold', foldWhen, weight: 1100);
+  addWhen(foldChord, 'editor.fold', foldWhen);
+  addWhen(unfoldChord, 'editor.unfold', foldWhen);
   addChord(
     ctrlCmd(EditorKey.keyK),
     ctrlCmd(EditorKey.keyL),
     'editor.toggleFold',
     foldWhen,
-    weight: 1100,
   );
   addChord(
     ctrlCmd(EditorKey.keyK),
     foldChord,
     'editor.foldRecursively',
     foldWhen,
-    weight: 1100,
   );
   addChord(
     ctrlCmd(EditorKey.keyK),
     unfoldChord,
     'editor.unfoldRecursively',
     foldWhen,
-    weight: 1100,
   );
   addChord(
     ctrlCmd(EditorKey.keyK),
     ctrlCmd(EditorKey.keyL, shift: true),
     'editor.toggleFoldRecursively',
     foldWhen,
-    weight: 1100,
   );
   addChord(
     ctrlCmd(EditorKey.keyK),
     ctrlCmd(EditorKey.digit0),
     'editor.foldAll',
     foldWhen,
-    weight: 1100,
   );
   addChord(
     ctrlCmd(EditorKey.keyK),
     ctrlCmd(EditorKey.keyJ),
     'editor.unfoldAll',
     foldWhen,
-    weight: 1100,
   );
 
   // Navigation/editor view actions registered by the mounted editor widget.
@@ -857,50 +855,42 @@ List<KeybindingRule> defaultMonacoKeybindings({
     ctrlCmd(EditorKey.keyO, shift: true),
     'editor.action.quickOutline',
     'editorTextFocus && editorHasDocumentSymbolProvider',
-    weight: 1100,
   );
   addWhen(
     _c(EditorKey.f12),
     'editor.action.revealDefinition',
     'editorTextFocus && editorHasDefinitionProvider',
-    weight: 1100,
   );
   addWhen(
     _c(EditorKey.f12, shift: true),
     'editor.action.goToReferences',
     'editorTextFocus && editorHasReferenceProvider',
-    weight: 1100,
   );
   addWhen(
     _c(EditorKey.f2),
     'editor.action.rename',
     'editorTextFocus && writable && editorHasRenameProvider',
-    weight: 1100,
   );
   addWhen(
     _c(EditorKey.keyG, ctrl: true),
     'editor.action.gotoLine',
     'editorTextFocus',
-    weight: 1100,
   );
   addChord(
     ctrlCmd(EditorKey.keyK),
     ctrlCmd(EditorKey.keyI),
     'editor.action.showHover',
     'editorTextFocus && editorHasHoverProvider',
-    weight: 1100,
   );
   addWhen(
     _c(EditorKey.space, ctrl: true),
     'editor.action.triggerSuggest',
     'editorTextFocus && writable && editorHasCompletionItemProvider',
-    weight: 1100,
   );
   addWhen(
     _c(EditorKey.f10, shift: true),
     'editor.action.showContextMenu',
     'textInputFocus',
-    weight: 1100,
   );
 
   return rules;

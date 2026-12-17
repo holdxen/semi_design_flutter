@@ -2367,6 +2367,12 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    // Stop reacting to controller notifications before any teardown mutates
+    // the document (snippet sessions and contribution cleanup remove tracked
+    // decorations, which would otherwise call setState on a defunct element).
+    _controller.removeListener(_onControllerChanged);
+    _controller.removeAnnouncementListener(_onControllerAnnouncement);
+    _controller.messageController.removeListener(_onMessageChanged);
     _hoverTimer?.cancel();
     _hoverHideTimer?.cancel();
     _scroll.removeListener(_onScrollForHover);
@@ -2447,9 +2453,6 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _mergedViewZones.removeListener(_onViewZonesChanged);
     _codeLensZones.dispose();
     _mergedViewZones.dispose();
-    _controller.removeListener(_onControllerChanged);
-    _controller.removeAnnouncementListener(_onControllerAnnouncement);
-    _controller.messageController.removeListener(_onMessageChanged);
     // The word highlighter is a view contribution upstream: disposing the
     // editor drops its decorations even when the controller is host-owned.
     _controller.stopWordHighlighting();
