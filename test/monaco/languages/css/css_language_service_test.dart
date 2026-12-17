@@ -52,7 +52,12 @@ void main() {
   });
 
   group('validation: parse errors', () {
-    test('missing closing brace reports css-rcurlyexpected', () {
+    // NOTE: the exact parse-error ids below are this slice's own recovery
+    // codes. Upstream `vscode-css-languageservice` reports different ids in
+    // several cases (captured in `reference/upstream_css_reference.json` and
+    // asserted in `css_upstream_reference_test.dart`); see the documented
+    // deviations in `css_diagnostics.dart`.
+    test('missing closing brace reports an error diagnostic', () {
       final List<CssDiagnostic> diagnostics = service.validate('a { color: red');
       expect(diagnostics, isNotEmpty);
       expect(
@@ -70,7 +75,7 @@ void main() {
       );
     });
 
-    test('unclosed string is reported as css-unclosedstring', () {
+    test('unclosed string is reported as css-unclosedstring (extension)', () {
       final List<CssDiagnostic> diagnostics =
           service.validate('a { content: "abc; }');
       expect(
@@ -79,7 +84,7 @@ void main() {
       );
     });
 
-    test('unclosed comment is reported as css-unclosedcomment', () {
+    test('unclosed comment is reported as css-unclosedcomment (extension)', () {
       final List<CssDiagnostic> diagnostics = service.validate('a { } /* open');
       expect(
         diagnostics.map((CssDiagnostic d) => d.code),

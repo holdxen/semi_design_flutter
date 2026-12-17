@@ -597,4 +597,115 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  group('global breadcrumb source factory (setBreadcrumbsSourceFactory)', () {
+    tearDown(() => setBreadcrumbsSourceFactory(null));
+
+    testWidgets('factory supplies the breadcrumbs when no per-widget source', (
+      WidgetTester tester,
+    ) async {
+      int calls = 0;
+      Document? receivedDocument;
+      String? receivedLanguageId;
+      setBreadcrumbsSourceFactory((Document document, String languageId) {
+        calls++;
+        receivedDocument = document;
+        receivedLanguageId = languageId;
+        return DocumentSymbolBreadcrumbsSource(<DocumentSymbol>[
+          _symbol('method factory', startLine: 6, endLine: 28, kind: 'method'),
+        ]);
+      });
+
+      await tester.pumpWidget(
+        _host(
+          SemiDiffEditor(
+            originalText: _text(_original30()),
+            modifiedText: _text(_modified30()),
+            languageId: 'test',
+            hideUnchangedRegions: true,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+
+      expect(calls, 1);
+      expect(receivedDocument, isNotNull);
+      expect(receivedDocument!.getLineCount(), 30);
+      expect(receivedLanguageId, 'test');
+      expect(find.text('method factory'), findsNWidgets(2));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('clearing the factory removes the trail after re-resolve', (
+      WidgetTester tester,
+    ) async {
+      setBreadcrumbsSourceFactory((Document document, String languageId) {
+        return DocumentSymbolBreadcrumbsSource(<DocumentSymbol>[
+          _symbol('method factory', startLine: 6, endLine: 28, kind: 'method'),
+        ]);
+      });
+
+      await tester.pumpWidget(
+        _host(
+          SemiDiffEditor(
+            originalText: _text(_original30()),
+            modifiedText: _text(_modified30()),
+            languageId: 'test',
+            hideUnchangedRegions: true,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('method factory'), findsNWidgets(2));
+
+      setBreadcrumbsSourceFactory(null);
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text('method factory'), findsNothing);
+      expect(find.text('22 hidden lines'), findsNWidgets(2));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a per-widget source takes precedence over the global factory', (
+      WidgetTester tester,
+    ) async {
+      int calls = 0;
+      setBreadcrumbsSourceFactory((Document document, String languageId) {
+        calls++;
+        return DocumentSymbolBreadcrumbsSource(<DocumentSymbol>[
+          _symbol('method factory', startLine: 6, endLine: 28, kind: 'method'),
+        ]);
+      });
+      final DocumentSymbolBreadcrumbsSource explicit =
+          DocumentSymbolBreadcrumbsSource(<DocumentSymbol>[
+            _symbol('method explicit', startLine: 6, endLine: 28, kind: 'method'),
+          ]);
+
+      await tester.pumpWidget(
+        _host(
+          SemiDiffEditor(
+            originalText: _text(_original30()),
+            modifiedText: _text(_modified30()),
+            languageId: 'test',
+            hideUnchangedRegions: true,
+            breadcrumbsSource: explicit,
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      expect(calls, 0);
+      expect(find.text('method explicit'), findsNWidgets(2));
+      expect(find.text('method factory'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
 }

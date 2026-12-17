@@ -19,6 +19,15 @@
 //   * lint rules: `emptyRules`, `duplicateProperties`, `unknownProperties`,
 //     `unknownAtRules`, `unknownVendorSpecificProperties` (default ignore).
 //
+// Parse-error deviations (captured from vscode-css-languageservice@6.2.14 in
+// `test/monaco/languages/css/reference/upstream_css_reference.json`): the Dart
+// parser reports its own recovery ids for unterminated blocks (`css-rcurlyexpected`
+// vs upstream `css-semicolonexpected`), omits upstream's extra
+// `css-semicolonexpected` for a missing colon, and reports unclosed
+// string/comment diagnostics that upstream does not. Lint rules, formatting,
+// document symbols, folding, document colors and color presentations match
+// upstream on the captured cases.
+//
 // Not implemented (documented deviations; options exist so callers can see
 // the upstream defaults, but these rules never emit diagnostics):
 //   `compatibleVendorPrefixes`, `vendorPrefix`, `importStatement`, `boxModel`,

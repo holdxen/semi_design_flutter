@@ -373,7 +373,11 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   /// Upstream's `_breadcrumbsSourceFactory` is observable: a factory registered
   /// after the editor mounted re-creates its source. Mirror that here.
   void _onBreadcrumbsFactoryChanged() {
-    if (mounted) _resolveBreadcrumbs();
+    if (!mounted) return;
+    // `_resolveBreadcrumbs` clears the loaded source synchronously and may
+    // return early when no factory/provider remains; rebuild so the stale
+    // trail is dropped in that case too.
+    setState(_resolveBreadcrumbs);
   }
 
   EditorScrollState? _ownedScroll;

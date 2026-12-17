@@ -1,0 +1,322 @@
+{
+  "upstream": {
+    "package": "vscode-css-languageservice",
+    "version": "6.2.14",
+    "monacoCheckout": "/Users/zhouguiqing/Documents/Code/Html/monaco-editor"
+  },
+  "capturedAt": "2026-12-17T06:02:37.686Z",
+  "validation": {
+    "missingCloseBrace": [
+      {
+        "code": "css-semicolonexpected",
+        "severity": 1,
+        "message": "semi-colon expected",
+        "range": {
+          "startLine": 1,
+          "startColumn": 15,
+          "endLine": 1,
+          "endColumn": 15
+        }
+      }
+    ],
+    "missingColon": [
+      {
+        "code": "css-semicolonexpected",
+        "severity": 1,
+        "message": "semi-colon expected",
+        "range": {
+          "startLine": 1,
+          "startColumn": 16,
+          "endLine": 1,
+          "endColumn": 16
+        }
+      },
+      {
+        "code": "css-colonexpected",
+        "severity": 1,
+        "message": "colon expected",
+        "range": {
+          "startLine": 1,
+          "startColumn": 11,
+          "endLine": 1,
+          "endColumn": 14
+        }
+      }
+    ],
+    "unclosedString": [
+      {
+        "code": "css-semicolonexpected",
+        "severity": 1,
+        "message": "semi-colon expected",
+        "range": {
+          "startLine": 1,
+          "startColumn": 21,
+          "endLine": 1,
+          "endColumn": 21
+        }
+      }
+    ],
+    "unclosedComment": [
+      {
+        "code": "emptyRules",
+        "severity": 2,
+        "message": "Do not use empty rulesets",
+        "range": {
+          "startLine": 1,
+          "startColumn": 1,
+          "endLine": 1,
+          "endColumn": 2
+        }
+      }
+    ],
+    "valid": [],
+    "emptyRule": [
+      {
+        "code": "emptyRules",
+        "severity": 2,
+        "message": "Do not use empty rulesets",
+        "range": {
+          "startLine": 1,
+          "startColumn": 1,
+          "endLine": 1,
+          "endColumn": 2
+        }
+      }
+    ],
+    "unknownProperty": [
+      {
+        "code": "unknownProperties",
+        "severity": 2,
+        "message": "Unknown property: 'colr'",
+        "range": {
+          "startLine": 1,
+          "startColumn": 5,
+          "endLine": 1,
+          "endColumn": 9
+        }
+      }
+    ],
+    "unknownAtRule": [
+      {
+        "code": "unknownAtRules",
+        "severity": 2,
+        "message": "Unknown at rule @foo",
+        "range": {
+          "startLine": 1,
+          "startColumn": 1,
+          "endLine": 1,
+          "endColumn": 5
+        }
+      }
+    ],
+    "duplicateProperty": [
+      {
+        "code": "duplicateProperties",
+        "severity": 2,
+        "message": "Do not use duplicate style definitions",
+        "range": {
+          "startLine": 1,
+          "startColumn": 5,
+          "endLine": 1,
+          "endColumn": 15
+        }
+      },
+      {
+        "code": "duplicateProperties",
+        "severity": 2,
+        "message": "Do not use duplicate style definitions",
+        "range": {
+          "startLine": 1,
+          "startColumn": 17,
+          "endLine": 1,
+          "endColumn": 28
+        }
+      }
+    ],
+    "knownAtRule": [],
+    "emptyRuleAsError": [
+      {
+        "code": "emptyRules",
+        "severity": 1,
+        "message": "Do not use empty rulesets",
+        "range": {
+          "startLine": 1,
+          "startColumn": 1,
+          "endLine": 1,
+          "endColumn": 2
+        }
+      }
+    ],
+    "hexColorLength": []
+  },
+  "formatting": {
+    "singleLine": [
+      {
+        "text": "a {\n    color: red\n}",
+        "range": {
+          "startLine": 1,
+          "startColumn": 1,
+          "endLine": 1,
+          "endColumn": 13
+        }
+      }
+    ],
+    "multiLine": [
+      {
+        "text": "a {\n    color: red;\n}",
+        "range": {
+          "startLine": 1,
+          "startColumn": 1,
+          "endLine": 3,
+          "endColumn": 2
+        }
+      }
+    ],
+    "alreadyFormatted": [
+      {
+        "text": "a {\n    color: red;\n}",
+        "range": {
+          "startLine": 1,
+          "startColumn": 1,
+          "endLine": 3,
+          "endColumn": 2
+        }
+      }
+    ],
+    "rangeLine2": [
+      {
+        "text": "color: red",
+        "range": {
+          "startLine": 2,
+          "startColumn": 1,
+          "endLine": 3,
+          "endColumn": 1
+        }
+      }
+    ]
+  },
+  "symbols": {
+    "hierarchical": [
+      {
+        "name": "a",
+        "kind": 5,
+        "children": []
+      },
+      {
+        "name": "@media screen",
+        "kind": 2,
+        "children": [
+          {
+            "name": "b",
+            "kind": 5
+          }
+        ]
+      }
+    ],
+    "flat": [
+      {
+        "name": "a",
+        "kind": 5
+      },
+      {
+        "name": "@media screen",
+        "kind": 2
+      },
+      {
+        "name": "b",
+        "kind": 5
+      }
+    ],
+    "empty": []
+  },
+  "folding": {
+    "block": [
+      {
+        "startLine": 1,
+        "endLine": 2,
+        "kind": null
+      }
+    ],
+    "comment": [
+      {
+        "startLine": 1,
+        "endLine": 2,
+        "kind": "comment"
+      }
+    ],
+    "region": [
+      {
+        "startLine": 1,
+        "endLine": 3,
+        "kind": "region"
+      }
+    ],
+    "singleLine": []
+  },
+  "colors": {
+    "hexAndRgb": [
+      {
+        "range": {
+          "startLine": 1,
+          "startColumn": 12,
+          "endLine": 1,
+          "endColumn": 19
+        },
+        "color": {
+          "red": 1,
+          "green": 0,
+          "blue": 0,
+          "alpha": 1
+        }
+      },
+      {
+        "range": {
+          "startLine": 1,
+          "startColumn": 33,
+          "endLine": 1,
+          "endColumn": 47
+        },
+        "color": {
+          "red": 0,
+          "green": 0.5019607843137255,
+          "blue": 0,
+          "alpha": 1
+        }
+      }
+    ],
+    "named": [
+      {
+        "range": {
+          "startLine": 1,
+          "startColumn": 12,
+          "endLine": 1,
+          "endColumn": 15
+        },
+        "color": {
+          "red": 1,
+          "green": 0,
+          "blue": 0,
+          "alpha": 1
+        }
+      }
+    ]
+  },
+  "presentations": [
+    {
+      "label": "rgb(255, 0, 0)",
+      "newText": "rgb(255, 0, 0)"
+    },
+    {
+      "label": "#ff0000",
+      "newText": "#ff0000"
+    },
+    {
+      "label": "hsl(0, 100%, 50%)",
+      "newText": "hsl(0, 100%, 50%)"
+    },
+    {
+      "label": "hwb(0 0% 0%)",
+      "newText": "hwb(0 0% 0%)"
+    }
+  ]
+}
