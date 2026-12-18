@@ -80,6 +80,7 @@ abstract final class MonacoQuickAccessCommands {
     refactor,
     sourceAction,
     organizeImports,
+    ...MonacoDropOrPasteCommands.uiActionIds,
   ];
 }
 
@@ -105,6 +106,51 @@ abstract final class MonacoClipboardCommands {
     cut,
     paste,
     copyWithSyntaxHighlighting,
+  ];
+}
+
+/// Command ids from `contrib/dropOrPasteInto` (the paste-as / post-edit chooser
+/// family).
+///
+/// Upstream sources:
+///   * `browser/copyPasteContribution.ts`: `editor.action.pasteAs`,
+///     `editor.action.pasteAsText`, `editor.changePasteType` (precondition
+///     `pasteWidgetVisible`, CtrlCmd+.) and `editor.hidePasteWidget`
+///     (precondition `pasteWidgetVisible`, Escape).
+///   * `browser/dropIntoEditorContribution.ts`: `editor.changeDropType`
+///     (precondition `dropWidgetVisible`, CtrlCmd+.) and
+///     `editor.hideDropWidget` (precondition `dropWidgetVisible`, Escape).
+///
+/// The controller owns the provider registries, so these are view-level actions
+/// of `SemiCodeEditor` (registered while the widget is mounted and listed in
+/// [MonacoQuickAccessCommands.uiActionIds]).
+abstract final class MonacoDropOrPasteCommands {
+  /// `PasteAsAction.ID` (label "Paste As…", precondition `writable`).
+  static const String pasteAs = 'editor.action.pasteAs';
+
+  /// `editor.action.pasteAsText` (label "Paste as Text", precondition
+  /// `writable`).
+  static const String pasteAsText = 'editor.action.pasteAsText';
+
+  /// `changePasteTypeCommandId` (label "Show paste options…").
+  static const String changePasteType = 'editor.changePasteType';
+
+  /// `editor.hidePasteWidget` (Escape while `pasteWidgetVisible`).
+  static const String hidePasteWidget = 'editor.hidePasteWidget';
+
+  /// `changeDropTypeCommandId` (label "Show drop options…").
+  static const String changeDropType = 'editor.changeDropType';
+
+  /// `editor.hideDropWidget` (Escape while `dropWidgetVisible`).
+  static const String hideDropWidget = 'editor.hideDropWidget';
+
+  static const List<String> uiActionIds = <String>[
+    pasteAs,
+    pasteAsText,
+    changePasteType,
+    hidePasteWidget,
+    changeDropType,
+    hideDropWidget,
   ];
 }
 
@@ -1754,6 +1800,66 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
       _edit,
       when: _writable,
       aliases: <String>['Drop Text', 'Insert Dropped Text'],
+      showInQuickAccess: false,
+    ),
+    // `contrib/dropOrPasteInto/browser/copyPasteContribution.ts` /
+    // `dropIntoEditorContribution.ts`: paste-as and the post-edit chooser
+    // commands. `editor.changePasteType` / `editor.changeDropType` are
+    // `EditorCommand`s gated on `pasteWidgetVisible` / `dropWidgetVisible`.
+    _d(
+      MonacoDropOrPasteCommands.pasteAs,
+      '粘贴为…',
+      _edit,
+      when: _writable,
+      aliases: <String>['Paste As…', 'Paste As...', 'Paste As'],
+    ),
+    _d(
+      MonacoDropOrPasteCommands.pasteAsText,
+      '粘贴为纯文本',
+      _edit,
+      when: _writable,
+      aliases: <String>['Paste as Text', 'Paste As Text'],
+    ),
+    _d(
+      MonacoDropOrPasteCommands.changePasteType,
+      '更改粘贴类型',
+      _edit,
+      when: 'pasteWidgetVisible',
+      aliases: <String>[
+        'Show paste options…',
+        'Show Paste Options',
+        'Change Paste Type',
+        'Paste Options',
+      ],
+    ),
+    _d(
+      MonacoDropOrPasteCommands.changeDropType,
+      '更改拖放类型',
+      _edit,
+      when: 'dropWidgetVisible',
+      aliases: <String>[
+        'Show drop options…',
+        'Show Drop Options',
+        'Change Drop Type',
+        'Drop Options',
+      ],
+    ),
+    // Upstream's hide commands exist only to back the Escape keybinding; quick
+    // access never lists them (an action list cannot dismiss itself).
+    _d(
+      MonacoDropOrPasteCommands.hidePasteWidget,
+      '隐藏粘贴选项',
+      _edit,
+      when: 'pasteWidgetVisible',
+      aliases: <String>['Hide Paste Widget'],
+      showInQuickAccess: false,
+    ),
+    _d(
+      MonacoDropOrPasteCommands.hideDropWidget,
+      '隐藏拖放选项',
+      _edit,
+      when: 'dropWidgetVisible',
+      aliases: <String>['Hide Drop Widget'],
       showInQuickAccess: false,
     ),
 

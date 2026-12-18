@@ -228,6 +228,7 @@ class DiffDeletedCodeZone {
     required this.zone,
     required this.lineHeight,
     required this.removedSegments,
+    required this.isDeletion,
     this.hideOriginalLineNumbers = false,
   });
 
@@ -243,6 +244,11 @@ class DiffDeletedCodeZone {
   /// changes of the change that owns the zone, in the zone's own coordinates
   /// (upstream `i.originalRange.delta(-(original.startLineNumber - 1))`).
   final Map<int, List<({int startColumn, int endColumn})>> removedSegments;
+
+  /// 1:1: `inlineDiffDeletedCodeMargin.ts` `const isDeletion =
+  /// _diff.modified.isEmpty;` — this change deletes lines only, so the margin
+  /// actions are labelled `Copy deleted ...` instead of `Copy changed ...`.
+  final bool isDeletion;
 
   /// `inlineViewHideOriginalLineNumbers`: the port's inline view hides the
   /// deleted line numbers (upstream hides the original editor's strip instead;
@@ -857,6 +863,8 @@ DiffEditorProjection buildDiffEditorInlineProjection({
         removedSegments: change == null
             ? const <int, List<({int startColumn, int endColumn})>>{}
             : _deletedZoneSegments(change, zone),
+        // 1:1: `isDeletion = _diff.modified.isEmpty`.
+        isDeletion: change == null ? false : change.modified.isEmpty,
         hideOriginalLineNumbers: hideOriginalLineNumbers,
       ),
     );

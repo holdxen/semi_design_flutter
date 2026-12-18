@@ -305,6 +305,7 @@ class InlineDeletedCodeZone {
     required this.originalStartLine,
     required this.originalLineNumbers,
     required this.lines,
+    required this.isDeletion,
   });
 
   /// Index of the owning change in [DiffModel.changes].
@@ -341,6 +342,11 @@ class InlineDeletedCodeZone {
 
   /// The deleted original line texts, in order (the zone's content).
   final List<String> lines;
+
+  /// 1:1: `inlineDiffDeletedCodeMargin.ts`'s `isDeletion = _diff.modified.isEmpty`
+  /// — the owning change deletes lines without inserting any, which selects the
+  /// `"Copy deleted ..."` labels instead of the `"Copy changed ..."` ones.
+  final bool isDeletion;
 
   /// First display row of the zone; the anchor
   /// (`afterLineNumber`) of the upstream view zone.
@@ -388,8 +394,69 @@ class InlineDeletedCodeZone {
     required int endDisplayLine,
     required int endColumn,
   }) {
-    int startIndex = _zoneLineIndexOf(startDisplayLine, 'startDisplayLine');
-    int endIndex = _zoneLineIndexOf(endDisplayLine, 'endDisplayLine');
+    final int startIndex = _zoneLineIndexOf(
+      startDisplayLine,
+      'startDisplayLine',
+    );
+    final int endIndex = _zoneLineIndexOf(endDisplayLine, 'endDisplayLine');
+    return copySelectionBetweenZoneLines(
+      startLineIndex: startIndex,
+      startColumn: startColumn,
+      endLineIndex: endIndex,
+      endColumn: endColumn,
+    );
+  }
+
+  /// 1:1: `copySelection.ts`'s model-position remap
+  /// (`renderLinesResult.getModelPositionAt`).
+  ///
+  /// ```ts
+  /// const adjustedStart = startPosition.delta(
+  ///   diffEntry.original.startLineNumber - 1);
+  /// const adjustedEnd = endPosition.delta(
+  ///   diffEntry.original.startLineNumber - 1);
+  /// const range = adjustedEnd.isBefore(adjustedStart)
+  ///   ? Range.fromPositions(adjustedEnd, adjustedStart)
+  ///   : Range.fromPositions(adjustedStart, adjustedEnd);
+  /// const selectedText = originalModel.getValueInRange(range);
+  /// ```
+  ///
+  /// `renderLines` renders the deleted original lines into the zone, so the
+  /// zone's own line index [lineIndex] (0-based) is original line
+  /// `originalStartLine + lineIndex`; the column is the original line's own
+  /// column (the zone renders the line verbatim, no column shift). This is the
+  /// mapping `copySelectedText` uses for a display-row selection, exposed in the
+  /// zone's own coordinates so a zone-local selection (the inline real-editor
+  /// pane's zone content) can be remapped without display rows.
+  ///
+  /// [column] is clamped to `[1, lineLength + 1]` like `getValueInRange`.
+  ({int lineNumber, int column}) getModelPositionAt({
+    required int lineIndex,
+    required int column,
+  }) {
+    final String line = lines[lineIndex];
+    return (
+      lineNumber: originalStartLine + lineIndex,
+      column: math.min(math.max(column, 1), line.length + 1),
+    );
+  }
+
+  /// The `getValueInRange` text of a zone-local selection, normalised like
+  /// upstream (`adjustedEnd.isBefore(adjustedStart)` swaps the endpoints) and
+  /// clamped to the line lengths like [copySelectedText].
+  ///
+  /// [startLineIndex] / [endLineIndex] are 0-based indices into [lines]; the
+  /// mapping to the original model position is [getModelPositionAt].
+  String copySelectionBetweenZoneLines({
+    required int startLineIndex,
+    required int startColumn,
+    required int endLineIndex,
+    required int endColumn,
+  }) {
+    RangeError.checkValidIndex(startLineIndex, lines, 'startLineIndex');
+    RangeError.checkValidIndex(endLineIndex, lines, 'endLineIndex');
+    int startIndex = startLineIndex;
+    int endIndex = endLineIndex;
     int startCol = startColumn;
     int endCol = endColumn;
     if (endIndex < startIndex ||
@@ -1166,6 +1233,8 @@ class DiffModel {
           originalStartLine: lineNumbers.first,
           originalLineNumbers: lineNumbers,
           lines: lines,
+          // 1:1: `inlineDiffDeletedCodeMargin.ts` `isDeletion = _diff.modified.isEmpty`.
+          isDeletion: change.modified.isEmpty,
         ),
       );
     }

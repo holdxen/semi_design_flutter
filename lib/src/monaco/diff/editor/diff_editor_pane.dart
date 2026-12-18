@@ -18,19 +18,27 @@
 // mounts one `ViewZoneSpec` per `DiffEditorProjection.deletedCodeZones`
 // (`afterModelLine = change.modified.startLineNumber - 1`,
 // `heightInPx = heightInLines * lineHeight`, `showInHiddenAreas: true`,
-// `suppressMouseDown: false` → `hitPolicy.capture`). The zone's content renders
+// `suppressMouseDown: false` → `hitPolicy.nearestLine`). The zone's content renders
 // the original model's deleted lines with the `.line-delete` background and the
 // `diffDeleteDecoration` char ranges; its margin
 // (`.inline-deleted-margin-view-zone`) shows the original line numbers and one
 // `−` per line under `renderIndicators`.
 //
-// Remaining inline gap (`inlineDiffDeletedCodeMargin.ts` / `copySelection.ts`):
-// the margin's hover lightbulb + context menu ("Copy deleted line(s)") and the
-// copy handler over the zone node's selection. The copy payload itself already
-// exists on `InlineDeletedCodeZone` (`copyDeletedLine` / `copyDeletedContent` /
-// `copySelectedText`); the pane does not wire it to the pointer yet, because the
-// port's zone content is a widget rather than a DOM node with a model-position
-// selection remap. `experimental.useTrueInlineView` also stays on the
+// `inlineDiffDeletedCodeMargin.ts` margin actions are wired: hovering the
+// deleted-code margin lane shows the upstream lightbulb
+// (`Codicon.lightBulb`, snapped to the hovered rendered line), and tapping it
+// opens the same three actions — `Copy deleted line(s)` / `Copy changed
+// line(s)` (with the `({0})` single-line variant when the change deleted more
+// than one line) and `Revert this change` when the modified editor is writable
+// (`InlineDiffDeletedCodeZone.copyDeletedContent` / `copyDeletedLine`, revert
+// through the widget's `_revertHunk`). Copies are written through the
+// `onCopyText` seam (platform clipboard by default). The remaining gap is
+// `copySelection.ts`'s DOM-selection handler: the port has no DOM selection over
+// the zone content (the zone is a widget), so a user drag-selection inside the
+// deleted lines cannot trigger the remap yet; the model-level remap exists as
+// `InlineDeletedCodeZone.getModelPositionAt` /
+// `copySelectionBetweenZoneLines` (and `copySelectedText` for the unified
+// display rows). `experimental.useTrueInlineView` also stays on the
 // display-document renderer (`DiffPane`): upstream injects the deleted text into
 // the modified editor's view model (`InjectedText`), which the port's inner
 // editor does not support yet. Both layouts share the same `DiffModel` and
@@ -61,9 +69,15 @@ import 'package:flutter/gestures.dart'
         PointerScrollEvent,
         PointerSignalEvent;
 import 'package:flutter/services.dart'
-    show HardwareKeyboard, LogicalKeyboardKey, SystemMouseCursors;
+    show
+        Clipboard,
+        ClipboardData,
+        HardwareKeyboard,
+        LogicalKeyboardKey,
+        SystemMouseCursors;
 import 'package:flutter/widgets.dart';
 
+import '../../codicon/codicon.dart';
 import '../../controller/monaco_editor_controller.dart';
 import '../../editor_view/editor_line_metrics.dart';
 import '../../editor_view/editor_scroll_state.dart';
@@ -104,6 +118,20 @@ const double diffGutterMenuWidth = 35;
 /// column).
 const double diffGlyphMarginWidth = 16;
 
+/// `inlineDiffDeletedCodeMargin.ts`'s context menu, as rendered by the pane:
+/// the menu's width, per-action row height and vertical padding.
+///
+/// Upstream gets these from `IContextMenuService` (`ContextMenuControl`'s
+/// default width and `.monaco-menu .action-item`'s 22 px row); the port's
+/// in-pane overlay uses the same metrics so the labels read like VS Code's
+/// margin menu.
+const double _deletedCodeMenuWidth = 220;
+const double _deletedCodeActionHeight = 22;
+const double _deletedCodeMenuPadding = 4;
+
+/// `inlineDiffDeletedCodeMargin.ts`'s lightbulb glyph column width.
+const double _deletedCodeLightbulbWidth = 18;
+
 /// 1:1: the per-hunk toolbar height from `gutterFeature.ts`
 /// (`height: '20px', width: '34px'`).
 const double diffGutterToolbarHeight = 20;
@@ -143,6 +171,7 @@ class DiffEditorPane extends StatefulWidget {
     this.mappings = const <DetailedLineRangeMapping>[],
     this.onRevertHunk,
     this.onRevertSelection,
+    this.onCopyText,
     this.onFocusChanged,
     this.resolveActiveMovedMove,
     this.onToggleCompareMove,
@@ -236,6 +265,15 @@ class DiffEditorPane extends StatefulWidget {
   /// Selection `RevertButton` click →
   /// `DiffEditorWidget.revertRangeMappings(rangeMappings)`.
   final void Function(List<RangeMapping> rangeMappings)? onRevertSelection;
+
+  /// `inlineDiffDeletedCodeMargin.ts`'s `_clipboardService.writeText` seam for
+  /// the deleted-code margin's copy actions
+  /// (`diff.clipboard.copyDeletedContent` / `copyDeletedLineContent`).
+  ///
+  /// When `null` the pane writes to the platform clipboard itself
+  /// (`Clipboard.setData`); hosts and tests inject this callback to observe the
+  /// copied text (the port has no `IClipboardService` on the widget).
+  final void Function(String text)? onCopyText;
 
   /// Whether the pane (including the inner editor) currently has focus.
   ///
@@ -468,8 +506,12 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
           // 1:1: the upstream zone spec sets `showInHiddenAreas: true` — a zone
           // anchored inside a collapsed unchanged region shows at the fold head.
           showInHiddenAreas: true,
-          // 1:1: `suppressMouseDown: false` — the zone keeps the mouse hit.
-          hitPolicy: ViewZoneHitPolicy.capture,
+          // 1:1: upstream pushes this zone with `suppressMouseDown: false`, so
+          // the editor's mouse handler still sees the click and
+          // `_helpPositionJumpOverViewZone` (`mouseHandler.ts`) jumps the caret
+          // to the position before/after the zone — the port's `nearestLine`
+          // policy (`capture` mirrors `suppressMouseDown: true`).
+          hitPolicy: ViewZoneHitPolicy.nearestLine,
           kind: ViewZoneKind.custom,
           builder: (BuildContext context) => _DiffDeletedCodeZoneLines(
             key: ValueKey<String>('diff-deleted-code-content-${zone.zoneId}'),
@@ -507,13 +549,7 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
     if (zones.isEmpty || !widget.showLineNumbers) {
       return const SizedBox.shrink();
     }
-    final Map<String, DiffDeletedCodeZone> byZoneId =
-        <String, DiffDeletedCodeZone>{
-          for (final DiffDeletedCodeZone zone in zones) zone.zoneId: zone,
-        };
-    final double left =
-        (widget.showRevertGutterMenu ? diffGutterMenuWidth : 0) +
-        (widget.glyphMargin ? diffGlyphMarginWidth : 0);
+    final double left = _deletedCodeMarginLeft;
     return Positioned.fill(
       child: IgnorePointer(
         child: ListenableBuilder(
@@ -534,33 +570,420 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
                 final double scrollTop = widget.scroll.scrollTop;
                 return Stack(
                   children: <Widget>[
-                    for (final ResolvedViewZone zone in layout.resolvedZones)
-                      if (zone.isVisible &&
-                          byZoneId.containsKey(zone.spec.id) &&
-                          zone.top - scrollTop > -zone.height &&
-                          zone.top - scrollTop < constraints.maxHeight)
-                        Positioned(
-                          left: left,
-                          top: zone.top - scrollTop,
-                          width: widget.gutterWidth,
-                          height: zone.height,
-                          child: _DiffDeletedCodeZoneMargin(
-                            key: ValueKey<String>(
-                              'diff-deleted-code-margin-${zone.spec.id}',
-                            ),
-                            zone: byZoneId[zone.spec.id]!,
-                            metrics: widget.metrics,
-                            textStyle: widget.textStyle,
-                            theme: widget.theme,
-                            renderIndicators: widget.renderIndicators,
+                    for (final ({
+                          DiffDeletedCodeZone zone,
+                          double top,
+                          double height,
+                        })
+                        visible
+                        in _visibleDeletedCodeZones(
+                          layout,
+                          scrollTop,
+                          constraints.maxHeight,
+                        ))
+                      Positioned(
+                        left: left,
+                        top: visible.top,
+                        width: widget.gutterWidth,
+                        height: visible.height,
+                        child: _DiffDeletedCodeZoneMargin(
+                          key: ValueKey<String>(
+                            'diff-deleted-code-margin-'
+                            '${visible.zone.zoneId}',
                           ),
+                          zone: visible.zone,
+                          metrics: widget.metrics,
+                          textStyle: widget.textStyle,
+                          theme: widget.theme,
+                          renderIndicators: widget.renderIndicators,
                         ),
+                      ),
                   ],
                 );
               },
             );
           },
         ),
+      ),
+    );
+  }
+
+  /// The split gutter + glyph margin columns the deleted-code margin lane starts
+  /// after (the pane reserves `[gutter][glyph][line numbers][text]`).
+  double get _deletedCodeMarginLeft =>
+      (widget.showRevertGutterMenu ? diffGutterMenuWidth : 0) +
+      (widget.glyphMargin ? diffGlyphMarginWidth : 0);
+
+  /// The inline deleted-code zones that are visible at the current scroll
+  /// offset, with the geometry of their `marginDomNode`.
+  ///
+  /// 1:1: `diffEditorViewZones.ts` attaches the margin to the view zone, so its
+  /// top is the zone's resolved top (`ViewLayout`) minus `scrollTop`; the lane
+  /// spans the gutter width and the zone's full height. A zone that is only
+  /// partially on screen stays in the list (its top may be negative), exactly
+  /// like a DOM node clipped by the editor's viewport.
+  List<({DiffDeletedCodeZone zone, double top, double height})>
+  _visibleDeletedCodeZones(
+    ViewLayout layout,
+    double scrollTop,
+    double viewportHeight,
+  ) {
+    final List<DiffDeletedCodeZone> zones = widget.projection.deletedCodeZones;
+    if (zones.isEmpty) {
+      return const <({DiffDeletedCodeZone zone, double top, double height})>[];
+    }
+    final Map<String, DiffDeletedCodeZone> byZoneId =
+        <String, DiffDeletedCodeZone>{
+          for (final DiffDeletedCodeZone zone in zones) zone.zoneId: zone,
+        };
+    final List<({DiffDeletedCodeZone zone, double top, double height})>
+    visible = <({DiffDeletedCodeZone zone, double top, double height})>[];
+    for (final ResolvedViewZone resolved in layout.resolvedZones) {
+      final DiffDeletedCodeZone? zone = byZoneId[resolved.spec.id];
+      if (zone == null || !resolved.isVisible) continue;
+      final double top = resolved.top - scrollTop;
+      if (top <= -resolved.height || top >= viewportHeight) continue;
+      visible.add((zone: zone, top: top, height: resolved.height));
+    }
+    return visible;
+  }
+
+  /// `inlineDiffDeletedCodeMargin.ts`'s hover affordance: the lightbulb
+  /// (`ThemeIcon.asClassName(Codicon.lightBulb) + ' lightbulb-glyph'`,
+  /// `right: 0`, one `lineHeight` tall) that appears while the pointer is over
+  /// the zone's margin and opens the action menu on `mousedown`.
+  ///
+  /// The lane is a **translucent** `MouseRegion` (`opaque: false`): upstream
+  /// pushes this zone with `suppressMouseDown: false`, so a click still reaches
+  /// the editor underneath and `_helpPositionJumpOverViewZone` moves the caret
+  /// over the zone. Only the lightbulb glyph itself (once visible) captures the
+  /// tap.
+  Widget _buildDeletedCodeZoneActionTargets() {
+    // The margin only exists while the pane paints its gutter; without it the
+    // lightbulb would float over the text.
+    if (!widget.showLineNumbers || widget.projection.deletedCodeZones.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    final double left = _deletedCodeMarginLeft;
+    return Positioned.fill(
+      child: ListenableBuilder(
+        listenable: Listenable.merge(<Listenable>[
+          _zoneController,
+          widget.scroll,
+        ]),
+        builder: (BuildContext context, Widget? child) {
+          return LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final ViewLayout layout = ViewLayout.compute(
+                metrics: widget.metrics,
+                viewModel: _viewModel,
+                scrollTop: widget.scroll.scrollTop,
+                viewportHeight: constraints.maxHeight,
+                viewZoneController: _zoneController,
+              );
+              final double scrollTop = widget.scroll.scrollTop;
+              return Stack(
+                children: <Widget>[
+                  for (final ({
+                        DiffDeletedCodeZone zone,
+                        double top,
+                        double height,
+                      })
+                      visible
+                      in _visibleDeletedCodeZones(
+                        layout,
+                        scrollTop,
+                        constraints.maxHeight,
+                      ))
+                    Positioned(
+                      left: left,
+                      top: visible.top,
+                      width: widget.gutterWidth,
+                      height: visible.height,
+                      child: MouseRegion(
+                        // Translucent: hovering is observed here while the
+                        // pointer still reaches the editor beneath.
+                        opaque: false,
+                        onHover: (PointerHoverEvent event) =>
+                            _hoverDeletedCodeZone(
+                              visible.zone,
+                              event.localPosition.dy,
+                            ),
+                        onExit: (PointerExitEvent event) =>
+                            _exitDeletedCodeZone(visible.zone),
+                        child: _DiffDeletedCodeLightbulb(
+                          zoneId: visible.zone.zoneId,
+                          lineIndex: _lightbulbLineFor(visible.zone),
+                          lineHeight: visible.zone.lineHeight,
+                          color: widget.colors.foreground,
+                          onPressed: () {
+                            final int? line = _lightbulbLineFor(visible.zone);
+                            if (line == null) return;
+                            _openDeletedCodeActions(visible.zone, line);
+                          },
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            },
+          );
+        },
+      ),
+    );
+  }
+
+  /// The 0-based rendered line the lightbulb snaps to for [zone], or `null`
+  /// when the lightbulb is hidden (upstream's `visibility = false`).
+  int? _lightbulbLineFor(DiffDeletedCodeZone zone) {
+    if (_hoveredDeletedCodeZoneId == zone.zoneId) {
+      return _hoveredDeletedCodeLine;
+    }
+    // Keep the glyph visible while its action menu is open, like a DOM context
+    // menu anchored to the (still highlighted) lightbulb.
+    if (_deletedCodeActionsZoneId == zone.zoneId) {
+      return _deletedCodeActionsLine;
+    }
+    return null;
+  }
+
+  /// `_updateLightBulbPosition`'s line snapping:
+  /// `lineNumberOffset = Math.floor((y - top) / lineHeight)`.
+  void _hoverDeletedCodeZone(DiffDeletedCodeZone zone, double offsetY) {
+    final double lineHeight = widget.metrics.lineHeight;
+    if (lineHeight <= 0 || zone.heightInLines <= 0) return;
+    final int line = (offsetY / lineHeight).floor().clamp(
+      0,
+      zone.heightInLines - 1,
+    );
+    if (_hoveredDeletedCodeZoneId == zone.zoneId &&
+        _hoveredDeletedCodeLine == line) {
+      return;
+    }
+    setState(() {
+      _hoveredDeletedCodeZoneId = zone.zoneId;
+      _hoveredDeletedCodeLine = line;
+    });
+  }
+
+  void _exitDeletedCodeZone(DiffDeletedCodeZone zone) {
+    if (_hoveredDeletedCodeZoneId != zone.zoneId) return;
+    setState(() {
+      _hoveredDeletedCodeZoneId = null;
+      _hoveredDeletedCodeLine = null;
+    });
+  }
+
+  /// `mousedown` on the lightbulb → `showContextMenu` at the glyph.
+  void _openDeletedCodeActions(DiffDeletedCodeZone zone, int lineIndex) {
+    setState(() {
+      _deletedCodeActionsZoneId = zone.zoneId;
+      _deletedCodeActionsLine = lineIndex;
+    });
+  }
+
+  void _closeDeletedCodeActions() {
+    if (_deletedCodeActionsZoneId == null) return;
+    setState(() {
+      _deletedCodeActionsZoneId = null;
+      _deletedCodeActionsLine = null;
+    });
+  }
+
+  /// `inlineDiffDeletedCodeMargin.ts`'s `getActions()`.
+  ///
+  /// ```ts
+  /// const isDeletion = _diff.modified.isEmpty;
+  /// // default action
+  /// actions.push(new Action('diff.clipboard.copyDeletedContent',
+  ///   isDeletion
+  ///     ? (_diff.original.length > 1
+  ///         ? localize('...copyDeletedLinesContent.label', "Copy deleted lines")
+  ///         : localize('...copyDeletedLinesContent.single.label', "Copy deleted line"))
+  ///     : (_diff.original.length > 1
+  ///         ? localize('...copyChangedLinesContent.label', "Copy changed lines")
+  ///         : localize('...copyChangedLinesContent.single.label', "Copy changed line")),
+  ///   undefined, true,
+  ///   async () => {
+  ///     const originalText =
+  ///       this._originalTextModel.getValueInRange(_diff.original.toExclusiveRange());
+  ///     await this._clipboardService.writeText(originalText);
+  ///   }));
+  ///
+  /// if (_diff.original.length > 1) { ... "Copy deleted line ({0})" ... }
+  /// const readOnly = _modifiedEditor.getOption(EditorOption.readOnly);
+  /// if (!readOnly) { ... "Revert this change" ... }
+  /// ```
+  List<({String key, String label, VoidCallback onPressed})>
+  _deletedCodeActions(DiffDeletedCodeZone zone, int lineIndex) {
+    final InlineDeletedCodeZone inner = zone.zone;
+    final bool isDeletion = zone.isDeletion;
+    final bool multiple = inner.lines.length > 1;
+    final String copyContentLabel = isDeletion
+        ? (multiple ? 'Copy deleted lines' : 'Copy deleted line')
+        : (multiple ? 'Copy changed lines' : 'Copy changed line');
+    final List<({String key, String label, VoidCallback onPressed})> actions =
+        <({String key, String label, VoidCallback onPressed})>[
+          (
+            key: 'copy-content',
+            label: copyContentLabel,
+            onPressed: () {
+              _writeClipboard(inner.copyDeletedContent());
+              _closeDeletedCodeActions();
+            },
+          ),
+        ];
+    if (multiple) {
+      final int originalLineNumber = inner.originalLineNumbers[lineIndex];
+      actions.add((
+        key: 'copy-line',
+        label: isDeletion
+            ? 'Copy deleted line ($originalLineNumber)'
+            : 'Copy changed line ($originalLineNumber)',
+        onPressed: () {
+          _writeClipboard(inner.copyDeletedLine(originalLineNumber));
+          _closeDeletedCodeActions();
+        },
+      ));
+    }
+    // `const readOnly = _modifiedEditor.getOption(EditorOption.readOnly);
+    //  if (!readOnly)` — the pane only receives `onRevertHunk` for a writable
+    // modified editor, and the owning change must be resolvable from
+    // `widget.mappings` (`model.changes`).
+    final DetailedLineRangeMapping? mapping = _mappingForZone(zone);
+    final void Function(DetailedLineRangeMapping)? onRevertHunk =
+        widget.onRevertHunk;
+    if (onRevertHunk != null && mapping != null) {
+      actions.add((
+        key: 'revert',
+        label: 'Revert this change',
+        onPressed: () {
+          _closeDeletedCodeActions();
+          onRevertHunk(mapping);
+        },
+      ));
+    }
+    return actions;
+  }
+
+  /// The change that owns [zone] (`InlineDeletedCodeZone.changeIndex`), or
+  /// `null` when this pane was not given the mappings.
+  DetailedLineRangeMapping? _mappingForZone(DiffDeletedCodeZone zone) {
+    final int index = zone.zone.changeIndex;
+    if (index < 0 || index >= widget.mappings.length) return null;
+    return widget.mappings[index];
+  }
+
+  /// `_clipboardService.writeText`: the injected seam when the host supplied one,
+  /// the platform clipboard otherwise.
+  void _writeClipboard(String text) {
+    final void Function(String text)? onCopyText = widget.onCopyText;
+    if (onCopyText != null) {
+      onCopyText(text);
+      return;
+    }
+    Clipboard.setData(ClipboardData(text: text));
+  }
+
+  /// The margin action list rendered as an in-pane overlay.
+  ///
+  /// Upstream shows it through `IContextMenuService` anchored under the
+  /// lightbulb; the pane owns no context-menu service, so the same `Action`s
+  /// (same labels, same handlers in [_deletedCodeActions]) are rendered as a
+  /// top-most, click-dismissable menu. This is a presentation deviation only:
+  /// labels and clipboard/revert side effects match upstream.
+  Widget _buildDeletedCodeZoneActionsMenu() {
+    final String? zoneId = _deletedCodeActionsZoneId;
+    final int? anchorLine = _deletedCodeActionsLine;
+    if (zoneId == null || anchorLine == null) return const SizedBox.shrink();
+    DiffDeletedCodeZone? menuZone;
+    for (final DiffDeletedCodeZone zone in widget.projection.deletedCodeZones) {
+      if (zone.zoneId == zoneId) {
+        menuZone = zone;
+        break;
+      }
+    }
+    if (menuZone == null) return const SizedBox.shrink();
+    final int lineIndex = anchorLine.clamp(0, menuZone.heightInLines - 1);
+    final List<({String key, String label, VoidCallback onPressed})> actions =
+        _deletedCodeActions(menuZone, lineIndex);
+    final double menuHeight =
+        actions.length * _deletedCodeActionHeight + 2 * _deletedCodeMenuPadding;
+    return Positioned.fill(
+      child: ListenableBuilder(
+        listenable: Listenable.merge(<Listenable>[
+          _zoneController,
+          widget.scroll,
+        ]),
+        builder: (BuildContext context, Widget? child) {
+          return LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) {
+              final ViewLayout layout = ViewLayout.compute(
+                metrics: widget.metrics,
+                viewModel: _viewModel,
+                scrollTop: widget.scroll.scrollTop,
+                viewportHeight: constraints.maxHeight,
+                viewZoneController: _zoneController,
+              );
+              final double scrollTop = widget.scroll.scrollTop;
+              double zoneTop = 0;
+              bool found = false;
+              for (final ({DiffDeletedCodeZone zone, double top, double height})
+                  visible
+                  in _visibleDeletedCodeZones(
+                    layout,
+                    scrollTop,
+                    constraints.maxHeight,
+                  )) {
+                if (visible.zone.zoneId == zoneId) {
+                  zoneTop = visible.top;
+                  found = true;
+                  break;
+                }
+              }
+              // The menu stays anchored while it is open even if the zone
+              // scrolls out of the viewport (clamped to the pane).
+              final double anchor = found
+                  ? zoneTop + (lineIndex + 1) * widget.metrics.lineHeight
+                  : 0;
+              final double top = anchor.clamp(
+                0,
+                math.max(0, constraints.maxHeight - menuHeight),
+              );
+              final double left = (_deletedCodeMarginLeft + widget.gutterWidth)
+                  .clamp(
+                    0,
+                    math.max(0, constraints.maxWidth - _deletedCodeMenuWidth),
+                  );
+              return Stack(
+                children: <Widget>[
+                  // Click outside the menu dismisses it (`onHide`).
+                  Positioned.fill(
+                    child: Listener(
+                      behavior: HitTestBehavior.opaque,
+                      onPointerDown: (PointerDownEvent event) =>
+                          _closeDeletedCodeActions(),
+                    ),
+                  ),
+                  Positioned(
+                    left: left,
+                    top: top,
+                    child: _DiffDeletedCodeActionsMenu(
+                      key: ValueKey<String>(
+                        'diff-deleted-code-actions-$zoneId',
+                      ),
+                      actions: actions,
+                      textStyle: widget.textStyle,
+                      foreground: widget.colors.foreground,
+                      background: widget.colors.background,
+                      border: widget.theme.border,
+                    ),
+                  ),
+                ],
+              );
+            },
+          );
+        },
       ),
     );
   }
@@ -805,6 +1228,30 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
 
   /// Model line under the pointer in the split gutter (0-based hover state).
   int? _hoveredModifiedLine;
+
+  /// `inlineDiffDeletedCodeMargin.ts`'s hover state for the inline deleted-code
+  /// margin: `_visibility` plus the lightbulb's snapped rendered line.
+  ///
+  /// Upstream flips the lightbulb's `visibility` from the modified editor's
+  /// `onMouseMove` when the mouse target is that zone's view zone
+  /// (`MouseTargetType.CONTENT_VIEW_ZONE` / `GUTTER_VIEW_ZONE`,
+  /// `e.target.detail.viewZoneId === this._getViewZoneId()`), and snaps the
+  /// glyph's `top` with `_updateLightBulbPosition`:
+  ///
+  /// ```ts
+  /// const offset = y - top;
+  /// const lineNumberOffset = Math.floor(offset / lineHeight);
+  /// this._diffActions.style.top = `${lineNumberOffset * lineHeight}px`;
+  /// ```
+  ///
+  /// The port tracks the pointer over the zone's **margin lane**
+  /// (`.inline-deleted-margin-view-zone`), where the lightbulb lives.
+  String? _hoveredDeletedCodeZoneId;
+  int? _hoveredDeletedCodeLine;
+
+  /// The open margin action menu (`showContextMenu`) and its anchor line.
+  String? _deletedCodeActionsZoneId;
+  int? _deletedCodeActionsLine;
 
   /// 1:1: `revertButtonsFeature.ts` `_selectedDiffs` for the current selections.
   List<DiffSelectedHunk> _selectedDiffs() {
@@ -1278,6 +1725,12 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
             // paints it as an overlay above the pane's own gutter, positioned
             // through the zone's resolved `ViewLayout` top.
             _buildDeletedCodeZoneMargins(),
+            // `inlineDiffDeletedCodeMargin.ts`: the margin's lightbulb
+            // (`this._diffActions`; the margin node itself gets `zIndex: 10`
+            // "to make sure the diff margin shows above overlay") and its
+            // hover tracking. Above the bands and the moved-block overlays so
+            // the glyph is always hit-testable, below the scrollbars.
+            _buildDeletedCodeZoneActionTargets(),
             // `MovedBlockOverlayWidget`'s `Compare` action
             // (`movedBlocksLinesFeature.ts:360-378`): above the bands and the
             // outlines so it is always hit-testable, below the scrollbars.
@@ -1306,6 +1759,9 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
                   ),
                 ),
               ),
+            // `showContextMenu`'s action list, topmost so it paints over the
+            // scrollbars and the lightbulb lane.
+            _buildDeletedCodeZoneActionsMenu(),
           ],
         ),
       ),
@@ -1508,6 +1964,181 @@ class _DiffDeletedCodeZoneMargin extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// The `lightbulb-glyph` of `inlineDiffDeletedCodeMargin.ts`
+/// (`inline-deleted-margin-view-zone`).
+///
+/// 1:1: the margin's action node is
+///
+/// ```ts
+/// this._diffActions.className =
+///   ThemeIcon.asClassName(Codicon.lightBulb) + ' lightbulb-glyph';
+/// this._diffActions.style.position = 'absolute';
+/// this._diffActions.style.right = '0px';
+/// this._diffActions.style.visibility = 'hidden';
+/// this._diffActions.style.height = `${lineHeight}px`;
+/// this._diffActions.style.lineHeight = `${lineHeight}px`;
+/// ```
+///
+/// and `_updateLightBulbPosition` snaps its `top` to the rendered line the
+/// pointer is over; the `mousedown` handler opens the action menu. The port
+/// renders the glyph in the zone's margin lane only while [lineIndex] is
+/// non-null (`visibility === true`); the glyph's rect — keyed
+/// `diff-deleted-code-lightbulb-<zoneId>` — is the only part of the lane that
+/// captures a tap (the lane itself is translucent so the editor still sees
+/// clicks, `suppressMouseDown: false`).
+class _DiffDeletedCodeLightbulb extends StatelessWidget {
+  const _DiffDeletedCodeLightbulb({
+    required this.zoneId,
+    required this.lineIndex,
+    required this.lineHeight,
+    required this.color,
+    required this.onPressed,
+  });
+
+  final String zoneId;
+
+  /// `_updateLightBulbPosition`'s 0-based rendered line, or `null` while
+  /// hidden.
+  final int? lineIndex;
+  final double lineHeight;
+  final Color color;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final int? line = lineIndex;
+    if (line == null) return const SizedBox.shrink();
+    return Stack(
+      children: <Widget>[
+        Positioned(
+          // 1:1: `right: 0` and `top: lineNumberOffset * lineHeight`.
+          right: 0,
+          top: line * lineHeight,
+          width: _deletedCodeLightbulbWidth,
+          height: lineHeight,
+          child: Semantics(
+            button: true,
+            label: 'Diff actions',
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: GestureDetector(
+                key: ValueKey<String>('diff-deleted-code-lightbulb-$zoneId'),
+                behavior: HitTestBehavior.opaque,
+                onTap: onPressed,
+                child: Center(
+                  child: CodiconIcon.byName(
+                    // `ThemeIcon.asClassName(Codicon.lightBulb)`.
+                    'light-bulb',
+                    size: math.min(16, lineHeight),
+                    color: color,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// `inlineDiffDeletedCodeMargin.ts`'s `showContextMenu` action list, rendered
+/// as an in-pane overlay.
+///
+/// The pane has no `IContextMenuService`, so the menu is a plain widget overlay
+/// instead of a native context menu. Its labels and handlers are the same
+/// `Action`s the upstream margin pushes (`diff.clipboard.copyDeletedContent`,
+/// `diff.clipboard.copyDeletedLineContent`, `diff.inline.revertChange`), and
+/// tapping an item closes the menu (`autoSelectItem: true` + the menu's
+/// `onHide`).
+class _DiffDeletedCodeActionsMenu extends StatelessWidget {
+  const _DiffDeletedCodeActionsMenu({
+    super.key,
+    required this.actions,
+    required this.textStyle,
+    required this.foreground,
+    required this.background,
+    required this.border,
+  });
+
+  final List<({String key, String label, VoidCallback onPressed})> actions;
+  final TextStyle textStyle;
+  final Color foreground;
+  final Color background;
+  final Color border;
+
+  @override
+  Widget build(BuildContext context) {
+    final TextStyle labelStyle = textStyle.copyWith(
+      fontSize: 12,
+      color: foreground,
+    );
+    return Listener(
+      // Opaque: taps inside the menu never reach the dismissal layer below it.
+      behavior: HitTestBehavior.opaque,
+      onPointerDown: (PointerDownEvent event) {},
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: background,
+          border: Border.all(color: border),
+          boxShadow: const <BoxShadow>[
+            BoxShadow(
+              color: Color(0x33000000),
+              blurRadius: 8,
+              offset: Offset(2, 2),
+            ),
+          ],
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            vertical: _deletedCodeMenuPadding,
+          ),
+          child: SizedBox(
+            width: _deletedCodeMenuWidth,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                for (final ({String key, String label, VoidCallback onPressed})
+                    action
+                    in actions)
+                  Semantics(
+                    button: true,
+                    label: action.label,
+                    excludeSemantics: true,
+                    onTap: action.onPressed,
+                    child: GestureDetector(
+                      key: ValueKey<String>(
+                        'diff-deleted-code-action-${action.key}',
+                      ),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: action.onPressed,
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: Container(
+                          height: _deletedCodeActionHeight,
+                          alignment: Alignment.centerLeft,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: Text(
+                            action.label,
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.ellipsis,
+                            style: labelStyle,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

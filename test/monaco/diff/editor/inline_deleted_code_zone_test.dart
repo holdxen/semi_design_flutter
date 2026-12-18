@@ -21,6 +21,8 @@
 // display document, and `UnifiedDiffRender.inlineDeletedCodeZones` keeps the
 // zone structure: anchor, height in lines, margin numbers and copy payload.
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/services.dart' show MethodCall, SystemChannels;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
@@ -358,8 +360,10 @@ void main() {
       expect(spec.heightInPx, pane.metrics.lineHeight);
       // `showInHiddenAreas: true` in the upstream zone spec.
       expect(spec.showInHiddenAreas, isTrue);
-      // `suppressMouseDown: false` — the zone keeps the mouse hit.
-      expect(spec.hitPolicy, ViewZoneHitPolicy.capture);
+      // `suppressMouseDown: false`: the click reaches the editor's mouse handler
+      // (`_helpPositionJumpOverViewZone` jumps the caret over the zone), i.e. the
+      // nearest-line policy (`capture` mirrors `suppressMouseDown: true`).
+      expect(spec.hitPolicy, ViewZoneHitPolicy.nearestLine);
       expect(spec.kind, ViewZoneKind.custom);
       expect(spec.builder, isNotNull);
       expect(pane.projection.deletedCodeZones.single.heightInLines, 1);
@@ -682,6 +686,437 @@ void main() {
         isNull,
         reason: 'a pure insertion has no zone',
       );
+    });
+  });
+
+  group('inlineDiffDeletedCodeMargin copySelection model positions', () {
+    test('getModelPositionAt is renderLinesResult.getModelPositionAt', () {
+      final InlineDeletedCodeZone zone = _model(
+        'a\none\ntwo\nz',
+        'a\nX\nz',
+      ).renderUnified(theme: _theme).inlineDeletedCodeZones.single;
+      // `renderLines` renders the deleted original lines into the zone:
+      // rendered line 0 -> original line `originalStartLine` (= 2), line 1 -> 3.
+      expect(zone.getModelPositionAt(lineIndex: 0, column: 2), (
+        lineNumber: 2,
+        column: 2,
+      ));
+      expect(zone.getModelPositionAt(lineIndex: 1, column: 3), (
+        lineNumber: 3,
+        column: 3,
+      ));
+      // `getValueInRange` clamps a position to `[1, lineLength + 1]`.
+      expect(zone.getModelPositionAt(lineIndex: 1, column: 0), (
+        lineNumber: 3,
+        column: 1,
+      ));
+      expect(zone.getModelPositionAt(lineIndex: 1, column: 99), (
+        lineNumber: 3,
+        column: 4,
+      ));
+      expect(
+        () => zone.getModelPositionAt(lineIndex: 2, column: 1),
+        throwsRangeError,
+        reason: 'the zone only renders lines 0..1',
+      );
+    });
+
+    test('copySelectionBetweenZoneLines copies the remapped range', () {
+      final InlineDeletedCodeZone zone = _model(
+        'a\none\ntwo\nz',
+        'a\nX\nz',
+      ).renderUnified(theme: _theme).inlineDeletedCodeZones.single;
+      // Same expectation as the display-row `copySelectedText`: `one` columns
+      // 2..4 (end-exclusive) -> `ne`.
+      expect(
+        zone.copySelectionBetweenZoneLines(
+          startLineIndex: 0,
+          startColumn: 2,
+          endLineIndex: 0,
+          endColumn: 4,
+        ),
+        'ne',
+      );
+      // Spanning both zone lines: `ne\nt`.
+      expect(
+        zone.copySelectionBetweenZoneLines(
+          startLineIndex: 0,
+          startColumn: 2,
+          endLineIndex: 1,
+          endColumn: 2,
+        ),
+        'ne\nt',
+      );
+      // `adjustedEnd.isBefore(adjustedStart)` swaps the endpoints.
+      expect(
+        zone.copySelectionBetweenZoneLines(
+          startLineIndex: 1,
+          startColumn: 2,
+          endLineIndex: 0,
+          endColumn: 2,
+        ),
+        'ne\nt',
+      );
+      expect(
+        () => zone.copySelectionBetweenZoneLines(
+          startLineIndex: 0,
+          startColumn: 1,
+          endLineIndex: 2,
+          endColumn: 1,
+        ),
+        throwsRangeError,
+      );
+    });
+
+    test('isDeletion follows _diff.modified.isEmpty', () {
+      final InlineDeletedCodeZone deletion = _model(
+        'a\nb\nc',
+        'a\nc',
+      ).renderUnified(theme: _theme).inlineDeletedCodeZones.single;
+      expect(deletion.isDeletion, isTrue);
+      expect(deletion.originalLineNumbers, <int>[2]);
+
+      final InlineDeletedCodeZone replacement = _model(
+        'a\nb\nc',
+        'a\nB\nc',
+      ).renderUnified(theme: _theme).inlineDeletedCodeZones.single;
+      expect(replacement.isDeletion, isFalse);
+
+      final InlineDeletedCodeZone multi = _model(
+        'a\none\ntwo\nz',
+        'a\nz',
+      ).renderUnified(theme: _theme).inlineDeletedCodeZones.single;
+      expect(multi.isDeletion, isTrue);
+      expect(multi.lines, <String>['one', 'two']);
+    });
+  });
+
+  group('DiffEditorPane(inline deleted-code margin actions)', () {
+    Widget host(SemiDiffEditor editor) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: MediaQuery(
+        data: const MediaQueryData(),
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(width: 500, height: 300, child: editor),
+        ),
+      ),
+    );
+
+    Future<TestGesture> startHover(WidgetTester tester) async {
+      final TestGesture gesture = await tester.createGesture(
+        kind: PointerDeviceKind.mouse,
+      );
+      await gesture.addPointer(location: Offset.zero);
+      addTearDown(() => gesture.removePointer());
+      return gesture;
+    }
+
+    Future<void> hoverMargin(
+      WidgetTester tester,
+      TestGesture gesture, {
+      int line = 0,
+    }) async {
+      final Finder margin = find.byKey(
+        const ValueKey<String>('diff-deleted-code-margin-diff-deleted-code-0'),
+      );
+      expect(margin, findsOneWidget, reason: 'the margin lane is painted');
+      final Rect rect = tester.getRect(margin);
+      final double lineHeight = tester
+          .widget<DiffEditorPane>(find.byType(DiffEditorPane))
+          .metrics
+          .lineHeight;
+      // `_updateLightBulbPosition` reads `y - top` inside the margin; the
+      // lightbulb sits at `right: 0`, so hover over the glyph column.
+      await gesture.moveTo(
+        Offset(rect.right - 9, rect.top + line * lineHeight + lineHeight / 2),
+      );
+      await tester.pump();
+    }
+
+    Future<void> openActions(
+      WidgetTester tester,
+      TestGesture gesture, {
+      int line = 0,
+    }) async {
+      await hoverMargin(tester, gesture, line: line);
+      await tester.tap(
+        find.byKey(
+          const ValueKey<String>(
+            'diff-deleted-code-lightbulb-diff-deleted-code-0',
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(
+        find.byKey(
+          const ValueKey<String>(
+            'diff-deleted-code-actions-diff-deleted-code-0',
+          ),
+        ),
+        findsOneWidget,
+      );
+    }
+
+    const ValueKey<String> bulbKey = ValueKey<String>(
+      'diff-deleted-code-lightbulb-diff-deleted-code-0',
+    );
+    const ValueKey<String> menuKey = ValueKey<String>(
+      'diff-deleted-code-actions-diff-deleted-code-0',
+    );
+
+    testWidgets('hovering the margin shows the lightbulb, leaving hides it', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        host(
+          const SemiDiffEditor(
+            originalText: 'a\nb\nc',
+            modifiedText: 'a\nB\nc',
+            renderSideBySide: false,
+          ),
+        ),
+      );
+      await tester.pump();
+      // `this._diffActions.style.visibility = 'hidden'` until hover.
+      expect(find.byKey(bulbKey), findsNothing);
+      final TestGesture gesture = await startHover(tester);
+      await hoverMargin(tester, gesture);
+      expect(find.byKey(bulbKey), findsOneWidget);
+      // Moving off the view zone hides the lightbulb again.
+      await gesture.moveTo(tester.getCenter(find.byType(MonacoEditorView)));
+      await tester.pump();
+      expect(find.byKey(bulbKey), findsNothing);
+    });
+
+    testWidgets('the lightbulb snaps to the hovered zone line', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        host(
+          const SemiDiffEditor(
+            originalText: 'a\none\ntwo\nz',
+            modifiedText: 'a\nX\nz',
+            renderSideBySide: false,
+          ),
+        ),
+      );
+      await tester.pump();
+      final TestGesture gesture = await startHover(tester);
+      await hoverMargin(tester, gesture, line: 0);
+      final Rect first = tester.getRect(find.byKey(bulbKey));
+      await hoverMargin(tester, gesture, line: 1);
+      final Rect second = tester.getRect(find.byKey(bulbKey));
+      final double lineHeight = tester
+          .widget<DiffEditorPane>(find.byType(DiffEditorPane))
+          .metrics
+          .lineHeight;
+      // `this._diffActions.style.top = lineNumberOffset * lineHeight`.
+      expect(second.top - first.top, closeTo(lineHeight, 0.01));
+      expect(second.right, first.right);
+    });
+
+    testWidgets(
+      'a replacement offers Copy changed line(s) and the default read-only',
+      (WidgetTester tester) async {
+        final List<String> copied = <String>[];
+        await tester.pumpWidget(
+          host(
+            SemiDiffEditor(
+              originalText: 'a\none\ntwo\nz',
+              modifiedText: 'a\nX\nz',
+              renderSideBySide: false,
+              onCopyText: copied.add,
+            ),
+          ),
+        );
+        await tester.pump();
+        final TestGesture gesture = await startHover(tester);
+        await openActions(tester, gesture, line: 1);
+        // `_diff.original.length > 1` -> plural labels; the second action is
+        // numbered with the lightbulb's rendered line (`original.startLineNumber
+        // + currentLineNumberOffset` = 2 + 1 = 3).
+        expect(find.text('Copy changed lines'), findsOneWidget);
+        expect(find.text('Copy changed line (3)'), findsOneWidget);
+        // `const readOnly = _modifiedEditor.getOption(EditorOption.readOnly);
+        //  if (!readOnly)` — SemiDiffEditor defaults to `readOnly: true`.
+        expect(find.text('Revert this change'), findsNothing);
+
+        await tester.tap(
+          find.byKey(
+            const ValueKey<String>('diff-deleted-code-action-copy-content'),
+          ),
+        );
+        await tester.pump();
+        expect(copied, <String>['one\ntwo']);
+        expect(find.byKey(menuKey), findsNothing);
+      },
+    );
+
+    testWidgets('a deletion offers Copy deleted line (N) and copies it', (
+      WidgetTester tester,
+    ) async {
+      final List<String> copied = <String>[];
+      await tester.pumpWidget(
+        host(
+          SemiDiffEditor(
+            originalText: 'a\none\ntwo\nz',
+            modifiedText: 'a\nz',
+            renderSideBySide: false,
+            onCopyText: copied.add,
+          ),
+        ),
+      );
+      await tester.pump();
+      final TestGesture gesture = await startHover(tester);
+      await openActions(tester, gesture, line: 0);
+      // `isDeletion = _diff.modified.isEmpty` -> `Copy deleted ...`.
+      expect(find.text('Copy deleted lines'), findsOneWidget);
+      expect(find.text('Copy deleted line (2)'), findsOneWidget);
+
+      await tester.tap(
+        find.byKey(
+          const ValueKey<String>('diff-deleted-code-action-copy-line'),
+        ),
+      );
+      await tester.pump();
+      expect(copied, <String>['one']);
+      expect(find.byKey(menuKey), findsNothing);
+    });
+
+    testWidgets('a single changed line offers the singular label only', (
+      WidgetTester tester,
+    ) async {
+      final List<String> copied = <String>[];
+      await tester.pumpWidget(
+        host(
+          SemiDiffEditor(
+            originalText: 'a\nb\nc',
+            modifiedText: 'a\nB\nc',
+            renderSideBySide: false,
+            onCopyText: copied.add,
+          ),
+        ),
+      );
+      await tester.pump();
+      final TestGesture gesture = await startHover(tester);
+      await openActions(tester, gesture);
+      expect(find.text('Copy changed line'), findsOneWidget);
+      expect(find.text('Copy changed lines'), findsNothing);
+      expect(
+        find.byKey(
+          const ValueKey<String>('diff-deleted-code-action-copy-line'),
+        ),
+        findsNothing,
+        reason: '_diff.original.length == 1',
+      );
+      await tester.tap(
+        find.byKey(
+          const ValueKey<String>('diff-deleted-code-action-copy-content'),
+        ),
+      );
+      await tester.pump();
+      expect(copied, <String>['b']);
+    });
+
+    testWidgets(
+      'Revert this change appears for a writable modified editor and reverts',
+      (WidgetTester tester) async {
+        await tester.pumpWidget(
+          host(
+            const SemiDiffEditor(
+              originalText: 'a\nb\nc',
+              modifiedText: 'a\nB\nc',
+              renderSideBySide: false,
+              readOnly: false,
+            ),
+          ),
+        );
+        await tester.pump();
+        final TestGesture gesture = await startHover(tester);
+        await openActions(tester, gesture);
+        expect(find.text('Revert this change'), findsOneWidget);
+        await tester.tap(
+          find.byKey(const ValueKey<String>('diff-deleted-code-action-revert')),
+        );
+        await tester.pump();
+        await tester.pump();
+        // `this._editor.revert(this._diff)` restores the original line.
+        final MonacoEditorView view = tester.widget<MonacoEditorView>(
+          find.byType(MonacoEditorView),
+        );
+        expect(view.document.getLineContent(2), 'b');
+        // The change is gone, so the zone, its lightbulb and the menu are gone.
+        expect(find.byKey(bulbKey), findsNothing);
+        expect(find.byKey(menuKey), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets('without onCopyText the action writes the platform clipboard', (
+      WidgetTester tester,
+    ) async {
+      final List<MethodCall> platformCalls = <MethodCall>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (MethodCall call) async {
+          platformCalls.add(call);
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      await tester.pumpWidget(
+        host(
+          const SemiDiffEditor(
+            originalText: 'a\nb\nc',
+            modifiedText: 'a\nB\nc',
+            renderSideBySide: false,
+          ),
+        ),
+      );
+      await tester.pump();
+      final TestGesture gesture = await startHover(tester);
+      await openActions(tester, gesture);
+      await tester.tap(
+        find.byKey(
+          const ValueKey<String>('diff-deleted-code-action-copy-content'),
+        ),
+      );
+      await tester.pump();
+      final MethodCall clipboardCall = platformCalls.last;
+      expect(clipboardCall.method, 'Clipboard.setData');
+      expect((clipboardCall.arguments as Map<Object?, Object?>)['text'], 'b');
+    });
+
+    testWidgets('tapping outside closes the action menu without copying', (
+      WidgetTester tester,
+    ) async {
+      final List<String> copied = <String>[];
+      await tester.pumpWidget(
+        host(
+          SemiDiffEditor(
+            originalText: 'a\nb\nc',
+            modifiedText: 'a\nB\nc',
+            renderSideBySide: false,
+            onCopyText: copied.add,
+          ),
+        ),
+      );
+      await tester.pump();
+      final TestGesture gesture = await startHover(tester);
+      await openActions(tester, gesture);
+      await tester.tapAt(
+        tester.getBottomRight(find.byType(DiffEditorPane)) -
+            const Offset(120, 120),
+      );
+      await tester.pump();
+      expect(find.byKey(menuKey), findsNothing);
+      expect(copied, isEmpty);
     });
   });
 }

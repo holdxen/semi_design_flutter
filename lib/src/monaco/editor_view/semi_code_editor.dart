@@ -26,6 +26,8 @@ import 'package:flutter/material.dart'
         UnderlineInputBorder;
 import 'package:flutter/services.dart'
     show
+        Clipboard,
+        ClipboardData,
         HardwareKeyboard,
         KeyDownEvent,
         KeyRepeatEvent,
@@ -133,6 +135,8 @@ import 'font_family.dart';
 import 'lib_text_metrics.dart';
 import 'line_heights.dart';
 import 'monaco_editor_view.dart';
+import 'drop_into_editor.dart';
+import 'post_edit_widget.dart';
 import 'semi_code_view.dart' show SemiCodeTheme;
 import 'syntax_highlighter.dart';
 import 'text_model.dart';
@@ -514,6 +518,8 @@ class SemiCodeEditor extends StatefulWidget {
     this.collapsedRegions = const <FoldingRegion>[],
     this.foldingRegions = const <FoldingRegion>[],
     this.revealLine,
+    this.dropIntoEditor,
+    this.dropIntoEditorEnabled = true,
   }) : assert(
          controller == null || (text == null && options == null),
          'Pass either a controller or text/options to SemiCodeEditor, not both.',
@@ -849,6 +855,21 @@ class SemiCodeEditor extends StatefulWidget {
   /// through the controller selection instead.
   final int? revealLine;
 
+  /// Drop/paste edit provider controller (`contrib/dropOrPasteInto`).
+  ///
+  /// When omitted the widget owns a default one with the upstream default
+  /// providers (plain text, absolute path, workspace-relative path, HTML on
+  /// paste). The same instance is forwarded to the inner `MonacoEditorView` so
+  /// its drag target and this widget's paste-as chooser share the registry.
+  /// Pass your own controller to register providers, or to call
+  /// [DropIntoEditorController.pasteInto] / [DropIntoEditorController.pasteAs].
+  final DropIntoEditorController? dropIntoEditor;
+
+  /// Whether drag-and-drop into the editor runs the drop providers
+  /// (`editor.dropIntoEditor.enabled`). When false the inner view does not
+  /// accept drags at all (upstream disables the contribution).
+  final bool dropIntoEditorEnabled;
+
   @override
   State<SemiCodeEditor> createState() => _SemiCodeEditorState();
 }
@@ -881,6 +902,18 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
 
   FocusNode? _ownedFocus;
   FocusNode get _focus => widget.focusNode ?? (_ownedFocus ??= FocusNode());
+
+  DropIntoEditorController? _ownedDropController;
+
+  /// The drop/paste controller backing the inner view's drag target and this
+  /// widget's paste-as commands; defaults to a lazily created one.
+  DropIntoEditorController get _dropController =>
+      widget.dropIntoEditor ??
+      (_ownedDropController ??= DropIntoEditorController());
+
+  /// The open post-edit chooser, mirrored from the controller's selector.
+  DropPasteSelectorRequest? _dropPasteSelector;
+  void Function()? _dropSelectorListener;
 
   late EditorLineMetrics _metrics;
   late TextStyle _textStyle;
@@ -1629,6 +1662,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       case MonacoQuickAccessCommands.organizeImports:
       case MonacoViewCommands.replaceOne:
       case MonacoViewCommands.replaceAll:
+      // `editor.action.pasteAs` / `editor.action.pasteAsText` edit the
+      // document; upstream preconditions are `writable`.
+      case MonacoDropOrPasteCommands.pasteAs:
+      case MonacoDropOrPasteCommands.pasteAsText:
         return false;
       default:
         return true;
@@ -1637,7 +1674,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
 
   /// Runs a view-level command registered in [_registerViewCommands].
   bool _runViewCommand(String id, Object? argument) {
-    if (_runEditorUiAction(id)) return true;
+    if (_runEditorUiAction(id, argument)) return true;
     switch (id) {
       // `contrib/rename/browser/rename.ts` editor commands. Their upstream
       // preconditions are `renameInputVisible` (and
@@ -2606,6 +2643,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _attachDropSelectorListener();
     _commandHistory = widget.commandHistory ?? CommandsHistory();
     if (widget.controller == null) {
       _ownedController = MonacoEditorController(
@@ -2867,6 +2905,17 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _quickAccessKeyResolver = _buildQuickAccessKeyResolver();
     _syncInlineProgressManagers();
     _syncDecorationCollections();
+    if (!identical(oldWidget.dropIntoEditor, widget.dropIntoEditor)) {
+      // Move the selector listener to the new controller; a controller the
+      // widget owned is disposed, a host-supplied one never is.
+      _detachDropSelectorListener();
+      _ownedDropController?.dispose();
+      _ownedDropController = null;
+      _attachDropSelectorListener();
+      if (mounted) {
+        setState(() => _dropPasteSelector = _dropController.selector);
+      }
+    }
     if (!identical(oldWidget.handle, widget.handle)) {
       oldWidget.handle?._detach(this);
       oldWidget.handle?.removeListener(_onHandleChanged);
@@ -3418,6 +3467,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _findController?.dispose();
     _findSearchController.dispose();
     _findReplaceController.dispose();
+    _detachDropSelectorListener();
+    _ownedDropController?.dispose();
+    _ownedDropController = null;
     _findFocus.dispose();
     _replaceFocus.dispose();
     _gotoLineController.dispose();
@@ -6498,6 +6550,14 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       // `focusPreviousRenameSuggestion`.
       renameInputVisibleContextKey: _renameVisible,
       renameInputFocusedContextKey: _renameVisible && _renameFocus.hasFocus,
+      // `contrib/dropOrPasteInto`: the post-edit chooser's visible context keys
+      // (`dropWidgetVisible` / `pasteWidgetVisible`), the preconditions of
+      // `editor.changeDropType` / `editor.changePasteType` and the Escape
+      // hide commands.
+      'pasteWidgetVisible':
+          _dropPasteSelector?.mode == DropPasteSelectorMode.paste,
+      'dropWidgetVisible':
+          _dropPasteSelector?.mode == DropPasteSelectorMode.drop,
     });
     return context;
   }
@@ -6874,10 +6934,174 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _closeQuickAccess();
   }
 
+  // -------------------------------------------------------------------------
+  // Drop/paste chooser (`contrib/dropOrPasteInto`)
+  // -------------------------------------------------------------------------
+
+  /// Listens for selector changes so the chooser overlay rebuilds.
+  void _attachDropSelectorListener() {
+    _dropSelectorListener = _dropController.addSelectorListener(
+      _onDropSelectorChanged,
+    );
+    _dropPasteSelector = _dropController.selector;
+  }
+
+  void _detachDropSelectorListener() {
+    final void Function()? listener = _dropSelectorListener;
+    _dropSelectorListener = null;
+    listener?.call();
+  }
+
+  void _onDropSelectorChanged() {
+    if (!mounted) return;
+    setState(() => _dropPasteSelector = _dropController.selector);
+    if (_dropPasteSelector == null) {
+      // `PostEditWidget` calls `editor.focus()` when the chooser hides; move
+      // focus back once the panel is gone.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _dropPasteSelector == null) _focus.requestFocus();
+      });
+    }
+  }
+
+  void _selectDropPasteEdit(int index) {
+    unawaited(_dropController.selectSelectorItem(index));
+  }
+
+  void _dismissDropPasteSelector() {
+    _dropController.clearWidgets();
+  }
+
+  double _dropPasteSelectorLeft(double maxWidth) {
+    final Position caret = _controller.primarySelection.getPosition();
+    final double charWidth = _metrics.charWidth <= 0 ? 8.0 : _metrics.charWidth;
+    final double left = charWidth * (caret.column - 1) - _scroll.scrollLeft;
+    return left.clamp(8.0, math.max(8.0, maxWidth - 440.0));
+  }
+
+  double _dropPasteSelectorTop(double maxHeight) {
+    final Position caret = _controller.primarySelection.getPosition();
+    final ViewLayout layout = _viewLayout();
+    final int viewLine = _clampViewLine(caret.lineNumber);
+    final double top =
+        layout.lineTop(viewLine) - _scroll.scrollTop + layout.lineHeight + 4;
+    return top.clamp(8.0, math.max(8.0, maxHeight - 48.0));
+  }
+
+  DropPasteSelectorColors _dropPasteSelectorColors() => DropPasteSelectorColors(
+    background: _theme.color(
+      'editorWidget.background',
+      fallback: _theme.colors.background,
+    ),
+    foreground: _theme.color(
+      'editorWidget.foreground',
+      fallback: _theme.colors.foreground,
+    ),
+    description: _theme.color(
+      'descriptionForeground',
+      fallback: _theme.colors.foreground.withValues(alpha: 0.7),
+    ),
+    activeBackground: _theme.color(
+      'editorSuggestWidget.selectedBackground',
+      fallback: const Color(0xFF094771),
+    ),
+    activeForeground: _theme.color(
+      'list.activeSelectionForeground',
+      fallback: _theme.colors.foreground,
+    ),
+    border: _theme.color(
+      'editorWidget.border',
+      fallback: const Color(0xFF454545),
+    ),
+  );
+
+  /// Handles a plain-string drop received by this widget's
+  /// `DragTarget<String>`.
+  ///
+  /// `MonacoEditorView` defers plain strings to an ancestor `DragTarget<String>`
+  /// (see its `_ancestorDragTargetHandlesStrings`), and this widget keeps the
+  /// port's documented "drop at the caret" behaviour there (a plain
+  /// `DragTargetDetails` carries the feedback offset, not the pointer). The
+  /// payload still runs through the shared provider registry, so several
+  /// providers open the "Drop as…" chooser; richer payloads (`Uri`, MIME maps,
+  /// `EditorDataTransfer`) are handled by the inner view at the pointer.
+  void _handleStringDrop(String data) {
+    if (data.isEmpty) return;
+    final EditorDataTransfer? transfer = EditorDataTransfer.tryFrom(data);
+    if (transfer == null || transfer.isEmpty) return;
+    if (!widget.dropIntoEditorEnabled) {
+      _controller.executeCommand('editor.action.dropText', data);
+      return;
+    }
+    if (_controller.readOnly) {
+      _controller.reportReadOnlyEditAttempt();
+      return;
+    }
+    final Position position = _controller.selections.isNotEmpty
+        ? _controller.primarySelection.getPosition()
+        : const Position(1, 1);
+    _focus.requestFocus();
+    unawaited(
+      _dropController.dropAt(
+        controller: _controller,
+        position: position,
+        dataTransfer: transfer,
+      ),
+    );
+  }
+
+  /// Upstream `editor.action.pasteAs` / `editor.action.pasteAsText`
+  /// (`copyPasteContribution.ts`).
+  ///
+  /// The clipboard only exposes `text/plain` on every Flutter platform, so a
+  /// host that needs richer MIME types (for example `text/html` for
+  /// `PasteHtmlProvider`) passes an [EditorDataTransfer] as the command
+  /// argument. Upstream's `args` schema (`{kind}` / `{preferences}`) is also
+  /// accepted.
+  Future<void> _pasteAs(PastePreference? preference, Object? argument) async {
+    EditorDataTransfer? transfer;
+    if (argument is EditorDataTransfer) transfer = argument;
+    if (argument is Map) {
+      final Object? data = argument['dataTransfer'] ?? argument['data'];
+      if (data != null) transfer = EditorDataTransfer.tryFrom(data);
+    }
+    if (transfer == null) {
+      final ClipboardData? clipboardData = await Clipboard.getData(
+        Clipboard.kTextPlain,
+      );
+      final String? text = clipboardData?.text;
+      if (text == null) return;
+      transfer = EditorDataTransfer.text(text);
+    }
+    if (!mounted) return;
+    // `CopyPasteController.pasteAs`: the controller focuses the editor first.
+    _focus.requestFocus();
+    await _dropController.pasteAs(
+      controller: _controller,
+      dataTransfer: transfer,
+      preference: preference,
+    );
+  }
+
+  PastePreference? _pasteAsPreferenceFromArgument(Object? argument) {
+    if (argument is PastePreference) return argument;
+    if (argument is Map) {
+      final Object? kind = argument['kind'];
+      if (kind is String) return PastePreference.only(kind);
+      final Object? preferences = argument['preferences'];
+      if (preferences is Iterable) {
+        return PastePreference.preferences(<String>[
+          for (final Object? value in preferences) value.toString(),
+        ]);
+      }
+    }
+    return null;
+  }
+
   /// Runs an action that belongs to the editor view rather than to the
   /// controller (the controller has no provider registry or overlay state).
   /// Returns whether [id] was one of those actions.
-  bool _runEditorUiAction(String id) {
+  bool _runEditorUiAction(String id, [Object? argument]) {
     switch (id) {
       case MonacoQuickAccessCommands.showLensesInCurrentLine:
         unawaited(_openCodeLensPicker());
@@ -6911,6 +7135,29 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       case MonacoQuickAccessCommands.organizeImports:
         unawaited(_organizeImports());
         return true;
+      // `contrib/dropOrPasteInto` paste-as / chooser commands.
+      case MonacoDropOrPasteCommands.pasteAs:
+        unawaited(_pasteAs(_pasteAsPreferenceFromArgument(argument), argument));
+        return true;
+      case MonacoDropOrPasteCommands.pasteAsText:
+        unawaited(
+          _pasteAs(
+            const PastePreference.provider(
+              DefaultTextPasteOrDropEditProvider.providerId,
+            ),
+            argument,
+          ),
+        );
+        return true;
+      case MonacoDropOrPasteCommands.changePasteType:
+        // `editor.changePasteType`: only meaningful while the paste chooser is
+        // (or was) open; a false return lets a keybinding fall through.
+        return _dropController.changePasteType();
+      case MonacoDropOrPasteCommands.changeDropType:
+        return _dropController.changeDropType();
+      case MonacoDropOrPasteCommands.hidePasteWidget:
+      case MonacoDropOrPasteCommands.hideDropWidget:
+        return _dropController.clearWidgets();
       default:
         return false;
     }
@@ -9897,6 +10144,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   }
 
   KeyEventResult _handlePreviewKeyEvent(KeyEvent event) {
+    // While the post-edit chooser owns focus its own handler drives
+    // Up/Down/Home/End/Enter/Escape. The editor keymap must not turn those into
+    // cursor moves or edits that would invalidate the chooser's stored ranges.
+    if (_dropPasteSelector != null) return KeyEventResult.ignored;
     // `contrib/unusualLineTerminators`: while the modal prompt is open the
     // editor must not process editing keys. The dialog owns focus; handling
     // Escape/Enter here as well keeps the prompt operable if focus has not
@@ -16294,10 +16545,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                                           },
                                       onAcceptWithDetails:
                                           (DragTargetDetails<String> details) {
-                                            _controller.executeCommand(
-                                              'editor.action.dropText',
-                                              details.data,
-                                            );
+                                            _handleStringDrop(details.data);
                                           },
                                       builder:
                                           (
@@ -16319,6 +16567,13 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                                               child: MonacoEditorView(
                                                 document: document,
                                                 controller: _controller,
+                                                // Share the drop/paste provider registry
+                                                // with the inner drag target so a string
+                                                // drop resolves through the providers and
+                                                // the chooser above renders its selector.
+                                                dropIntoEditor: _dropController,
+                                                dropIntoEditorEnabled: widget
+                                                    .dropIntoEditorEnabled,
                                                 metrics: _metrics,
                                                 textStyle: _textStyle,
                                                 colors: _theme.colors,
@@ -16465,6 +16720,26 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                                               ],
                                             );
                                           },
+                                    ),
+                                  ),
+                                // `PostEditWidget` as a Flutter panel anchored
+                                // under the caret (the port has no DOM content
+                                // widget). It owns focus while open so Up/Down,
+                                // Enter and Escape drive the chooser.
+                                if (_dropPasteSelector != null)
+                                  Positioned(
+                                    left: _dropPasteSelectorLeft(
+                                      constraints.maxWidth,
+                                    ),
+                                    top: _dropPasteSelectorTop(
+                                      constraints.maxHeight,
+                                    ),
+                                    child: DropPasteSelectorWidget(
+                                      request: _dropPasteSelector!,
+                                      colors: _dropPasteSelectorColors(),
+                                      textStyle: _textStyle,
+                                      onSelect: _selectDropPasteEdit,
+                                      onDismiss: _dismissDropPasteSelector,
                                     ),
                                   ),
                                 if (_documentColors.isNotEmpty)

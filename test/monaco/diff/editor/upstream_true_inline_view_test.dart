@@ -361,9 +361,11 @@ void main() {
       // text is the original line — so a copy handler would not have to remap
       // DOM positions (upstream needs `copySelection.ts` only because its
       // deleted code lives in a view-zone DOM node instead of the text model).
-      // The inline pane itself has no clipboard wired while it renders through
-      // `MonacoEditorView` without a controller; that belongs to the real
-      // inner-editor inline migration and is recorded as a remaining gap.
+      // The real inner-editor inline pane (`DiffEditorPane`) wires the margin's
+      // lightbulb + copy actions (`inlineDiffDeletedCodeMargin.ts`); this
+      // display-document fallback (`DiffPane`) has no clipboard wired while it
+      // renders through `MonacoEditorView` without a controller, which is the
+      // remaining gap recorded in `diff_pane.dart`.
       final DiffModel model = DiffModel.compute(
         originalLines: <String>['a', 'b', 'c'],
         modifiedLines: <String>['a', 'B', 'c'],

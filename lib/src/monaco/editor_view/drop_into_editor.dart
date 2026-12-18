@@ -43,8 +43,15 @@
 //     while the providers are still running.
 //   * `insertText` is plain text only (no snippet syntax, no `additionalEdit`
 //     workspace edits, no `resolveDocumentDropEdit` lazy resolution).
-//   * No post-drop / post-paste selector widget yet; the document text and
-//     carets are updated directly.
+//   * A drop or paste whose providers returned several edits opens the
+//     upstream post-edit selector ("Drop as…" / "Paste as…"): the unique edit
+//     applies directly, the chooser lists every edit (title / description /
+//     insert preview), and picking another edit undoes the applied one and
+//     re-applies the choice (`postEditWidget.ts` semantics). The explicit
+//     `editor.action.pasteAs` action shows the picker *before* applying, like
+//     upstream `showPasteAsPick`. The Flutter widget lives in
+//     `post_edit_widget.dart`; `editor.changeDropType` / `editor.changePasteType`
+//     reopen the chooser.
 
 import 'dart:async';
 import 'dart:collection';
@@ -1015,6 +1022,7 @@ class DropOrPasteEditResult {
     this.ranges = const <Range>[],
     this.errors = const <Object>[],
     this.reason,
+    this.selectorShown = false,
   });
 
   /// Whether the document changed.
@@ -1041,13 +1049,143 @@ class DropOrPasteEditResult {
 
   /// Machine-readable reason when [applied] is false: `disabled`, `read-only`,
   /// `cancelled`, `stale`, `no-edit`, `empty-edit`, `invalid-edit-index`,
-  /// `not-applied` or `disposed`.
+  /// `selector`, `not-applied` or `disposed`.
   final String? reason;
+
+  /// Whether this operation opened the post-edit selector (see
+  /// [DropIntoEditorController.selector]). Selecting an edit through the
+  /// selector applies it later; the result of that apply is reported by
+  /// [DropIntoEditorController.selectSelectorItem].
+  final bool selectorShown;
 
   @override
   String toString() =>
       'DropOrPasteEditResult(applied: $applied, cancelled: $cancelled, '
-      'reason: $reason, edit: $edit)';
+      'reason: $reason, edit: $edit, selectorShown: $selectorShown)';
+}
+
+/// Which upstream action owns the post-edit selector:
+/// `dropIntoEditorController.ts` ("Drop as…") or `copyPasteController.ts`
+/// ("Paste as…", `editor.action.pasteAs`'s pick).
+enum DropPasteSelectorMode {
+  drop,
+  paste;
+
+  /// The chooser heading.
+  ///
+  /// Upstream labels the explicit picker "Select Paste Action"
+  /// (`pasteAsPickerPlaceholder`) and shows a bare `$(insert)` button for the
+  /// post-edit widget; the port surfaces the same intent as the shorter
+  /// "Drop as…"/"Paste as…" used by this slice's hand-off.
+  String get title =>
+      this == DropPasteSelectorMode.drop ? 'Drop as…' : 'Paste as…';
+}
+
+/// Upstream `editor.dropIntoEditor.showDropSelector` /
+/// `editor.pasteAs.showPasteSelector`, reduced to their two documented values.
+enum DropPasteSelectorTiming {
+  /// `'never'`: apply the edit and never show the post-edit selector.
+  never,
+
+  /// `'afterDrop'` / `'afterPaste'`: show the post-edit selector once an edit
+  /// applied, and only when the providers returned more than one edit (a
+  /// single edit applies directly, as upstream's `allEdits.length > 1` check).
+  afterApply,
+}
+
+/// One row of the post-edit selector.
+///
+/// Upstream's action list shows `edit.title` only (with a check icon on the
+/// active row). The port adds the quick-pick `description` (`edit.kind`,
+/// upstream `showPasteAsPick` uses `description: edit.kind?.value`) and a
+/// first-line preview of `insertText`, which upstream never renders but which
+/// is the only way a Flutter host can tell an "Insert HTML" edit from an
+/// "Insert Plain Text" one without applying it.
+class DropPasteSelectorItem {
+  const DropPasteSelectorItem({
+    required this.title,
+    required this.preview,
+    this.description,
+  });
+
+  /// Upstream `edit.title`, e.g. `Insert Plain Text`.
+  final String title;
+
+  /// Upstream `edit.kind?.value`, e.g. `text.plain`.
+  final String? description;
+
+  /// First line of the edit's `insertText`, truncated for display.
+  final String preview;
+
+  @override
+  String toString() =>
+      'DropPasteSelectorItem(title: $title, description: $description)';
+}
+
+/// The open selector, exposed by [DropIntoEditorController.selector].
+class DropPasteSelectorRequest {
+  const DropPasteSelectorRequest({
+    required this.mode,
+    required this.items,
+    required this.activeEditIndex,
+  });
+
+  final DropPasteSelectorMode mode;
+
+  final List<DropPasteSelectorItem> items;
+
+  /// Index of the edit this selector considers active: the applied edit for a
+  /// post-edit selector, the initial pick for `editor.action.pasteAs`.
+  final int activeEditIndex;
+
+  /// The panel heading ("Drop as…" / "Paste as…").
+  String get title => mode.title;
+
+  int get length => items.length;
+
+  DropPasteSelectorItem? get activeItem =>
+      activeEditIndex >= 0 && activeEditIndex < items.length
+      ? items[activeEditIndex]
+      : null;
+
+  DropPasteSelectorRequest withActiveEditIndex(int index) =>
+      DropPasteSelectorRequest(
+        mode: mode,
+        items: items,
+        activeEditIndex: index,
+      );
+
+  @override
+  String toString() =>
+      'DropPasteSelectorRequest(mode: $mode, activeEditIndex: '
+      '$activeEditIndex, items: ${items.length})';
+}
+
+/// The state kept behind the open selector so a later pick can undo / re-apply
+/// the edit (upstream `PostEditWidgetManager.onDidSelectEdit` + the
+/// `pasteAs` picker's "apply the picked edit" step).
+class _SelectorSession {
+  _SelectorSession({
+    required this.mode,
+    required this.controller,
+    required this.ranges,
+    required this.edits,
+    required this.activeEditIndex,
+    required this.documentVersion,
+    required this.applied,
+  });
+
+  final DropPasteSelectorMode mode;
+  final MonacoEditorController controller;
+  final List<Range> ranges;
+  final List<DocumentDropEdit> edits;
+  int activeEditIndex;
+  int documentVersion;
+
+  /// Whether one of [edits] is currently in the document. A post-edit
+  /// selector always has the active edit applied; the `pasteAs` pre-apply
+  /// picker does not until the user picks one.
+  bool applied;
 }
 
 class _Operation {
@@ -1087,6 +1225,8 @@ class DropIntoEditorController {
     this.preferredDropKinds = const <String>[],
     this.preferredPasteKinds = const <String>[],
     this.targetStrategy = DropTargetStrategy.dropPointOrSelections,
+    this.showDropSelector = DropPasteSelectorTiming.afterApply,
+    this.showPasteSelector = DropPasteSelectorTiming.afterApply,
     this.enabled = true,
   }) {
     if (includeDefaultProviders) {
@@ -1118,6 +1258,16 @@ class DropIntoEditorController {
   /// How [dropAt] picks target ranges; see [DropTargetStrategy].
   DropTargetStrategy targetStrategy;
 
+  /// Upstream `editor.dropIntoEditor.showDropSelector` (`'never'` /
+  /// `'afterDrop'`): whether a drop whose providers returned more than one
+  /// edit opens the post-edit "Drop as…" selector.
+  DropPasteSelectorTiming showDropSelector;
+
+  /// Upstream `editor.pasteAs.showPasteSelector` (`'never'` /
+  /// `'afterPaste'`): whether a paste whose providers returned more than one
+  /// edit opens the post-paste "Paste as…" selector.
+  DropPasteSelectorTiming showPasteSelector;
+
   final DropEditProviderRegistry<DocumentDropEditProvider> _dropProviders =
       DropEditProviderRegistry<DocumentDropEditProvider>();
   final DropEditProviderRegistry<DocumentPasteEditProvider> _pasteProviders =
@@ -1127,11 +1277,45 @@ class DropIntoEditorController {
   int _nextOperationId = 0;
   bool _disposed = false;
 
+  DropPasteSelectorRequest? _selector;
+  _SelectorSession? _selectorSession;
+  _SelectorSession? _rememberedSelectorSession;
+  final List<void Function()> _selectorListeners = <void Function()>[];
+
   DropEditProviderRegistry<DocumentDropEditProvider> get dropProviders =>
       _dropProviders;
 
   DropEditProviderRegistry<DocumentPasteEditProvider> get pasteProviders =>
       _pasteProviders;
+
+  /// The open "Drop as…" / "Paste as…" selector, or null.
+  DropPasteSelectorRequest? get selector => _selector;
+
+  bool get hasSelector => _selector != null;
+
+  DropPasteSelectorMode? get selectorMode => _selector?.mode;
+
+  /// Registers [listener] for selector open / close / active-row changes.
+  ///
+  /// The widget layer listens to this to (re)build the chooser; headless tests
+  /// can inspect [selector] without a widget.
+  MonacoDisposable addSelectorListener(void Function() listener) {
+    _selectorListeners.add(listener);
+    bool disposed = false;
+    return () {
+      if (disposed) return;
+      disposed = true;
+      _selectorListeners.remove(listener);
+    };
+  }
+
+  void _notifySelectorListeners() {
+    for (final void Function() listener in List<void Function()>.of(
+      _selectorListeners,
+    )) {
+      listener();
+    }
+  }
 
   /// Registers a drop provider; higher [priority] is consulted first.
   MonacoDisposable registerDropProvider(
@@ -1179,12 +1363,17 @@ class DropIntoEditorController {
     if (_disposed) return;
     _disposed = true;
     cancelPending();
+    _dismissSelector(remember: false, notify: false);
     _dropProviders.clear();
     _pasteProviders.clear();
+    _selectorListeners.clear();
   }
 
   _Operation _beginOperation() {
     cancelPending();
+    // A new drop/paste replaces the previous chooser; upstream disposes the
+    // post-edit widget when the editor state changes.
+    _dismissSelector();
     final _Operation op = _Operation(
       ++_nextOperationId,
       CancellationTokenSource(),
@@ -1495,6 +1684,7 @@ class DropIntoEditorController {
     List<Range>? targetRanges,
     int? editIndex,
     List<String>? preferredKinds,
+    bool? showSelector,
   }) async {
     if (_disposed) return _failure('disposed');
     if (!enabled) return _failure('disabled');
@@ -1515,6 +1705,10 @@ class DropIntoEditorController {
       controller: controller,
       ranges: ranges,
       editIndex: editIndex,
+      selectorMode: DropPasteSelectorMode.drop,
+      showSelectorOption:
+          showSelector ??
+          (showDropSelector == DropPasteSelectorTiming.afterApply),
       resolve: (CancellationToken token) => _resolveDropEdits(
         controller: controller,
         position: caretPosition,
@@ -1542,6 +1736,7 @@ class DropIntoEditorController {
     DocumentPasteTriggerKind? triggerKind,
     int? editIndex,
     List<String>? preferredKinds,
+    bool? showSelector,
   }) async {
     if (_disposed) return _failure('disposed');
     if (!enabled) return _failure('disabled');
@@ -1556,6 +1751,10 @@ class DropIntoEditorController {
       controller: controller,
       ranges: targetRanges,
       editIndex: editIndex,
+      selectorMode: DropPasteSelectorMode.paste,
+      showSelectorOption:
+          showSelector ??
+          (showPasteSelector == DropPasteSelectorTiming.afterApply),
       resolve: (CancellationToken token) => _resolvePasteEdits(
         controller: controller,
         ranges: targetRanges,
@@ -1569,11 +1768,300 @@ class DropIntoEditorController {
     );
   }
 
+  /// Upstream `editor.action.pasteAs` (`pasteAsCommand.ts` / `showPasteAsPick`):
+  /// resolves the paste edits for [dataTransfer] and
+  ///
+  ///   * with a [preference] (`only` kind / preferred kinds / provider id),
+  ///     applies the first matching edit directly (upstream
+  ///     `pickedEdit = edits.at(0)`);
+  ///   * without a preference, shows the "Paste as…" picker when more than one
+  ///     edit resolved (nothing is applied until the user picks) and applies
+  ///     the single edit directly otherwise.
+  ///
+  /// When no edit matches and a preference was given, upstream
+  /// `showPasteAsNoEditMessage` reports "No paste edits for 'kind' found";
+  /// the result carries `reason: 'no-edit'` so the caller can surface the
+  /// same message.
+  Future<DropOrPasteEditResult> pasteAs({
+    required MonacoEditorController controller,
+    required EditorDataTransfer dataTransfer,
+    List<Range>? ranges,
+    PastePreference? preference,
+    int? editIndex,
+  }) async {
+    if (_disposed) return _failure('disposed');
+    if (!enabled) return _failure('disabled');
+    if (controller.readOnly) return _failure('read-only');
+
+    final _Operation op = _beginOperation();
+    final List<Range> targetRanges = ranges != null
+        ? List<Range>.of(ranges)
+        : _selectionRanges(controller);
+    final Document document = controller.model;
+    final int version = document.getVersionId();
+    void onControllerChanged(MonacoEditorChange change) {
+      if (change.content || change.selection) op.cancel();
+    }
+
+    controller.addListener(onControllerChanged);
+    try {
+      final DropEditResolution<DocumentPasteEdit> resolution =
+          await _resolvePasteEdits(
+            controller: controller,
+            ranges: targetRanges,
+            dataTransfer: dataTransfer,
+            preference: preference,
+            triggerKind: DocumentPasteTriggerKind.pasteAs,
+            token: op.tokenSource.token,
+            cancelFuture: op.cancelSignal.future,
+          );
+      if (op.isCancelled || op.tokenSource.token.isCancelled) {
+        return DropOrPasteEditResult(
+          applied: false,
+          cancelled: true,
+          edits: resolution.edits,
+          activeEditIndex: resolution.activeEditIndex,
+          ranges: targetRanges,
+          errors: resolution.errors,
+          reason: 'cancelled',
+        );
+      }
+      if (document.getVersionId() != version) {
+        return DropOrPasteEditResult(
+          applied: false,
+          cancelled: true,
+          edits: resolution.edits,
+          activeEditIndex: resolution.activeEditIndex,
+          ranges: targetRanges,
+          errors: resolution.errors,
+          reason: 'stale',
+        );
+      }
+      final List<DocumentPasteEdit> edits = resolution.edits;
+      if (edits.isEmpty) {
+        // Upstream `showPasteAsNoEditMessage`; the caller renders the message.
+        return DropOrPasteEditResult(
+          applied: false,
+          edits: edits,
+          ranges: targetRanges,
+          errors: resolution.errors,
+          reason: 'no-edit',
+        );
+      }
+      final int index = editIndex ?? resolution.activeEditIndex;
+      if (index < 0 || index >= edits.length) {
+        return DropOrPasteEditResult(
+          applied: false,
+          edits: edits,
+          activeEditIndex: resolution.activeEditIndex,
+          ranges: targetRanges,
+          errors: resolution.errors,
+          reason: 'invalid-edit-index',
+        );
+      }
+      // The explicit pick (upstream `showPasteAsPick` without a preference)
+      // lists the edits before anything is applied.
+      if (preference == null && editIndex == null && edits.length > 1) {
+        _openSelector(
+          _SelectorSession(
+            mode: DropPasteSelectorMode.paste,
+            controller: controller,
+            ranges: targetRanges,
+            edits: List<DocumentDropEdit>.of(edits),
+            activeEditIndex: index,
+            documentVersion: version,
+            applied: false,
+          ),
+        );
+        return DropOrPasteEditResult(
+          applied: false,
+          edits: edits,
+          activeEditIndex: index,
+          ranges: targetRanges,
+          errors: resolution.errors,
+          reason: 'selector',
+          selectorShown: true,
+        );
+      }
+      controller.removeListener(onControllerChanged);
+      final bool applied = _applyEdit(
+        controller,
+        ranges: targetRanges,
+        edit: edits[index],
+      );
+      return DropOrPasteEditResult(
+        applied: applied,
+        edit: applied ? edits[index] : null,
+        edits: edits,
+        activeEditIndex: index,
+        ranges: targetRanges,
+        errors: resolution.errors,
+        reason: applied ? null : 'not-applied',
+      );
+    } finally {
+      controller.removeListener(onControllerChanged);
+      _finishOperation(op);
+    }
+  }
+
+  /// Upstream `CopyPasteController.changePasteType`
+  /// (`editor.changePasteType`): reopens the "Paste as…" selector for the last
+  /// paste operation. Returns false when no paste selector is available.
+  ///
+  /// Port adaptation: upstream `tryShowSelector` only works while the post-edit
+  /// widget exists (Escape clears it). This port remembers the last selector so
+  /// the command can reopen it (the hand-off asks for the chooser to be
+  /// "recorded and triggered").
+  bool changePasteType() => _reopenSelector(DropPasteSelectorMode.paste);
+
+  /// Upstream `DropIntoEditorController.changeDropType`
+  /// (`editor.changeDropType`).
+  bool changeDropType() => _reopenSelector(DropPasteSelectorMode.drop);
+
+  /// Upstream `clearWidgets` (`editor.hideDropWidget` / `editor.hidePasteWidget`
+  /// and Escape): hides the selector, keeping the applied edit (for a drop) and
+  /// applying nothing (for the pre-apply `pasteAs` picker).
+  bool clearWidgets() => _dismissSelector();
+
+  /// Applies the edit at [index] picked in the open selector.
+  ///
+  /// A post-edit selector (drop, or paste after applying) undoes the applied
+  /// edit first and re-applies the choice, exactly like upstream
+  /// `PostEditWidgetManager.onDidSelectEdit` (`model.undo()` then
+  /// `applyEditAndShowIfNeeded`). The pre-apply `pasteAs` picker applies its
+  /// first chosen edit and closes. Selecting the active row of a post-edit
+  /// selector just closes the chooser (upstream's `i === activeEditIndex`
+  /// early return).
+  Future<bool> selectSelectorItem(int index) async {
+    final _SelectorSession? session = _selectorSession;
+    if (session == null || _selector == null || _disposed) return false;
+    if (index < 0 || index >= session.edits.length) return false;
+    final DocumentDropEdit edit = session.edits[index];
+    final Document document = session.controller.model;
+    if (document.getVersionId() != session.documentVersion) {
+      // The document moved on since the selector opened; applying the stored
+      // ranges would corrupt the buffer.
+      _dismissSelector();
+      return false;
+    }
+    // Upstream's action list treats selecting the active row of a post-edit
+    // widget as a no-op; the explicit paste-as picker applies its first pick
+    // even when that row is already highlighted.
+    if (session.applied && index == session.activeEditIndex) {
+      _dismissSelector();
+      return true;
+    }
+    if ( // Upstream skips the per-range insert for empty text and only applies
+    // `additionalEdit`, which this slice does not support.
+    edit.insertText.isEmpty) {
+      _dismissSelector();
+      return false;
+    }
+    if (session.controller.readOnly) {
+      _dismissSelector();
+      return false;
+    }
+    if (session.applied) {
+      // Undo the applied edit, then apply the picked one (upstream
+      // `onDidSelectEdit`). A failed undo aborts the switch.
+      final bool undone = session.controller.executeCommand('undo');
+      if (!undone) {
+        _dismissSelector();
+        return false;
+      }
+    }
+    final bool applied = _applyEdit(
+      session.controller,
+      ranges: session.ranges,
+      edit: edit,
+    );
+    if (!applied) {
+      _dismissSelector();
+      return false;
+    }
+    session
+      ..activeEditIndex = index
+      ..documentVersion = document.getVersionId()
+      ..applied = true;
+    if (session.mode == DropPasteSelectorMode.paste &&
+        _selectorSession != null) {
+      // The explicit paste-as picker applies and closes (upstream
+      // `showPasteAsPick` has no post-edit widget); the remembered session
+      // still lets `editor.changePasteType` reopen it.
+      _dismissSelector();
+    } else {
+      _selector = _requestFor(session);
+      _notifySelectorListeners();
+    }
+    return true;
+  }
+
+  /// Dismisses the open selector, remembering it for
+  /// [changeDropType]/[changePasteType].
+  bool _dismissSelector({bool remember = true, bool notify = true}) {
+    if (_selector == null && _selectorSession == null) return false;
+    final _SelectorSession? session = _selectorSession;
+    if (remember && session != null) _rememberedSelectorSession = session;
+    _selector = null;
+    _selectorSession = null;
+    if (notify) _notifySelectorListeners();
+    return true;
+  }
+
+  bool _reopenSelector(DropPasteSelectorMode mode) {
+    if (_disposed) return false;
+    final _SelectorSession? session =
+        _selectorSession ?? _rememberedSelectorSession;
+    if (session == null || session.mode != mode) return false;
+    if (_selector != null) return true;
+    _selectorSession = session;
+    _selector = _requestFor(session);
+    _notifySelectorListeners();
+    return true;
+  }
+
+  void _openSelector(_SelectorSession session) {
+    _selectorSession = session;
+    _selector = _requestFor(session);
+    _notifySelectorListeners();
+  }
+
+  DropPasteSelectorRequest _requestFor(_SelectorSession session) =>
+      DropPasteSelectorRequest(
+        mode: session.mode,
+        items: <DropPasteSelectorItem>[
+          for (final DocumentDropEdit edit in session.edits)
+            DropPasteSelectorItem(
+              title: edit.title,
+              description: edit.kind?.value,
+              preview: _editPreview(edit),
+            ),
+        ],
+        activeEditIndex: session.activeEditIndex,
+      );
+
+  /// First line of the edit's `insertText`, truncated for the chooser.
+  ///
+  /// Port extension: upstream renders no preview, but the chooser needs to
+  /// distinguish e.g. "Insert HTML" from "Insert Plain Text" without applying.
+  static String _editPreview(DocumentDropEdit edit) {
+    final String firstLine = edit.insertText
+        .split(RegExp(r'\r\n|\r|\n'))
+        .first
+        .trimRight();
+    const int maxLength = 80;
+    if (firstLine.isEmpty) return '';
+    if (firstLine.length <= maxLength) return firstLine;
+    return '${firstLine.substring(0, maxLength - 1)}…';
+  }
+
   Future<DropOrPasteEditResult> _runOperation({
     required _Operation op,
     required MonacoEditorController controller,
     required List<Range> ranges,
     required int? editIndex,
+    required DropPasteSelectorMode selectorMode,
+    required bool showSelectorOption,
     required Future<DropEditResolution<DocumentDropEdit>> Function(
       CancellationToken token,
     )
@@ -1657,6 +2145,24 @@ class DropIntoEditorController {
       // events as cancellation before running the command.
       controller.removeListener(onControllerChanged);
       final bool applied = _applyEdit(controller, ranges: ranges, edit: edit);
+      // Upstream `PostEditWidgetManager.applyEditAndShowIfNeeded` shows the
+      // post-edit selector only after the active edit applied and only when
+      // there was more than one edit (`canShowWidget && allEdits.length > 1`).
+      final bool showsSelector =
+          applied && showSelectorOption && edits.length > 1;
+      if (showsSelector) {
+        _openSelector(
+          _SelectorSession(
+            mode: selectorMode,
+            controller: controller,
+            ranges: List<Range>.of(ranges),
+            edits: List<DocumentDropEdit>.of(edits),
+            activeEditIndex: index,
+            documentVersion: document.getVersionId(),
+            applied: true,
+          ),
+        );
+      }
       return DropOrPasteEditResult(
         applied: applied,
         edit: applied ? edit : null,
@@ -1665,6 +2171,7 @@ class DropIntoEditorController {
         ranges: ranges,
         errors: resolution.errors,
         reason: applied ? null : 'not-applied',
+        selectorShown: showsSelector,
       );
     } finally {
       controller.removeListener(onControllerChanged);

@@ -38,12 +38,16 @@
 //     upstream `inlineViewHideOriginalLineNumbers`;
 //   * the margin's copy actions and `copySelection.ts`'s model-position remap
 //     live on the zone (`copyDeletedContent` / `copyDeletedLine` /
-//     `copySelectedText`, and `UnifiedDiffRender.inlineDeletedCodeZoneAt` to
-//     resolve the zone from a display line). The inline pane is a
-//     `MonacoEditorView` without a controller, so its clipboard command is not
-//     wired today: `copy` on the deleted rows is only available with a
-//     host-side controller, which is the same gap as the real-inner-editor
-//     inline migration (where the zone's DOM node holds the selection).
+//     `copySelectedText` / `getModelPositionAt` /
+//     `copySelectionBetweenZoneLines`, and
+//     `UnifiedDiffRender.inlineDeletedCodeZoneAt` to resolve the zone from a
+//     display line). Unlike the real-inner-editor inline pane
+//     (`DiffEditorPane`), which wires the margin's lightbulb + copy actions to
+//     the `onCopyText` seam (`inlineDiffDeletedCodeMargin.ts`), this
+//     display-document fallback pane has no clipboard command yet: `copy` on
+//     the deleted rows is only available with a host-side controller, which is
+//     the same gap as the real-inner-editor inline migration (where the zone's
+//     DOM node holds the selection).
 
 import 'dart:math' as math;
 

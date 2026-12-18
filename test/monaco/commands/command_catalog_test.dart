@@ -131,6 +131,11 @@ void main() {
         // command behind `vscode.executeSelectionRangeProvider` takes the
         // positions to query, so it cannot run from the palette either.
         MonacoSmartSelectCommands.executeSelectionRangeProvider,
+        // `contrib/dropOrPasteInto`: the Escape-bound hide commands only
+        // dismiss the post-edit chooser; upstream's quick access lists
+        // `EditorAction`s, not these `EditorCommand`s.
+        MonacoDropOrPasteCommands.hidePasteWidget,
+        MonacoDropOrPasteCommands.hideDropWidget,
       });
     });
   });

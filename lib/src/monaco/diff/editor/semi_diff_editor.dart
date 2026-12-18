@@ -191,6 +191,7 @@ class SemiDiffEditor extends StatefulWidget {
     this.modifiedController,
     this.readOnly = true,
     this.originalEditable = false,
+    this.onCopyText,
   });
 
   final String originalText;
@@ -454,6 +455,15 @@ class SemiDiffEditor extends StatefulWidget {
   /// 1:1: `diffEditor.originalEditable` (`components/diffEditorEditors.ts`
   /// `result.readOnly = !originalEditable`) for the widget-owned original pane.
   final bool originalEditable;
+
+  /// Clipboard write seam for the inline deleted-code margin's copy actions
+  /// (`inlineDiffDeletedCodeMargin.ts`'s `_clipboardService.writeText`,
+  /// `diff.clipboard.copyDeletedContent` / `diff.clipboard.copyDeletedLineContent`).
+  ///
+  /// `null` writes through Flutter's platform clipboard
+  /// (`Clipboard.setData`); hosts and tests inject this callback to observe the
+  /// copied text synchronously.
+  final void Function(String text)? onCopyText;
 
   final EditorScrollState? scrollState;
   final SyntaxHighlighter? originalHighlighter;
@@ -2747,6 +2757,13 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
             // modified editor's keymap, like in the side-by-side panes.
             onPreviewKeyEvent: _handleDiffKey,
             onFocusChanged: (bool hasFocus) => _modifiedPaneFocused = hasFocus,
+            // `inlineDiffDeletedCodeMargin.ts` actions: the owning change
+            // (`InlineDeletedCodeZone.changeIndex` → `DiffState.mappings`) and
+            // its clipboard write seam; `Revert this change` is gated on the
+            // modified editor's `readOnly` option like upstream.
+            mappings: _model.changes,
+            onRevertHunk: modifiedController.readOnly ? null : _revertHunk,
+            onCopyText: widget.onCopyText,
             // `components/diffEditorEditors.ts` only enables the glyph margin
             // for the side-by-side layout, and the revert affordances
             // (`revertButtonsFeature.ts` / `gutterFeature.ts`) are side-by-side

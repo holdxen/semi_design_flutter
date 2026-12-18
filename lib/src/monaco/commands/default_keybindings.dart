@@ -641,6 +641,38 @@ List<KeybindingRule> defaultMonacoKeybindings({
     codeActionsWhen,
   );
 
+  // `contrib/dropOrPasteInto` (`copyPasteContribution.ts` /
+  // `dropIntoEditorContribution.ts`): while a post-edit chooser is visible,
+  // CtrlCmd+. reopens it and Escape closes it. Upstream binds both as
+  // `EditorCommand`s with precondition `pasteWidgetVisible` /
+  // `dropWidgetVisible` at `KeybindingWeight.EditorContrib`, i.e. above
+  // quickFix and the core Escape rules (`removeSecondaryCursors` 1001,
+  // `cancelSelection` 1000) and below `leaveEditorMessage` (1300).
+  addWhen(
+    ctrlCmd(EditorKey.period),
+    'editor.changePasteType',
+    'pasteWidgetVisible',
+    weight: 1200,
+  );
+  addWhen(
+    ctrlCmd(EditorKey.period),
+    'editor.changeDropType',
+    'dropWidgetVisible',
+    weight: 1200,
+  );
+  addWhen(
+    _c(EditorKey.escape),
+    'editor.hidePasteWidget',
+    'pasteWidgetVisible',
+    weight: 1200,
+  );
+  addWhen(
+    _c(EditorKey.escape),
+    'editor.hideDropWidget',
+    'dropWidgetVisible',
+    weight: 1200,
+  );
+
   // Linked editing (`contrib/linkedEditing/browser/linkedEditing.ts`):
   //   * editor.action.linkedEditing — CtrlCmd+Shift+F2 (editorTextFocus;
   //     upstream's action precondition is writable && hasRenameProvider, and
