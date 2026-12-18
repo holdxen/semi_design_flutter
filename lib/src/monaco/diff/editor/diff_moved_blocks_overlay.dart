@@ -38,6 +38,7 @@ class DiffMovedBlocksLines extends StatelessWidget {
     required this.geometry,
     required this.borderColor,
     required this.activeBorderColor,
+    required this.backgroundColor,
     this.activeMove,
   });
 
@@ -48,6 +49,13 @@ class DiffMovedBlocksLines extends StatelessWidget {
 
   /// `diffEditor.moveActive.border` (`.currentMove`).
   final Color activeBorderColor;
+
+  /// `editor.background`, painted inside the gutter rectangle.
+  ///
+  /// `style.css` `.monaco-diff-editor .moved-blocks-lines .arrow-rectangle
+  /// { fill: var(--vscode-editor-background) }`: the rectangle that closes the
+  /// connector's path is a background-coloured knockout, not a filled border.
+  final Color backgroundColor;
 
   /// The move the cursor currently sits in (`setActiveMovedText`).
   final MovedText? activeMove;
@@ -64,6 +72,7 @@ class DiffMovedBlocksLines extends StatelessWidget {
           geometry: g,
           borderColor: borderColor,
           activeBorderColor: activeBorderColor,
+          backgroundColor: backgroundColor,
           activeMove: activeMove,
         ),
       ),
@@ -76,20 +85,24 @@ class _MovedBlocksLinesPainter extends CustomPainter {
     required this.geometry,
     required this.borderColor,
     required this.activeBorderColor,
+    required this.backgroundColor,
     required this.activeMove,
   });
 
   final MovedBlocksGeometry geometry;
   final Color borderColor;
   final Color activeBorderColor;
+  final Color backgroundColor;
   final MovedText? activeMove;
 
   @override
   void paint(Canvas canvas, Size size) {
     final double right = size.width;
+    // `style.css` `.monaco-diff-editor .moved-blocks-lines path
+    // { stroke-width: 2 }`.
     final Paint stroke = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
+      ..strokeWidth = movedBlockStrokeWidth;
     final Paint fill = Paint()..style = PaintingStyle.fill;
 
     for (int i = 0; i < geometry.connectors.length; i++) {
@@ -122,6 +135,10 @@ class _MovedBlocksLinesPainter extends CustomPainter {
       // The gutter rectangle sits in the modified pane's
       // `glyphMarginWidth + lineNumbersWidth`; the port passes that width as
       // `geometry.rectWidth`.
+      //
+      // `style.css` `.arrow-rectangle { fill: var(--vscode-editor-background) }`:
+      // the rect is a background-coloured knockout drawn over the text, so it
+      // uses the editor background rather than the connector colour.
       final double rectWidth = geometry.rectWidth;
       if (rectWidth > 0) {
         canvas.drawRect(
@@ -131,7 +148,9 @@ class _MovedBlocksLinesPainter extends CustomPainter {
             rectWidth,
             movedBlockRectHeight,
           ),
-          fill,
+          Paint()
+            ..style = PaintingStyle.fill
+            ..color = backgroundColor,
         );
       }
     }
@@ -142,5 +161,6 @@ class _MovedBlocksLinesPainter extends CustomPainter {
       oldDelegate.geometry != geometry ||
       oldDelegate.borderColor != borderColor ||
       oldDelegate.activeBorderColor != activeBorderColor ||
+      oldDelegate.backgroundColor != backgroundColor ||
       oldDelegate.activeMove != activeMove;
 }

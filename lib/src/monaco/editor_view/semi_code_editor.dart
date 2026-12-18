@@ -1622,7 +1622,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         unawaited(_openReferencesPeek());
         return true;
       case MonacoViewCommands.peekReferences:
-        unawaited(_openReferencePicker(forcePicker: true));
+        unawaited(_openReferencesPeek(forcePeek: true));
         return true;
       // `MonacoViewCommands.referencePeekIds` (upstream `references.ts` /
       // `goToCommands.ts`). `findReferences`/`goToLocations`/`peekLocations`
@@ -1630,6 +1630,17 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       // argument the port resolves the position from the cursor.
       case MonacoViewCommands.findReferences:
         unawaited(_openReferencesPeek());
+        return true;
+      // `editor.action.peekLocations` (`goToCommands.ts`): the peek variant of
+      // `goToLocations`. Both take `(uri, position, locations, multiple)`; the
+      // port resolves the position from the cursor and the locations from the
+      // reference provider, and `peekLocations` always opens the peek
+      // (`openInPeek: true`) while `goToLocations` honours `multiple`
+      // (`goto` jumps to the first location, `peek` opens the peek).
+      case MonacoViewCommands.goToLocations:
+        return _goToLocations(multiple: _goToLocationsMultiple());
+      case MonacoViewCommands.peekLocations:
+        unawaited(_openReferencesPeek(forcePeek: true));
         return true;
       case MonacoViewCommands.closeReferenceSearch:
         return _closeReferencesPeek();
@@ -5302,7 +5313,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
           label: '速览引用',
           shortcut: 'Shift+Alt+F12',
           enabled: true,
-          onTap: () => unawaited(_openReferencePicker(forcePicker: true)),
+          // `MenuId.EditorContextPeek` item for `editor.action.referenceSearch
+          // .trigger` (`PeekReferencesAction`, `openInPeek: true`): always the
+          // references peek.
+          onTap: () => unawaited(_openReferencesPeek(forcePeek: true)),
         ),
       if (hasRenameProvider)
         (
@@ -8296,10 +8310,26 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       controller: _controller,
       position: position,
       compact: true,
-      sourceUri: _controller.documentBaseName,
+      sourceUri: _documentUri,
     );
     if (!mounted || request != _referencePeekRequest) return;
-    if (links.isEmpty) return;
+    // `SymbolNavigationAction.run`: `referenceCount === 0` shows
+    // `_getNoResultFoundMessage` in the inline message controller instead of
+    // opening the widget (`ReferencesAction._getNoResultFoundMessage`:
+    // "No references found for '{0}'" / "No references found").
+    if (links.isEmpty) {
+      final String? word = getWordAtPosition(
+        _controller.model,
+        position,
+      )?.word;
+      _controller.messageController.showMessage(
+        word == null || word.isEmpty
+            ? 'No references found'
+            : "No references found for '$word'",
+        position,
+      );
+      return;
+    }
     // `ReferencesController.toggleWidget`: a single location opens directly
     // unless the caller forced the peek.
     if (links.length == 1 && !forcePeek) {
@@ -8308,13 +8338,14 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     }
     final ReferencesModel model = ReferencesModel(
       links,
-      _controller.documentBaseName,
+      // `nls.localize('ref.title', 'References')`.
+      'References',
     );
     final ReferencePeekController controller = ReferencePeekController(
       model: model,
       anchor: _controller.primarySelection.getRange(),
       selected: model.nearestReference(
-        _controller.documentBaseName,
+        _documentUri,
         position,
       ),
     );
@@ -8323,6 +8354,20 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       _referencePeek = controller;
     });
     controller.addListener(_onReferencePeekChanged);
+  }
+
+  /// The requesting document's uri, used for
+  /// `ReferencesModel.nearestReference(uri, position)` and
+  /// `shouldIncludeLocationLink(sourceUri)`.
+  ///
+  /// Upstream uses `model.uri`; the port's `MonacoEditorController` carries a
+  /// `documentName`, so a `file://` uri is synthesised from it. Without a name
+  /// the uri is empty, which makes `nearestReference` fall back to the nearest
+  /// offset and disables the scheme filter (documented port difference).
+  String get _documentUri {
+    final String name = _controller.documentBaseName;
+    if (name.isEmpty || name == 'Untitled') return '';
+    return name.contains('://') ? name : 'file:///$name';
   }
 
   void _onReferencePeekChanged() {
@@ -8358,32 +8403,59 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _acceptLocation(MonacoLocation(range: location.selectionRange, uri: location.uri));
   }
 
-  int _referencePeekRequest = 0;
+  /// `editor.gotoLocation.multiple` (`editorOptions.ts`
+  /// `EditorGoToLocation`), used by `editor.action.goToLocations` when the
+  /// caller passes no `multiple` argument (`GenericGoToLocationAction
+  /// ._getGoToPreference`). The captured upstream default is `'peek'`.
+  String _goToLocationsMultiple() {
+    final Object? value = _options.optionValue('gotoLocation');
+    if (value is Map<String, Object?>) {
+      final Object? multiple = value['multiple'];
+      if (multiple is String &&
+          (multiple == 'peek' ||
+              multiple == 'goto' ||
+              multiple == 'gotoAndPeek')) {
+        return multiple;
+      }
+    }
+    return 'peek';
+  }
 
-  Future<void> _openReferencePicker({bool forcePicker = false}) async {
+  /// `editor.action.goToLocations` (`goToCommands.ts`): resolves the reference
+  /// locations at the cursor and either jumps to the first one (`multiple:
+  /// 'goto'`) or opens the peek (`'peek'`, `'gotoAndPeek'`).
+  bool _goToLocations({required String multiple}) {
+    if (multiple == 'goto') {
+      unawaited(_goToFirstReferenceLocation());
+      return true;
+    }
+    unawaited(_openReferencesPeek(forcePeek: multiple == 'gotoAndPeek'));
+    return true;
+  }
+
+  /// `GenericGoToLocationAction._onResult` in `goto` mode: open the model's
+  /// first reference (`model.firstReference()`).
+  Future<void> _goToFirstReferenceLocation() async {
     final ReferenceService? service = widget.referenceService;
     if (service == null) return;
-    _suggestRequest++;
-    _hideSuggest();
-    _hideSignatureHelp();
-    final int request = ++_locationRequest;
-    final List<MonacoLocation> locations = await service.findReferences(
+    final int request = ++_referencePeekRequest;
+    final List<ReferenceLocation> links = await service.findReferenceLinks(
       controller: _controller,
       position: _controller.primarySelection.getPosition(),
+      compact: true,
+      sourceUri: _controller.documentBaseName,
     );
-    if (!mounted || request != _locationRequest) return;
-    if (locations.length == 1 && !forcePicker) {
-      _acceptLocation(locations.first);
-      return;
-    }
-    setState(() {
-      _locations = locations;
-      _locationIndex = 0;
-      _locationPickerTitle = '引用';
-      _locationEmptyMessage = '未找到引用';
-      _locationPickerVisible = true;
-    });
+    if (!mounted || request != _referencePeekRequest || links.isEmpty) return;
+    final ReferencesModel model = ReferencesModel(
+      links,
+      _controller.documentBaseName,
+    );
+    final OneReference? first = model.firstReference();
+    if (first == null) return;
+    _acceptReferenceLocation(first.link);
   }
+
+  int _referencePeekRequest = 0;
 
   void _hideLocationPicker() {
     if (!_locationPickerVisible) return;
@@ -9528,6 +9600,20 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
             _runEditorUiAction(quickAccessCommand)) {
           return KeyEventResult.handled;
         }
+        // The references-peek family (`closeReferenceSearch` / `goToNext
+        // Reference` / `goToPreviousReference` / `editor.gotoNextSymbolFrom
+        // Result`) is gated on the *view-owned* `referenceSearchVisible` /
+        // `hasSymbols` keys that only `_buildKeyContext` publishes, so the
+        // keymap resolves it here and not in `MonacoEditorView` (whose context
+        // comes from `MonacoEditorController.applyContextKeys`). Dispatch the
+        // resolved id through this widget's command router, exactly like the
+        // quick-access palette does (`referencesController.ts` /
+        // `symbolNavigation.ts` handlers).
+        if (quickAccessCommand != null &&
+            _isReferencePeekCommand(quickAccessCommand) &&
+            _runViewCommand(quickAccessCommand, null)) {
+          return KeyEventResult.handled;
+        }
         if (quickAccessCommand != null &&
             _isAnchorOrWordHighlightCommand(quickAccessCommand) &&
             _controller.executeCommand(quickAccessCommand)) {
@@ -9593,7 +9679,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
           !ctrl &&
           !meta &&
           widget.referenceService != null) {
-        _openReferencePicker();
+        // `editor.action.goToReferences` (`goToCommands.ts`): Shift+F12 opens
+        // the references peek (`openInPeek: false`, but `_onResult` peeks when
+        // `multipleReferences` is `'peek'`, the upstream default).
+        unawaited(_openReferencesPeek());
         return KeyEventResult.handled;
       }
       if ((ctrl || meta) &&
@@ -9914,6 +10003,28 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       case 'editor.action.marker.nextInFiles':
       case 'editor.action.marker.prevInFiles':
       case 'closeMarkersNavigation':
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /// The references-peek command family whose keybindings are gated on
+  /// `referenceSearchVisible` / `hasSymbols`
+  /// (`contrib/gotoSymbol/browser/peek/referencesController.ts`,
+  /// `contrib/gotoSymbol/browser/symbolNavigation.ts`).
+  ///
+  /// Those two context keys are published by this widget's own
+  /// `_buildKeyContext` (the peek session and the symbol-navigation state are
+  /// view-owned), so the chords must be dispatched through
+  /// [_runViewCommand] instead of `MonacoEditorView`'s resolver.
+  bool _isReferencePeekCommand(String commandId) {
+    switch (commandId) {
+      case MonacoViewCommands.closeReferenceSearch:
+      case MonacoViewCommands.goToNextReference:
+      case MonacoViewCommands.goToPreviousReference:
+      case MonacoViewCommands.gotoNextSymbolFromResult:
+      case MonacoViewCommands.gotoNextSymbolFromResultCancel:
         return true;
       default:
         return false;

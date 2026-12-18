@@ -24,6 +24,7 @@ import 'package:semi_design_flutter/src/monaco/diff/lines_diff_computer.dart';
 import 'package:semi_design_flutter/src/monaco/diff/range_mapping.dart';
 import 'package:semi_design_flutter/src/monaco/diff/offset_range.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/editor_decoration.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/monaco_editor_view.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/document.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/position.dart';
@@ -287,6 +288,79 @@ void main() {
           modifiedContentLeft: 62,
         ),
         isNull,
+      );
+    });
+
+    test('line tops include the view zones above the line', () {
+      // `movedBlocksLinesFeature.ts` `computeLineStart` calls
+      // `editor.getTopForLineNumber(line, true)` — `includeViewZones: true`
+      // (`codeEditorWidget.ts:593`). The moved-block placeholders this very
+      // feature inserts are 18px zones, so they shift every later line down.
+      //
+      // `movedBlockViewZones`: `new PlaceholderViewZone(startLineNumber - 1,
+      // 18)` per side per move. A placeholder anchored after line 4 occupies
+      // the gap between line 4 and line 5.
+      final MovedText move = _move(LineRange(5, 8), LineRange(20, 23));
+      final MovedBlockPlaceholder placeholder = MovedBlockPlaceholder(
+        move: move,
+        originalAfterModelLine: 4,
+        modifiedAfterModelLine: 19,
+      );
+      final DiffEditorProjection projection = DiffEditorProjection(
+        spacers: const <DiffSpacerZone>[],
+        bands: const <DiffBandZone>[],
+        hiddenRanges: const <LineRange>[],
+        decorations: const <EditorDecoration>[],
+        signLines: const <int>{},
+        movedBlocks: <MovedBlockPlaceholder>[placeholder],
+        movedBlockZones: <DiffMovedBlockZone>[
+          DiffMovedBlockZone(
+            index: 0,
+            afterModelLine: 4,
+            placeholder: placeholder,
+            isOriginal: true,
+          ),
+        ],
+      );
+      expect(
+        diffLineTopIncludingZones(
+          projection,
+          4,
+          lineHeight: 20,
+        ),
+        3 * 20,
+        reason: 'a zone anchored after line N does not shift line N',
+      );
+      expect(
+        diffLineTopIncludingZones(
+          projection,
+          5,
+          lineHeight: 20,
+        ),
+        4 * 20 + 18,
+        reason: 'line N + 1 sits below the 18px placeholder',
+      );
+    });
+
+    test('line tops subtract collapsed (hidden) lines', () {
+      // `setHiddenAreas` removes rows from the projection, so
+      // `getTopForLineNumber` counts only the visible lines above.
+      final DiffEditorProjection projection = DiffEditorProjection(
+        spacers: const <DiffSpacerZone>[],
+        bands: const <DiffBandZone>[],
+        hiddenRanges: <LineRange>[LineRange(3, 8)],
+        decorations: const <EditorDecoration>[],
+        signLines: const <int>{},
+      );
+      // Lines 3..7 are hidden: line 8 has 2 visible rows above it (lines 1, 2).
+      expect(
+        diffLineTopIncludingZones(projection, 8, lineHeight: 20),
+        2 * 20,
+      );
+      // A hidden line clamps to the same count (lines above it are 1, 2).
+      expect(
+        diffLineTopIncludingZones(projection, 5, lineHeight: 20),
+        2 * 20,
       );
     });
   });
@@ -684,6 +758,43 @@ void main() {
       // `background-color` rule for `.movedOriginal` / `.movedModified`, so a
       // moved block is an outline only.
       expect(movedBlockBorderWidth, 2);
+    });
+
+    test('the connector path is stroked 2px wide', () {
+      // `style.css` `.monaco-diff-editor .moved-blocks-lines path
+      // { fill: none; stroke: var(--vscode-diffEditor-move-border);
+      //   stroke-width: 2; }` — the polyline is a 2px stroke, not a hairline.
+      expect(movedBlockStrokeWidth, 2);
+    });
+
+    test('the gutter rectangle is a background knockout', () {
+      // `style.css` `.monaco-diff-editor .moved-blocks-lines .arrow-rectangle
+      // { fill: var(--vscode-editor-background); }` — the rect that closes the
+      // connector's path paints the *editor background*, not the connector
+      // colour, so the arrow head reads as a knockout over the gutter text.
+      //
+      // The rect's geometry comes from `movedBlocksLinesFeature.ts`:
+      // `x = right - (glyphMarginWidth + lineNumbersWidth)`, `y = to - 9`,
+      // `width = glyphMarginWidth + lineNumbersWidth`, `height = 18`.
+      final MovedText move = _move(LineRange(3, 6), LineRange(20, 23));
+      final MovedBlocksGeometry? geometry = MovedBlocksGeometry.compute(
+        moves: <MovedText>[move],
+        originalLineTop: (int line) => (line - 1) * 20.0,
+        modifiedLineTop: (int line) => (line - 1) * 20.0,
+        originalScrollTop: 0,
+        modifiedScrollTop: 0,
+        originalVerticalScrollbarWidth: 14,
+        modifiedContentLeft: 60,
+        rectWidth: 50,
+      );
+      expect(geometry, isNotNull);
+      final MovedBlockConnector line = geometry!.connectors.single;
+      // `to` is the modified range centre: lines [20, 23) -> tops 380..440.
+      expect(line.to, (380.0 + 440.0) / 2);
+      // `rect.setAttribute('y', to - rectHeight / 2)` with rectHeight 18.
+      expect(line.rectTop, line.to - 9);
+      expect(movedBlockRectHeight, 18);
+      expect(geometry.rectWidth, 50);
     });
 
     test('rect() follows BlockDecorations.render', () {

@@ -519,8 +519,11 @@ void main() {
       );
       await tester.pump();
       await tester.pump();
+      // `MenuId.EditorContextPeek` → `editor.action.referenceSearch.trigger`
+      // (`PeekReferencesAction`, `openInPeek: true`): the references peek, not
+      // the generic location picker.
       expect(
-        find.byKey(const ValueKey<String>('monaco-location-picker')),
+        find.byKey(const ValueKey<String>('monaco-reference-peek')),
         findsOneWidget,
       );
     },

@@ -652,7 +652,7 @@ void main() {
       );
     });
 
-    testWidgets('peek references command forces the reference picker', (
+    testWidgets('peek references command forces the references peek', (
       WidgetTester tester,
     ) async {
       await mount(tester, references: singleReferenceService());
@@ -666,11 +666,14 @@ void main() {
       );
       await tester.pump();
       await tester.pump();
+      // `goToCommands.ts` `PeekReferencesAction` sets `openInPeek: true`, so
+      // `_onResult` always calls `_openInPeek` → `ReferencesController
+      // .toggleWidget` and the references *peek* opens, even for a single
+      // reference. It never falls back to the generic location picker.
       expect(
-        find.byKey(const ValueKey<String>('monaco-location-picker')),
+        find.byKey(const ValueKey<String>('monaco-reference-peek')),
         findsOneWidget,
       );
-      expect(find.text('引用'), findsOneWidget);
     });
 
     testWidgets('editor.action.showContextMenu opens the context menu', (

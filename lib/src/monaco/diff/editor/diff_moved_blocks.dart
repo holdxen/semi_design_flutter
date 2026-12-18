@@ -71,6 +71,12 @@ const double movedBlockRectHeight = 18;
 /// Size of the arrow head (`const arrowHeight = 15` / `arrowWidth = 15`).
 const double movedBlockArrowSize = 15;
 
+/// Stroke width of a connector path.
+///
+/// 1:1: `style.css` `.monaco-diff-editor .moved-blocks-lines path
+/// { stroke-width: 2 }`.
+const double movedBlockStrokeWidth = 2;
+
 /// Height of the moved-block placeholder view zone
 /// (`new PlaceholderViewZone(..., 18)`).
 const double movedBlockZoneHeight = 18;

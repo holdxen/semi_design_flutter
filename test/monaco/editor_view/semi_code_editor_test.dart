@@ -2466,7 +2466,7 @@ void main() {
     );
   });
 
-  testWidgets('Shift+F12 opens the reference picker with a title', (
+  testWidgets('Shift+F12 opens the references peek', (
     WidgetTester tester,
   ) async {
     final MonacoEditorController controller = MonacoEditorController(
@@ -2497,18 +2497,22 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.f12);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     await tester.pump();
+    // `goToCommands.ts` `GoToReferencesAction` resolves its model through
+    // `getReferencesAtPosition` and `SymbolNavigationAction._onResult` opens
+    // `_openInPeek` when `gotoLocation.multipleReferences` is `'peek'` (the
+    // upstream default), so Shift+F12 shows the references peek.
+    await tester.pump();
     expect(
-      find.byKey(const ValueKey<String>('monaco-location-picker')),
+      find.byKey(const ValueKey<String>('monaco-reference-peek')),
       findsOneWidget,
     );
-    expect(find.text('引用'), findsOneWidget);
-
+    // Enter reveals the focused reference (`revealReference`).
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
     expect(controller.primarySelection, Selection(1, 1, 1, 4));
   });
 
-  testWidgets('empty reference results show an empty state', (
+  testWidgets('empty reference results show the no-result message', (
     WidgetTester tester,
   ) async {
     final MonacoEditorController controller = MonacoEditorController(
@@ -2538,11 +2542,18 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.f12);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
     await tester.pump();
+    // `SymbolNavigationAction.run`: a zero-result model never opens the widget;
+    // it shows `ReferencesAction._getNoResultFoundMessage` through the message
+    // controller instead.
     expect(
-      find.byKey(const ValueKey<String>('monaco-location-picker')),
-      findsOneWidget,
+      find.byKey(const ValueKey<String>('monaco-reference-peek')),
+      findsNothing,
     );
-    expect(find.text('未找到引用'), findsOneWidget);
+    expect(controller.messageController.isVisible, isTrue);
+    expect(
+      controller.messageController.message,
+      contains('No references found'),
+    );
   });
 
   testWidgets('Ctrl+. opens the code action picker and applies its edit', (

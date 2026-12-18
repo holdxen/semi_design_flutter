@@ -2277,20 +2277,26 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
 
   /// Upstream `MovedBlocksLinesFeature` geometry for the current frame.
   ///
-  /// Line tops are derived from the same fixed line height the panes use
-  /// (`EditorLineMetrics.lineHeight`) and the shared scroll offset, which is the
-  /// port's equivalent of `editor.getTopForLineNumber(line, true)` +
-  /// `editor.getScrollTop()`.
+  /// 1:1: `movedBlocksLinesFeature.ts` reads
+  /// `editor.getTopForLineNumber(line, true)` — `includeViewZones: true`
+  /// (`codeEditorWidget.ts:593`), i.e. the line top **plus** every zone anchored
+  /// above it — and subtracts that editor's own `getScrollTop()`.
+  ///
+  /// The port therefore resolves each side's top from that side's projection
+  /// (spacer zones, band zones and the moved-block placeholders themselves)
+  /// instead of the bare `(line - 1) * lineHeight`: with `showMoves` on, every
+  /// move contributes an 18px placeholder, so ignoring zones would drift each
+  /// connector by the zones above it.
   MovedBlocksGeometry? _movedBlocksGeometry() {
     if (!widget.showMoves || !_layout.renderSideBySide) return null;
     final List<MovedText> moves = _model.moves;
     if (moves.isEmpty) return null;
-    final double lineHeight = _metrics.lineHeight;
-    double top(int line) => (line - 1) * lineHeight;
     return MovedBlocksGeometry.compute(
       moves: moves,
-      originalLineTop: top,
-      modifiedLineTop: top,
+      originalLineTop: (int line) =>
+          _lineTopIncludingZones(_originalProjection, line),
+      modifiedLineTop: (int line) =>
+          _lineTopIncludingZones(_modifiedProjection, line),
       originalScrollTop: _scroll.scrollTop,
       modifiedScrollTop: _scroll.scrollTop,
       // `infoOrig.verticalScrollbarWidth` / `infoMod.contentLeft`: the port's
@@ -2299,6 +2305,21 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       originalVerticalScrollbarWidth: 14,
       modifiedContentLeft: _gutterWidth() + diffGlyphMarginWidth,
       rectWidth: _gutterWidth() + diffGlyphMarginWidth,
+    );
+  }
+
+  /// `editor.getTopForLineNumber(line, includeViewZones: true)`
+  /// (`codeEditorWidget.ts:593`) for one pane's projection.
+  ///
+  /// The arithmetic lives in `diff_editor_view_zones.dart`
+  /// ([diffLineTopIncludingZones]) so it is unit-testable without a widget.
+  double _lineTopIncludingZones(DiffEditorProjection? projection, int line) {
+    final double lineHeight = _metrics.lineHeight;
+    if (projection == null) return (line - 1) * lineHeight;
+    return diffLineTopIncludingZones(
+      projection,
+      line,
+      lineHeight: lineHeight,
     );
   }
 
@@ -2533,6 +2554,9 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
                   geometry: movedGeometry,
                   borderColor: diffTheme.moveBorder,
                   activeBorderColor: diffTheme.moveActiveBorder,
+                  // `style.css` `.arrow-rectangle
+                  // { fill: var(--vscode-editor-background) }`.
+                  backgroundColor: widget.theme.colors.background,
                   activeMove: activeMovedMove,
                 ),
               ),

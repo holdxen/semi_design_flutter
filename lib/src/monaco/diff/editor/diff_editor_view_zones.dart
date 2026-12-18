@@ -53,6 +53,7 @@
 // and no wrap in the side-by-side layout), so a mapping's height is
 // `lineCount * lineHeight` and the spacer height is `lineCountDelta * lineHeight`.
 
+import 'dart:math' as math;
 import 'dart:ui' show Color;
 
 import '../../editor_view/editor_decoration.dart';
@@ -656,6 +657,52 @@ buildDiffEditorSideProjections({
 int _zoneAnchor(int endLineNumberExclusive) {
   final int anchor = endLineNumberExclusive - 1;
   return anchor < 0 ? 0 : anchor;
+}
+
+/// `editor.getTopForLineNumber(line, includeViewZones: true)`
+/// (`codeEditorWidget.ts:593`) for one side-by-side projection.
+///
+/// 1:1: `movedBlocksLinesFeature.ts` resolves each connector end with
+/// `computeLineStart(range, editor)` over
+/// `editor.getTopForLineNumber(line, true)`, i.e. the document-space top of the
+/// line **including every view zone anchored above it**. `includeViewZones` is
+/// load-bearing here: the feature's own 18px moved-block placeholders (plus the
+/// alignment spacers and the collapsed bands) sit above the moved ranges, so a
+/// bare `(line - 1) * lineHeight` would drift each connector by the zones above
+/// it.
+///
+/// Model lines removed by a collapsed unchanged region (`setHiddenAreas`) have
+/// no row; they resolve to the row count of the visible lines above them, which
+/// is the same clamping the editor's view-model-aware `getTopForLineNumber`
+/// applies.
+double diffLineTopIncludingZones(
+  DiffEditorProjection projection,
+  int line, {
+  required double lineHeight,
+}) {
+  if (line <= 1) return 0;
+  // Visible rows above `line`: every model line above it minus the hidden ones.
+  int visibleRows = line - 1;
+  for (final LineRange hidden in projection.hiddenRanges) {
+    visibleRows -= math.max(
+      0,
+      math.min(hidden.endLineNumberExclusive, line) - hidden.startLineNumber,
+    );
+  }
+  double top = visibleRows * lineHeight;
+  // A zone declared `afterModelLine: N` occupies height between line N and
+  // line N + 1, so it counts for every line strictly after N (upstream's
+  // `includeViewZones` adds all zones at or above the queried line).
+  for (final DiffSpacerZone spacer in projection.spacers) {
+    if (spacer.afterModelLine < line) top += spacer.heightPx;
+  }
+  for (final DiffBandZone band in projection.bands) {
+    if (band.afterModelLine < line) top += band.heightPx;
+  }
+  for (final DiffMovedBlockZone zone in projection.movedBlockZones) {
+    if (zone.afterModelLine < line) top += zone.heightPx;
+  }
+  return top;
 }
 
 /// `afterLineNumber` for a band zone: the visible line above the hidden window.
