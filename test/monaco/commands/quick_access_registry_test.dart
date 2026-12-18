@@ -10,20 +10,30 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/commands/context_key_service.dart';
 import 'package:semi_design_flutter/src/monaco/commands/quick_access.dart';
 
-const QuickAccessProviderDescriptor _testProvider = QuickAccessProviderDescriptor(
-  prefix: 'ext',
-  helpEntries: <QuickAccessProviderHelp>[
-    QuickAccessProviderHelp(description: 'Extensions', commandId: 'test.extensions'),
-    QuickAccessProviderHelp(prefix: 'ext ', description: 'Install Extension'),
-  ],
-);
+const QuickAccessProviderDescriptor _testProvider =
+    QuickAccessProviderDescriptor(
+      prefix: 'ext',
+      helpEntries: <QuickAccessProviderHelp>[
+        QuickAccessProviderHelp(
+          description: 'Extensions',
+          commandId: 'test.extensions',
+        ),
+        QuickAccessProviderHelp(
+          prefix: 'ext ',
+          description: 'Install Extension',
+        ),
+      ],
+    );
 
 void main() {
   group('standalone providers', () {
     test('match the upstream prefixes and help descriptions', () {
-      final List<QuickAccessProviderDescriptor> providers =
-          QuickAccessRegistry.standalone.providers(
-            ContextKeyService(<String, Object?>{'editorHasDocumentSymbolProvider': true}),
+      final List<QuickAccessProviderDescriptor> providers = QuickAccessRegistry
+          .standalone
+          .providers(
+            ContextKeyService(<String, Object?>{
+              'editorHasDocumentSymbolProvider': true,
+            }),
           );
       // Upstream sorts providers by decreasing prefix length
       // (`registerQuickAccessProvider`), so `::` comes before `:`.
@@ -59,15 +69,19 @@ void main() {
     test('help picks are sorted by prefix (default first)', () {
       final List<QuickAccessHelpPick> picks = QuickAccessRegistry.standalone
           .helpPicks(
-            ContextKeyService(<String, Object?>{'editorHasDocumentSymbolProvider': true}),
+            ContextKeyService(<String, Object?>{
+              'editorHasDocumentSymbolProvider': true,
+            }),
           );
       final List<String> prefixes = <String>[
         for (final QuickAccessHelpPick pick in picks) pick.prefix,
       ];
-      // Port adaptation: upstream sorts with `String.localeCompare` (ICU
-      // collation), which orders ':' < '@' < '>'; Dart has no localeCompare,
-      // so the registry sorts by code units (':' < '>' < '@').
-      expect(prefixes, <String>['', ':', '::', '>', '@']);
+      // `helpQuickAccess.ts` `getQuickAccessProviders` sorts with
+      // `providerA.prefix.localeCompare(providerB.prefix)`. ICU puts `@`
+      // before `>`, which is *not* the code-unit order Dart's `compareTo`
+      // gives (':' < '>' < '@'); the port's [localeCompare] implements the ICU
+      // order, so the picks match upstream.
+      expect(prefixes, <String>['', ':', '::', '@', '>']);
     });
 
     test('the @ provider honours its when expression', () {
@@ -75,11 +89,13 @@ void main() {
       final ContextKeyService withoutSymbols = ContextKeyService(
         <String, Object?>{'editorHasDocumentSymbolProvider': false},
       );
-      final ContextKeyService withSymbols = ContextKeyService(
-        <String, Object?>{'editorHasDocumentSymbolProvider': true},
-      );
+      final ContextKeyService withSymbols = ContextKeyService(<String, Object?>{
+        'editorHasDocumentSymbolProvider': true,
+      });
       expect(
-        registry.providers(withoutSymbols).map((QuickAccessProviderDescriptor p) => p.prefix),
+        registry
+            .providers(withoutSymbols)
+            .map((QuickAccessProviderDescriptor p) => p.prefix),
         <String>['', '::', ':', '>'],
       );
       expect(
@@ -101,9 +117,9 @@ void main() {
       expect(registry.providerForValue(':12:3')?.prefix, ':');
       expect(registry.providerForValue('::12')?.prefix, '::');
       expect(registry.providerForValue('::')?.prefix, '::');
-      final ContextKeyService context = ContextKeyService(
-        <String, Object?>{'editorHasDocumentSymbolProvider': true},
-      );
+      final ContextKeyService context = ContextKeyService(<String, Object?>{
+        'editorHasDocumentSymbolProvider': true,
+      });
       expect(registry.providerForValue('@symbol', context)?.prefix, '@');
     });
 
@@ -112,7 +128,10 @@ void main() {
       registry.register(_testProvider);
       expect(registry.providerForValue('ext install')?.prefix, 'ext');
       expect(
-        registry.helpPicks().where((QuickAccessHelpPick p) => p.prefix == 'ext ').length,
+        registry
+            .helpPicks()
+            .where((QuickAccessHelpPick p) => p.prefix == 'ext ')
+            .length,
         1,
       );
       registry.unregister(_testProvider);
@@ -125,27 +144,43 @@ void main() {
 
     test('longest prefix wins when providers overlap', () {
       final QuickAccessRegistry registry = QuickAccessRegistry();
-      registry.register(const QuickAccessProviderDescriptor(
-        prefix: '?',
-        helpEntries: <QuickAccessProviderHelp>[QuickAccessProviderHelp(description: 'short')],
-      ));
-      registry.register(const QuickAccessProviderDescriptor(
-        prefix: '?task',
-        helpEntries: <QuickAccessProviderHelp>[QuickAccessProviderHelp(description: 'long')],
-      ));
+      registry.register(
+        const QuickAccessProviderDescriptor(
+          prefix: '?',
+          helpEntries: <QuickAccessProviderHelp>[
+            QuickAccessProviderHelp(description: 'short'),
+          ],
+        ),
+      );
+      registry.register(
+        const QuickAccessProviderDescriptor(
+          prefix: '?task',
+          helpEntries: <QuickAccessProviderHelp>[
+            QuickAccessProviderHelp(description: 'long'),
+          ],
+        ),
+      );
       expect(registry.providerForValue('?task foo')?.prefix, '?task');
     });
 
     test('default provider is the fallback only when no prefix matches', () {
       final QuickAccessRegistry registry = QuickAccessRegistry();
-      registry.register(const QuickAccessProviderDescriptor(
-        prefix: '',
-        helpEntries: <QuickAccessProviderHelp>[QuickAccessProviderHelp(description: 'default')],
-      ));
-      registry.register(const QuickAccessProviderDescriptor(
-        prefix: '>',
-        helpEntries: <QuickAccessProviderHelp>[QuickAccessProviderHelp(description: 'commands')],
-      ));
+      registry.register(
+        const QuickAccessProviderDescriptor(
+          prefix: '',
+          helpEntries: <QuickAccessProviderHelp>[
+            QuickAccessProviderHelp(description: 'default'),
+          ],
+        ),
+      );
+      registry.register(
+        const QuickAccessProviderDescriptor(
+          prefix: '>',
+          helpEntries: <QuickAccessProviderHelp>[
+            QuickAccessProviderHelp(description: 'commands'),
+          ],
+        ),
+      );
       expect(registry.providerForValue('>')?.prefix, '>');
       expect(registry.providerForValue('nothing')?.prefix, '');
       expect(registry.hasDefaultProvider, isTrue);

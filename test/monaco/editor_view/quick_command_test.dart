@@ -100,7 +100,6 @@ void _testLinux(String description, Future<void> Function(WidgetTester) body) {
   });
 }
 
-
 class _FakeHistoryStorage implements CommandsHistoryStorage {
   final Map<String, Object?> values = <String, Object?>{};
 
@@ -532,9 +531,13 @@ void main() {
     expect(
       tester.getTopLeft(_item('undo')).dy,
       greaterThan(
-        tester.getTopLeft(
-          find.byKey(const ValueKey<String>('monaco-quick-command-separator-0')),
-        ).dy,
+        tester
+            .getTopLeft(
+              find.byKey(
+                const ValueKey<String>('monaco-quick-command-separator-0'),
+              ),
+            )
+            .dy,
       ),
     );
     expect(find.text('其他命令'), findsOneWidget);
@@ -551,7 +554,10 @@ void main() {
     await _openQuickCommand(tester);
     // >= 3 characters with no direct label/alias/id match falls back to the
     // TF-IDF tier (`TFIDF_THRESHOLD = 0.5`, at most 5 results).
-    await tester.enterText(find.byKey(_commandInput), 'transform uppercase zzz');
+    await tester.enterText(
+      find.byKey(_commandInput),
+      'transform uppercase zzz',
+    );
     await tester.pump();
     expect(
       find.byKey(const ValueKey<String>('monaco-quick-command-separator-0')),
@@ -616,6 +622,76 @@ void main() {
     await tester.pump();
   });
 
+  _testLinux('typing :: switches to the goto offset provider', (
+    WidgetTester tester,
+  ) async {
+    final ({MonacoEditorController controller, FocusNode focus}) editor =
+        await _pumpEditor(tester, text: 'abc\ndef\nghi\n');
+    await _openQuickCommand(tester);
+    // `standaloneGotoLineQuickAccess.ts` registers the goto-line provider twice:
+    // for `GO_TO_LINE_PREFIX` `:` and `GO_TO_OFFSET_PREFIX` `::`. Upstream
+    // `registerPickerListeners` re-creates the picker whenever the value
+    // resolves to a different provider and `getQuickAccessProvider` resolves
+    // the *longest* matching prefix, so `::` must reach the offset flavour.
+    await tester.enterText(find.byKey(_commandInput), '::8');
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(_commandOverlay), findsNothing);
+    final Finder gotoLine = find.byKey(
+      const ValueKey<String>('monaco-goto-line'),
+    );
+    expect(gotoLine, findsOneWidget);
+    // The provider keeps the offset prefix in the picker value and strips only
+    // one `:` (`updatePickerAndEditor`'s
+    // `picker.value.trim().substring(GO_TO_LINE_PREFIX.length)`), so `parsePosition`
+    // sees `:8` and switches to offset mode.
+    final TextField field = tester.widget<TextField>(gotoLine);
+    expect(field.controller!.text, '::8');
+    expect(
+      tester
+          .widget<Text>(
+            find.byKey(const ValueKey<String>('monaco-goto-line-preview')),
+          )
+          .data,
+      '按 Enter 转到第 2 行第 4 列。',
+    );
+    // Offset 8 (1-based) is the 4th column of the 2nd line.
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(editor.controller.primarySelection.getPosition().lineNumber, 2);
+    expect(editor.controller.primarySelection.getPosition().column, 4);
+  });
+
+  _testLinux('the goto offset command opens the offset provider with ::', (
+    WidgetTester tester,
+  ) async {
+    await _pumpEditor(tester, text: 'abc\ndef\nghi\n');
+    // `GotoOffsetAction.run` calls
+    // `quickAccess.show(GO_TO_OFFSET_PREFIX)` — the picker starts in offset mode.
+    await tester.runAsync(() async {
+      // no-op async boundary: keeps the command scheduling like the widget path
+    });
+    await tester.sendKeyEvent(LogicalKeyboardKey.f1);
+    await tester.pump();
+    await tester.pump();
+    await tester.enterText(find.byKey(_commandInput), '转到偏移');
+    await tester.pump();
+    expect(_item('editor.action.gotoOffset'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.pump();
+    final TextField field = tester.widget<TextField>(
+      find.byKey(const ValueKey<String>('monaco-goto-line')),
+    );
+    expect(field.controller!.text, '::');
+    // Upstream `picker.buttons = inOffsetMode ? [offsetButton] : []`.
+    expect(
+      find.byKey(const ValueKey<String>('monaco-goto-line-zero-based-toggle')),
+      findsOneWidget,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+  });
 
   _testLinux('aliases are search terms but are not rendered', (
     WidgetTester tester,
@@ -668,5 +744,4 @@ void main() {
       contains('"key":"undo"'),
     );
   });
-
 }

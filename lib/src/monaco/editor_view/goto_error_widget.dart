@@ -23,6 +23,28 @@
 //   * `showStale()`: the `stale` class (upstream `.marker-widget > .stale`
 //     paints at `opacity: 0.6` and italic).
 //
+// Anchor tracking (`ZoneWidget`):
+//   * `ZoneWidget.show(range, height)` stores the anchor range in
+//     `_positionMarkerId`, an `IEditorDecorationsCollection` with
+//     `ModelDecorationOptions.EMPTY` (default stickiness
+//     `AlwaysGrowsWhenTypingAtEdges`), and its `position` getter returns
+//     `_positionMarkerId.getRange(0)?.getStartPosition()`;
+//   * `PeekViewWidget.showAtMarker` calls `super.show(position, ...)` with a
+//     collapsed position, and the marker popup keeps the default
+//     `keepEditorSelection: false`, so `ZoneWidget._showImpl` also runs
+//     `editor.setSelection(where)`.
+// The popup is therefore anchored at a *tracked* position: editing above it
+// moves the anchor with the text, the anchor only disappears when its range is
+// deleted. [MarkerNavigationAnchor] reproduces that decoration layer on top of
+// the document's `setTrackedRange`, and the editor view keeps it alive for the
+// lifetime of the popup (set on show, cleared on close / model change /
+// dispose).
+//
+// Deviation: this port's data half (`MarkerList.find`) keys its marker-change
+// lookup on the position recorded by the last navigation instead of the
+// decoration range, so an edit between navigations does not re-point the popup
+// by itself (upstream's `gotoError.ts` passes `this._widget.position` here).
+//
 // Deviations: the popup is an overlay inside the editor viewport instead of a
 // view zone, so it is positioned below the anchor line (or above it when the
 // viewport has no room below) instead of pushing the following lines down, and
@@ -36,6 +58,10 @@ import 'package:flutter/material.dart';
 import '../codicon/codicon_widget.dart';
 import '../controller/marker_navigation.dart';
 import '../language/marker_service.dart';
+import '../textbuffer/document.dart';
+import '../textbuffer/interval_tree.dart' show TrackedRangeStickiness;
+import '../textbuffer/position.dart';
+import '../textbuffer/range.dart';
 import 'semi_code_view.dart' show SemiCodeTheme;
 
 /// `IMarkerData['code']` object form: `{ value, target }`.
@@ -212,6 +238,76 @@ String _basename(Uri uri) =>
 
 /// `splitLines` (`base/common/strings.ts`): splits on `\r\n`, `\r` and `\n`.
 List<String> _splitLines(String value) => value.split(RegExp(r'\r\n|\r|\n'));
+
+/// The popup anchor as a tracked decoration (`ZoneWidget._positionMarkerId`).
+///
+/// `ZoneWidget.show` ends with
+/// `_positionMarkerId.set([{ range, options: ModelDecorationOptions.EMPTY }])`,
+/// and `ZoneWidget.position` reads it back as
+/// `getRange(0)?.getStartPosition()`. `ModelDecorationOptions.EMPTY` leaves the
+/// stickiness at its default `AlwaysGrowsWhenTypingAtEdges`, which is what the
+/// range is tracked with here.
+///
+/// The popup follows the text while the document is edited, and the anchor is
+/// dropped only when the tracked range is deleted (upstream then has no
+/// `widget.position` and `gotoError.ts`'s marker-change handler simply returns,
+/// leaving the widget where the `changeViewZones` callback put it).
+class MarkerNavigationAnchor {
+  MarkerNavigationAnchor(this._document);
+
+  final Document _document;
+  String? _decorationId;
+
+  /// The tracked range id, or null while no anchor is shown.
+  String? get decorationId => _decorationId;
+
+  /// Whether an anchor decoration is currently tracked.
+  bool get isTracking => _decorationId != null;
+
+  /// `_positionMarkerId.set([{ range, options: EMPTY }])`.
+  ///
+  /// A collapsed position is lifted the way `Range.fromPositions` keeps it;
+  /// the upstream call passes the *lifted* range from `ZoneWidget.show`.
+  void show(Range range) {
+    _decorationId = _document.setTrackedRange(
+      _decorationId,
+      range,
+      TrackedRangeStickiness.alwaysGrowsWhenTypingAtEdges,
+    );
+  }
+
+  /// `_positionMarkerId.clear()`: the anchor and its decoration go away.
+  void clear() {
+    final String? id = _decorationId;
+    if (id == null) return;
+    _decorationId = null;
+    _document.setTrackedRange(
+      id,
+      null,
+      TrackedRangeStickiness.alwaysGrowsWhenTypingAtEdges,
+    );
+  }
+
+  /// `_positionMarkerId.getRange(0)`: the tracked range after any edits.
+  Range? get range {
+    final String? id = _decorationId;
+    return id == null ? null : _document.getTrackedRange(id);
+  }
+
+  /// Whether [position] lies inside the current tracked range.
+  ///
+  /// `ZoneWidget.show` only re-`set`s the collection when the widget is shown
+  /// again; the host uses this to leave the decoration alone on model changes
+  /// while the popup is open and only re-point it when the popup itself moved.
+  bool tracks(Position position) {
+    final Range? tracked = range;
+    if (tracked == null) return false;
+    return Range.containsPosition(tracked, position);
+  }
+
+  /// `ZoneWidget.position`: the tracked range start, or null.
+  Position? get position => range?.getStartPosition();
+}
 
 /// How the popup is drawn relative to the anchor line.
 class MarkerNavigationGeometry {

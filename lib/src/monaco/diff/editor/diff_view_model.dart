@@ -17,6 +17,9 @@
 import 'dart:math' as math;
 import 'dart:ui' show Color;
 
+import 'package:flutter/painting.dart'
+    show Rect, TextDirection, TextPainter, TextPosition, TextSpan, TextStyle;
+
 import '../../editor_view/editor_decoration.dart';
 import '../../textbuffer/range.dart';
 import '../diff.dart';
@@ -439,6 +442,49 @@ class InlineDeletedCodeZone {
       lineNumber: originalStartLine + lineIndex,
       column: math.min(math.max(column, 1), line.length + 1),
     );
+  }
+
+  /// The 1-based zone column of the pointer at [dx] px from the left edge of
+  /// zone line [lineIndex]'s content, snapped to the nearest character boundary
+  /// like the browser's caret placement (`caretRangeFromPoint`).
+  ///
+  /// This is the port's `domRange.startOffset` for `getModelPositionAt`: the
+  /// source of the model column [getModelPositionAt] receives. The zone renders
+  /// each original line verbatim (one row, no wrap), so the measured text
+  /// advance of `line.substring(0, column - 1)` is the column boundary.
+  ///
+  /// [dx] already excludes the zone row's horizontal padding; the result is
+  /// clamped to `[1, lineLength + 1]` like `getValueInRange`.
+  int columnAtOffset({
+    required int lineIndex,
+    required double dx,
+    required TextStyle style,
+  }) {
+    RangeError.checkValidIndex(lineIndex, lines, 'lineIndex');
+    final String line = lines[lineIndex];
+    if (dx <= 0 || line.isEmpty) return 1;
+    final TextPainter textPainter = TextPainter(
+      text: TextSpan(text: line, style: style),
+      textDirection: TextDirection.ltr,
+      maxLines: 1,
+    )..layout();
+    try {
+      double boundary(int offset) => textPainter
+          .getOffsetForCaret(TextPosition(offset: offset), Rect.zero)
+          .dx;
+      // Last boundary that is still left of the pointer (column 0..lineLength).
+      int lower = 0;
+      while (lower < line.length && boundary(lower + 1) <= dx) {
+        lower++;
+      }
+      if (lower >= line.length) return line.length + 1;
+      // Snap to the nearer of the two boundaries the pointer lies between.
+      final double left = boundary(lower);
+      final double right = boundary(lower + 1);
+      return (dx - left <= right - dx ? lower : lower + 1) + 1;
+    } finally {
+      textPainter.dispose();
+    }
   }
 
   /// The `getValueInRange` text of a zone-local selection, normalised like

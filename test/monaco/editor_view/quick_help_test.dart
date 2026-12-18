@@ -199,6 +199,73 @@ void main() {
     expect(find.byKey(_helpOverlay), findsNothing);
   });
 
+  _testLinux('the :: (Go to Offset) row opens the offset provider', (
+    WidgetTester tester,
+  ) async {
+    await _pumpEditor(tester, text: 'abc\ndef\nghi\n');
+    await _openHelp(tester);
+    // `standaloneGotoLineQuickAccess.ts` registers the goto-line provider a
+    // second time for `GO_TO_OFFSET_PREFIX` (`::`) with help entry
+    // "Go to Offset..." and `GotoOffsetAction.ID`.
+    expect(_row('::'), findsOneWidget);
+    expect(find.text('转到偏移…'), findsOneWidget);
+
+    await tester.enterText(find.byKey(_helpInput), '转到偏移');
+    await tester.pump();
+    expect(_row('::'), findsOneWidget);
+    expect(_row(':'), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(_helpOverlay), findsNothing);
+    // `GotoOffsetAction.run` shows the picker with `GO_TO_OFFSET_PREFIX`, so
+    // the Go to Line overlay opens in offset mode (the `::` prefix and the
+    // zero-based toggle are visible).
+    final TextField field = tester.widget<TextField>(
+      find.byKey(const ValueKey<String>('monaco-goto-line')),
+    );
+    expect(field.controller!.text, '::');
+    expect(
+      find.byKey(const ValueKey<String>('monaco-goto-line-zero-based-toggle')),
+      findsOneWidget,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+  });
+
+  _testLinux('help rows are ordered with localeCompare (@ before >)', (
+    WidgetTester tester,
+  ) async {
+    final DocumentSymbolService symbols = DocumentSymbolService();
+    symbols.registry.register(
+      selector: const LanguageSelector.language('plaintext'),
+      provider: _EmptySymbolProvider(),
+    );
+    await _pumpEditor(tester, documentSymbolService: symbols);
+    await _openHelp(tester);
+    // `helpQuickAccess.ts`: `.sort((a, b) => a.prefix.localeCompare(b.prefix))`.
+    // ICU orders '@' before '>', so the `@` row sits above the `>` row (Dart's
+    // code-unit order would put `>` first; `quick_access_locale_test.dart`
+    // pins the collator itself).
+    expect(_row('@'), findsOneWidget);
+    expect(_row('>'), findsOneWidget);
+    expect(
+      tester.getTopLeft(_row('@')).dy,
+      lessThan(tester.getTopLeft(_row('>')).dy),
+    );
+    // `:` and `::` both sort before the symbols ('' < ':' < '::' < '@' < '>').
+    expect(
+      tester.getTopLeft(_row(':')).dy,
+      lessThan(tester.getTopLeft(_row('::')).dy),
+    );
+    expect(
+      tester.getTopLeft(_row('::')).dy,
+      lessThan(tester.getTopLeft(_row('@')).dy),
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+  });
+
   _testLinux('the default provider row keeps help open', (
     WidgetTester tester,
   ) async {

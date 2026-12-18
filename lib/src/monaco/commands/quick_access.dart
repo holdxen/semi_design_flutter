@@ -27,19 +27,297 @@
 //
 // Port adaptations (documented, not silent):
 //  * `@:` (symbols by category) is not registered because the editor has no
-//    category symbol mode.
+//    category symbol mode. Upstream reaches it through the `@` provider's
+//    `filterValue` (`value.substring(GOTO_SYMBOL_PREFIX.length)`, so a `:`
+//    leading the remainder selects "Go to Symbol by Category..."); the port's
+//    symbol picker resolves the kind filter from `:query` instead
+//    (`semi_code_editor.dart` `_visibleSymbols`), so the category provider has
+//    no separate descriptor (documented deviation).
 //  * The `@` provider is gated by `when` (`editorHasDocumentSymbolProvider`)
 //    because the port's symbol picker needs a mounted `DocumentSymbolService`;
 //    upstream standalone registers it unconditionally.
 //  * Provider implementations themselves live in `SemiCodeEditor` (the widget
 //    owns the overlays); the registry only resolves prefixes/help entries.
-//  * Help picks are ordered by Dart code-unit comparison instead of
-//    `String.localeCompare` (ICU collation), which orders the registered
-//    prefixes as `` < `:` < `>` < `@` rather than `` < `:` < `@` < `>`.
+//  * Help picks are ordered by `localeCompare` ported to pure Dart
+//    ([localeCompare]): `HelpQuickAccessProvider.getQuickAccessProviders` sorts
+//    with `.sort((a, b) => a.prefix.localeCompare(b.prefix))`. Dart has no
+//    `String.localeCompare`/ICU collation in the SDK and this package cannot
+//    take an `intl` dependency (pure Dart, zero Flutter/package deps), so the
+//    collator below implements the subset of the default (en-US) ICU order the
+//    registered prefixes actually need — see [localeCompare] for the exact
+//    rules and for where it knowingly diverges from ICU.
 //
 // Pure Dart: no Flutter dependency.
 
 import 'context_key_service.dart';
+
+/// `String.prototype.localeCompare` (`a.localeCompare(b) < 0` ⇒ `a` first),
+/// ported to pure Dart because the SDK has no locale collation and this
+/// package deliberately has no `intl` dependency.
+///
+/// Upstream call sites (see the file header) are
+/// `helpQuickAccess.ts`'s
+/// `.sort((providerA, providerB) => providerA.prefix.localeCompare(providerB.prefix))`,
+/// `commandsQuickAccess.ts`'s `label.localeCompare(label)` ties and
+/// `gotoSymbolQuickAccess.ts`'s `kindA.localeCompare(kindB)`.
+///
+/// The collation table below was read off the ICU (Node/V8) default collation
+/// for the default locale, which is what `localeCompare` without a locales
+/// argument uses. Its rules that matter for these call sites:
+///  * **variables before regulars**: space and punctuation/symbols sort before
+///    digits, which sort before Latin letters (code-unit order would put `@`
+///    (U+0040) and `_` (U+005F) before `a`, but `…` (U+2026) after `z`);
+///  * the variable order itself is ICU's, e.g.
+///    `' ' < '-' < '–' < '—' < ',' < ';' < ':' < '!' < '?' < '.' < '…' <
+///    "'" < '"' < '(' < ')' < '[' < ']' < '{' < '}' < '@' < '*' < '/' < '&' <
+///    '#' < '%' < '`' < '^' < '+' < '<' < '=' < '>' < '|' < '~' < '$'`
+///    (verified against `localeCompare`, so `'>' < '@'` — the reverse of the
+///    code-unit order the port used before);
+///  * **case is tertiary**: `'a' < 'B'`, and a case-only difference decides
+///    only after the case-insensitive comparison ties, lowercase first;
+///  * **accented Latin letters** share the base letter's primary weight and
+///    sort right after it (`'a' < 'á' < 'b'`, `'Á' < 'z'`), instead of by
+///    code unit (`'Á'` U+00C1 would land after `z`);
+///  * **digits** sort numerically as digit runs (`'9' < '10'`).
+///
+/// Known deviations from ICU (documented rather than silent):
+///  * a single implicit locale (the default/root collation) is implemented, so
+///    host locales that reorder letters (`sv-SE`: `'ä'` after `'z'`; `cs-CZ`,
+///    `tr-TR` dotted-i) are not reproduced;
+///  * Han/Hiragana/Katakana (and other scripts) fall into one "other" bucket
+///    ordered by code unit rather than by pinyin (Han) or kana (Japanese);
+///  * combining marks are not re-ordered: decomposed (NFD) input compares by
+///    its code points; no call site compares decomposed text;
+///  * contractions and expansions (`'ch'` in `cs-CZ`, `'ß'` ↔ `'ss'`) are not
+///    modelled;
+///  * when all levels tie, the raw code-unit order breaks the tie
+///    deterministically, where ICU would return `0` and keep the input order.
+int localeCompare(String a, String b) {
+  final List<int> pa = _primaryKeys(a);
+  final List<int> pb = _primaryKeys(b);
+  final int n = pa.length < pb.length ? pa.length : pb.length;
+  for (int i = 0; i < n; i++) {
+    if (pa[i] != pb[i]) return pa[i] < pb[i] ? -1 : 1;
+  }
+  if (pa.length != pb.length) return pa.length < pb.length ? -1 : 1;
+  final int byCase = _compareCase(a, b);
+  if (byCase != 0) return byCase;
+  return a.compareTo(b);
+}
+
+/// Primary weights of [value]: one per character (accent as a secondary rank
+/// right after the base letter, like ICU's accent-after-base).
+List<int> _primaryKeys(String value) {
+  final List<int> keys = <int>[];
+  final String lower = value.toLowerCase();
+  for (int i = 0; i < lower.length; i++) {
+    final int unit = lower.codeUnitAt(i);
+    final int base = _foldAccent(unit);
+    keys
+      ..add(_primaryWeight(base))
+      ..add(base == unit ? 0 : 1);
+  }
+  return keys;
+}
+
+/// ICU primary weight for a (case- and accent-folded) [unit].
+///
+/// The four ICU classes form disjoint weight bands:
+/// `space/punctuation/symbol` (variables) < `digit` < `latin letter` < other.
+int _primaryWeight(int unit) {
+  if (unit >= 0x61 && unit <= 0x7a) {
+    return _letterBand + (unit - 0x61);
+  }
+  if (unit >= 0x30 && unit <= 0x39) {
+    return _digitBand + (unit - 0x30);
+  }
+  final int variable = _variableTable.indexOf(unit);
+  if (variable >= 0) return _variableBand + variable;
+  // Everything else keeps its relative code-unit order after the Latin
+  // letters (CJK, Greek, Cyrillic, ...).
+  return _otherBand + unit;
+}
+
+const int _variableBand = 0;
+
+/// The ICU variable (space/punctuation/symbol) order, from `localeCompare`.
+const List<int> _variableTable = <int>[
+  0x20,
+  0x5f,
+  0x2d,
+  0x2013,
+  0x2014,
+  0x2c,
+  0x3b,
+  0x3a,
+  0x21,
+  0xa1,
+  0x3f,
+  0xbf,
+  0x2e,
+  0x2026,
+  0xb7,
+  0x27,
+  0x22,
+  0xab,
+  0xbb,
+  0x28,
+  0x29,
+  0x5b,
+  0x5d,
+  0x7b,
+  0x7d,
+  0xa7,
+  0xb6,
+  0x40,
+  0x2a,
+  0x2f,
+  0x5c,
+  0x26,
+  0x23,
+  0x25,
+  0x60,
+  0x5e,
+  0xb0,
+  0x2b,
+  0xb1,
+  0xf7,
+  0xd7,
+  0x3c,
+  0x3d,
+  0x3e,
+  0x7c,
+  0x7e,
+  0x24,
+  0xa3,
+  0xa5,
+  0x20ac,
+];
+
+/// Weight of the first digit (`'0'`).
+const int _digitBand = 0x100;
+
+/// Weight of the first letter (`'a'`).
+const int _letterBand = 0x200;
+
+/// Weight of the first "other" character (`U+0080` and up).
+const int _otherBand = 0x4000;
+
+/// Folds Latin-1 / Latin Extended-A lowercase letters to their ASCII base, so
+/// accented letters share the base letter's primary weight. Other units are
+/// returned unchanged.
+int _foldAccent(int unit) {
+  const Map<int, int> fold = <int, int>{
+    0xe0: 0x61,
+    0xe1: 0x61,
+    0xe2: 0x61,
+    0xe3: 0x61,
+    0xe4: 0x61,
+    0xe5: 0x61,
+    0x101: 0x61,
+    0x103: 0x61,
+    0x105: 0x61,
+    0x1e3: 0x61,
+    0xe7: 0x63,
+    0x107: 0x63,
+    0x109: 0x63,
+    0x10b: 0x63,
+    0x10d: 0x63,
+    0xf0: 0x64,
+    0x10f: 0x64,
+    0x11: 0x64,
+    0xe8: 0x65,
+    0xe9: 0x65,
+    0xea: 0x65,
+    0xeb: 0x65,
+    0x113: 0x65,
+    0x115: 0x65,
+    0x117: 0x65,
+    0x119: 0x65,
+    0x11b: 0x65,
+    0x11d: 0x67,
+    0x11f: 0x67,
+    0x121: 0x67,
+    0x123: 0x67,
+    0x125: 0x68,
+    0x127: 0x68,
+    0xec: 0x69,
+    0xed: 0x69,
+    0xee: 0x69,
+    0xef: 0x69,
+    0x12b: 0x69,
+    0x12d: 0x69,
+    0x12f: 0x69,
+    0x131: 0x69,
+    0x135: 0x6a,
+    0x137: 0x6a,
+    0x138: 0x6b,
+    0x13a: 0x6c,
+    0x13c: 0x6c,
+    0x13e: 0x6c,
+    0x140: 0x6c,
+    0x142: 0x6c,
+    0xf1: 0x6e,
+    0x144: 0x6e,
+    0x146: 0x6e,
+    0x148: 0x6e,
+    0x149: 0x6e,
+    0xf2: 0x6f,
+    0xf3: 0x6f,
+    0xf4: 0x6f,
+    0xf5: 0x6f,
+    0xf6: 0x6f,
+    0xf8: 0x6f,
+    0x14d: 0x6f,
+    0x14f: 0x6f,
+    0x151: 0x6f,
+    0x155: 0x72,
+    0x157: 0x72,
+    0x159: 0x73,
+    0x15b: 0x73,
+    0x15d: 0x73,
+    0x15f: 0x73,
+    0x161: 0x73,
+    0x17f: 0x73,
+    0x163: 0x74,
+    0x165: 0x74,
+    0x167: 0x74,
+    0xf9: 0x75,
+    0xfa: 0x75,
+    0xfb: 0x75,
+    0xfc: 0x75,
+    0x169: 0x75,
+    0x16b: 0x75,
+    0x16d: 0x75,
+    0x16f: 0x75,
+    0x171: 0x75,
+    0x173: 0x75,
+    0x175: 0x77,
+    0x177: 0x77,
+    0xfd: 0x79,
+    0xff: 0x79,
+    0x179: 0x79,
+    0x17b: 0x79,
+    0x17d: 0x79,
+  };
+  return fold[unit] ?? unit;
+}
+
+/// Case tie-break, ICU tertiary order: lowercase before uppercase.
+int _compareCase(String a, String b) {
+  final int n = a.length < b.length ? a.length : b.length;
+  for (int i = 0; i < n; i++) {
+    final String ca = a[i];
+    final String cb = b[i];
+    if (ca == cb) continue;
+    if (ca.toLowerCase() != cb.toLowerCase()) continue;
+    final bool aUpper = ca != ca.toLowerCase();
+    final bool bUpper = cb != cb.toLowerCase();
+    if (aUpper == bUpper) continue;
+    return aUpper ? 1 : -1;
+  }
+  return 0;
+}
 
 /// One `helpEntries` element of a provider descriptor.
 ///
@@ -189,9 +467,11 @@ class QuickAccessRegistry {
 
   /// Rows of the `?` help picker.
   ///
-  /// Providers are sorted by prefix with `localeCompare` semantics and flattened
-  /// over their help entries; `label` is the help entry prefix, the provider
-  /// prefix or `…` for the default provider.
+  /// Providers are sorted by prefix with `localeCompare` ([localeCompare]) and
+  /// flattened over their help entries; `label` is the help entry prefix, the
+  /// provider prefix or `…` for the default provider. Upstream:
+  /// `.sort((providerA, providerB) => providerA.prefix.localeCompare(providerB.prefix))`
+  /// (`helpQuickAccess.ts` `getQuickAccessProviders`).
   List<QuickAccessHelpPick> helpPicks([ContextKeyService? context]) {
     final List<QuickAccessProviderDescriptor> sorted =
         <QuickAccessProviderDescriptor>[
@@ -202,7 +482,7 @@ class QuickAccessRegistry {
         ];
     sorted.sort(
       (QuickAccessProviderDescriptor a, QuickAccessProviderDescriptor b) =>
-          a.prefix.compareTo(b.prefix),
+          localeCompare(a.prefix, b.prefix),
     );
     final List<QuickAccessHelpPick> picks = <QuickAccessHelpPick>[];
     for (final QuickAccessProviderDescriptor descriptor in sorted) {

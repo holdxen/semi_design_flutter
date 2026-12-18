@@ -73,6 +73,8 @@
 //   separators.  `UnicodeHighlighter.highlight(Document, ...)` uses
 //   `Document.getOffsetAt`, so `\r\n` documents are exact there.
 
+import 'dart:math' as math;
+
 import '../textbuffer/document.dart';
 import '../textbuffer/range.dart';
 import 'tokenization/tokenization_types.dart';
@@ -547,6 +549,66 @@ class ResolvedUnicodeHighlightOptions {
       nonBasicASCII || ambiguousCharacters || invisibleCharacters;
 
   bool get isDisabled => !isEnabled;
+
+  /// Returns a copy with the resolved (already trusted/locale-resolved)
+  /// fields patched by [overrides].
+  ///
+  /// Keys are the `editor.unicodeHighlight.*` names from
+  /// [MonacoUnicodeHighlightConfigKeys] (`nonBasicASCII`,
+  /// `ambiguousCharacters`, `invisibleCharacters`, `includeComments`,
+  /// `includeStrings`, `allowedCharacters`, `allowedLocales`); unknown keys are
+  /// ignored.  The port uses this to layer the user-level values written by
+  /// `editor.action.unicodeHighlight.*` on top of a resolved option set
+  /// without re-resolving trust/locale placeholders (upstream reads the merged
+  /// configuration instead; see the widget's unicode command handlers).
+  ResolvedUnicodeHighlightOptions applyOverrides(
+    Map<String, Object?> overrides,
+  ) {
+    if (overrides.isEmpty) return this;
+    bool toggle(String key, bool current) {
+      final Object? value = overrides[key];
+      if (value is bool) return value;
+      return current;
+    }
+
+    Set<String> stringKeys(String key, Set<String> current) {
+      final Object? value = overrides[key];
+      if (value is Map) {
+        return Set<String>.unmodifiable(value.keys.whereType<String>());
+      }
+      return current;
+    }
+
+    List<String> localeList(String key, List<String> current) {
+      final Object? value = overrides[key];
+      if (value is Map) {
+        return List<String>.unmodifiable(value.keys.whereType<String>());
+      }
+      if (value is Iterable) {
+        return List<String>.unmodifiable(value.whereType<String>());
+      }
+      return current;
+    }
+
+    return ResolvedUnicodeHighlightOptions(
+      nonBasicASCII: toggle('nonBasicASCII', nonBasicASCII),
+      invisibleCharacters: toggle('invisibleCharacters', invisibleCharacters),
+      ambiguousCharacters: toggle('ambiguousCharacters', ambiguousCharacters),
+      includeComments: toggle('includeComments', includeComments),
+      includeStrings: toggle('includeStrings', includeStrings),
+      allowedCodePoints: overrides.containsKey('allowedCharacters')
+          ? stringKeys('allowedCharacters', const <String>{})
+                .map((String character) =>
+                    character.isEmpty ? -1 : character.runes.first)
+                .where((int codePoint) => codePoint >= 0)
+                .toSet()
+          : allowedCodePoints,
+      allowedLocales: overrides.containsKey('allowedLocales')
+          ? localeList('allowedLocales', allowedLocales)
+          : allowedLocales,
+      severity: severity,
+    );
+  }
 }
 
 /// Upstream `UnicodeHighlighterReasonKind`.
@@ -1034,60 +1096,204 @@ class _LineWordMatcher {
   }
 }
 
-/// Pure computation ported 1:1 from `UnicodeTextModelHighlighter`
-/// (`src/vs/editor/common/services/unicodeTextModelHighlighter.ts`).
-class UnicodeTextModelHighlighter {
-  UnicodeTextModelHighlighter._();
+/// Cancellation token for a [UnicodeHighlightScanner] run.
+///
+/// Upstream never cancels a unicode scan (the worker computes one request at
+/// a time); the port scans on the UI isolate, so a chunked scan must be able
+/// to stop when a newer model version supersedes it.  Call [cancel] from any
+/// isolate (the flag is synchronous and monotonic).
+class UnicodeHighlightCancellationToken {
+  bool _cancelled = false;
 
-  /// 1:1: `computeUnicodeHighlights(model, options, range?)`.
-  ///
-  /// Scans the full lines covered by [range] (or the whole model).  The
-  /// `includeComments` / `includeStrings` options are applied using
-  /// [contextProvider]; ranges without context are treated as code.  [offsetAt]
-  /// maps a 1-based position to a UTF-16 document offset; when omitted,
-  /// offsets assume `\n` line separators.
-  static UnicodeHighlightsResult computeUnicodeHighlights(
-    UnicodeCharacterSearcherTarget model,
-    ResolvedUnicodeHighlightOptions options, {
-    IRange? range,
-    UnicodeHighlightContextProvider? contextProvider,
-    int Function(int lineNumber, int column)? offsetAt,
-  }) {
-    final int lineCount = model.getLineCount();
-    if (lineCount <= 0) return UnicodeHighlightsResult.empty;
+  /// Whether [cancel] was called.
+  bool get isCancelled => _cancelled;
 
+  /// Requests cancellation of every scan sharing this token.
+  void cancel() => _cancelled = true;
+}
+
+/// Lines scanned per chunk when no explicit [UnicodeHighlightScanner.
+/// maxLinesPerChunk] is given.
+///
+/// Upstream splits the cost differently: it scans a whole visible range in
+/// one synchronous call (with its own 250 ms debounce). Scans that cover the
+/// whole document are our equivalent of that cost, so they are split into
+/// chunks of this size and a microtask is yielded between chunks; the
+/// observable result is identical (the same rules are applied per line in the
+/// same order), only the blocking unit shrinks.
+const int unicodeHighlightDefaultChunkLineCount = 250;
+
+/// Chunked, cancellable port of `UnicodeTextModelHighlighter.computeUnicodeHighlights`.
+///
+/// Same per-line rules and counters as upstream.  The scanner exists so the
+/// caller can bound the blocking unit ([run] with [run]'s `maxLinesPerChunk`)
+/// and abort mid-scan ([run]'s `cancel`), which the single-shot upstream worker
+/// API cannot express but a UI-isolate port needs.  Line-based chunking is
+/// exact: every rule (word context, counts, the 1000-result cap) is per line
+/// and the line order is preserved, so chunk boundaries are invisible in the
+/// result.
+class UnicodeHighlightScanner {
+  UnicodeHighlightScanner(
+    this.model,
+    this.options, {
+    this.contextProvider,
+    this.offsetAt,
+    this.maxLinesPerChunk = unicodeHighlightDefaultChunkLineCount,
+  }) : assert(maxLinesPerChunk >= 1);
+
+  final UnicodeCharacterSearcherTarget model;
+  final ResolvedUnicodeHighlightOptions options;
+  final UnicodeHighlightContextProvider? contextProvider;
+  final int Function(int lineNumber, int column)? offsetAt;
+
+  /// Lines scanned per synchronous chunk (at least 1).
+  final int maxLinesPerChunk;
+
+  List<UnicodeHighlight> _highlights = <UnicodeHighlight>[];
+  int _ambiguousCharacterCount = 0;
+  int _invisibleCharacterCount = 0;
+  int _nonBasicAsciiCharacterCount = 0;
+  bool _hasMore = false;
+  int _detectedCount = 0;
+
+  /// Resolves the 1-based [range] clamp exactly like upstream (or the whole
+  /// document when null).  Returns null when the range covers no line.
+  ({int startLine, int endLine})? _clampRange(IRange? range, int lineCount) {
+    if (lineCount <= 0) return null;
     int startLine = range?.startLineNumber ?? 1;
     int endLine = range?.endLineNumber ?? lineCount;
     if (startLine < 1) startLine = 1;
     if (endLine > lineCount) endLine = lineCount;
-    if (startLine > endLine) return UnicodeHighlightsResult.empty;
+    if (startLine > endLine) return null;
+    return (startLine: startLine, endLine: endLine);
+  }
 
-    // Upstream skips the scan when all three highlight kinds are disabled; the
-    // worker still returns an empty result.  (`includeComments` /
-    // `includeStrings` alone do not enable highlighting.)
-    if (!options.isEnabled) return UnicodeHighlightsResult.empty;
-
+  /// Runs the scan synchronously, in chunks of [maxLinesPerChunk] lines.
+  ///
+  /// This is the exact equivalent of upstream's per-range worker call; it
+  /// yields nothing between chunks.  Use [runAsync] to let the event loop
+  /// breathe between chunks.
+  UnicodeHighlightsResult run({
+    IRange? range,
+    UnicodeHighlightCancellationToken? cancel,
+    int? maxLinesPerChunk,
+  }) {
+    final int chunk = maxLinesPerChunk ?? this.maxLinesPerChunk;
+    final ({int startLine, int endLine})? bounds = _clampRange(
+      range,
+      model.getLineCount(),
+    );
+    if (bounds == null || !options.isEnabled) {
+      return UnicodeHighlightsResult.empty;
+    }
+    if (cancel != null && cancel.isCancelled) {
+      return UnicodeHighlightsResult.empty;
+    }
+    _reset();
     final _CodePointHighlighter codePointHighlighter = _CodePointHighlighter(
       options,
     );
+    int lineStartOffset = _lineStartOffsetFor(bounds.startLine);
+    for (
+      int chunkStart = bounds.startLine;
+      chunkStart <= bounds.endLine;
+      chunkStart += chunk
+    ) {
+      if (cancel != null && cancel.isCancelled) {
+        return UnicodeHighlightsResult.empty;
+      }
+      final int chunkEnd = math.min(chunkStart + chunk - 1, bounds.endLine);
+      final int? nextOffset = _scanChunk(
+        codePointHighlighter,
+        chunkStart,
+        chunkEnd,
+        lineStartOffset,
+      );
+      if (nextOffset == null) break; // `hasMore`: upstream stops the loop.
+      lineStartOffset = nextOffset;
+    }
+    return _result();
+  }
+
+  /// Runs the scan yielding to the event loop between chunks.
+  ///
+  /// Identical result to [run]; each chunk is one blocking unit of at most
+  /// [maxLinesPerChunk] lines and the scan stops early when [cancel] fires.
+  /// A cancelled scan returns [UnicodeHighlightsResult.empty].
+  Future<UnicodeHighlightsResult> runAsync({
+    IRange? range,
+    UnicodeHighlightCancellationToken? cancel,
+    int? maxLinesPerChunk,
+  }) async {
+    final int chunk = maxLinesPerChunk ?? this.maxLinesPerChunk;
+    final ({int startLine, int endLine})? bounds = _clampRange(
+      range,
+      model.getLineCount(),
+    );
+    if (bounds == null || !options.isEnabled) {
+      return UnicodeHighlightsResult.empty;
+    }
+    if (cancel != null && cancel.isCancelled) {
+      return UnicodeHighlightsResult.empty;
+    }
+    _reset();
+    final _CodePointHighlighter codePointHighlighter = _CodePointHighlighter(
+      options,
+    );
+    int lineStartOffset = _lineStartOffsetFor(bounds.startLine);
+    for (
+      int chunkStart = bounds.startLine;
+      chunkStart <= bounds.endLine;
+      chunkStart += chunk
+    ) {
+      if (cancel != null && cancel.isCancelled) {
+        return UnicodeHighlightsResult.empty;
+      }
+      final int chunkEnd = math.min(chunkStart + chunk - 1, bounds.endLine);
+      final int? nextOffset = _scanChunk(
+        codePointHighlighter,
+        chunkStart,
+        chunkEnd,
+        lineStartOffset,
+      );
+      if (nextOffset == null) break;
+      lineStartOffset = nextOffset;
+      // Let the event loop run one microtask turn between chunks.
+      await Future<void>.value();
+    }
+    return _result();
+  }
+
+  void _reset() {
+    _highlights = <UnicodeHighlight>[];
+    _ambiguousCharacterCount = 0;
+    _invisibleCharacterCount = 0;
+    _nonBasicAsciiCharacterCount = 0;
+    _hasMore = false;
+    _detectedCount = 0;
+  }
+
+  /// Document offset of the first character of [startLine] when [offsetAt] is
+  /// not supplied (`\n` separators assumed, like the rest of this file).
+  int _lineStartOffsetFor(int startLine) {
+    if (offsetAt != null || startLine <= 1) return 0;
+    int offset = 0;
+    for (int lineNumber = 1; lineNumber < startLine; lineNumber++) {
+      offset += model.getLineContent(lineNumber).length + 1;
+    }
+    return offset;
+  }
+
+  /// Scans lines [startLine]..[endLine]; returns the line-start offset after
+  /// the last scanned line, or null when the 1000-result cap stopped the scan.
+  int? _scanChunk(
+    _CodePointHighlighter codePointHighlighter,
+    int startLine,
+    int endLine,
+    int lineStartOffset,
+  ) {
     final Set<int>? candidateCodePoints = codePointHighlighter
         .getCandidateCodePoints();
-
-    final List<UnicodeHighlight> highlights = <UnicodeHighlight>[];
-    int ambiguousCharacterCount = 0;
-    int invisibleCharacterCount = 0;
-    int nonBasicAsciiCharacterCount = 0;
-    bool hasMore = false;
-    int detectedCount = 0;
-
-    int lineStartOffset = 0;
-    if (offsetAt == null && startLine > 1) {
-      for (int lineNumber = 1; lineNumber < startLine; lineNumber++) {
-        lineStartOffset += model.getLineContent(lineNumber).length + 1;
-      }
-    }
-
-    scanLines:
     for (int lineNumber = startLine; lineNumber <= endLine; lineNumber++) {
       final String lineContent = model.getLineContent(lineNumber);
       final int lineLength = lineContent.length;
@@ -1142,11 +1348,11 @@ class UnicodeTextModelHighlighter {
 
         switch (reason) {
           case _SimpleHighlightReason.ambiguous:
-            ambiguousCharacterCount++;
+            _ambiguousCharacterCount++;
           case _SimpleHighlightReason.invisible:
-            invisibleCharacterCount++;
+            _invisibleCharacterCount++;
           case _SimpleHighlightReason.nonBasicASCII:
-            nonBasicAsciiCharacterCount++;
+            _nonBasicAsciiCharacterCount++;
           case _SimpleHighlightReason.none:
             break;
         }
@@ -1154,11 +1360,11 @@ class UnicodeTextModelHighlighter {
         // Upstream increments the reason counter first and only then checks
         // `ranges.length >= MAX_RESULT_LENGTH`: the 1001st match bumps the
         // counter and sets hasMore but is not reported.
-        if (detectedCount >= unicodeHighlightMaxResultLength) {
-          hasMore = true;
-          break scanLines;
+        if (_detectedCount >= unicodeHighlightMaxResultLength) {
+          _hasMore = true;
+          return null;
         }
-        detectedCount++;
+        _detectedCount++;
 
         final int startIndex = index;
         final int endIndex = index + width;
@@ -1173,13 +1379,14 @@ class UnicodeTextModelHighlighter {
             (context.inString && !options.includeStrings);
 
         if (!suppressed) {
-          final int startOffset = offsetAt != null
-              ? offsetAt(lineNumber, startColumn)
+          final int Function(int lineNumber, int column)? mapper = offsetAt;
+          final int startOffset = mapper != null
+              ? mapper(lineNumber, startColumn)
               : lineStartOffset + startIndex;
-          final int endOffset = offsetAt != null
-              ? offsetAt(lineNumber, endColumn)
+          final int endOffset = mapper != null
+              ? mapper(lineNumber, endColumn)
               : lineStartOffset + endIndex;
-          highlights.add(
+          _highlights.add(
             UnicodeHighlight(
               range: Range(lineNumber, startColumn, lineNumber, endColumn),
               character: character,
@@ -1203,21 +1410,63 @@ class UnicodeTextModelHighlighter {
 
       lineStartOffset += lineLength + 1;
     }
+    return lineStartOffset;
+  }
 
-    if (highlights.isEmpty &&
-        ambiguousCharacterCount == 0 &&
-        invisibleCharacterCount == 0 &&
-        nonBasicAsciiCharacterCount == 0 &&
-        !hasMore) {
+  UnicodeHighlightsResult _result() {
+    if (_highlights.isEmpty &&
+        _ambiguousCharacterCount == 0 &&
+        _invisibleCharacterCount == 0 &&
+        _nonBasicAsciiCharacterCount == 0 &&
+        !_hasMore) {
       return UnicodeHighlightsResult.empty;
     }
-
     return UnicodeHighlightsResult(
-      highlights: List<UnicodeHighlight>.unmodifiable(highlights),
-      ambiguousCharacterCount: ambiguousCharacterCount,
-      invisibleCharacterCount: invisibleCharacterCount,
-      nonBasicAsciiCharacterCount: nonBasicAsciiCharacterCount,
-      hasMore: hasMore,
+      highlights: List<UnicodeHighlight>.unmodifiable(_highlights),
+      ambiguousCharacterCount: _ambiguousCharacterCount,
+      invisibleCharacterCount: _invisibleCharacterCount,
+      nonBasicAsciiCharacterCount: _nonBasicAsciiCharacterCount,
+      hasMore: _hasMore,
+    );
+  }
+}
+
+/// Pure computation ported 1:1 from `UnicodeTextModelHighlighter`
+/// (`src/vs/editor/common/services/unicodeTextModelHighlighter.ts`).
+class UnicodeTextModelHighlighter {
+  UnicodeTextModelHighlighter._();
+
+  /// 1:1: `computeUnicodeHighlights(model, options, range?)`.
+  ///
+  /// Scans the full lines covered by [range] (or the whole model).  The
+  /// `includeComments` / `includeStrings` options are applied using
+  /// [contextProvider]; ranges without context are treated as code.  [offsetAt]
+  /// maps a 1-based position to a UTF-16 document offset; when omitted,
+  /// offsets assume `\n` line separators.
+  ///
+  /// Pass [cancel] to abort a long scan (see [UnicodeHighlightScanner]); a
+  /// cancelled scan returns [UnicodeHighlightsResult.empty].  Without a token
+  /// the whole range is scanned in one call, exactly like upstream's worker
+  /// computes it (`$computeUnicodeHighlights` -> `computeUnicodeHighlights`)
+  /// for a single visible range.
+  static UnicodeHighlightsResult computeUnicodeHighlights(
+    UnicodeCharacterSearcherTarget model,
+    ResolvedUnicodeHighlightOptions options, {
+    IRange? range,
+    UnicodeHighlightContextProvider? contextProvider,
+    int Function(int lineNumber, int column)? offsetAt,
+    UnicodeHighlightCancellationToken? cancel,
+    int? maxLinesPerChunk,
+  }) {
+    return UnicodeHighlightScanner(
+      model,
+      options,
+      contextProvider: contextProvider,
+      offsetAt: offsetAt,
+    ).run(
+      range: range,
+      cancel: cancel,
+      maxLinesPerChunk: maxLinesPerChunk,
     );
   }
 

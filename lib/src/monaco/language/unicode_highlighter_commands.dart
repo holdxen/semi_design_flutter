@@ -1,0 +1,645 @@
+// Command ids and quick-pick model for `contrib/unicodeHighlighter`.
+//
+// Upstream source: `src/vs/editor/contrib/unicodeHighlighter/browser/
+// unicodeHighlighter.ts` (`bfbf12b35b9`).  It registers, at module scope:
+//   * `DisableHighlightingOfAmbiguousCharactersAction`
+//     (`editor.action.unicodeHighlight.disableHighlightingOfAmbiguousCharacters`)
+//   * `DisableHighlightingOfInvisibleCharactersAction`
+//     (`editor.action.unicodeHighlight.disableHighlightingOfInvisibleCharacters`)
+//   * `DisableHighlightingOfNonBasicAsciiCharactersAction`
+//     (`editor.action.unicodeHighlight.disableHighlightingOfNonBasicAsciiCharacters`)
+//   * `ShowExcludeOptions` (`editor.action.unicodeHighlight.showExcludeOptions`,
+//     argument-only; the `Adjust settings` link of the hover opens it)
+// and keeps `DisableHighlightingInCommentsAction` /
+// `DisableHighlightingInStringsAction` **unregistered** (they are only
+// instantiated inside `ShowExcludeOptions` to obtain a label + `runAction`;
+// note the two classes' `desc.id` is a copy/paste bug upstream and equals the
+// ambiguous-character id, so they must never be registered under `desc.id`).
+//
+// This file is UI-free: it owns the ids, the option keys the actions write
+// through `IConfigurationService.updateValue(..., ConfigurationTarget.USER)`,
+// and the quick-pick row model built by `ShowExcludeOptions`.
+
+import '../textbuffer/range.dart';
+import 'unicode_highlighter.dart';
+
+/// Command ids from `contrib/unicodeHighlighter/browser/unicodeHighlighter.ts`.
+abstract final class MonacoUnicodeHighlightCommands {
+  /// `DisableHighlightingOfAmbiguousCharactersAction.ID` (Action2,
+  /// `f1: false`: no palette entry, shown through the banner / quick pick).
+  static const String disableHighlightingOfAmbiguousCharacters =
+      'editor.action.unicodeHighlight.disableHighlightingOfAmbiguousCharacters';
+
+  /// `DisableHighlightingOfInvisibleCharactersAction.ID`.
+  static const String disableHighlightingOfInvisibleCharacters =
+      'editor.action.unicodeHighlight.disableHighlightingOfInvisibleCharacters';
+
+  /// `DisableHighlightingOfNonBasicAsciiCharactersAction.ID`.
+  static const String disableHighlightingOfNonBasicAsciiCharacters =
+      'editor.action.unicodeHighlight.disableHighlightingOfNonBasicAsciiCharacters';
+
+  /// `ShowExcludeOptions.ID`: the hover's "Adjust settings" command
+  /// (`createCommandUri(ShowExcludeOptions.ID, ShowExcludeOptionsArgs)`).
+  static const String showExcludeOptions =
+      'editor.action.unicodeHighlight.showExcludeOptions';
+
+  /// `DisableHighlightingInCommentsAction.ID`. Only reachable through the
+  /// quick pick (upstream never calls `registerAction2` for it).
+  static const String disableHighlightingInComments =
+      'editor.action.unicodeHighlight.disableHighlightingInComments';
+
+  /// `DisableHighlightingInStringsAction.ID`. Only reachable through the quick
+  /// pick.
+  static const String disableHighlightingInStrings =
+      'editor.action.unicodeHighlight.disableHighlightingInStrings';
+
+  /// The three `registerAction2` actions, in registration order.
+  static const List<String> allIds = <String>[
+    disableHighlightingOfAmbiguousCharacters,
+    disableHighlightingOfInvisibleCharacters,
+    disableHighlightingOfNonBasicAsciiCharacters,
+    showExcludeOptions,
+  ];
+
+  /// The three disable ids with their `IQuickPickItem.label`
+  /// (`ShowExcludeOptions`'s `getTitle(action)`), used by the
+  /// `unicodeHighlight.*` quick pick and the many-characters banner.
+  static const Map<String, String> disableActionTitles = <String, String>{
+    disableHighlightingOfAmbiguousCharacters:
+        unicodeDisableAmbiguousCharactersTitle,
+    disableHighlightingOfInvisibleCharacters:
+        unicodeDisableInvisibleCharactersTitle,
+    disableHighlightingOfNonBasicAsciiCharacters:
+        unicodeDisableNonBasicAsciiCharactersTitle,
+  };
+}
+
+/// `unicodeHighlightConfigKeys` from `editor/common/config/editorOptions.ts`.
+abstract final class MonacoUnicodeHighlightConfigKeys {
+  static const String nonBasicASCII = 'editor.unicodeHighlight.nonBasicASCII';
+  static const String ambiguousCharacters =
+      'editor.unicodeHighlight.ambiguousCharacters';
+  static const String invisibleCharacters =
+      'editor.unicodeHighlight.invisibleCharacters';
+  static const String includeComments =
+      'editor.unicodeHighlight.includeComments';
+  static const String includeStrings = 'editor.unicodeHighlight.includeStrings';
+  static const String allowedCharacters =
+      'editor.unicodeHighlight.allowedCharacters';
+  static const String allowedLocales = 'editor.unicodeHighlight.allowedLocales';
+}
+
+/// `ShortLabel` texts of the four disable actions (`unicodeHighlighter.ts`).
+abstract final class MonacoUnicodeHighlightShortLabels {
+  static const String disableHighlightingInComments =
+      'Disable Highlight In Comments';
+  static const String disableHighlightingInStrings =
+      'Disable Highlight In Strings';
+  static const String disableHighlightingOfAmbiguousCharacters =
+      'Disable Ambiguous Highlight';
+  static const String disableHighlightingOfInvisibleCharacters =
+      'Disable Invisible Highlight';
+  static const String disableHighlightingOfNonBasicAsciiCharacters =
+      'Disable Non ASCII Highlight';
+}
+
+/// `ShowExcludeOptionsArgs` (`unicodeHighlighter.ts`): the argument the hover's
+/// "Adjust settings" command URI carries.
+class UnicodeShowExcludeOptionsArgs {
+  const UnicodeShowExcludeOptionsArgs({
+    required this.codePoint,
+    required this.reason,
+    required this.inComment,
+    required this.inString,
+  });
+
+  final int codePoint;
+  final UnicodeHighlightReason reason;
+  final bool inComment;
+  final bool inString;
+
+  @override
+  String toString() =>
+      'UnicodeShowExcludeOptionsArgs(codePoint: $codePoint, reason: $reason, '
+      'inComment: $inComment, inString: $inString)';
+}
+
+/// One row of the `ShowExcludeOptions` quick pick (upstream
+/// `ExtendedOptions` = `IQuickPickItem` + `run()`).
+///
+/// [id] identifies the effect so a host can run it without a closure; it is a
+/// port addition (upstream's rows are anonymous closures).
+class UnicodeExcludeOption {
+  const UnicodeExcludeOption(this.id, this.label, {this.argument});
+
+  /// Exclude [UnicodeExcludeOptionArg.codePoint] via
+  /// `unicodeHighlightConfigKeys.allowedCharacters`
+  /// (`excludeCharFromBeingHighlighted`).
+  static const String excludeCharacter = 'excludeCharacter';
+
+  /// Allow a locale via `unicodeHighlightConfigKeys.allowedLocales`
+  /// (`excludeLocaleFromBeingHighlighted`).
+  static const String excludeLocale = 'excludeLocale';
+
+  /// `DisableHighlightingInCommentsAction.runAction`
+  /// (`includeComments: false`).
+  static const String disableInComments = 'disableInComments';
+
+  /// `DisableHighlightingInStringsAction.runAction` (`includeStrings: false`).
+  static const String disableInStrings = 'disableInStrings';
+
+  /// `DisableHighlightingOfAmbiguousCharactersAction.runAction`
+  /// (`ambiguousCharacters: false`).
+  static const String disableAmbiguousCharacters = 'disableAmbiguousCharacters';
+
+  /// `DisableHighlightingOfInvisibleCharactersAction.runAction`
+  /// (`invisibleCharacters: false`).
+  static const String disableInvisibleCharacters = 'disableInvisibleCharacters';
+
+  /// `DisableHighlightingOfNonBasicAsciiCharactersAction.runAction`
+  /// (`nonBasicASCII: false`).
+  static const String disableNonBasicAsciiCharacters =
+      'disableNonBasicAsciiCharacters';
+
+  /// One of the constants above.
+  final String id;
+
+  /// Optional argument for the effect: the code point
+  /// ([excludeCharacter]), the locale ([excludeLocale]) or null.
+  final String? argument;
+
+  /// `IQuickPickItem.label`.
+  final String label;
+}
+
+/// `codePointToHex` (`unicodeHighlighter.ts`): `` `U+${codePoint.toString(16).padStart(4, '0')}` ``.
+///
+/// Upstream does not upper-case the hex digits (`codePointToHex`), exactly as
+/// written here.
+String unicodeCodePointToHex(int codePoint) =>
+    'U+${codePoint.toRadixString(16).padLeft(4, '0')}';
+
+/// `formatCodePointMarkdown`: the code point in inline code plus, for a
+/// character that is not invisible, its rendered form in quotes (` `` ` `` for
+/// a backtick, `renderCodePointAsInlineCode`).
+String formatUnicodeCodePointMarkdown(int codePoint) {
+  String value = '`${unicodeCodePointToHex(codePoint)}`';
+  if (!UnicodeInvisibleCharacters.isInvisibleCharacter(codePoint)) {
+    value += ' "${renderUnicodeCodePointAsInlineCode(codePoint)}"';
+  }
+  return value;
+}
+
+/// `renderCodePointAsInlineCode`.
+String renderUnicodeCodePointAsInlineCode(int codePoint) {
+  if (codePoint == 0x60) return '`` ` ``';
+  return '`${String.fromCharCode(codePoint)}`';
+}
+
+/// `getExcludeCharFromBeingHighlightedLabel`.
+String unicodeExcludeCharLabel(int codePoint) {
+  if (UnicodeInvisibleCharacters.isInvisibleCharacter(codePoint)) {
+    return 'Exclude ${unicodeCodePointToHex(codePoint)} (invisible character) '
+        'from being highlighted';
+  }
+  return 'Exclude ${unicodeCodePointToHex(codePoint)} '
+      '"${String.fromCharCode(codePoint)}" from being highlighted';
+}
+
+/// `unicodeHighlight.allowCommonCharactersInLanguage`.
+String unicodeAllowCommonCharactersInLanguageLabel(String locale) =>
+    'Allow unicode characters that are more common in the language '
+    '"$locale".';
+
+/// The markdown one hover row shows for a highlighted character.
+///
+/// 1:1 with `UnicodeHighlighterHoverParticipant.computeSync`
+/// (`contrib/unicodeHighlighter/browser/unicodeHighlighter.ts`):
+///
+///  * ambiguous + a basic-ASCII confusable -> `unicodeHighlight
+///    .characterIsAmbiguousASCII`;
+///  * ambiguous + a non-basic confusable -> `characterIsAmbiguous`;
+///  * invisible -> `characterIsInvisible`;
+///  * non-basic ASCII -> `characterIsNonBasicAscii`.
+///
+/// [character] is the decoration's text (one code point), [reason] the result
+/// of `UnicodeTextModelHighlighter.computeUnicodeHighlightReason`.  Returns ''
+/// when [reason] is null (not highlighted -> no hover row) or when [character]
+/// is empty.  The upstream " Adjust settings" link (a `command:` URI to
+/// [MonacoUnicodeHighlightCommands.showExcludeOptions]) is not part of the
+/// text; a UI appends it as its own affordance.
+String unicodeHighlightHoverText(
+  String character,
+  UnicodeHighlightReason? reason,
+) {
+  if (reason == null || character.isEmpty) return '';
+  final int codePoint = character.runes.first;
+  final String codePointStr = formatUnicodeCodePointMarkdown(codePoint);
+  switch (reason.kind) {
+    case UnicodeHighlightReasonKind.ambiguous:
+      final UnicodeAmbiguousReason ambiguous = reason as UnicodeAmbiguousReason;
+      final int confusable = ambiguous.confusableWith.runes.first;
+      final String confusableStr = formatUnicodeCodePointMarkdown(confusable);
+      if (isBasicAscii(ambiguous.confusableWith)) {
+        return 'The character $codePointStr could be confused with the ASCII '
+            'character $confusableStr, which is more common in source code.';
+      }
+      return 'The character $codePointStr could be confused with the '
+          'character $confusableStr, which is more common in source code.';
+    case UnicodeHighlightReasonKind.invisible:
+      return 'The character $codePointStr is invisible.';
+    case UnicodeHighlightReasonKind.nonBasicAscii:
+      return 'The character $codePointStr is not a basic ASCII character.';
+  }
+}
+
+/// `unicodeHighlight.configureUnicodeHighlightOptions` (title of the quick
+/// pick and the description of the hover's "Adjust settings" link).
+const String configureUnicodeHighlightOptionsStr =
+    'Configure Unicode Highlight Options';
+
+/// `unicodeHighlight.adjustSettings`: the link label the hover participant
+/// appends to [unicodeHighlightHoverText].
+const String unicodeHighlightAdjustSettingsLabel = 'Adjust settings';
+
+/// One row produced by `UnicodeHighlighterHoverParticipant.computeSync`.
+///
+/// Upstream produces a `MarkdownHover` whose markdown is
+/// `reason + ' ' + [Adjust settings](command:showExcludeOptions?... "…")`; the
+/// port keeps the reason text and the link target apart so a renderer without
+/// markdown-link activation can render the link itself.
+class UnicodeHighlightHoverEntry {
+  const UnicodeHighlightHoverEntry({
+    required this.range,
+    required this.text,
+    required this.adjustSettingsArgs,
+    required this.ordinal,
+  });
+
+  /// The decoration range the row answers for (`MarkdownHover.range`); a
+  /// pointer anchor inside `[range.startColumn, range.endColumn]` matches.
+  final Range range;
+
+  /// The reason sentence of [unicodeHighlightHoverText].
+  final String text;
+
+  /// Argument of the `Adjust settings` `command:` link
+  /// (`createCommandUri(ShowExcludeOptions.ID, args)`).
+  final UnicodeShowExcludeOptionsArgs adjustSettingsArgs;
+
+  /// `MarkdownHover.ordinal`: upstream numbers the rows of one anchor from 300.
+  final int ordinal;
+
+  /// The link's `command:` URI. The port's command handler takes the argument
+  /// object directly, so this string is documentation/parity only.
+  String get adjustSettingsUri =>
+      'command:${MonacoUnicodeHighlightCommands.showExcludeOptions}';
+
+  /// `getAccessibleContent`: the reason plus the link label.
+  String get accessibleContent =>
+      '${text.replaceAll('`', '')} $unicodeHighlightAdjustSettingsLabel';
+
+  /// Runs the link: `ShowExcludeOptions.run(args)`.
+  ///
+  /// [run] receives the args the upstream command URI carries, so a host can
+  /// hand it to its own command registry (`executeCommand(ShowExcludeOptions
+  /// .ID, args)`).
+  void runAdjustSettings(void Function(Object? argument) run) =>
+      run(adjustSettingsArgs);
+}
+
+/// `UnicodeHighlighterHoverParticipant`.
+///
+/// Upstream registers it through `HoverParticipantRegistry.register(...)` and
+/// gives it `hoverOrdinal: 5` (MarkerHoverParticipant 1, MarkdownHoverParticipant
+/// 3, InlayHintsHover 6); `ContentHoverWidgetWrapper` sorts the participants by
+/// `hoverOrdinal`, so a unicode row renders after the markdown provider rows and
+/// before the inlay-hint rows.
+///
+/// The participant is **synchronous only** (`computeSync`): it has no hover
+/// provider and no async computation, which is why it takes part even when no
+/// `HoverService`/provider answers for the anchor (`ContentHoverComputer.
+/// computeSync` calls every participant regardless of providers).
+class UnicodeHighlighterHoverParticipant {
+  const UnicodeHighlighterHoverParticipant._();
+
+  /// `hoverOrdinal`.
+  static const int hoverOrdinal = 5;
+
+  /// `MarkdownHover`'s `ordinal` starts at 300 in this participant.
+  static const int firstOrdinal = 300;
+
+  /// `computeSync(anchor, lineDecorations)`.
+  ///
+  /// Only a `HoverAnchorType.Range` anchor whose range sits inside a highlight
+  /// matches (`UnicodeHighlighterHover.isValidForHoverAnchor`, which
+  /// `coalesce()` applies to the participant's parts). Rows are de-duplicated by
+  /// their reason text (`existedReason`), so two identical adjacent
+  /// characters contribute one row.
+  ///
+  /// [lineDecorations] are the decorations on the anchor's line, in document
+  /// order (`ContentHoverComputer._getLineDecorations`).
+  static List<UnicodeHighlightHoverEntry> computeSync({
+    required Range anchor,
+    required Iterable<UnicodeHighlight> lineDecorations,
+  }) {
+    final List<UnicodeHighlightHoverEntry> result =
+        <UnicodeHighlightHoverEntry>[];
+    final Set<String> existedReason = <String>{};
+    int index = firstOrdinal;
+    for (final UnicodeHighlight decoration in lineDecorations) {
+      if (decoration.range.startLineNumber != anchor.startLineNumber) {
+        continue;
+      }
+      // `isValidForHoverAnchor` (`HoverAnchorType.Range`)
+      if (decoration.range.startColumn > anchor.startColumn ||
+          decoration.range.endColumn < anchor.endColumn) {
+        continue;
+      }
+      final String text = unicodeHighlightHoverText(
+        decoration.character,
+        decoration.reason,
+      );
+      if (text.isEmpty) continue;
+      if (!existedReason.add(text)) continue;
+      result.add(
+        UnicodeHighlightHoverEntry(
+          range: decoration.range,
+          text: text,
+          adjustSettingsArgs: UnicodeShowExcludeOptionsArgs(
+            codePoint: decoration.codePoint,
+            reason: decoration.reason,
+            inComment: decoration.inComment,
+            inString: decoration.inString,
+          ),
+          ordinal: index++,
+        ),
+      );
+    }
+    return List<UnicodeHighlightHoverEntry>.unmodifiable(result);
+  }
+}
+
+/// Builds the `ShowExcludeOptions` quick-pick rows in upstream order:
+///
+///  1. one `Allow unicode characters that are more common in the language
+///     (locale).` row per [UnicodeAmbiguousReason.notAmbiguousInLocales]
+///     (ambiguous reasons only);
+///  2. `Exclude <code point> … from being highlighted`;
+///  3. the comments row *or* the strings row (`if (inComment) … else if
+///     (inString) …`);
+///  4. the reason's disable action title (`Disable highlighting of ambiguous
+///     characters` / `… invisible characters` / `… non basic ASCII
+///     characters`), exactly the hover-participant wording of the action
+///     titles, and nothing for an unknown reason.
+List<UnicodeExcludeOption> unicodeShowExcludeOptions(
+  UnicodeShowExcludeOptionsArgs args,
+) {
+  final List<UnicodeExcludeOption> options = <UnicodeExcludeOption>[];
+  final UnicodeHighlightReason reason = args.reason;
+  if (reason is UnicodeAmbiguousReason) {
+    for (final String locale in reason.notAmbiguousInLocales) {
+      options.add(
+        UnicodeExcludeOption(
+          UnicodeExcludeOption.excludeLocale,
+          unicodeAllowCommonCharactersInLanguageLabel(locale),
+          argument: locale,
+        ),
+      );
+    }
+  }
+  options.add(
+    UnicodeExcludeOption(
+      UnicodeExcludeOption.excludeCharacter,
+      unicodeExcludeCharLabel(args.codePoint),
+      argument: String.fromCharCode(args.codePoint),
+    ),
+  );
+  if (args.inComment) {
+    options.add(
+      const UnicodeExcludeOption(
+        UnicodeExcludeOption.disableInComments,
+        'Disable highlighting of characters in comments',
+      ),
+    );
+  } else if (args.inString) {
+    options.add(
+      const UnicodeExcludeOption(
+        UnicodeExcludeOption.disableInStrings,
+        'Disable highlighting of characters in strings',
+      ),
+    );
+  }
+  switch (reason.kind) {
+    case UnicodeHighlightReasonKind.ambiguous:
+      options.add(
+        const UnicodeExcludeOption(
+          UnicodeExcludeOption.disableAmbiguousCharacters,
+          unicodeDisableAmbiguousCharactersTitle,
+        ),
+      );
+    case UnicodeHighlightReasonKind.invisible:
+      options.add(
+        const UnicodeExcludeOption(
+          UnicodeExcludeOption.disableInvisibleCharacters,
+          unicodeDisableInvisibleCharactersTitle,
+        ),
+      );
+    case UnicodeHighlightReasonKind.nonBasicAscii:
+      options.add(
+        const UnicodeExcludeOption(
+          UnicodeExcludeOption.disableNonBasicAsciiCharacters,
+          unicodeDisableNonBasicAsciiCharactersTitle,
+        ),
+      );
+  }
+  return List<UnicodeExcludeOption>.unmodifiable(options);
+}
+
+/// `action.unicodeHighlight.disableHighlightingOfAmbiguousCharacters` title.
+const String unicodeDisableAmbiguousCharactersTitle =
+    'Disable highlighting of ambiguous characters';
+
+/// `action.unicodeHighlight.disableHighlightingOfInvisibleCharacters` title.
+const String unicodeDisableInvisibleCharactersTitle =
+    'Disable highlighting of invisible characters';
+
+/// `action.unicodeHighlight.disableHighlightingOfNonBasicAsciiCharacters`
+/// title.
+const String unicodeDisableNonBasicAsciiCharactersTitle =
+    'Disable highlighting of non basic ASCII characters';
+
+/// Upstream `platform.language` (`src/vs/base/common/platform.ts`):
+///
+/// ```ts
+/// (_locale || navigator.language || 'en').toLowerCase()
+/// ```
+///
+/// [_locale] stands in for `process.env.VSCODE_NLS_CONFIG`'s locale / the
+/// `--locale` command-line argument.  This is the value substituted for the
+/// `_vscode` entry of `editor.unicodeHighlight.allowedLocales` in
+/// `UnicodeHighlighter._updateHighlighter`.
+///
+/// Deviation from upstream, documented rather than hidden: a browser locale
+/// can be BCP-47 (`zh-Hans-CN`) while `AmbiguousCharacters` buckets are
+/// `zh-hans` / `zh-hant` / `pt-BR`.  Upstream would simply miss the bucket
+/// (its `Object.hasOwn(data, l)` filter is case-sensitive); this port also
+/// tries the case-normalised language tag (`zh-Hans` -> `zh-hans`) and, when
+/// that still is not a bucket, the bare primary language (`zh`), consistent
+/// with the case-folding upstream already applies to `navigator.language`.
+String monacoPlatformLanguage({
+  String? locale,
+  String? navigatorLanguage,
+  String fallback = 'en',
+}) {
+  final String raw = (locale != null && locale.isNotEmpty)
+      ? locale
+      : (navigatorLanguage != null && navigatorLanguage.isNotEmpty)
+      ? navigatorLanguage
+      : fallback;
+  return raw.toLowerCase();
+}
+
+/// Resolves the `_os` / `_vscode` locale placeholders of
+/// [UnicodeHighlightOptions.allowedLocales] the way upstream does, without
+/// mutating the option set.
+///
+///  * `_os` -> `Intl.NumberFormat().resolvedOptions().locale` — a JIT-runtime
+///    locale, i.e. the host OS/region setting.  The port cannot query the
+///    browser's ICU locale (no `dart:js_interop` usage is allowed here and a
+///    package dependency would be needed), so [osLocale] must be supplied by
+///    the host; this is the documented gap.
+///  * `_vscode` -> [localeDetection].[MonacoUnicodeLocaleDetection
+///    .vscodeLocale] (`platform.language`).
+///  * anything else is kept as written.
+///
+/// A placeholder without a value is dropped (upstream always has one; dropping
+/// keeps `AmbiguousCharacters` from treating `_os` as an unknown locale, which
+/// it would filter out anyway).
+List<String> resolveUnicodeHighlightLocales(
+  Iterable<String> allowedLocales, {
+  required MonacoUnicodeLocaleDetection localeDetection,
+}) {
+  final String? detectedOs = localeDetection.osLocale;
+  final String effectiveVscode = localeDetection.vscodeLocale;
+  final List<String> resolved = <String>[];
+  for (final String locale in allowedLocales) {
+    if (locale == '_os') {
+      if (detectedOs != null && detectedOs.isNotEmpty) resolved.add(detectedOs);
+    } else if (locale == '_vscode') {
+      if (effectiveVscode.isNotEmpty) resolved.add(effectiveVscode);
+    } else if (locale.isNotEmpty) {
+      resolved.add(locale);
+    }
+  }
+  return List<String>.unmodifiable(resolved);
+}
+
+/// Locale sources a `Lazy`-like detection resolves.
+///
+/// Upstream has exactly two locale placeholders in
+/// `editor.unicodeHighlight.allowedLocales`:
+///
+///  * `_os` -> `safeIntl.NumberFormat().value.resolvedOptions().locale`
+///    (`unicodeHighlighter.ts` `_updateHighlighter`): the ICU default locale of
+///    the JavaScript runtime, i.e. the host OS locale. This value is only
+///    available inside a JS runtime; Dart (`Platform.localeName` is the
+///    *process* locale or an empty string in browsers, and ICU access requires
+///    `dart:ui`'s `PlatformDispatcher.locale`) cannot produce the same string
+///    without a UI dependency, so the port takes it from the host.
+///  * `_vscode` -> `platform.language`: the VS Code display-language locale
+///    (`(_locale || navigator.language || 'en').toLowerCase()`), whose standalone
+///    equivalent is the host application locale.
+///
+/// Neither is resolved by `Intl.Segmenter`: the ambiguous-characters table is
+/// a static per-locale map (`strings.AmbiguousCharacters`), so the only locale
+/// input is the set of locale names handed to `AmbiguousCharacters.getInstance`.
+class MonacoUnicodeLocaleDetection {
+  /// Detection where only the `_vscode` value is known; `_os` is dropped (the
+  /// documented "host must supply it" state).
+  const MonacoUnicodeLocaleDetection.vscode(this.vscodeLocale)
+    : osLocale = null;
+
+  /// Detection with explicit values; a null [osLocale] is the documented
+  /// "host must supply it" state (the `_os` placeholder is then dropped).
+  const MonacoUnicodeLocaleDetection.withLocales({
+    this.osLocale,
+    required this.vscodeLocale,
+  });
+
+  /// Resolves both placeholders from the host's detected locales, falling back
+  /// to [_osLocale] for `_os` and to [vscodeLocale] for `_vscode`.
+  const MonacoUnicodeLocaleDetection.detect({
+    String? osLocale,
+    String vscodeLocale = 'en',
+  }) : this.withLocales(osLocale: osLocale, vscodeLocale: vscodeLocale);
+
+  /// `Intl.NumberFormat().resolvedOptions().locale`, when the host knows it.
+  final String? osLocale;
+
+  /// `platform.language` (see [monacoPlatformLanguage]).
+  final String vscodeLocale;
+}
+
+/// One banner row produced by upstream `UnicodeHighlighter._updateState` when
+/// the scan reports `hasMore` (the "many characters" banner).
+///
+/// `id` / message / icon are exactly `unicodeHighlightBanner` plus the three
+/// `unicodeHighlighting.thisDocumentHasMany*` strings; `actionId` is the
+/// command the banner's single link runs (`command:${desc.id}`), and
+/// `actionLabel` its `shortLabel`.
+class UnicodeHighlighterBanner {
+  const UnicodeHighlighterBanner({
+    required this.message,
+    required this.actionId,
+    required this.actionLabel,
+  });
+
+  /// `id: 'unicodeHighlightBanner'` (the banner is not deduplicated by id in
+  /// this port; kept for parity/documentation).
+  static const String id = 'unicodeHighlightBanner';
+
+  final String message;
+  final String actionId;
+  final String actionLabel;
+
+  /// `_updateState`'s `if (state && state.hasMore)` branch: picks the message
+  /// by the largest of the three counters, with `>=` ties resolved in the
+  /// upstream order (non-basic ASCII, then ambiguous, then invisible).
+  ///
+  /// Returns null when [hasMore] is false (upstream hides the banner then).
+  static UnicodeHighlighterBanner? forResult(UnicodeHighlightsResult result) {
+    if (!result.hasMore) return null;
+    final int max = <int>[
+      result.ambiguousCharacterCount,
+      result.nonBasicAsciiCharacterCount,
+      result.invisibleCharacterCount,
+    ].reduce((int a, int b) => a > b ? a : b);
+    if (result.nonBasicAsciiCharacterCount >= max) {
+      return const UnicodeHighlighterBanner(
+        message:
+            'This document contains many non-basic ASCII unicode characters',
+        actionId: MonacoUnicodeHighlightCommands
+            .disableHighlightingOfNonBasicAsciiCharacters,
+        actionLabel: MonacoUnicodeHighlightShortLabels
+            .disableHighlightingOfNonBasicAsciiCharacters,
+      );
+    }
+    if (result.ambiguousCharacterCount >= max) {
+      return const UnicodeHighlighterBanner(
+        message: 'This document contains many ambiguous unicode characters',
+        actionId: MonacoUnicodeHighlightCommands
+            .disableHighlightingOfAmbiguousCharacters,
+        actionLabel: MonacoUnicodeHighlightShortLabels
+            .disableHighlightingOfAmbiguousCharacters,
+      );
+    }
+    return const UnicodeHighlighterBanner(
+      message: 'This document contains many invisible unicode characters',
+      actionId: MonacoUnicodeHighlightCommands
+          .disableHighlightingOfInvisibleCharacters,
+      actionLabel: MonacoUnicodeHighlightShortLabels
+          .disableHighlightingOfInvisibleCharacters,
+    );
+  }
+}
