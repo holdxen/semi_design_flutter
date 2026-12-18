@@ -41,12 +41,15 @@ enum CompletionItemKind {
   interface,
   module,
   property,
+  unit,
   value,
   enum_,
   keyword,
   snippet,
+  color,
   file,
   reference,
+  customcolor,
   folder,
   enumMember,
   constant,
@@ -54,6 +57,8 @@ enum CompletionItemKind {
   event,
   operator,
   typeParameter,
+  user,
+  issue,
 }
 
 class CompletionItem {
@@ -67,6 +72,8 @@ class CompletionItem {
     this.filterText,
     this.commitCharacters = const <String>[],
     this.range,
+    this.insertRange,
+    this.deprecated = false,
     this.preselect = false,
   });
 
@@ -78,7 +85,24 @@ class CompletionItem {
   final String? sortText;
   final String? filterText;
   final List<String> commitCharacters;
+
+  /// `CompletionItem.range`: the edit start and the *replace* end
+  /// (`item.editReplaceEnd` in `suggest.ts`). Providers that do not supply a
+  /// range use the word at the cursor, which the widget derives on accept.
   final Range? range;
+
+  /// Upstream `CompletionItem.range.insert` (`item.editInsertEnd`): only
+  /// `{insert, replace}` items differ there. `editor.suggest.insertMode`
+  /// decides which end the accepted edit reaches (`insert` stops here,
+  /// `replace` runs on to [range]'s end). `null` means the legacy single
+  /// range, whose insert and replace ends are identical (`suggest.ts`
+  /// constructor normalisation).
+  final Range? insertRange;
+
+  /// `CompletionItem.tags` containing `CompletionItemTag.Deprecated`; dropped
+  /// when `editor.suggest.showDeprecated` is false
+  /// (`provideSuggestionItems` in `suggest.ts`).
+  final bool deprecated;
 
   /// `CompletionItem.preselect`: when true the item is pre-selected (among the
   /// top-scored items) while the suggest list shows
@@ -116,6 +140,53 @@ abstract interface class CompletionProvider {
 /// specific characters (for example `.` for member access).
 abstract interface class CompletionTriggerCharacterProvider {
   Set<String> get triggerCharacters;
+}
+
+/// `SuggestModel.createSuggestFilter(editor)` (`suggestModel.ts`): the set of
+/// item kinds hidden by the `editor.suggest.show*` toggles (a *false* toggle
+/// adds its kind, a *true* toggle removes it) plus `snippetSuggestions:
+/// 'none'`. Upstream maps `showColors` to both `Color` and `Customcolor` and
+/// `showSnippets`/`snippetSuggestions` both to `Snippet`; `Unit`, `User` and
+/// `Issue` are real upstream kinds and are filtered the same way.
+Set<CompletionItemKind> hiddenCompletionKinds(MonacoEditorOptions options) {
+  final Set<CompletionItemKind> hidden = <CompletionItemKind>{};
+  if (options.snippetSuggestions == MonacoSnippetSuggestions.none) {
+    hidden.add(CompletionItemKind.snippet);
+  }
+  final MonacoSuggestOptions suggest = options.suggest;
+  if (!suggest.showMethods) hidden.add(CompletionItemKind.method);
+  if (!suggest.showFunctions) hidden.add(CompletionItemKind.function);
+  if (!suggest.showConstructors) hidden.add(CompletionItemKind.constructor);
+  if (!suggest.showFields) hidden.add(CompletionItemKind.field);
+  if (!suggest.showVariables) hidden.add(CompletionItemKind.variable);
+  if (!suggest.showClasses) hidden.add(CompletionItemKind.class_);
+  if (!suggest.showStructs) hidden.add(CompletionItemKind.struct);
+  if (!suggest.showInterfaces) hidden.add(CompletionItemKind.interface);
+  if (!suggest.showModules) hidden.add(CompletionItemKind.module);
+  if (!suggest.showProperties) hidden.add(CompletionItemKind.property);
+  if (!suggest.showEvents) hidden.add(CompletionItemKind.event);
+  if (!suggest.showOperators) hidden.add(CompletionItemKind.operator);
+  if (!suggest.showUnits) hidden.add(CompletionItemKind.unit);
+  if (!suggest.showValues) hidden.add(CompletionItemKind.value);
+  if (!suggest.showConstants) hidden.add(CompletionItemKind.constant);
+  if (!suggest.showEnums) hidden.add(CompletionItemKind.enum_);
+  if (!suggest.showEnumMembers) hidden.add(CompletionItemKind.enumMember);
+  if (!suggest.showKeywords) hidden.add(CompletionItemKind.keyword);
+  if (!suggest.showWords) hidden.add(CompletionItemKind.text);
+  if (!suggest.showColors) {
+    hidden.add(CompletionItemKind.color);
+    hidden.add(CompletionItemKind.customcolor);
+  }
+  if (!suggest.showFiles) hidden.add(CompletionItemKind.file);
+  if (!suggest.showReferences) hidden.add(CompletionItemKind.reference);
+  if (!suggest.showFolders) hidden.add(CompletionItemKind.folder);
+  if (!suggest.showTypeParameters) {
+    hidden.add(CompletionItemKind.typeParameter);
+  }
+  if (!suggest.showSnippets) hidden.add(CompletionItemKind.snippet);
+  if (!suggest.showUsers) hidden.add(CompletionItemKind.user);
+  if (!suggest.showIssues) hidden.add(CompletionItemKind.issue);
+  return hidden;
 }
 
 /// Merges completion providers exactly like upstream `provideSuggestionItems`.
@@ -158,25 +229,33 @@ class CompletionService {
         continue;
       }
     }
-    // `kindFilter`: no snippet suggestions when snippets are hidden or when
-    // `snippetSuggestions` is `none` (the snippet provider would not even be
-    // asked upstream; items returned by other providers are filtered here).
-    final bool snippetsAllowed =
-        options.suggest.showSnippets &&
-        options.snippetSuggestions != MonacoSnippetSuggestions.none;
+    // `kindFilter` (`createSuggestFilter` + `provideSuggestionItems`): hidden
+    // kinds and deprecated items (when `showDeprecated` is off) are dropped
+    // before the merge, so they cannot influence sorting or selection either.
+    final Set<CompletionItemKind> hiddenKinds = hiddenCompletionKinds(options);
+    final bool showDeprecated = options.suggest.showDeprecated;
     final List<CompletionItem> filtered = <CompletionItem>[
       for (final CompletionItem item in items)
-        if (snippetsAllowed || item.kind != CompletionItemKind.snippet) item,
+        if (!hiddenKinds.contains(item.kind) &&
+            (showDeprecated || !item.deprecated))
+          item,
     ];
     final List<CompletionItem> merged = <CompletionItem>[
       ...filtered,
       if (includeWordBasedSuggestions)
-        ..._wordBasedSuggestions(
-          controller: controller,
-          position: position,
-          options: options,
-          inlineCompletionsAvailable: inlineCompletionsAvailable,
-        ),
+        // The word-based provider is a normal provider upstream, so its items
+        // pass the same `kindFilter` (e.g. `editor.suggest.showWords: false`
+        // hides them).
+        for (final CompletionItem item
+            in _wordBasedSuggestions(
+              controller: controller,
+              position: position,
+              options: options,
+              inlineCompletionsAvailable: inlineCompletionsAvailable,
+            ))
+          if (!hiddenKinds.contains(item.kind) &&
+              (showDeprecated || !item.deprecated))
+            item,
     ];
     if (merged.isEmpty) return null;
     final List<CompletionItem> sorted = merged.toList(growable: false)
@@ -283,14 +362,22 @@ class CompletionService {
           label: word,
           insertText: word,
           kind: CompletionItemKind.text,
-          // Upstream returns `{ insert, replace }`; the port's single range is
-          // the replace range (the widget derives the insert end from the
-          // accept action).
+          // Upstream `WordBasedCompletionItemProvider` returns
+          // `range: { insert, replace }` where `insert` ends at the cursor and
+          // `replace` ends at the word end (`_wordBasedSuggestions` caller in
+          // `editorWorkerService.ts`), which is what makes
+          // `editor.suggest.insertMode` observable for these items.
           range: Range(
             replace.startLineNumber,
             replace.startColumn,
             replace.endLineNumber,
             replace.endColumn,
+          ),
+          insertRange: Range(
+            position.lineNumber,
+            replace.startColumn,
+            position.lineNumber,
+            position.column,
           ),
         ),
     ];

@@ -89,6 +89,7 @@
 // 1:1 reference: `DiffEditorWidget` + `DiffEditorViewModel` in
 // `src/vs/editor/browser/widget/diffEditor/`.
 
+import 'dart:async' show scheduleMicrotask;
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show GestureBinding, PointerEvent;
@@ -97,7 +98,8 @@ import 'package:flutter/services.dart'
     show HardwareKeyboard, KeyDownEvent, KeyEvent, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 
-import '../../controller/editor_options.dart' show MonacoEditorOptions;
+import '../../controller/editor_options.dart'
+    show MonacoEditorOptions, MonacoWordWrap;
 import '../../controller/monaco_editor_controller.dart';
 import '../../language/document_symbol.dart';
 import '../../language/language_features.dart';
@@ -187,11 +189,13 @@ class SemiDiffEditor extends StatefulWidget {
     this.layoutController,
     this.modelStateHandle,
     this.movedBlockCompareHandle,
+    this.diffOptionsHandle,
     this.originalController,
     this.modifiedController,
     this.readOnly = true,
     this.originalEditable = false,
     this.onCopyText,
+    this.onDidUpdateDiff,
   });
 
   final String originalText;
@@ -429,6 +433,25 @@ class SemiDiffEditor extends StatefulWidget {
   /// `diffEditor.exitCompareMove` work without a facade.
   final DiffMovedBlockCompareHandle? movedBlockCompareHandle;
 
+  /// The shared options object of the owning facade
+  /// (`MonacoDiffEditor.diffOptionsHandle`), i.e. upstream
+  /// `DiffEditorWidget._options`.
+  ///
+  /// When attached, the computation-class diff options
+  /// (`ignoreTrimWhitespace`, `maxComputationTime`, `diffAlgorithm`,
+  /// `experimental.showMoves`) and the render-class options
+  /// (`hideUnchangedRegions.*`, `experimental.showEmptyDecorations`,
+  /// `renderIndicators`, `renderMarginRevertIcon`, `renderGutterMenu`,
+  /// `accessibilityVerbose`, `onlyShowAccessibleDiffViewer`, `diffWordWrap`,
+  /// `enableSplitViewResizing`, `splitViewDefaultRatio`) are read from the
+  /// handle instead of the matching props, so
+  /// `MonacoDiffEditor.updateOptions(diffOptions: ...)` recomputes and re-renders
+  /// this widget in place. The layout-class options (`renderSideBySide`,
+  /// `useInlineViewWhenSpaceIsLimited`, `renderSideBySideInlineBreakpoint`,
+  /// `compactMode`) stay on the shared `DiffEditorLayoutController`. See
+  /// `DiffEditorOptionsHandle` for the documented deviation.
+  final DiffEditorOptionsHandle? diffOptionsHandle;
+
   /// Optional inner editor controller for the original pane.
   ///
   /// 1:1: upstream `DiffEditorWidget` composes two inner `CodeEditorWidget`s
@@ -465,6 +488,22 @@ class SemiDiffEditor extends StatefulWidget {
   /// copied text synchronously.
   final void Function(String text)? onCopyText;
 
+  /// Equivalent of upstream `DiffEditorWidget.onDidUpdateDiff`
+  /// (`Event.fromObservableLight(this._diffValue)`).
+  ///
+  /// Fired when this widget commits a recomputed diff state — the initial
+  /// computation, a content edit, a model swap (`MonacoDiffEditor.setModel`) or
+  /// a computation option change pushed through [diffOptionsHandle] — and *not*
+  /// for render-only changes (collapse/expand, theme, layout switch). Same event
+  /// semantics as `MonacoDiffEditor.onDidUpdateDiff` (the facade's view model
+  /// commits its own diff state), so a host listening to both observes one event
+  /// per recompute.
+  ///
+  /// Delivered in a microtask, so a host may call `setState` from it even when
+  /// the recompute was triggered during a build (`initState` /
+  /// `didUpdateWidget`); upstream's worker round trip is asynchronous too.
+  final VoidCallback? onDidUpdateDiff;
+
   final EditorScrollState? scrollState;
   final SyntaxHighlighter? originalHighlighter;
   final SyntaxHighlighter? modifiedHighlighter;
@@ -489,6 +528,44 @@ class SemiDiffEditor extends StatefulWidget {
   @override
   State<SemiDiffEditor> createState() => _SemiDiffEditorState();
 }
+
+/// The diff computation inputs of one rebuild (`diffEditorViewModel.ts`'s
+/// compute autorun): a change to any of them invalidates the computed diff.
+typedef _DiffComputationOptions = ({
+  bool ignoreTrimWhitespace,
+  int maxComputationTimeMs,
+  DiffAlgorithm diffAlgorithm,
+  bool showMoves,
+  int contextLineCount,
+  int minimumLineCount,
+});
+
+/// The render-class diff options of one frame (`diffEditorOptions.ts`'s
+/// render observables: `hideUnchangedRegions` (view zones),
+/// `showEmptyDecorations` / `renderIndicators` (decorations),
+/// `renderMarginRevertIcon` / `renderGutterMenu` (side-by-side revert
+/// affordances), `accessibilityVerbose` (aria label),
+/// `onlyShowAccessibleDiffViewer` (viewer visibility), `diffWordWrap` (inner
+/// editors' `wordWrapOverride1`) and `enableSplitViewResizing` /
+/// `splitViewDefaultRatio` (`SashLayout`)).
+///
+/// `hideUnchangedRegions.contextLineCount` / `minimumLineCount` are **not**
+/// part of this record: upstream's compute autorun reads them explicitly, so
+/// they belong to [_DiffComputationOptions] and a change commits a new diff
+/// state (`diffEditorViewModel.ts`).
+typedef _RenderOptions = ({
+  bool hideUnchangedRegions,
+  int revealLineCount,
+  bool showEmptyDecorations,
+  bool renderIndicators,
+  bool renderMarginRevertIcon,
+  bool renderGutterMenu,
+  bool accessibilityVerbose,
+  bool onlyShowAccessibleDiffViewer,
+  DiffWordWrap diffWordWrap,
+  bool enableSplitViewResizing,
+  double splitViewDefaultRatio,
+});
 
 class _SemiDiffEditorState extends State<SemiDiffEditor>
     with WidgetsBindingObserver {
@@ -553,6 +630,127 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   /// Coalesces controller-driven rebuilds into one per frame.
   bool _rebuildScheduled = false;
 
+  /// Whether the pending coalesced rebuild is still required. A direct
+  /// [_rebuild] clears it, so a handle push followed by a host rebuild (or a
+  /// prop update) does not compute the diff twice.
+  bool _rebuildNeeded = false;
+
+  /// Whether the pending coalesced rebuild was caused by a model swap, so the
+  /// breadcrumb source has to follow the new modified model (upstream
+  /// `hideUnchangedRegionsFeature.ts` derives `_modifiedOutlineSource` from
+  /// `this._editors.modifiedModel.read(reader)`).
+  bool _breadcrumbModelChanged = false;
+
+  /// The options pushed by an owning facade through
+  /// [SemiDiffEditor.diffOptionsHandle] (upstream `DiffEditorWidget._options`);
+  /// `null` while no handle is attached.
+  DiffEditorOptions? _pushedDiffOptions;
+  DiffEditorOptionsHandle? _attachedDiffOptionsHandle;
+
+  /// The computation options [_model] was last rebuilt with, so a
+  /// computation-class option change is detected
+  /// (`diffEditorViewModel.ts` reads `ignoreTrimWhitespace`,
+  /// `maxComputationTimeMs`, `showMoves`; `diffAlgorithm` selects the computer).
+  _DiffComputationOptions? _lastComputedComputation;
+
+  /// The effective computation options: the attached handle's value wins over
+  /// the matching props (upstream reads the shared `DiffEditorOptions`).
+  ///
+  /// 1:1: `diffEditorViewModel.ts`'s compute autorun reads
+  /// `hideUnchangedRegionsMinimumLineCount` / `hideUnchangedRegionsContextLineCount`
+  /// explicitly ("so that they get recomputed when these settings change") — a
+  /// change therefore recomputes the unchanged regions and commits a new diff
+  /// state, while `hideUnchangedRegions.enabled` / `revealLineCount` are only
+  /// read by the feature (render-class, see [_render]).
+  _DiffComputationOptions get _computationOptions => (
+    ignoreTrimWhitespace:
+        _pushedDiffOptions?.ignoreTrimWhitespace ?? widget.ignoreTrimWhitespace,
+    maxComputationTimeMs:
+        _pushedDiffOptions?.maxComputationTime ?? widget.maxComputationTimeMs,
+    diffAlgorithm: _pushedDiffOptions?.diffAlgorithm ?? widget.diffAlgorithm,
+    showMoves: _pushedDiffOptions?.experimental.showMoves ?? widget.showMoves,
+    contextLineCount:
+        _pushedDiffOptions?.hideUnchangedRegions.contextLineCount ??
+        widget.contextLineCount,
+    minimumLineCount:
+        _pushedDiffOptions?.hideUnchangedRegions.minimumLineCount ??
+        widget.minimumLineCount,
+  );
+
+  /// The render-class diff options resolved for the current frame.
+  ///
+  /// Upstream every diff option lives on the shared `DiffEditorOptions` object
+  /// (`diffEditorOptions.ts`) and the features read the observables they need,
+  /// so `diffEditorWidget.ts`'s `updateOptions` re-renders without rebuilding
+  /// the widget. The port keeps that split: computation-class options re-run
+  /// the diff, layout-class options stay on [DiffEditorLayoutController], and
+  /// these render-class options drive the projection / decoration / affordance
+  /// code.
+  _RenderOptions get _render =>
+      _resolveRenderOptions(widget, _pushedDiffOptions);
+
+  /// Resolves [SemiDiffEditor]'s render-class props against the attached
+  /// handle's options (upstream reads the shared options object).
+  static _RenderOptions _resolveRenderOptions(
+    SemiDiffEditor widget,
+    DiffEditorOptions? pushed,
+  ) {
+    final DiffHideUnchangedRegionsOptions? hidden =
+        pushed?.hideUnchangedRegions;
+    return (
+      hideUnchangedRegions: hidden?.enabled ?? widget.hideUnchangedRegions,
+      revealLineCount: hidden?.revealLineCount ?? widget.revealLineCount,
+      showEmptyDecorations:
+          pushed?.experimental.showEmptyDecorations ??
+          widget.showEmptyDecorations,
+      renderIndicators: pushed?.renderIndicators ?? widget.renderIndicators,
+      renderMarginRevertIcon:
+          pushed?.renderMarginRevertIcon ?? widget.renderMarginRevertIcon,
+      renderGutterMenu: pushed?.renderGutterMenu ?? widget.renderGutterMenu,
+      accessibilityVerbose:
+          pushed?.accessibilityVerbose ?? widget.accessibilityVerbose,
+      onlyShowAccessibleDiffViewer:
+          pushed?.onlyShowAccessibleDiffViewer ??
+          widget.onlyShowAccessibleDiffViewer,
+      diffWordWrap: pushed?.diffWordWrap ?? DiffWordWrap.inherit,
+      enableSplitViewResizing:
+          pushed?.enableSplitViewResizing ?? widget.enableSplitViewResizing,
+      splitViewDefaultRatio:
+          pushed?.splitViewDefaultRatio ?? widget.splitViewDefaultRatio,
+    );
+  }
+
+  /// 1:1: `DiffEditorEditors._adjustOptionsForLeftHandSide` /
+  /// `_adjustOptionsForRightHandSide` set `wordWrapOverride1 = diffWordWrap`
+  /// on both inner editors (`diffWordWrap: 'off' | 'on'`); `inherit` keeps the
+  /// inner editors' `editor.wordWrap`, like upstream's override falling
+  /// through to `wordWrap`.
+  ///
+  /// Deviation: the port has no `wordWrapOverride1` layer, so `off` / `on` are
+  /// applied to the inner `MonacoEditorOptions.wordWrap` directly. Switching
+  /// back to `inherit` is a no-op here (the current `wordWrap` stays): the
+  /// `MonacoDiffEditor` facade re-derives `wordWrap` from the inner-editor
+  /// options on every `updateOptions` (`_applyControllerOptions` →
+  /// `_diffControllerOptions`), so the facade path restores it, while a widget
+  /// that only has a handle cannot.
+  void _applyDiffWordWrap() {
+    final MonacoWordWrap? wrap = switch (_render.diffWordWrap) {
+      DiffWordWrap.off => MonacoWordWrap.off,
+      DiffWordWrap.on => MonacoWordWrap.on,
+      DiffWordWrap.inherit => null,
+    };
+    if (wrap == null) return;
+    final MonacoEditorController? original = _originalController;
+    final MonacoEditorController? modified = _modifiedController;
+    if (original == null || modified == null) return;
+    if (original.options.wordWrap != wrap) {
+      original.options = original.options.copyWith(wordWrap: wrap);
+    }
+    if (modified.options.wordWrap != wrap) {
+      modified.options = modified.options.copyWith(wordWrap: wrap);
+    }
+  }
+
   final Set<int> _expanded = <int>{};
 
   /// Partial reveal state (top/bottom rows shown) per collapsed run, keyed by
@@ -579,7 +777,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   /// Upstream `_accessibleDiffViewerVisible`: the effective visibility is forced
   /// on while `onlyShowAccessibleDiffViewer` is set.
   bool get _viewerShown =>
-      widget.onlyShowAccessibleDiffViewer || _viewerVisible;
+      _render.onlyShowAccessibleDiffViewer || _viewerVisible;
 
   /// Whether the last build laid the panes out side by side (or inline). The
   /// accessible viewer's reveal targets and navigation rows depend on it.
@@ -755,12 +953,74 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     setState(() {});
   }
 
+  /// Attaches the facade's shared options object (upstream
+  /// `DiffEditorWidget._options`). Once attached, [_computationOptions] reads
+  /// the handle's value instead of the matching props.
+  void _attachDiffOptionsHandle(DiffEditorOptionsHandle? handle) {
+    _detachDiffOptionsHandle();
+    _attachedDiffOptionsHandle = handle;
+    _pushedDiffOptions = handle?.value;
+    handle?.addListener(_onDiffOptionsChanged);
+  }
+
+  void _detachDiffOptionsHandle() {
+    _attachedDiffOptionsHandle?.removeListener(_onDiffOptionsChanged);
+    _attachedDiffOptionsHandle = null;
+    _pushedDiffOptions = null;
+  }
+
+  /// `diffEditorWidget.ts` `updateOptions(changedOptions)` →
+  /// `this._options.updateOptions(changedOptions)`: a computation-class option
+  /// change invalidates the diff (`DiffEditorViewModel`'s compute autorun reads
+  /// these); a render-class change only re-renders (upstream re-renders through
+  /// the options observables without recomputing).
+  void _onDiffOptionsChanged() {
+    if (!mounted) return;
+    final DiffEditorOptions? previouslyPushed = _pushedDiffOptions;
+    final _DiffComputationOptions? computedBefore = _lastComputedComputation;
+    _pushedDiffOptions = _attachedDiffOptionsHandle?.value;
+    if (computedBefore != _computationOptions) {
+      _rebuildNeeded = true;
+      _scheduleRebuild();
+      return;
+    }
+
+    final _RenderOptions before = _resolveRenderOptions(
+      widget,
+      previouslyPushed,
+    );
+    final _RenderOptions after = _render;
+    if (before == after) return;
+    setState(() {
+      // `hideUnchangedRegionsFeature.ts`'s view zones follow the option, but
+      // the shape of a collapsed run can change (the counts are computation
+      // class), so a reveal window for the old shape is dropped.
+      if (before.hideUnchangedRegions != after.hideUnchangedRegions) {
+        _clearCollapseState();
+      }
+      // `diffEditorWidget.ts` derives `_accessibleDiffViewerVisible =
+      // onlyShowAccessibleDiffViewer ? true : shouldBeVisible`.
+      if (before.onlyShowAccessibleDiffViewer !=
+          after.onlyShowAccessibleDiffViewer) {
+        if (after.onlyShowAccessibleDiffViewer) {
+          _showAccessibleViewerOnly();
+        } else {
+          _viewerVisible = false;
+          _accessibleGroups = const <DiffAccessibleGroup>[];
+        }
+      }
+      if (before.diffWordWrap != after.diffWordWrap) _applyDiffWordWrap();
+      _applyRender();
+    });
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_onGlobalPointerEvent);
     _scroll; // create the fallback before the first build
+    _attachDiffOptionsHandle(widget.diffOptionsHandle);
     _attachControllers(widget.originalController, widget.modifiedController);
     _ownsLayout = widget.layoutController == null;
     _attachLayout(widget.layoutController ?? DiffEditorLayoutController());
@@ -837,6 +1097,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       _handleExitCompareMoveCommand,
       allowReadOnly: true,
     );
+    _applyDiffWordWrap();
   }
 
   void _detachControllers() {
@@ -925,11 +1186,28 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       return;
     }
     if (!change.content && !change.model) return;
+    // Upstream `hideUnchangedRegionsFeature.ts` derives `_modifiedOutlineSource`
+    // from `this._editors.modifiedModel.read(reader)`, so a model swap re-points
+    // the breadcrumb source at the new modified model.
+    if (change.model) _breadcrumbModelChanged = true;
+    _rebuildNeeded = true;
+    _scheduleRebuild();
+  }
+
+  /// Coalesced rebuild of the diff model (one per frame), used for content
+  /// edits, model swaps and computation option pushes.
+  void _scheduleRebuild() {
     if (!mounted || _rebuildScheduled) return;
     _rebuildScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _rebuildScheduled = false;
-      if (mounted) setState(_rebuild);
+      if (!mounted) return;
+      if (_breadcrumbModelChanged) {
+        _breadcrumbModelChanged = false;
+        _resolveBreadcrumbs();
+      }
+      if (!_rebuildNeeded) return;
+      setState(_rebuild);
     });
   }
 
@@ -975,7 +1253,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   /// 1:1: `DiffEditorViewModel.serializeState()` — the hidden modified range of
   /// every unchanged region (`UnchangedRegion.getHiddenModifiedRange`).
   DiffEditorModelState? _serializeModelState() {
-    if (!widget.hideUnchangedRegions) {
+    if (!_render.hideUnchangedRegions) {
       // Upstream `_unchangedRegions` is undefined while the feature is off, so
       // `collapsedRegions` is undefined too.
       return const DiffEditorModelState();
@@ -1001,7 +1279,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   /// (`UnchangedRegion.setHiddenModifiedRange`), which this port expresses as
   /// the equivalent top/bottom reveal window.
   void _restoreModelState(DiffEditorModelState? state) {
-    if (!mounted || !widget.hideUnchangedRegions) return;
+    if (!mounted || !_render.hideUnchangedRegions) return;
     final List<LineRange> ranges =
         state?.collapsedLineRanges ?? const <LineRange>[];
     // 1:1: `restoreSerializedState` returns early without `regions`, and applies
@@ -1009,10 +1287,11 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     // them keeps its current hidden range (an empty list is therefore a no-op).
     if (ranges.isEmpty) return;
     setState(() {
+      final _DiffComputationOptions computation = _computationOptions;
       for (final bool unified in <bool>[false, true]) {
         for (final DiffHiddenRun hidden in _model.hiddenRuns(
-          contextLineCount: widget.contextLineCount,
-          minimumLineCount: widget.minimumLineCount,
+          contextLineCount: computation.contextLineCount,
+          minimumLineCount: computation.minimumLineCount,
           unified: unified,
         )) {
           _applySerializedHiddenRange(hidden, ranges);
@@ -1063,7 +1342,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   /// `DiffEditorWidget.collapseAllUnchangedRegions()`: every unchanged run
   /// collapses to its band (the widget's default state).
   void _collapseAllUnchangedRegions() {
-    if (!mounted || !widget.hideUnchangedRegions) return;
+    if (!mounted || !_render.hideUnchangedRegions) return;
     setState(() {
       _expanded.clear();
       _revealed.clear();
@@ -1074,18 +1353,19 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   /// `DiffEditorWidget.showAllUnchangedRegions()`: every unchanged run is
   /// revealed in full.
   void _showAllUnchangedRegions() {
-    if (!mounted || !widget.hideUnchangedRegions) return;
+    if (!mounted || !_render.hideUnchangedRegions) return;
     setState(() {
       _revealed.clear();
+      final _DiffComputationOptions computation = _computationOptions;
       for (final bool unified in <bool>[false, true]) {
         final List<DiffUnchangedRun> runs = unified
             ? _model.unifiedUnchangedRuns(
-                contextLineCount: widget.contextLineCount,
-                minimumLineCount: widget.minimumLineCount,
+                contextLineCount: computation.contextLineCount,
+                minimumLineCount: computation.minimumLineCount,
               )
             : _model.unchangedRuns(
-                contextLineCount: widget.contextLineCount,
-                minimumLineCount: widget.minimumLineCount,
+                contextLineCount: computation.contextLineCount,
+                minimumLineCount: computation.minimumLineCount,
               );
         for (final DiffUnchangedRun run in runs) {
           _expanded.add(run.id);
@@ -1212,30 +1492,48 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   void didUpdateWidget(SemiDiffEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
 
+    // Render-class options come from the attached handle when there is one
+    // (upstream reads the shared `DiffEditorOptions` observables), so the
+    // before/after comparison below resolves both sides instead of comparing
+    // the props. The handle's previous value is captured before re-attaching.
+    final DiffEditorOptions? previouslyPushed = _pushedDiffOptions;
+
+    if (!identical(oldWidget.diffOptionsHandle, widget.diffOptionsHandle)) {
+      _attachDiffOptionsHandle(widget.diffOptionsHandle);
+    }
+
     final bool textChanged =
         oldWidget.originalText != widget.originalText ||
         oldWidget.modifiedText != widget.modifiedText;
+    final bool controllersSwapped =
+        !identical(oldWidget.originalController, widget.originalController) ||
+        !identical(oldWidget.modifiedController, widget.modifiedController);
+    // `diffEditorViewModel.ts` recomputes when `ignoreTrimWhitespace`,
+    // `maxComputationTimeMs` or `showMoves` change (and `diffAlgorithm` selects
+    // the computer); these inputs come from the shared options handle while one
+    // is attached, else from the matching props. With no moves left the compare
+    // selection is dropped by the `movedTextToCompare` re-mapping in
+    // [_applyRender].
     final bool algorithmChanged =
-        oldWidget.ignoreTrimWhitespace != widget.ignoreTrimWhitespace ||
-        oldWidget.maxComputationTimeMs != widget.maxComputationTimeMs ||
-        oldWidget.diffAlgorithm != widget.diffAlgorithm ||
-        // `diffEditorOptions.ts` `showMoves` feeds the diff computer
-        // (`diffEditorViewModel.ts` `computeMoves`), so flipping it recomputes
-        // the diff — and with no moves left the compare selection is dropped by
-        // the `movedTextToCompare` re-mapping in [_applyRender].
-        oldWidget.showMoves != widget.showMoves;
-    // `diffEditor.experimental.showEmptyDecorations` only changes the emitted
-    // decorations, so it re-renders without recomputing the diff.
+        _lastComputedComputation != _computationOptions;
+    final _RenderOptions renderBefore = _resolveRenderOptions(
+      oldWidget,
+      previouslyPushed,
+    );
+    final _RenderOptions renderAfter = _render;
+    // `diffEditor.experimental.showEmptyDecorations` and
+    // `diffEditor.renderIndicators` only change the emitted decorations / margin
+    // signs (`diffEditorDecorations.ts` / `diffEditorViewZones.ts`), so they
+    // re-render without recomputing the diff.
     final bool decorationsChanged =
-        oldWidget.showEmptyDecorations != widget.showEmptyDecorations;
+        renderBefore.showEmptyDecorations != renderAfter.showEmptyDecorations ||
+        renderBefore.renderIndicators != renderAfter.renderIndicators;
     final bool styleChanged =
         oldWidget.fontSize != widget.fontSize ||
         oldWidget.lineHeight != widget.lineHeight ||
         oldWidget.fontFamily != widget.fontFamily;
     final bool collapseChanged =
-        oldWidget.hideUnchangedRegions != widget.hideUnchangedRegions ||
-        oldWidget.contextLineCount != widget.contextLineCount ||
-        oldWidget.minimumLineCount != widget.minimumLineCount ||
+        renderBefore.hideUnchangedRegions != renderAfter.hideUnchangedRegions ||
         oldWidget.persistentCollapseControl !=
             widget.persistentCollapseControl ||
         oldWidget.compactMode != widget.compactMode;
@@ -1256,12 +1554,35 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     // re-renders without recomputing the diff.
     final bool trueInlineViewChanged =
         oldWidget.useTrueInlineView != widget.useTrueInlineView;
+    // `diffEditorWidget.ts` derives `_accessibleDiffViewerVisible`.
+    final bool viewerOnlyChanged =
+        renderBefore.onlyShowAccessibleDiffViewer !=
+        renderAfter.onlyShowAccessibleDiffViewer;
+    // `DiffEditorEditors._updateAriaLabel` (`diffEditorEditors.ts`).
+    final bool accessibilityVerboseChanged =
+        renderBefore.accessibilityVerbose != renderAfter.accessibilityVerbose;
+    // `features/revertButtonsFeature.ts` / `features/gutterFeature.ts`:
+    // `shouldRenderOldRevertArrows` / `shouldRenderGutterMenu`.
+    final bool revertAffordanceChanged =
+        renderBefore.renderMarginRevertIcon !=
+            renderAfter.renderMarginRevertIcon ||
+        renderBefore.renderGutterMenu != renderAfter.renderGutterMenu;
+    // `SashLayout` (`diffEditorSash.ts`) reads `enableSplitViewResizing` and
+    // `splitViewDefaultRatio`; a new default ratio drops a dragged ratio.
+    final bool sashChanged =
+        renderBefore.enableSplitViewResizing !=
+            renderAfter.enableSplitViewResizing ||
+        renderBefore.splitViewDefaultRatio != renderAfter.splitViewDefaultRatio;
+    // `wordWrapOverride1 = diffWordWrap` on both inner editors.
+    final bool diffWordWrapChanged =
+        renderBefore.diffWordWrap != renderAfter.diffWordWrap;
     final bool breadcrumbInputChanged =
         oldWidget.symbolProvider != widget.symbolProvider ||
         oldWidget.symbolService != widget.symbolService ||
         oldWidget.breadcrumbsSource != widget.breadcrumbsSource ||
         oldWidget.modifiedText != widget.modifiedText ||
-        oldWidget.languageId != widget.languageId;
+        oldWidget.languageId != widget.languageId ||
+        controllersSwapped;
 
     if (!identical(oldWidget.scrollState, widget.scrollState)) {
       _ownedScroll?.dispose();
@@ -1308,8 +1629,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     // `IDiffEditor.getOriginalEditor()` / `getModifiedEditor()` stay stable, but
     // the port lets a host hand over its own pair), and the widget-owned ones
     // follow the text/options props.
-    if (!identical(oldWidget.originalController, widget.originalController) ||
-        !identical(oldWidget.modifiedController, widget.modifiedController)) {
+    if (controllersSwapped) {
       _attachControllers(widget.originalController, widget.modifiedController);
     } else if (_ownsControllers) {
       final MonacoEditorController original = _originalController!;
@@ -1335,9 +1655,10 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       }
     }
 
-    if (oldWidget.onlyShowAccessibleDiffViewer !=
-        widget.onlyShowAccessibleDiffViewer) {
-      if (widget.onlyShowAccessibleDiffViewer) {
+    if (diffWordWrapChanged) _applyDiffWordWrap();
+
+    if (viewerOnlyChanged) {
+      if (renderAfter.onlyShowAccessibleDiffViewer) {
         _showAccessibleViewerOnly();
       } else {
         _viewerVisible = false;
@@ -1345,10 +1666,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       }
     }
 
-    if (oldWidget.splitViewDefaultRatio != widget.splitViewDefaultRatio ||
-        oldWidget.enableSplitViewResizing != widget.enableSplitViewResizing) {
-      _sashRatio = null;
-    }
+    if (sashChanged) _sashRatio = null;
 
     if (textChanged || algorithmChanged) {
       if (styleChanged) _measure();
@@ -1359,7 +1677,10 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         collapseChanged ||
         modeChanged ||
         hideOriginalLineNumbersChanged ||
-        trueInlineViewChanged) {
+        trueInlineViewChanged ||
+        accessibilityVerboseChanged ||
+        revertAffordanceChanged ||
+        sashChanged) {
       if (styleChanged || themeChanged) _measure();
       if (collapseChanged || modeChanged) _clearCollapseState();
       if (themeChanged ||
@@ -1381,6 +1702,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     GestureBinding.instance.pointerRouter.removeGlobalRoute(
       _onGlobalPointerEvent,
     );
+    _detachDiffOptionsHandle();
     _detachModelStateHandle();
     _detachMovedBlockCompareHandle();
     _detachLayout();
@@ -1431,12 +1753,15 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     // Upstream computes the diff from the inner editors' models
     // (`_editors.modifiedModel` / `originalModel`); the widget-owned controllers
     // and host-provided controllers are both read through their documents.
+    final _DiffComputationOptions computation = _computationOptions;
+    _lastComputedComputation = computation;
+    _rebuildNeeded = false;
     _model = DiffModel.compute(
       originalLines: _toLines(_originalText),
       modifiedLines: _toLines(_modifiedText),
-      ignoreTrimWhitespace: widget.ignoreTrimWhitespace,
-      maxComputationTimeMs: widget.maxComputationTimeMs,
-      diffAlgorithm: widget.diffAlgorithm,
+      ignoreTrimWhitespace: computation.ignoreTrimWhitespace,
+      maxComputationTimeMs: computation.maxComputationTimeMs,
+      diffAlgorithm: computation.diffAlgorithm,
       // `diffEditorOptions.ts` derives `showMoves = experimental.showMoves &&
       // renderSideBySide` and `diffEditorViewModel.ts` forwards it as
       // `computeMoves`. Upstream computes the diff in a worker when the models
@@ -1444,14 +1769,30 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       // the port therefore computes moves whenever the option is on (a cheap
       // extra pass) and only *renders* them in the side-by-side layout, which
       // keeps the data available across a resize without recomputing the diff.
-      computeMoves: widget.showMoves,
+      computeMoves: computation.showMoves,
     );
     _changeIndex = -1;
     _viewerVisible = false;
     _accessibleGroups = const <DiffAccessibleGroup>[];
     _clearCollapseState();
     _applyRender();
-    if (widget.onlyShowAccessibleDiffViewer) _showAccessibleViewerOnly();
+    if (_render.onlyShowAccessibleDiffViewer) _showAccessibleViewerOnly();
+    _notifyDiffUpdated();
+  }
+
+  /// Upstream `DiffEditorWidget.onDidUpdateDiff` (`_diffValue` observable):
+  /// fired once per committed recompute of the diff state, not per render.
+  ///
+  /// Delivered in a microtask because [SemiDiffEditor] computes synchronously:
+  /// the initial `initState` computation and a `didUpdateWidget` recompute run
+  /// inside the build phase, where a host's `setState` in the callback would be
+  /// illegal. Upstream's worker round trip is asynchronous too.
+  void _notifyDiffUpdated() {
+    if (widget.onDidUpdateDiff == null) return;
+    scheduleMicrotask(() {
+      if (!mounted) return;
+      widget.onDidUpdateDiff?.call();
+    });
   }
 
   /// `onlyShowAccessibleDiffViewer`: force the viewer open with the current
@@ -1503,14 +1844,16 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     // (upstream `diffEditorViewZones.ts` / `hideUnchangedRegionsFeature.ts`).
     // Both layouts are built up front because the width-based inline switch
     // happens inside `LayoutBuilder`.
+    final _RenderOptions render = _render;
+    final _DiffComputationOptions computation = _computationOptions;
     final projections = buildDiffEditorSideProjections(
       model: _model,
       theme: _diffTheme,
       lineHeight: _metrics.lineHeight,
-      hideUnchangedRegions: widget.hideUnchangedRegions,
-      showEmptyDecorations: widget.showEmptyDecorations,
-      contextLineCount: widget.contextLineCount,
-      minimumLineCount: widget.minimumLineCount,
+      hideUnchangedRegions: render.hideUnchangedRegions,
+      showEmptyDecorations: render.showEmptyDecorations,
+      contextLineCount: computation.contextLineCount,
+      minimumLineCount: computation.minimumLineCount,
       expanded: _expanded,
       revealed: _revealed,
       persistentCollapseControl: widget.persistentCollapseControl,
@@ -1523,7 +1866,8 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       // The port's facade handle can set one directly, so the alignment padding
       // is gated explicitly (the moved-block placeholders are built from the
       // option alone, see [_movedBlockPlaceholders]).
-      alignComparedMove: widget.showMoves && _layout.renderSideBySide,
+      alignComparedMove:
+          _computationOptions.showMoves && _layout.renderSideBySide,
       // `getTopForLineNumber(line, true)` padding only: the cap of the inserted
       // padding is expressed against the shared panes' measured viewport.
       viewportHeight: _scroll.viewportHeight,
@@ -1532,9 +1876,9 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     _modifiedProjection = projections.modified;
     _sideRows = _model.render(
       theme: _diffTheme,
-      hideUnchangedRegions: widget.hideUnchangedRegions,
-      contextLineCount: widget.contextLineCount,
-      minimumLineCount: widget.minimumLineCount,
+      hideUnchangedRegions: render.hideUnchangedRegions,
+      contextLineCount: computation.contextLineCount,
+      minimumLineCount: computation.minimumLineCount,
       expanded: _expanded,
       revealed: _revealed,
       persistentCollapseControl: widget.persistentCollapseControl,
@@ -1543,10 +1887,10 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
 
     final UnifiedDiffRender unified = _model.renderUnified(
       theme: _diffTheme,
-      hideUnchangedRegions: widget.hideUnchangedRegions,
-      showEmptyDecorations: widget.showEmptyDecorations,
-      contextLineCount: widget.contextLineCount,
-      minimumLineCount: widget.minimumLineCount,
+      hideUnchangedRegions: render.hideUnchangedRegions,
+      showEmptyDecorations: render.showEmptyDecorations,
+      contextLineCount: computation.contextLineCount,
+      minimumLineCount: computation.minimumLineCount,
       expanded: _expanded,
       revealed: _revealed,
       persistentCollapseControl: widget.persistentCollapseControl,
@@ -1626,7 +1970,10 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   /// remaining hidden count is consumed the run is fully expanded and the band
   /// disappears.
   void _revealMore(DiffCollapsedBand band, {required bool above}) {
-    final int step = widget.revealLineCount;
+    // `UnchangedRegion.showMoreAbove` / `showMoreBelow` read
+    // `hideUnchangedRegionsRevealLineCount` at interaction time
+    // (`hideUnchangedRegionsFeature.ts`), i.e. the current option value.
+    final int step = _render.revealLineCount;
     if (step <= 0 || band.hiddenLineCount <= 0) return;
     int revealed = 0;
     setState(() {
@@ -1673,6 +2020,14 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   String get _modifiedText =>
       _modifiedController?.value ?? _normalizedModifiedText();
 
+  /// The modified **model** text the breadcrumb source is built from.
+  ///
+  /// 1:1: `hideUnchangedRegionsFeature.ts` derives `_modifiedOutlineSource` from
+  /// `this._editors.modifiedModel.read(reader)` — the current model, not the
+  /// widget's `modifiedText` prop — so after a model swap (e.g.
+  /// `MonacoDiffEditor.setModel`) the source follows the new document.
+  String get _breadcrumbModifiedText => _toLines(_modifiedText).join('\n');
+
   /// Loads breadcrumbs for the modified document.
   ///
   /// Precedence:
@@ -1713,16 +2068,14 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
           MonacoEditorController(languageId: widget.languageId);
       controller
         ..languageId = widget.languageId
-        ..value = _normalizedModifiedText();
+        ..value = _breadcrumbModifiedText;
       future = loadDiffBreadcrumbsFromService(
         service: service,
         controller: controller,
         token: tokenSource.token,
       );
     } else if (provider != null) {
-      final Document symbolsDocument = Document.create(
-        _normalizedModifiedText(),
-      );
+      final Document symbolsDocument = Document.create(_breadcrumbModifiedText);
       future = loadDiffBreadcrumbsFromProvider(
         provider: provider,
         document: symbolsDocument,
@@ -1734,7 +2087,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       // the snapshot until the next resolution / dispose because the source may
       // keep reading it.
       final Document symbolsDocument = _breadcrumbDocument = Document.create(
-        _normalizedModifiedText(),
+        _breadcrumbModifiedText,
       );
       future = Future<DiffEditorBreadcrumbsSource?>.sync(
         () => factory!(symbolsDocument, widget.languageId),
@@ -1860,7 +2213,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
 
   void _closeAccessibleDiffViewer() {
     // Upstream's viewer gets `shouldClose: !onlyShowAccessibleDiffViewer`.
-    if (widget.onlyShowAccessibleDiffViewer) return;
+    if (_render.onlyShowAccessibleDiffViewer) return;
     if (!_viewerVisible) return;
     setState(() => _viewerVisible = false);
     // The viewer's autofocus node is disposed with the panel; hand focus back
@@ -1928,7 +2281,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
                     .changeIndexes
                     .first);
       setState(() {
-        if (!widget.onlyShowAccessibleDiffViewer) _viewerVisible = false;
+        if (!_render.onlyShowAccessibleDiffViewer) _viewerVisible = false;
         if (_model.changes.isNotEmpty) {
           _changeIndex = newChangeIndex.clamp(0, _model.changes.length - 1);
         }
@@ -1974,7 +2327,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     setState(() {
       // `onlyShowAccessibleDiffViewer` keeps the viewer open (upstream's forced
       // visibility); the reveal still moves the change navigation behind it.
-      if (!widget.onlyShowAccessibleDiffViewer) _viewerVisible = false;
+      if (!_render.onlyShowAccessibleDiffViewer) _viewerVisible = false;
       if (_model.changes.isNotEmpty) {
         _changeIndex = newChangeIndex.clamp(0, _model.changes.length - 1);
       }
@@ -2344,7 +2697,8 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   /// move contributes an 18px placeholder, so ignoring zones would drift each
   /// connector by the zones above it.
   MovedBlocksGeometry? _movedBlocksGeometry() {
-    if (!widget.showMoves || !_layout.renderSideBySide) return null;
+    if (!_computationOptions.showMoves || !_layout.renderSideBySide)
+      return null;
     final List<MovedText> moves = _model.moves;
     if (moves.isEmpty) return null;
     return MovedBlocksGeometry.compute(
@@ -2385,7 +2739,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   /// the default has to be spelled out here instead of deriving the side from
   /// the focus flag alone.
   MovedText? _activeMovedText() {
-    if (!widget.showMoves) return null;
+    if (!_computationOptions.showMoves) return null;
     final List<MovedText> moves = _model.moves;
     if (moves.isEmpty) return null;
     final bool isOriginal = _originalPaneFocused && !_modifiedPaneFocused;
@@ -2408,7 +2762,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   /// The move the cursor of the last focused pane sits in, ignoring the compare
   /// selection (`setActiveMovedTextFromCursor`'s own lookup).
   MovedText? _cursorMovedText() {
-    if (!widget.showMoves) return null;
+    if (!_computationOptions.showMoves) return null;
     final List<MovedText> moves = _model.moves;
     if (moves.isEmpty) return null;
     final bool isOriginal = _originalPaneFocused && !_modifiedPaneFocused;
@@ -2434,7 +2788,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   /// `DiffEditorPane`, which is the only consumer of the projections, so an
   /// inline layout never materialises a moved-block zone.
   List<MovedBlockPlaceholder> _movedBlockPlaceholders() {
-    if (!widget.showMoves) {
+    if (!_computationOptions.showMoves) {
       return const <MovedBlockPlaceholder>[];
     }
     return <MovedBlockPlaceholder>[
@@ -2508,12 +2862,12 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         // if (model.movedTextToCompare.read(reader)) { return; }
         // ```
         final bool showOldRevertArrows =
-            widget.renderMarginRevertIcon &&
+            _render.renderMarginRevertIcon &&
             modifiedWritable &&
-            !widget.renderGutterMenu &&
+            !_render.renderGutterMenu &&
             _movedTextToCompare == null;
         final bool showRevertGutterMenu =
-            widget.renderGutterMenu && modifiedWritable;
+            _render.renderGutterMenu && modifiedWritable;
         // `setActiveMovedTextFromCursor` (`movedBlocksLinesFeature.ts:215-245`):
         // the move the last focused pane's cursor sits in. Both the connector
         // overlay (`.currentMove` path/arrow) and the block decorations
@@ -2535,7 +2889,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
           showLineNumbers: widget.showLineNumbers,
           showIndentGuides: widget.showIndentGuides,
           showScrollbars: widget.showScrollbars,
-          renderIndicators: widget.renderIndicators,
+          renderIndicators: _render.renderIndicators,
           persistentCollapseControl: widget.persistentCollapseControl,
           onExpand: _expand,
           onCollapse: _collapseRun,
@@ -2625,11 +2979,12 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   /// each pane keeps at least `MINIMUM_EDITOR_WIDTH` (100) unless the whole
   /// diff is narrower than two minimum panes.
   double _sashLeftFor(double contentWidth) {
-    final double defaultRatio = widget.splitViewDefaultRatio;
+    final _RenderOptions render = _render;
+    final double defaultRatio = render.splitViewDefaultRatio;
     final double midPoint = (defaultRatio * contentWidth).floorToDouble();
     if (contentWidth <= 200) return midPoint;
     final double desiredRatio = _sashRatio ?? defaultRatio;
-    final double sashLeft = widget.enableSplitViewResizing
+    final double sashLeft = render.enableSplitViewResizing
         ? (desiredRatio * contentWidth).floorToDouble()
         : midPoint;
     const double minimumEditorWidth = 100;
@@ -2654,7 +3009,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     double sashLeft,
   ) {
     final Widget line = Container(width: 1, color: diffTheme.border);
-    if (!widget.enableSplitViewResizing) {
+    if (!_render.enableSplitViewResizing) {
       return SizedBox(
         key: const ValueKey<String>('diff-sash'),
         width: _sashWidth,
@@ -2737,7 +3092,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
             showLineNumbers: widget.showLineNumbers,
             showIndentGuides: widget.showIndentGuides,
             showScrollbars: widget.showScrollbars,
-            renderIndicators: widget.renderIndicators,
+            renderIndicators: _render.renderIndicators,
             persistentCollapseControl: widget.persistentCollapseControl,
             onExpand: _expand,
             onCollapse: _collapseRun,
@@ -2840,7 +3195,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
             showLineNumbers: widget.showLineNumbers,
             showIndentGuides: widget.showIndentGuides,
             showScrollbars: widget.showScrollbars,
-            renderIndicators: widget.renderIndicators,
+            renderIndicators: _render.renderIndicators,
             persistentCollapseControl: widget.persistentCollapseControl,
             highlighter:
                 widget.modifiedHighlighter ?? widget.originalHighlighter,
@@ -2876,7 +3231,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         'Diff, ${widget.languageId}, '
             '${_model.originalSource.length} lines to '
             '${_model.modifiedSource.length} lines';
-    final String semanticLabel = widget.accessibilityVerbose
+    final String semanticLabel = _render.accessibilityVerbose
         ? '$baseLabel$diffAccessibilityNavigationTip'
         : baseLabel;
 

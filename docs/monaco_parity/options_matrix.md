@@ -151,7 +151,7 @@ behaviour is wired.
 | 141 | `smartSelect` | implemented | test/monaco/parity/options_registry_test.dart（默认值/值域）； |
 | 142 | `smoothScrolling` | explicit exception | —（显式例外，无需行为测试）；平滑滚动未实现；仅存值。 |
 | 143 | `stopRenderingLineAfter` | implemented | test/monaco/editor_view/long_lines_helper_test.dart；EditorViewport 支持行文本截断渲染并追加 Show more 后缀；点击截断内容区域会把选项置为 -1 并重绘（对应 Upstream longLinesHelper）；Show more 视觉样式仍为普通文本。 |
-| 144 | `suggest` | partial | semi_code_editor_test.dart（completion suggestions / allow list）；core list and acceptance options are wired; filtering/status-bar/type visibility options remain incomplete. |
+| 144 | `suggest` | partial | semi_code_editor_test.dart（completion suggestions / allow list）、test/monaco/editor_view/suggest_options_upstream_test.dart、test/monaco/language/completion_suggest_filter_test.dart；list/acceptance + insertMode (getOverwriteInfo)、show* 类型可见性 + showDeprecated (createSuggestFilter)、showStatusBar 状态栏均已接线；剩余：preview/previewMode（上游 bfbf12b35b9 仅声明无消费者）、shareSuggestSelections（内存最近项不持久化）、matchOnWordStartOnly（打分近似）、suggestFontSize/suggestLineHeight（独立 spec）。 |
 | 145 | `inlineSuggest` | implemented | test/monaco/parity/options_registry_test.dart（默认值/值域）；provider-driven inline completions wired (ghost text, Tab accept, partial accept, mutual exclusion with suggest, provider cancellation). |
 | 146 | `inlineCompletionsAccessibilityVerbose` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 147 | `suggestFontSize` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |

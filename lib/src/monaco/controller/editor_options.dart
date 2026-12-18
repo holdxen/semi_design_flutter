@@ -227,6 +227,16 @@ class MonacoQuickSuggestionsOptions {
 /// `contrib/suggest/browser/suggestMemory.ts`).
 enum MonacoSuggestSelection { first, recentlyUsed, recentlyUsedByPrefix }
 
+/// `editor.suggest.insertMode` (`editorOptions.ts` `ISuggestOptions.insertMode`).
+///
+/// `replace` extends the accepted edit to the *replace* end of the item
+/// (`getOverwriteInfo` uses `item.editReplaceEnd`), `insert` stops at the
+/// *insert* end (`item.editInsertEnd`, i.e. the cursor). Items that carry a
+/// single (legacy) range have identical ends, so the option only matters for
+/// providers that supply `{insert, replace}` ranges — upstream documents the
+/// same caveat ("this depends on extensions opting into this feature").
+enum MonacoSuggestInsertMode { insert, replace }
+
 /// `editor.tabCompletion`. Only `on` is wired: upstream's `onlySnippets`
 /// completion is a workbench contribution
 /// (`workbench/contrib/snippets/browser/tabCompletion.ts`), not editor core.
@@ -439,17 +449,55 @@ class MonacoSuggestOptions {
     this.showInlineDetails = true,
     this.showStatusBar = false,
     this.preview = false,
+    this.insertMode = MonacoSuggestInsertMode.insert,
     this.selectionMode = MonacoSuggestSelectionMode.always,
     this.localityBonus = false,
     this.showSnippets = true,
+    this.showDeprecated = true,
     this.filterGraceful = true,
     this.snippetsPreventQuickSuggestions = false,
+    this.showMethods = true,
+    this.showFunctions = true,
+    this.showConstructors = true,
+    this.showFields = true,
+    this.showVariables = true,
+    this.showClasses = true,
+    this.showStructs = true,
+    this.showInterfaces = true,
+    this.showModules = true,
+    this.showProperties = true,
+    this.showEvents = true,
+    this.showOperators = true,
+    this.showUnits = true,
+    this.showValues = true,
+    this.showConstants = true,
+    this.showEnums = true,
+    this.showEnumMembers = true,
+    this.showKeywords = true,
+    this.showWords = true,
+    this.showColors = true,
+    this.showFiles = true,
+    this.showReferences = true,
+    this.showFolders = true,
+    this.showTypeParameters = true,
+    this.showUsers = true,
+    this.showIssues = true,
   });
 
   final bool showIcons;
   final bool showInlineDetails;
+  /// `editor.suggest.showStatusBar`: the widget reserves one item height for
+  /// the status bar row when it is on (`suggestWidget.ts` `getLayoutInfo`
+  /// `statusBarHeight`, `suggestWidgetStatus.ts`).
   final bool showStatusBar;
+  /// `editor.suggest.preview`: upstream declares it but no code consumes it in
+  /// the pinned checkout (`grep -n preview src/vs/editor/contrib/suggest/`
+  /// only finds the option declaration), so the port stores the value without
+  /// inventing a preview/rollback behaviour.
   final bool preview;
+
+  /// `editor.suggest.insertMode`.
+  final MonacoSuggestInsertMode insertMode;
 
   /// `editor.suggest.selectionMode`.
   final MonacoSuggestSelectionMode selectionMode;
@@ -463,11 +511,46 @@ class MonacoSuggestOptions {
   /// (`kindFilter` in `suggest.ts`).
   final bool showSnippets;
 
+  /// `editor.suggest.showDeprecated`: deprecated items
+  /// (`CompletionItemTag` `Deprecated`) are dropped when false
+  /// (`suggest.ts` `provideSuggestionItems`).
+  final bool showDeprecated;
+
   /// `editor.suggest.filterGraceful`: tolerate small typos while filtering
   /// (`fuzzyScoreGracefulAggressive` in `completionModel.ts`). The port's
   /// scorer is a compact approximation; the flag keeps the upstream toggle
   /// between the strict and the graceful scorer.
   final bool filterGraceful;
+
+  /// `editor.suggest.show*` kind visibility (`suggestModel.ts`
+  /// `createSuggestFilter`): a *false* toggle adds that kind to the
+  /// `kindFilter`, i.e. the item is filtered out of the list.
+  final bool showMethods;
+  final bool showFunctions;
+  final bool showConstructors;
+  final bool showFields;
+  final bool showVariables;
+  final bool showClasses;
+  final bool showStructs;
+  final bool showInterfaces;
+  final bool showModules;
+  final bool showProperties;
+  final bool showEvents;
+  final bool showOperators;
+  final bool showUnits;
+  final bool showValues;
+  final bool showConstants;
+  final bool showEnums;
+  final bool showEnumMembers;
+  final bool showKeywords;
+  final bool showWords;
+  final bool showColors;
+  final bool showFiles;
+  final bool showReferences;
+  final bool showFolders;
+  final bool showTypeParameters;
+  final bool showUsers;
+  final bool showIssues;
 
   /// `editor.suggest.snippetsPreventQuickSuggestions`.
   final bool snippetsPreventQuickSuggestions;
@@ -477,49 +560,135 @@ class MonacoSuggestOptions {
     bool? showInlineDetails,
     bool? showStatusBar,
     bool? preview,
+    MonacoSuggestInsertMode? insertMode,
     MonacoSuggestSelectionMode? selectionMode,
     bool? localityBonus,
     bool? showSnippets,
+    bool? showDeprecated,
     bool? filterGraceful,
     bool? snippetsPreventQuickSuggestions,
+    bool? showMethods,
+    bool? showFunctions,
+    bool? showConstructors,
+    bool? showFields,
+    bool? showVariables,
+    bool? showClasses,
+    bool? showStructs,
+    bool? showInterfaces,
+    bool? showModules,
+    bool? showProperties,
+    bool? showEvents,
+    bool? showOperators,
+    bool? showUnits,
+    bool? showValues,
+    bool? showConstants,
+    bool? showEnums,
+    bool? showEnumMembers,
+    bool? showKeywords,
+    bool? showWords,
+    bool? showColors,
+    bool? showFiles,
+    bool? showReferences,
+    bool? showFolders,
+    bool? showTypeParameters,
+    bool? showUsers,
+    bool? showIssues,
   }) => MonacoSuggestOptions(
     showIcons: showIcons ?? this.showIcons,
     showInlineDetails: showInlineDetails ?? this.showInlineDetails,
     showStatusBar: showStatusBar ?? this.showStatusBar,
     preview: preview ?? this.preview,
+    insertMode: insertMode ?? this.insertMode,
     selectionMode: selectionMode ?? this.selectionMode,
     localityBonus: localityBonus ?? this.localityBonus,
     showSnippets: showSnippets ?? this.showSnippets,
+    showDeprecated: showDeprecated ?? this.showDeprecated,
     filterGraceful: filterGraceful ?? this.filterGraceful,
     snippetsPreventQuickSuggestions:
         snippetsPreventQuickSuggestions ?? this.snippetsPreventQuickSuggestions,
+    showMethods: showMethods ?? this.showMethods,
+    showFunctions: showFunctions ?? this.showFunctions,
+    showConstructors: showConstructors ?? this.showConstructors,
+    showFields: showFields ?? this.showFields,
+    showVariables: showVariables ?? this.showVariables,
+    showClasses: showClasses ?? this.showClasses,
+    showStructs: showStructs ?? this.showStructs,
+    showInterfaces: showInterfaces ?? this.showInterfaces,
+    showModules: showModules ?? this.showModules,
+    showProperties: showProperties ?? this.showProperties,
+    showEvents: showEvents ?? this.showEvents,
+    showOperators: showOperators ?? this.showOperators,
+    showUnits: showUnits ?? this.showUnits,
+    showValues: showValues ?? this.showValues,
+    showConstants: showConstants ?? this.showConstants,
+    showEnums: showEnums ?? this.showEnums,
+    showEnumMembers: showEnumMembers ?? this.showEnumMembers,
+    showKeywords: showKeywords ?? this.showKeywords,
+    showWords: showWords ?? this.showWords,
+    showColors: showColors ?? this.showColors,
+    showFiles: showFiles ?? this.showFiles,
+    showReferences: showReferences ?? this.showReferences,
+    showFolders: showFolders ?? this.showFolders,
+    showTypeParameters: showTypeParameters ?? this.showTypeParameters,
+    showUsers: showUsers ?? this.showUsers,
+    showIssues: showIssues ?? this.showIssues,
   );
 
-  @override
-  bool operator ==(Object other) =>
-      other is MonacoSuggestOptions &&
-      other.showIcons == showIcons &&
-      other.showInlineDetails == showInlineDetails &&
-      other.showStatusBar == showStatusBar &&
-      other.preview == preview &&
-      other.selectionMode == selectionMode &&
-      other.localityBonus == localityBonus &&
-      other.showSnippets == showSnippets &&
-      other.filterGraceful == filterGraceful &&
-      other.snippetsPreventQuickSuggestions == snippetsPreventQuickSuggestions;
-
-  @override
-  int get hashCode => Object.hash(
+  /// Field list used by [==] and [hashCode] so a new option cannot be
+  /// forgotten in one of them (upstream compares the whole option object).
+  List<Object?> get _values => <Object?>[
     showIcons,
     showInlineDetails,
     showStatusBar,
     preview,
+    insertMode,
     selectionMode,
     localityBonus,
     showSnippets,
+    showDeprecated,
     filterGraceful,
     snippetsPreventQuickSuggestions,
-  );
+    showMethods,
+    showFunctions,
+    showConstructors,
+    showFields,
+    showVariables,
+    showClasses,
+    showStructs,
+    showInterfaces,
+    showModules,
+    showProperties,
+    showEvents,
+    showOperators,
+    showUnits,
+    showValues,
+    showConstants,
+    showEnums,
+    showEnumMembers,
+    showKeywords,
+    showWords,
+    showColors,
+    showFiles,
+    showReferences,
+    showFolders,
+    showTypeParameters,
+    showUsers,
+    showIssues,
+  ];
+
+  @override
+  bool operator ==(Object other) {
+    if (other is! MonacoSuggestOptions) return false;
+    final List<Object?> mine = _values;
+    final List<Object?> theirs = other._values;
+    for (int i = 0; i < mine.length; i++) {
+      if (mine[i] != theirs[i]) return false;
+    }
+    return true;
+  }
+
+  @override
+  int get hashCode => Object.hashAll(_values);
 }
 
 /// `editor.inlineSuggest` (`InlineEditorSuggest` in `editorOptions.ts`).
@@ -1444,12 +1613,40 @@ class MonacoEditorOptions {
           'showInlineDetails': suggest.showInlineDetails,
           'showStatusBar': suggest.showStatusBar,
           'preview': suggest.preview,
+          'insertMode': suggest.insertMode.name,
           'selectionMode': suggest.selectionMode.name,
           'localityBonus': suggest.localityBonus,
           'showSnippets': suggest.showSnippets,
+          'showDeprecated': suggest.showDeprecated,
           'filterGraceful': suggest.filterGraceful,
           'snippetsPreventQuickSuggestions':
               suggest.snippetsPreventQuickSuggestions,
+          'showMethods': suggest.showMethods,
+          'showFunctions': suggest.showFunctions,
+          'showConstructors': suggest.showConstructors,
+          'showFields': suggest.showFields,
+          'showVariables': suggest.showVariables,
+          'showClasses': suggest.showClasses,
+          'showStructs': suggest.showStructs,
+          'showInterfaces': suggest.showInterfaces,
+          'showModules': suggest.showModules,
+          'showProperties': suggest.showProperties,
+          'showEvents': suggest.showEvents,
+          'showOperators': suggest.showOperators,
+          'showUnits': suggest.showUnits,
+          'showValues': suggest.showValues,
+          'showConstants': suggest.showConstants,
+          'showEnums': suggest.showEnums,
+          'showEnumMembers': suggest.showEnumMembers,
+          'showKeywords': suggest.showKeywords,
+          'showWords': suggest.showWords,
+          'showColors': suggest.showColors,
+          'showFiles': suggest.showFiles,
+          'showReferences': suggest.showReferences,
+          'showFolders': suggest.showFolders,
+          'showTypeParameters': suggest.showTypeParameters,
+          'showUsers': suggest.showUsers,
+          'showIssues': suggest.showIssues,
         };
       case 'codeLens':
         return codeLens;

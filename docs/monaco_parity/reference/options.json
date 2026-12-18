@@ -1448,8 +1448,8 @@
         "showIssues": true
       },
       "status": "partial",
-      "note": "core list and acceptance options are wired; filtering/status-bar/type visibility options remain incomplete.",
-      "coveredBy": "semi_code_editor_test.dart（completion suggestions / allow list）"
+      "note": "list/acceptance + insertMode (getOverwriteInfo)、show* 类型可见性 + showDeprecated (createSuggestFilter)、showStatusBar 状态栏均已接线；剩余：preview/previewMode（上游 bfbf12b35b9 仅声明无消费者）、shareSuggestSelections（内存最近项不持久化）、matchOnWordStartOnly（打分近似）、suggestFontSize/suggestLineHeight（独立 spec）。",
+      "coveredBy": "semi_code_editor_test.dart（completion suggestions / allow list）、test/monaco/editor_view/suggest_options_upstream_test.dart、test/monaco/language/completion_suggest_filter_test.dart"
     },
     {
       "key": "inlineSuggest",

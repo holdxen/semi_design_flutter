@@ -1753,11 +1753,21 @@ List<WorkspaceSymbol>? lspWorkspaceSymbolsFromJson(Object? json) {
 // Completion / code action re-encoding (resolve round trips)
 // ---------------------------------------------------------------------------
 
-/// Maps [CompletionItemKind] back to its LSP `CompletionItemKind` code.
+/// Maps [CompletionItemKind] back to its LSP `CompletionItemKind` code
+/// (`vscode-languageserver-types` `CompletionItemKind`, 1-based).
 ///
 /// Only used when re-encoding a host-constructed [LspCompletionItem] without
-/// `raw`; the ambiguous LSP kinds (`Unit`/`Color`) map to `Value` (11).
+/// `raw`. Codes follow the protocol order (`Text` = 1 … `TypeParameter` = 25);
+/// `Unit` (11) and `Value` (12) are distinct protocol codes, so the earlier
+/// off-by-one `Value` mapping is fixed here.
+///
+/// VS Code has three kinds the protocol does not define (`Customcolor`, `User`,
+/// `Issue`). Upstream `extHostTypeConverters`' kind map passes `User`/`Issue`
+/// through as their `vscode.d.ts` numbers (25/26) and falls back to `Property`
+/// for `Customcolor`; doing the same keeps the round trip inside VS Code
+/// consistent (an LSP peer treats 25/26 as unknown, exactly like upstream).
 int lspCompletionItemKindToCode(CompletionItemKind kind) => switch (kind) {
+  CompletionItemKind.text => 1,
   CompletionItemKind.method => 2,
   CompletionItemKind.function => 3,
   CompletionItemKind.constructor => 4,
@@ -1767,10 +1777,12 @@ int lspCompletionItemKindToCode(CompletionItemKind kind) => switch (kind) {
   CompletionItemKind.interface => 8,
   CompletionItemKind.module => 9,
   CompletionItemKind.property => 10,
-  CompletionItemKind.value => 11,
+  CompletionItemKind.unit => 11,
+  CompletionItemKind.value => 12,
   CompletionItemKind.enum_ => 13,
   CompletionItemKind.keyword => 14,
   CompletionItemKind.snippet => 15,
+  CompletionItemKind.color => 16,
   CompletionItemKind.file => 17,
   CompletionItemKind.reference => 18,
   CompletionItemKind.folder => 19,
@@ -1780,7 +1792,10 @@ int lspCompletionItemKindToCode(CompletionItemKind kind) => switch (kind) {
   CompletionItemKind.event => 23,
   CompletionItemKind.operator => 24,
   CompletionItemKind.typeParameter => 25,
-  CompletionItemKind.text => 1,
+  CompletionItemKind.user => 25,
+  CompletionItemKind.issue => 26,
+  // `Customcolor` has no protocol code; upstream maps it to `Property`.
+  CompletionItemKind.customcolor => 10,
 };
 
 /// Re-encodes a [LspCompletionItem] for `completionItem/resolve`.

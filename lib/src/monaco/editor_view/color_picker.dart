@@ -29,6 +29,7 @@
 // rows.
 import 'package:flutter/material.dart';
 
+import '../codicon/codicon_widget.dart';
 import '../language/color.dart';
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
@@ -96,6 +97,8 @@ class ColorPickerModel extends ChangeNotifier {
   ColorPickerFormat _format;
   MonacoColor _color;
   String? _errorText;
+  String? _providerPresentationLabel;
+  bool _userSelectedFormat = false;
   bool _syncingInput = false;
 
   /// Fired whenever the picked color changes (`ColorPickerModel.onDidChangeColor`).
@@ -115,6 +118,37 @@ class ColorPickerModel extends ChangeNotifier {
   String get originalText => _originalText;
 
   ColorPickerFormat get format => _format;
+
+  /// Label of the presentation the document color provider selected for the
+  /// current color, or null before the editor wiring supplies one.
+  ///
+  /// Upstream renders the picked color's presentation label in the header
+  /// (`colorPickerHeader.ts`: `_pickedColorPresentation.textContent =
+  /// model.presentation.label`). The hex/rgb/hsl rows below are a port
+  /// addition (upstream's picker has no presentation list), so the provider's
+  /// own label wins in the header when `SemiCodeEditor` knows it.
+  String? get providerPresentationLabel => _providerPresentationLabel;
+
+  /// Header text: the provider's selected presentation when known, otherwise
+  /// the canonical label of the locally selected [format].
+  ///
+  /// Clicking one of the port's presentation rows is an explicit choice of the
+  /// local [format], so from then on the header follows that row (upstream's
+  /// picker has no rows: its header click cycles the provider's presentations).
+  String get headerLabel => _userSelectedFormat
+      ? presentationLabel(_format)
+      : (_providerPresentationLabel ?? presentationLabel(_format));
+
+  /// Updates the provider-supplied header label.
+  ///
+  /// Called by `SemiCodeEditor` from the open `ColorPickerSession` whenever
+  /// the presentations refresh (`updateColorPresentations`), so the header
+  /// follows the provider's selected presentation like upstream.
+  void setProviderPresentationLabel(String? label) {
+    if (label == _providerPresentationLabel) return;
+    _providerPresentationLabel = label;
+    notifyListeners();
+  }
 
   /// Current preview color (updated live from valid input).
   MonacoColor get color => _color;
@@ -166,6 +200,7 @@ class ColorPickerModel extends ChangeNotifier {
   /// any pending invalid text.
   void selectFormat(ColorPickerFormat format) {
     _format = format;
+    _userSelectedFormat = true;
     _setInputText(presentationLabel(format));
     notifyListeners();
   }
@@ -490,6 +525,20 @@ class ColorPickerOverlay extends StatelessWidget {
             border: Border.all(color: style.border),
             borderRadius: BorderRadius.circular(2),
           ),
+          // `colorPickerHeader.ts` appends `span.codicon.codicon-color-mode`
+          // inside the picked-color node (`codiconsLibrary.ts`:
+          // `colorMode: register('color-mode', 0xeac6)`), drawn on top of the
+          // picked color; the CSS keeps it at 14px and flips it to black when
+          // the picked color is light (`.picked-color.light`). The port's
+          // preview swatch is the picked-color node.
+          child: Center(
+            child: CodiconIcon.byName(
+              'color-mode',
+              key: const ValueKey<String>('monaco-color-picker-codicon'),
+              size: 14,
+              color: _pickedColorCodiconColor(),
+            ),
+          ),
         ),
         const SizedBox(width: 8),
         Expanded(
@@ -505,7 +554,7 @@ class ColorPickerOverlay extends StatelessWidget {
                 ),
               ),
               Text(
-                model.presentationLabel(model.format),
+                model.headerLabel,
                 key: const ValueKey<String>('monaco-color-picker-label'),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -543,6 +592,29 @@ class ColorPickerOverlay extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  /// Colour of the picked-color codicon.
+  ///
+  /// `colorPickerHeader.ts` toggles `.picked-color.light` with
+  /// `model.color.rgba.a < 0.5 ? backgroundColor.isLighter() : color.isLighter()`
+  /// and the CSS keeps `.picked-color { color: white }` /
+  /// `.picked-color.light { color: black }` — the codicon inherits that colour
+  /// (`color: inherit`).
+  Color _pickedColorCodiconColor() {
+    final bool light = model.color.alphaFraction < 0.5
+        ? _isLighter(style.background)
+        : _isLighter(Color(model.color.argb));
+    return light ? const Color(0xFF000000) : const Color(0xFFFFFFFF);
+  }
+
+  /// Upstream `Color.isLighter` (`base/common/color.ts`): YIQ >= 128.
+  static bool _isLighter(Color color) {
+    final int argb = color.toARGB32();
+    final int r = (argb >> 16) & 0xFF;
+    final int g = (argb >> 8) & 0xFF;
+    final int b = argb & 0xFF;
+    return (r * 299 + g * 587 + b * 114) / 1000 >= 128;
   }
 
   /// Saturation box + hue strip + opacity strip, ported from upstream

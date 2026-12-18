@@ -15,6 +15,12 @@
 // `renderSideBySideInAutomaticMode`, the effective `renderSideBySide` and the
 // `temporaryInlineMode` memory. Widgets and `MonacoDiffEditor` can share one
 // controller so `resetWidthBasedLayout()` applies to both.
+//
+// `DiffEditorOptionsHandle` publishes the options *value* itself, the way upstream
+// shares one observable `DiffEditorOptions` between `DiffEditorWidget` and its
+// features (`diffEditorWidget.ts` `updateOptions(changedOptions)` only forwards
+// to `this._options.updateOptions(changedOptions)`, and the features read the
+// observables they need — the widget is not rebuilt).
 
 import 'package:flutter/foundation.dart' show ChangeNotifier;
 
@@ -186,6 +192,18 @@ class DiffExperimentalOptions {
 /// `enabled` defaults to `false`, `contextLineCount` to `3`, `minimumLineCount`
 /// to `3` and `revealLineCount` to `20`; the counts are clamped to `>= 0` like
 /// upstream's `clampedInt(..., 0, MAX_SAFE_SMALL_INTEGER)`.
+///
+/// 1:1 with `diffEditorOptions.ts` / `diffEditorViewModel.ts` reactivity:
+///
+///   * `contextLineCount` / `minimumLineCount` are read by the **compute
+///     autorun**: `diffEditorViewModel.ts` reads them with the comment "So that
+///     they get recomputed when these settings change", then
+///     `updateUnchangedRegions(...)` re-derives the `UnchangedRegion`s and
+///     commits a new diff state. A change therefore recomputes the unchanged
+///     regions (and the diff) — not just the view zones;
+///   * `enabled` / `revealLineCount` are consumed by
+///     `features/hideUnchangedRegionsFeature.ts` (the view zones / the
+///     top-bottom band strips' reveal step), i.e. render-only.
 class DiffHideUnchangedRegionsOptions {
   DiffHideUnchangedRegionsOptions({
     bool? enabled,
@@ -873,4 +891,64 @@ class DiffEditorLayoutController extends ChangeNotifier {
     _temporaryInlineMode = false;
     if (notify && before != _effective) notifyListeners();
   }
+}
+
+/// The shared, observable [DiffEditorOptions] object of a diff editor.
+///
+/// 1:1 with upstream `DiffEditorWidget._options` (`DiffEditorOptions`,
+/// `diffEditorOptions.ts`): the widget and every feature read the *same* options
+/// observables, and `diffEditorWidget.ts`
+///
+/// ```ts
+/// override updateOptions(changedOptions: IDiffEditorOptions): void {
+/// 	this._options.updateOptions(changedOptions);
+/// }
+/// ```
+///
+/// only forwards to that object — the DOM widget itself is never rebuilt.
+///
+/// The port's facade owns the options ([MonacoDiffEditor.diffOptions]) and
+/// publishes them as this handle; a mounted `SemiDiffEditor` accepts it
+/// (`diffOptionsHandle:`) and re-applies the options the diff computation
+/// depends on in place, so `MonacoDiffEditor.updateOptions(diffOptions: ...)`
+/// reaches the widget without the host rebuilding it.
+///
+/// The attached `SemiDiffEditor` consumes the options by class:
+///
+///   * **computation** — `ignoreTrimWhitespace`, `maxComputationTime`,
+///     `diffAlgorithm`, `experimental.showMoves`, plus
+///     `hideUnchangedRegions.contextLineCount` / `minimumLineCount` (upstream's
+///     compute autorun reads those two on purpose, see
+///     [DiffHideUnchangedRegionsOptions]): a change recomputes and commits a
+///     new diff state;
+///   * **render** — `hideUnchangedRegions.enabled` / `revealLineCount`,
+///     `experimental.showEmptyDecorations`, `renderIndicators`,
+///     `renderMarginRevertIcon`, `renderGutterMenu`, `accessibilityVerbose`,
+///     `onlyShowAccessibleDiffViewer`, `diffWordWrap`, `enableSplitViewResizing`
+///     and `splitViewDefaultRatio`: a change re-renders in place, exactly like
+///     the upstream features re-reading their observables;
+///   * **layout** — `renderSideBySide`, `useInlineViewWhenSpaceIsLimited`,
+///     `renderSideBySideInlineBreakpoint` and `compactMode` are applied through
+///     [DiffEditorLayoutController] (the facade updates both the controller and
+///     this handle in `MonacoDiffEditor.updateOptions`, so one source of truth
+///     remains); the widget never applies them from this handle.
+class DiffEditorOptionsHandle extends ChangeNotifier {
+  DiffEditorOptionsHandle({DiffEditorOptions? options})
+    : _options = options ?? DiffEditorOptions();
+
+  /// The current options (`this._options.read(reader)` upstream).
+  DiffEditorOptions get value => _options;
+  DiffEditorOptions _options;
+
+  /// Replaces the observable options; returns whether the value changed
+  /// (upstream `updateOptions` notifies only the observables that changed).
+  bool update(DiffEditorOptions options, {bool notify = true}) {
+    if (options == _options) return false;
+    _options = options;
+    if (notify) notifyListeners();
+    return true;
+  }
+
+  @override
+  String toString() => 'DiffEditorOptionsHandle($value)';
 }

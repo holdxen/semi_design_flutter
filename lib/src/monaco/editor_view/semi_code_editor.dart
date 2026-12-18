@@ -1905,7 +1905,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         _triggerSuggest();
         return true;
       case MonacoViewCommands.showOrFocusStandaloneColorPicker:
-        _showOrFocusStandaloneColorPicker();
+        // The color lookup re-runs the providers (upstream
+        // `createColorHover`), so the command returns before the picker opens.
+        unawaited(_showOrFocusStandaloneColorPicker());
         return true;
       case MonacoViewCommands.hideColorPicker:
         _closeColorPicker();
@@ -11953,7 +11955,20 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         }
       });
     };
-    unawaited(session.open());
+    // `colorPickerHeader.ts` renders the selected presentation's label
+    // (`_pickedColorPresentation.textContent = model.presentation.label`).
+    // The session owns the provider's presentations, so its selected label is
+    // forwarded to the overlay whenever the presentations refresh
+    // (`updateColorPresentations`).
+    void syncProviderPresentation() {
+      if (!identical(_colorPickerSession, session)) return;
+      _colorPickerModel?.setProviderPresentationLabel(
+        session.presentation?.label,
+      );
+    }
+
+    session.addListener(syncProviderPresentation);
+    unawaited(session.open().then((_) => syncProviderPresentation()));
     setState(() {
       _colorPickerModel = model;
       _colorPickerSession = session;
@@ -11984,26 +11999,51 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   /// document color providers reported one, and opaque black otherwise
   /// (`StandaloneColorPickerParticipant.createColorHover` /
   /// `defaultColorInfo`).
-  void _showOrFocusStandaloneColorPicker() {
+  ///
+  /// `createColorHover` re-runs `getColors(...)` for the model instead of
+  /// reusing the detector's decorations, and passes no
+  /// `defaultColorDecoratorsEnablement`, i.e. upstream's documented `'auto'`
+  /// default. The lookup therefore stays independent of
+  /// `editor.colorDecorators` / `editor.defaultColorDecorators`, so the command
+  /// still finds the color under the cursor while decorations are disabled.
+  Future<void> _showOrFocusStandaloneColorPicker() async {
     if (_colorPickerModel != null) {
       _colorPickerFocus.requestFocus();
       return;
     }
+    final DocumentColorService? service = widget.documentColorService;
     final Selection selection = _controller.primarySelection;
-    Range range = Range(
+    final Range selectionRange = Range(
       selection.startLineNumber,
       selection.startColumn,
       selection.endLineNumber,
       selection.endColumn,
     );
+    // Opaque black over the selection range is upstream's `defaultColorInfo`.
+    Range range = selectionRange;
     MonacoColor color = const MonacoColor(0xFF000000);
     DocumentColorProvider? provider;
-    for (final MonacoColorInformation info in _documentColors) {
-      if (_rangeContainsRange(info.range, range)) {
-        range = info.range;
-        color = info.color;
-        provider = info.provider;
+    if (service != null) {
+      final List<MonacoColorInformation> colors = await service.provideColors(
+        controller: _controller,
+      );
+      // `createColorHover`: the last color whose range contains the selection
+      // wins (`for (const colorData of colors)` without a break).
+      for (final MonacoColorInformation info in colors) {
+        // `Range.containsRange(colorInfo.range, defaultColorInfo.range)`.
+        if (_rangeContainsRange(info.range, selectionRange)) {
+          range = info.range;
+          color = info.color;
+          provider = info.provider;
+        }
       }
+    }
+    if (!mounted) return;
+    // A concurrent invocation may have opened the picker while the providers
+    // were running (`showOrFocus` focuses the visible picker).
+    if (_colorPickerModel != null) {
+      _colorPickerFocus.requestFocus();
+      return;
     }
     _openColorPickerForRange(
       range,
@@ -13511,17 +13551,28 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       );
       int startOffset;
       int endOffset;
+      // `SuggestController.getOverwriteInfo`: `overwriteAfter` runs to
+      // `item.editReplaceEnd` in `insertMode: 'replace'` and to
+      // `item.editInsertEnd` in `insertMode: 'insert'` (the default). Legacy
+      // single-range items have identical ends, so the option is only
+      // observable for `{insert, replace}` items.
+      final bool overwriteRight =
+          _options.suggest.insertMode == MonacoSuggestInsertMode.replace;
+      final Range? insertRange = item.insertRange;
       final Range? range = item.range;
       if (range != null) {
         startOffset = _controller.model.getOffsetAt(
           range.startLineNumber,
           range.startColumn,
         );
+        final Range editEnd = !overwriteRight && insertRange != null
+            ? insertRange
+            : range;
         endOffset = consumeTypedCommit
             ? caretOffset
             : _controller.model.getOffsetAt(
-                range.endLineNumber,
-                range.endColumn,
+                editEnd.endLineNumber,
+                editEnd.endColumn,
               );
       } else {
         final int wordEnd = consumeTypedCommit
@@ -13554,14 +13605,19 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                 word.start.column,
               )
             : wordEnd;
+        // A provider item without a range is filled with the `{insert,
+        // replace}` default range upstream (`provideSuggestionItems`
+        // `defaultRange`: insert ends at the cursor, replace at the word end),
+        // so `insert` stops at the caret and `replace` overwrites the rest of
+        // the word.
         endOffset = consumeTypedCommit
             ? caretOffset
-            : (word != null
+            : (overwriteRight && word != null
                   ? _controller.model.getOffsetAt(
                       word.end.lineNumber,
                       word.end.column,
                     )
-                  : startOffset);
+                  : (overwriteRight ? startOffset : caretOffset));
       }
       final int length = _controller.value.length;
       startOffset = startOffset.clamp(0, length);
@@ -13777,54 +13833,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   }
 
   String _completionKindGlyph(CompletionItemKind kind) {
-    switch (kind) {
-      case CompletionItemKind.method:
-        return 'M';
-      case CompletionItemKind.function:
-        return 'ƒ';
-      case CompletionItemKind.constructor:
-        return 'C';
-      case CompletionItemKind.field:
-        return 'F';
-      case CompletionItemKind.variable:
-        return 'V';
-      case CompletionItemKind.class_:
-        return 'C';
-      case CompletionItemKind.interface:
-        return 'I';
-      case CompletionItemKind.module:
-        return 'P';
-      case CompletionItemKind.property:
-        return 'P';
-      case CompletionItemKind.value:
-        return 'V';
-      case CompletionItemKind.enum_:
-        return 'E';
-      case CompletionItemKind.keyword:
-        return 'K';
-      case CompletionItemKind.snippet:
-        return 'S';
-      case CompletionItemKind.file:
-        return 'F';
-      case CompletionItemKind.reference:
-        return 'R';
-      case CompletionItemKind.folder:
-        return 'D';
-      case CompletionItemKind.enumMember:
-        return 'E';
-      case CompletionItemKind.constant:
-        return 'C';
-      case CompletionItemKind.struct:
-        return 'S';
-      case CompletionItemKind.event:
-        return 'E';
-      case CompletionItemKind.operator:
-        return 'O';
-      case CompletionItemKind.typeParameter:
-        return 'T';
-      case CompletionItemKind.text:
-        return 'T';
-    }
+    return completionKindGlyph(kind);
   }
 
   /// Renders the label with the characters matched by the typed word
@@ -13928,11 +13937,20 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         ? items[selectedIndex]
         : null;
     final double listHeight = math.min(items.length, 8) * itemExtent;
+    // `suggestWidget.ts` `getLayoutInfo`: `statusBarHeight` is one item height
+    // when `editor.suggest.showStatusBar` is on and the widget is neither
+    // Empty nor Loading (the port only renders a non-empty list, so the option
+    // alone decides here) — the status bar is part of the widget's height.
+    final double statusBarHeight = _options.suggest.showStatusBar
+        ? itemExtent
+        : 0.0;
+    final double panelHeight = listHeight + statusBarHeight;
     final double viewportWidth = _scroll.viewportWidth;
     final double viewportHeight = _scroll.viewportHeight;
     final bool placeAbove =
-        belowTop + listHeight > viewportHeight && rowTop - listHeight - 2 >= 0;
-    final double top = placeAbove ? rowTop - listHeight - 2 : belowTop;
+        belowTop + panelHeight > viewportHeight &&
+        rowTop - panelHeight - 2 >= 0;
+    final double top = placeAbove ? rowTop - panelHeight - 2 : belowTop;
     double contentWidth = 0;
     for (final CompletionItem item in items) {
       final double width =
@@ -13953,7 +13971,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         );
     final double clampedTop = top.clamp(
       0.0,
-      math.max(0.0, viewportHeight - listHeight - 2),
+      math.max(0.0, viewportHeight - panelHeight - 2),
     );
     final Color fg = _theme.colors.foreground;
     return Positioned(
@@ -13969,114 +13987,129 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
             border: Border.all(color: _suggestBorder),
             borderRadius: BorderRadius.circular(4),
           ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
-              SizedBox(
-                width: mainWidth,
-                height: listHeight,
-                child: ListView.builder(
-                  controller: _suggestScrollController,
-                  itemExtent: itemExtent,
-                  itemCount: items.length,
-                  itemBuilder: (BuildContext context, int i) {
-                    final CompletionItem item = items[i];
-                    return Semantics(
-                      button: true,
-                      excludeSemantics: true,
-                      selected: i == selectedIndex,
-                      label: item.detail == null
-                          ? item.label
-                          : '${item.label} ${item.detail}',
-                      child: GestureDetector(
-                        key: ValueKey<String>('monaco-suggest-item-$i'),
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => _acceptSuggestion(item),
-                        child: Container(
-                          color: i == selectedIndex
-                              ? _suggestSelectedBackground
-                              : null,
-                          padding: const EdgeInsets.symmetric(horizontal: 8),
-                          child: Row(
-                            children: <Widget>[
-                              if (_options.suggest.showIcons)
-                                SizedBox(
-                                  width: 16,
-                                  child: Text(
-                                    _completionKindGlyph(items[i].kind),
-                                    style: TextStyle(
-                                      color: fg.withValues(alpha: 0.6),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  SizedBox(
+                    width: mainWidth,
+                    height: listHeight,
+                    child: ListView.builder(
+                      controller: _suggestScrollController,
+                      itemExtent: itemExtent,
+                      itemCount: items.length,
+                      itemBuilder: (BuildContext context, int i) {
+                        final CompletionItem item = items[i];
+                        return Semantics(
+                          button: true,
+                          excludeSemantics: true,
+                          selected: i == selectedIndex,
+                          label: item.detail == null
+                              ? item.label
+                              : '${item.label} ${item.detail}',
+                          child: GestureDetector(
+                            key: ValueKey<String>('monaco-suggest-item-$i'),
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => _acceptSuggestion(item),
+                            child: Container(
+                              color: i == selectedIndex
+                                  ? _suggestSelectedBackground
+                                  : null,
+                              padding: const EdgeInsets.symmetric(horizontal: 8),
+                              child: Row(
+                                children: <Widget>[
+                                  if (_options.suggest.showIcons)
+                                    SizedBox(
+                                      width: 16,
+                                      child: Text(
+                                        _completionKindGlyph(items[i].kind),
+                                        style: TextStyle(
+                                          color: fg.withValues(alpha: 0.6),
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
+                                  Expanded(
+                                    child: _buildSuggestItemLabel(
+                                      item,
+                                      i,
+                                      i == selectedIndex,
+                                    ),
+                                  ),
+                                  if (items[i].detail != null &&
+                                      _options.suggest.showInlineDetails)
+                                    Text(
+                                      items[i].detail!,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: fg.withValues(alpha: 0.55),
+                                        fontSize: 11,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                  if (hasDetails)
+                    Container(
+                      key: const ValueKey<String>('monaco-suggest-details'),
+                      width: detailsWidth,
+                      height: listHeight,
+                      padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
+                      decoration: BoxDecoration(
+                        border: Border(
+                          left: BorderSide(color: fg.withValues(alpha: 0.12)),
+                        ),
+                      ),
+                      child: SingleChildScrollView(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            if (selected.detail != null &&
+                                selected.detail!.isNotEmpty)
+                              Text(
+                                selected.detail!,
+                                style: TextStyle(
+                                  color: fg.withValues(alpha: 0.85),
+                                  fontSize: 12,
+                                ),
+                              ),
+                            if (selected.documentation != null &&
+                                selected.documentation!.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.only(top: 3),
+                                child: Text.rich(
+                                  parseMonacoMarkdown(
+                                    selected.documentation!,
+                                    baseStyle: TextStyle(
+                                      color: fg.withValues(alpha: 0.7),
                                       fontSize: 11,
-                                      fontWeight: FontWeight.bold,
                                     ),
                                   ),
                                 ),
-                              Expanded(
-                                child: _buildSuggestItemLabel(
-                                  item,
-                                  i,
-                                  i == selectedIndex,
-                                ),
                               ),
-                              if (items[i].detail != null &&
-                                  _options.suggest.showInlineDetails)
-                                Text(
-                                  items[i].detail!,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: fg.withValues(alpha: 0.55),
-                                    fontSize: 11,
-                                  ),
-                                ),
-                            ],
-                          ),
+                          ],
                         ),
                       ),
-                    );
-                  },
-                ),
+                    ),
+                ],
               ),
-              if (hasDetails)
-                Container(
-                  key: const ValueKey<String>('monaco-suggest-details'),
-                  width: detailsWidth,
-                  height: listHeight,
-                  padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
-                  decoration: BoxDecoration(
-                    border: Border(
-                      left: BorderSide(color: fg.withValues(alpha: 0.12)),
-                    ),
-                  ),
-                  child: SingleChildScrollView(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: <Widget>[
-                        if (selected.detail != null &&
-                            selected.detail!.isNotEmpty)
-                          Text(
-                            selected.detail!,
-                            style: TextStyle(
-                              color: fg.withValues(alpha: 0.85),
-                              fontSize: 12,
-                            ),
-                          ),
-                        if (selected.documentation != null &&
-                            selected.documentation!.isNotEmpty)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 3),
-                            child: Text.rich(
-                              parseMonacoMarkdown(
-                                selected.documentation!,
-                                baseStyle: TextStyle(
-                                  color: fg.withValues(alpha: 0.7),
-                                  fontSize: 11,
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
+              if (statusBarHeight > 0)
+                _buildSuggestStatusBarRow(
+                  height: statusBarHeight,
+                  hasFocusedSuggestion: selectedIndex >= 0,
+                  hasInsertAndReplaceRange:
+                      selected != null && _hasInsertAndReplaceRange(selected),
+                  hasDetails: hasDetails,
+                  canResolve: selected != null && _suggestionCanResolve(selected),
                 ),
             ],
           ),
@@ -14084,6 +14117,102 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       ),
     );
   }
+
+  /// `editorSuggestWidgetStatus.foreground`
+  /// (`transparent(editorSuggestWidgetForeground, .5)` in `suggestWidget.ts`).
+  Color get _suggestStatusForeground => _theme.color(
+    'editorSuggestWidgetStatus.foreground',
+    fallback: _theme.colors.foreground.withValues(alpha: 0.5),
+  );
+
+  /// `SuggestWidgetStatus` (`suggestWidgetStatus.ts`) rendered as a text-only
+  /// action bar, i.e. the `suggestWidgetStatusbarMenu` contributions of
+  /// `suggestController.ts`:
+  ///  * left, order 0: "Select" while `HasFocusedSuggestion` is false;
+  ///  * left, order 1/2: the primary accept verb ("Insert" or "Replace" per
+  ///    `editor.suggest.insertMode`) plus the alternative verb, both only when
+  ///    the item's insert and replace ends differ
+  ///    (`HasInsertAndReplaceRange`);
+  ///  * right, order 1: "Show More"/"Show Less" (`CanResolve` +
+  ///    `DetailsVisible`).
+  Widget _buildSuggestStatusBarRow({
+    required double height,
+    required bool hasFocusedSuggestion,
+    required bool hasInsertAndReplaceRange,
+    required bool hasDetails,
+    required bool canResolve,
+  }) {
+    final List<String> verbs = <String>[];
+    if (!hasFocusedSuggestion) {
+      verbs.add('Select');
+    } else if (!hasInsertAndReplaceRange) {
+      verbs.add('Insert');
+    } else if (_options.suggest.insertMode == MonacoSuggestInsertMode.insert) {
+      verbs.add('Insert');
+      verbs.add('Replace');
+    } else {
+      verbs.add('Replace');
+      verbs.add('Insert');
+    }
+    return Container(
+      key: const ValueKey<String>('monaco-suggest-status-bar'),
+      height: height,
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(
+            color: _theme.colors.foreground.withValues(alpha: 0.12),
+          ),
+        ),
+      ),
+      child: Row(
+        children: <Widget>[
+          for (final String verb in verbs)
+            Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: Text(
+                verb,
+                style: TextStyle(
+                  color: _suggestStatusForeground,
+                  fontSize: 11,
+                ),
+              ),
+            ),
+          const Spacer(),
+          if (canResolve)
+            Text(
+              hasDetails ? 'Show Less' : 'Show More',
+              style: TextStyle(color: _suggestStatusForeground, fontSize: 11),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// `SuggestContext.HasInsertAndReplaceRange`
+  /// (`suggestController.ts` `onDidSelect`: `!Position.equals(item.editInsertEnd,
+  /// item.editReplaceEnd)`). Legacy single-range items have identical ends;
+  /// range-less items get upstream's `{insert, replace}` default range, whose
+  /// ends differ while the caret sits inside a word.
+  bool _hasInsertAndReplaceRange(CompletionItem item) {
+    final Range? insertRange = item.insertRange;
+    final Range? range = item.range;
+    if (insertRange == null) {
+      if (range != null) return false;
+      final Position caret = _controller.primarySelection.getPosition();
+      final PositionRange? word = wordRangeAt(_controller.model, caret);
+      return word != null && word.end.column != caret.column;
+    }
+    return range == null ||
+        insertRange.endLineNumber != range.endLineNumber ||
+        insertRange.endColumn != range.endColumn;
+  }
+
+  /// `SuggestContext.CanResolve`: upstream asks a provider to resolve details;
+  /// the port has an eagerly provided `detail`/`documentation` instead.
+  bool _suggestionCanResolve(CompletionItem item) =>
+      (item.detail?.isNotEmpty ?? false) ||
+      (item.documentation?.isNotEmpty ?? false);
 
   void _onHoverPosition(Position? position) {
     _hoverTimer?.cancel();
@@ -15055,6 +15184,14 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       final String label = keybinding != null && keybinding.isNotEmpty
           ? '${action.label} ($keybinding)'
           : action.label;
+      // Upstream `MenuItemAction.class = icon && ThemeIcon.asClassName(icon)`
+      // paints the menu item's icon inside the toolbar button; the port's
+      // `ResolvedFloatingMenu` resolves it (`Codicon.byName` /
+      // `Codicon.byCodepoint`). An action without a (resolvable) codicon stays
+      // text-only, and an unknown name degrades to the label instead of tofu
+      // (see `FloatingMenuAction.hasUnresolvedCodicon` /
+      // `ResolvedFloatingMenu.unresolvedCodiconIds`).
+      final IconData? icon = resolved.codiconFor(action);
       final Color actionForeground = !enabled
           ? foreground.withValues(alpha: 0.45)
           : (primary ? primaryForeground : foreground);
@@ -15089,14 +15226,37 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                         ]
                       : null,
                 ),
-                child: Text(
-                  label,
-                  style: TextStyle(
-                    color: actionForeground,
-                    fontSize: 11,
-                    height: 1.27,
-                  ),
-                ),
+                child: icon == null
+                    ? Text(
+                        label,
+                        style: TextStyle(
+                          color: actionForeground,
+                          fontSize: 11,
+                          height: 1.27,
+                        ),
+                      )
+                    : Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          CodiconIcon(
+                            icon,
+                            key: ValueKey<String>(
+                              'monaco-floating-menu-icon-${action.id}',
+                            ),
+                            size: single ? 16 : 14,
+                            color: actionForeground,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            label,
+                            style: TextStyle(
+                              color: actionForeground,
+                              fontSize: 11,
+                              height: 1.27,
+                            ),
+                          ),
+                        ],
+                      ),
               ),
             ),
           ),
@@ -15372,7 +15532,15 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                   onEnter: hoverEnabled
                       ? (_) {
                           if (_colorPickerModel == null) {
-                            _openColorPickerForRange(info.range, info.color);
+                            // The hover picker asks the provider that reported
+                            // the color for presentations
+                            // (`ColorHover.fromBaseColor(createColorHover(...))`
+                            // with `colorData.provider`).
+                            _openColorPickerForRange(
+                              info.range,
+                              info.color,
+                              provider: info.provider,
+                            );
                           }
                         }
                       : null,
@@ -17847,4 +18015,70 @@ class _RulerPainter extends CustomPainter {
       oldDelegate.contentHeight != contentHeight ||
       oldDelegate.color != color ||
       oldDelegate.rulers != rulers;
+}
+
+/// The suggest widget's completion-kind glyph (`SuggestWidgetRenderer` /
+/// `CompletionItemKinds` icons upstream; the port renders a single-letter glyph
+/// instead of a codicon). One case per `CompletionItemKind` so a provider's
+/// kind always reaches a display type — the mapping path the category tests
+/// exercise.
+String completionKindGlyph(CompletionItemKind kind) {
+  switch (kind) {
+    case CompletionItemKind.method:
+      return 'M';
+    case CompletionItemKind.function:
+      return 'ƒ';
+    case CompletionItemKind.constructor:
+      return 'C';
+    case CompletionItemKind.field:
+      return 'F';
+    case CompletionItemKind.variable:
+      return 'V';
+    case CompletionItemKind.class_:
+      return 'C';
+    case CompletionItemKind.interface:
+      return 'I';
+    case CompletionItemKind.module:
+      return 'P';
+    case CompletionItemKind.property:
+      return 'P';
+    case CompletionItemKind.unit:
+      return 'U';
+    case CompletionItemKind.value:
+      return 'V';
+    case CompletionItemKind.enum_:
+      return 'E';
+    case CompletionItemKind.keyword:
+      return 'K';
+    case CompletionItemKind.snippet:
+      return 'S';
+    case CompletionItemKind.color:
+      return 'C';
+    case CompletionItemKind.file:
+      return 'F';
+    case CompletionItemKind.reference:
+      return 'R';
+    case CompletionItemKind.customcolor:
+      return 'c';
+    case CompletionItemKind.folder:
+      return 'D';
+    case CompletionItemKind.enumMember:
+      return 'E';
+    case CompletionItemKind.constant:
+      return 'C';
+    case CompletionItemKind.struct:
+      return 'S';
+    case CompletionItemKind.event:
+      return 'E';
+    case CompletionItemKind.operator:
+      return 'O';
+    case CompletionItemKind.typeParameter:
+      return 'T';
+    case CompletionItemKind.user:
+      return '@';
+    case CompletionItemKind.issue:
+      return '!';
+    case CompletionItemKind.text:
+      return 'T';
+  }
 }

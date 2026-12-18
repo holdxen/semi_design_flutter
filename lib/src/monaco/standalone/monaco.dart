@@ -29,6 +29,7 @@ import '../diff/editor/diff_editor_options.dart'
     show
         DiffEditorLayoutController,
         DiffEditorOptions,
+        DiffEditorOptionsHandle,
         DiffWordWrap,
         diffAccessibilityNavigationTip,
         isSimpleLineDiff;
@@ -44,8 +45,7 @@ import '../diff/editor/diff_editor_context_keys.dart'
     show DiffEditorContextKeyValues, applyDiffEditorContextKeys;
 import '../diff/editor/diff_editor_model_state.dart'
     show DiffEditorModelState, DiffEditorModelStateHandle;
-import '../diff/editor/diff_moved_blocks.dart'
-    show DiffMovedBlockCompareHandle;
+import '../diff/editor/diff_moved_blocks.dart' show DiffMovedBlockCompareHandle;
 import '../diff/editor/diff_revert.dart'
     show
         DiffRevertEdit,
@@ -425,8 +425,7 @@ class MonacoDiffEditor extends ChangeNotifier {
        _diffProvider =
            diffProvider ??
            DocumentDiffProvider(
-             diffAlgorithm:
-                 (diffOptions ?? DiffEditorOptions()).diffAlgorithm,
+             diffAlgorithm: (diffOptions ?? DiffEditorOptions()).diffAlgorithm,
            ) {
     // Both panes are row-aligned and share one scroll model (upstream's
     // synchronized scrolling); a host can pass its own state so the widget and
@@ -448,6 +447,7 @@ class MonacoDiffEditor extends ChangeNotifier {
     _ownsDiffModel = true;
     _diffModelListener = _handleDiffModelUpdated;
     _diffViewModel!.onDidUpdateDiff.addListener(_diffModelListener!);
+    diffOptionsHandle.update(_diffOptions, notify: false);
   }
 
   /// Upstream `IDiffEditor.getModel()?.original`: the original model.
@@ -504,6 +504,27 @@ class MonacoDiffEditor extends ChangeNotifier {
   /// Diff-specific options (`IDiffEditorOptions`).
   DiffEditorOptions get diffOptions => _diffOptions;
   DiffEditorOptions _diffOptions;
+
+  /// Upstream `DiffEditorWidget._options`: the shared observable diff options.
+  ///
+  /// Pass it to the hosting `SemiDiffEditor` (`diffOptionsHandle:
+  /// diff.diffOptionsHandle`) so [updateOptions]'s `diffOptions` reach the
+  /// mounted widget in place (`DiffEditorOptionsHandle`) — the widget recomputes
+  /// its diff model and re-renders without the host rebuilding it, exactly like
+  /// upstream forwarding to `this._options.updateOptions(changedOptions)`.
+  ///
+  /// The handle always carries the facade's current [diffOptions]; only the
+  /// widget-side options are consumed in place: computation-class options
+  /// (`ignoreTrimWhitespace`, `maxComputationTime`, `diffAlgorithm`,
+  /// `experimental.showMoves` and `hideUnchangedRegions.contextLineCount` /
+  /// `minimumLineCount`) recompute the diff, render-class options
+  /// (`hideUnchangedRegions.enabled` / `revealLineCount`,
+  /// `experimental.showEmptyDecorations`, `renderIndicators`,
+  /// `renderMarginRevertIcon`, `renderGutterMenu`, `accessibilityVerbose`,
+  /// `onlyShowAccessibleDiffViewer`, `diffWordWrap`, `enableSplitViewResizing`,
+  /// `splitViewDefaultRatio`) only re-render, and layout-class options stay on
+  /// [layoutController] (updated next to this handle by [updateOptions]).
+  final DiffEditorOptionsHandle diffOptionsHandle = DiffEditorOptionsHandle();
 
   /// Editor options the inner controllers are built from (`IEditorOptions`).
   MonacoEditorOptions get editorOptions => _editorOptions;
@@ -892,7 +913,8 @@ class MonacoDiffEditor extends ChangeNotifier {
   /// `model.movedTextToCompare` to the clicked move and back to `undefined` on a
   /// second click; `diffEditorWidget.ts` binds the `comparingMovedCode` context
   /// key to `!!movedTextToCompare` and `exitCompareMove()` clears it.
-  MovedText? get movedTextToCompare => movedBlockCompareHandle.movedTextToCompare;
+  MovedText? get movedTextToCompare =>
+      movedBlockCompareHandle.movedTextToCompare;
 
   /// `EditorContextKeys.comparingMovedCode`
   /// (`!!this._diffModel.read(reader)?.movedTextToCompare.read(reader)`).
@@ -960,10 +982,12 @@ class MonacoDiffEditor extends ChangeNotifier {
   ({MonacoEditorController destination, Range? destinationSelection})
   mapToOtherSide() {
     final bool isModifiedFocus = modifiedHandle.hasFocus;
-    final MonacoEditorController source =
-        isModifiedFocus ? modifiedController : originalController;
-    final MonacoEditorController destination =
-        isModifiedFocus ? originalController : modifiedController;
+    final MonacoEditorController source = isModifiedFocus
+        ? modifiedController
+        : originalController;
+    final MonacoEditorController destination = isModifiedFocus
+        ? originalController
+        : modifiedController;
     Range? destinationSelection;
     final Selection sourceSelection = source.primarySelection;
     final List<DetailedLineRangeMapping> mappings = _computeLinesDiff().changes;
@@ -1166,6 +1190,11 @@ class MonacoDiffEditor extends ChangeNotifier {
       // `onDidChange`, which makes the view model recompute.
       _syncDiffProviderAlgorithm(previousDiffOptions);
       _updateDiffModelOptions();
+      // `diffEditorWidget.ts` `updateOptions` forwards the changed options to
+      // the shared options object (`this._options.updateOptions(changedOptions)`);
+      // a mounted `SemiDiffEditor` reads it through [diffOptionsHandle] and
+      // re-applies the computation-class options in place.
+      diffOptionsHandle.update(_diffOptions);
     }
     notifyListeners();
   }
@@ -1255,7 +1284,10 @@ class MonacoDiffEditor extends ChangeNotifier {
       // model pair leaves a smooth-resize temporary inline layout.
       final bool documentsChanged =
           previous != null &&
-          (!identical(previous.model.original.document, nextOriginal.document) ||
+          (!identical(
+                previous.model.original.document,
+                nextOriginal.document,
+              ) ||
               !identical(
                 previous.model.modified.document,
                 nextModified.document,
