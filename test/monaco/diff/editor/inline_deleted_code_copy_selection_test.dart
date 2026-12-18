@@ -17,16 +17,15 @@
 // column with `InlineDeletedCodeZone.columnAtOffset` (the same measured advance
 // `renderLinesResult.getModelPositionAt` uses through the DOM offsets), and the
 // `copy` handler remaps through `InlineDeletedCodeZone.copySelectionBetweenZoneLines`.
-// Those two model-level halves are covered here, together with the probe that
-// fixes the remaining gap (see `_reachesZoneContent`): the viewport delivers a
-// pointer over the deleted lines to the editor row painted on top of the zone
-// slot, not to the zone content, so the drag/Ctrl+C gesture is not reachable
-// until the editor view's zone hit-test order is fixed.
-//
-// The three user-gesture tests at the end are `skip`ped for exactly that
-// reason; remove their `skip` once the zone slot wins the pointer.
+// Those model-level halves are covered here, and the widget tests at the end
+// drive the real gesture: the zone content now receives the pointer (the view
+// container hit-tests zone slots before rows and paints them over the rows, so
+// the painted and the hit geometry are the same rectangle), and the pane claims
+// `CtrlCmd+C` at its own focus while a zone selection exists — the port's
+// stand-in for the browser dispatching `copy` to the document.
 
-import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/gestures.dart'
+    show HitTestEntry, HitTestResult, HitTestTarget, PointerDeviceKind;
 import 'package:flutter/services.dart'
     show LogicalKeyboardKey, MethodCall, SystemChannels;
 import 'package:flutter/widgets.dart';
@@ -38,17 +37,6 @@ import 'package:semi_design_flutter/src/monaco/diff/editor/diff_editor_pane.dart
 /// zone renders original lines 2..3 (`a\none\ntwo\nz` vs `a\nX\nz`).
 const String _original = 'a\none\ntwo\nz';
 const String _modified = 'a\nX\nz';
-
-/// Why the gesture tests below are skipped (`skip: true`, with this message in
-/// each test's `reason` comment).
-const String _reachesZoneContent =
-    'blocked: `EditorViewport` adds the deleted-code zone slot to '
-    '`EditorLinesViewport` before the rows of the same band, and the viewport '
-    'hit-tests rows top-down, so `PointerDown` over the deleted lines goes to '
-    'an `EditorLine` and the zone content (which carries the drag/Ctrl+C '
-    'handler) never sees it. Upstream the zone node is painted over the rows, '
-    'so the press lands in the zone. Fixing the view zone hit-test order is an '
-    '`editor_view/` change.';
 
 Widget _host(SemiDiffEditor editor) => Directionality(
   textDirection: TextDirection.ltr,
@@ -386,14 +374,184 @@ void main() {
     );
   });
 
-  test('the zone drag/Ctrl+C gesture is blocked by the view-zone hit-test order', () {
-    // The three `skip: true` widget tests above become runnable once this holds:
-    // the deleted-code zone slot must win the pointer over the editor rows it is
-    // painted under. Probes run while wiring the gesture showed the opposite:
-    // `EditorViewport` appends the zone slot before the rows of its band, and
-    // `EditorLinesViewport.hitTestChildren` walks rows top-down, so
-    // `hitTestInView` over the deleted lines returns an `EditorLine` and the
-    // zone content never receives `PointerDown`.
-    expect(_reachesZoneContent, contains('EditorViewport'));
+  testWidgets('the pointer over the deleted lines reaches the zone content', (
+    WidgetTester tester,
+  ) async {
+    // The zone node is painted *over* the rows and is the only hit target in its
+    // band (upstream its DOM node sits above `linesContent`), so a press on the
+    // deleted code must land in the zone's own `Listener` — not on an
+    // `EditorLine`, whose recognisers would turn the press into a caret move.
+    await tester.pumpWidget(
+      _host(
+        const SemiDiffEditor(
+          originalText: _original,
+          modifiedText: _modified,
+          renderSideBySide: false,
+        ),
+      ),
+    );
+    await tester.pump();
+    final Rect line = tester.getRect(
+      find.byKey(
+        const ValueKey<String>('diff-deleted-code-line-diff-deleted-code-0-0'),
+      ),
+    );
+    final RenderBox zoneListener = tester.renderObject<RenderBox>(
+      find.byKey(
+        const ValueKey<String>('diff-deleted-code-listen-diff-deleted-code-0'),
+      ),
+    );
+    final HitTestResult result = tester.hitTestOnBinding(line.center);
+    final List<HitTestTarget> targets = <HitTestTarget>[
+      for (final HitTestEntry<HitTestTarget> entry in result.path) entry.target,
+    ];
+    expect(
+      targets,
+      contains(zoneListener),
+      reason: 'the zone content must be on the hit path under the press',
+    );
+    for (final HitTestTarget target in targets) {
+      expect(
+        target,
+        isNot(isA<RenderEditorLine>()),
+        reason: 'no editor row may take the pointer inside a deleted-code zone',
+      );
+    }
+  });
+
+  testWidgets('the drag selection is highlighted on the zone lines', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      _host(
+        const SemiDiffEditor(
+          originalText: _original,
+          modifiedText: _modified,
+          renderSideBySide: false,
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(
+      _backgroundsOf(tester, 'diff-deleted-code-line-diff-deleted-code-0-0')
+          .map((Color? colour) => colour?.toARGB32()),
+      isNot(contains(_zoneSelectionTint.toARGB32())),
+      reason: 'no selection yet',
+    );
+
+    final Rect line = tester.getRect(
+      find.byKey(
+        const ValueKey<String>('diff-deleted-code-line-diff-deleted-code-0-0'),
+      ),
+    );
+    final TestGesture gesture = await tester.createGesture(
+      kind: PointerDeviceKind.mouse,
+    );
+    await gesture.addPointer(location: line.centerLeft);
+    await tester.pump();
+    await gesture.down(line.centerLeft);
+    await tester.pump();
+    await gesture.moveTo(line.centerRight - const Offset(4, 0));
+    await tester.pump();
+    await gesture.up();
+    await tester.pump();
+    await gesture.removePointer();
+
+    // The selection covers `on` of `one` (columns 1..3), like the copied text.
+    final List<Color?> backgrounds = _backgroundsOf(
+      tester,
+      'diff-deleted-code-line-diff-deleted-code-0-0',
+    );
+    expect(
+      backgrounds.map((Color? colour) => colour?.toARGB32()),
+      contains(_zoneSelectionTint.toARGB32()),
+      reason: 'the dragged range paints the native-selection tint',
+    );
+    // The tint covers the dragged line and nothing on the other deleted line
+    // (`two`): the drag's extent is the end of `one`, which is the whole line —
+    // the copied text then trims to `on` through `getValueInRange`'s own
+    // end-column clamp (see the copy tests above).
+    expect(_selectedTextOf(tester, '0-0'), 'one');
+    expect(_selectedTextOf(tester, '0-1'), isEmpty);
+
   });
 }
+
+/// The tint the zone paints over a dragged selection (its equivalent of the
+/// browser's native `::selection` over `line-delete-selectable` text).
+///
+/// 1:1: `::selection` is `editor.selectionBackground`, and the inactive variant
+/// is `editor.inactiveSelectionBackground` (`editorColors.ts`). A drag inside the
+/// zone does not focus the modified editor, so the selection is the *inactive*
+/// one: `vs`'s `#E5EBF1`, the colour `SemiDiffTheme.light` carries.
+const Color _zoneSelectionTint = Color(0xFFE5EBF1);
+
+/// The background colours of the spans of zone line [zoneLineKey].
+List<Color?> _backgroundsOf(WidgetTester tester, String zoneLineKey) {
+  final List<Color?> result = <Color?>[];
+  void visit(InlineSpan span) {
+    if (span is TextSpan) {
+      final Paint? background = span.style?.background;
+      result.add(
+        background is Paint ? background.color : span.style?.backgroundColor,
+      );
+      for (final InlineSpan child in span.children ?? const <InlineSpan>[]) {
+        visit(child);
+      }
+    }
+  }
+
+  // The deleted-code lines are ordinary `Text.rich` widgets whose keys the pane
+  // builds (`diff-deleted-code-line-<zoneId>-<line>`); the shaped span tree lives
+  // in the `RichText` that `Text` builds beneath it.
+  final Text row = tester.widget<Text>(
+    find.byWidgetPredicate(
+      (Widget widget) => widget is Text && '$widget.key'.contains(zoneLineKey),
+    ),
+  );
+  visit(row.textSpan!);
+  return result;
+}
+
+/// The text covered by the zone-selection tint on zone line `zoneSuffix`.
+String _selectedTextOf(WidgetTester tester, String zoneSuffix) {
+  final InlineSpan root = _spanOf(tester, zoneSuffix);
+  final StringBuffer selected = StringBuffer();
+  // Leaf spans only: the selection range is split into pieces, so each tinted
+  // piece is one leaf and the root's own style says nothing about the range.
+  void collect(InlineSpan span) {
+    if (span is! TextSpan) return;
+    final List<InlineSpan> children = span.children ?? const <InlineSpan>[];
+    for (final InlineSpan child in children) {
+      collect(child);
+    }
+    if (children.isNotEmpty) return;
+    final Paint? background = span.style?.background;
+    final Color? colour = background is Paint
+        ? background.color
+        : span.style?.backgroundColor;
+    if (colour?.toARGB32() == _zoneSelectionTint.toARGB32()) {
+      selected.write(span.text ?? '');
+    }
+  }
+
+  collect(root);
+  return selected.toString();
+}
+
+/// The span tree of zone line `zoneSuffix`.
+///
+/// The pane builds the tree itself (`Text.rich`), so it is the `Text` widget's
+/// own `textSpan`; the `RichText` beneath it only wraps that tree in the
+/// default style.
+InlineSpan _spanOf(WidgetTester tester, String zoneSuffix) => tester
+    .widget<Text>(
+      find.byWidgetPredicate(
+        (Widget widget) =>
+            widget is Text &&
+            '$widget.key'.contains(
+              'diff-deleted-code-line-diff-deleted-code-$zoneSuffix',
+            ),
+      ),
+    )
+    .textSpan!;

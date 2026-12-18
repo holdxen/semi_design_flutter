@@ -4,6 +4,8 @@
 // layout cache, its dirty state, and its hit box. These cases pin the parts that
 // would silently break — row height invariant, glyph centring, cache reuse,
 // virtualised painting, and hit testing.
+import 'package:flutter/gestures.dart'
+    show HitTestEntry, HitTestResult, HitTestTarget;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -320,6 +322,180 @@ void main() {
       expect((first.parentData! as EditorLineParentData).offsetY, 0);
       expect((second.parentData! as EditorLineParentData).offsetY, 30);
       expect(box.rowAt(const Offset(10, 35)), second);
+    });
+  });
+
+  group('EditorLinesViewport — slot geometry', () {
+    /// A viewport with a row, then (when [zoneLines] is given) a view zone slot
+    /// carrying those lines, then a closing row.
+    Widget viewport(
+      List<String> zoneLines, {
+      double scrollOffset = 0,
+      double horizontalScrollOffset = 0,
+      double height = 200,
+    }) {
+      return Directionality(
+        textDirection: TextDirection.ltr,
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 400,
+            height: height,
+            child: ClipRect(
+              child: EditorLinesViewport(
+                lineHeight: _lineHeight,
+                scrollOffset: scrollOffset,
+                horizontalScrollOffset: horizontalScrollOffset,
+                reversed: false,
+                children: <Widget>[
+                  EditorLineSlot(
+                    key: const ValueKey<String>('row-0'),
+                    offsetY: 0,
+                    child: EditorLineWidget(
+                      line: const EditorLine(lineNumber: 1, text: 'row'),
+                      style: _style,
+                      lineHeight: _lineHeight,
+                    ),
+                  ),
+                  EditorViewZoneSlot(
+                    key: const ValueKey<String>('zone'),
+                    offsetY: _lineHeight,
+                    height: _lineHeight * zoneLines.length,
+                    // The viewport wraps zone builders in a finite-width box so
+                    // `Column` content has a width to lay out against.
+                    child: SizedBox(
+                      width: 400,
+                      child: Column(
+                        key: const ValueKey<String>('zone-content'),
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: <Widget>[
+                          for (final String line in zoneLines)
+                            SizedBox(
+                              key: ValueKey<String>('zone-line-$line'),
+                              height: _lineHeight,
+                              child: Text(line, style: _style),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  EditorLineSlot(
+                    key: const ValueKey<String>('row-1'),
+                    offsetY: _lineHeight * (1 + zoneLines.length),
+                    child: EditorLineWidget(
+                      line: const EditorLine(lineNumber: 2, text: 'next'),
+                      style: _style,
+                      lineHeight: _lineHeight,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    testWidgets('a view zone slot covers its band, over the rows it follows',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(viewport(<String>['one', 'two']));
+      // Upstream the zone node paints above `linesContent`, so it owns its band.
+      expect(
+        tester.getRect(find.byKey(const ValueKey<String>('zone'))),
+        const Rect.fromLTWH(0, _lineHeight, 400, _lineHeight * 2),
+      );
+      // The zone's own children are laid out from the band's top edge (not from
+      // the container origin): the zone maps a pointer to a line by dividing
+      // its local y by the line height, so this is what makes that mapping
+      // agree with the painted rows.
+      expect(
+        tester.getRect(find.byKey(const ValueKey<String>('zone-line-one'))).top,
+        _lineHeight,
+      );
+      expect(
+        tester.getRect(find.byKey(const ValueKey<String>('zone-line-two'))).top,
+        _lineHeight * 2,
+      );
+      expect(
+        tester.getRect(find.byKey(const ValueKey<String>('row-1'))).top,
+        _lineHeight * 3,
+      );
+    });
+
+    testWidgets('a hit inside a zone band maps to the zone, not to a row',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(viewport(<String>['one']));
+      final HitTestResult zoneHit =
+          tester.hitTestOnBinding(Offset(10, _lineHeight + 5));
+      expect(
+        zoneHit.path.map((HitTestEntry<HitTestTarget> e) => e.target),
+        contains(
+          tester.renderObject<RenderBox>(
+            find.byKey(const ValueKey<String>('zone-content')),
+          ),
+        ),
+      );
+      for (final HitTestEntry<HitTestTarget> entry in zoneHit.path) {
+        expect(
+          entry.target,
+          isNot(isA<RenderEditorLine>()),
+          reason: 'no row may take a pointer inside a zone band',
+        );
+      }
+      // Above the band the row still wins.
+      expect(
+        tester
+            .hitTestOnBinding(const Offset(10, 5))
+            .path
+            .map((HitTestEntry<HitTestTarget> e) => e.target),
+        contains(isA<RenderEditorLine>()),
+      );
+    });
+
+    testWidgets('scrolling moves a slot and its descendants together',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(viewport(<String>['one']));
+      final RenderEditorLinesViewport box =
+          tester.renderObject<RenderEditorLinesViewport>(
+              find.byType(EditorLinesViewport));
+      box.scrollOffset = 10;
+      await tester.pump();
+      expect(
+        tester.getRect(find.byKey(const ValueKey<String>('zone'))).top,
+        _lineHeight - 10,
+      );
+      expect(
+        tester.getRect(find.byKey(const ValueKey<String>('zone-line-one'))).top,
+        _lineHeight - 10,
+      );
+      box.horizontalScrollOffset = 7;
+      await tester.pump();
+      expect(tester.getRect(find.byKey(const ValueKey<String>('zone'))).left, -7);
+      expect(
+        tester.getRect(find.byKey(const ValueKey<String>('zone-line-one'))).left,
+        -7,
+      );
+    });
+
+    testWidgets('a zone that accepts the pointer records its band',
+        (WidgetTester tester) async {
+      await tester.pumpWidget(viewport(<String>['one']));
+      final RenderEditorLinesViewport box =
+          tester.renderObject<RenderEditorLinesViewport>(
+              find.byType(EditorLinesViewport));
+      await tester.pump();
+      expect(
+        box.hitTest(BoxHitTestResult(), position: Offset(10, _lineHeight + 5)),
+        isTrue,
+      );
+      expect(box.lastZoneHitAccepted, isTrue);
+      expect(box.lastZoneHitTop, _lineHeight);
+      expect(box.lastZoneHitHeight, _lineHeight);
+      // A press above the band records nothing.
+      expect(box.hitTest(BoxHitTestResult(), position: const Offset(10, 5)),
+          isTrue);
+      expect(box.lastZoneHitTop, isNull);
+      expect(box.lastZoneHitAccepted, isFalse);
     });
   });
 

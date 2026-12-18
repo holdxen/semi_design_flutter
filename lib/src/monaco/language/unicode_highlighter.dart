@@ -1620,11 +1620,19 @@ class UnicodeHighlighter {
 
   /// Resolved options (cached until a configuration setter is used).
   ResolvedUnicodeHighlightOptions get resolvedOptions =>
-      _resolved ??= _options.resolve(
-        workspaceTrusted: _workspaceTrusted,
-        osLocale: _osLocale,
-        vscodeLocale: _vscodeLocale,
-      );
+      _resolved ??= _resolve();
+
+  /// Computes fresh resolved options, bypassing (and without touching) the
+  /// [resolvedOptions] cache; the hover path uses this so a configuration or
+  /// locale change is picked up on the next hover render even when the editor
+  /// reuses its cached highlighter instance.
+  ResolvedUnicodeHighlightOptions resolveUncached() => _resolve();
+
+  ResolvedUnicodeHighlightOptions _resolve() => _options.resolve(
+    workspaceTrusted: _workspaceTrusted,
+    osLocale: _osLocale,
+    vscodeLocale: _vscodeLocale,
+  );
 
   /// Whether the feature is enabled: at least one of non-basic ASCII,
   /// ambiguous or invisible highlighting is on (upstream guard).

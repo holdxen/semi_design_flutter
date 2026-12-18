@@ -351,9 +351,19 @@ class UnicodeHighlighterHoverParticipant {
       if (decoration.range.startLineNumber != anchor.startLineNumber) {
         continue;
       }
-      // `isValidForHoverAnchor` (`HoverAnchorType.Range`)
-      if (decoration.range.startColumn > anchor.startColumn ||
-          decoration.range.endColumn < anchor.endColumn) {
+      // `isValidForHoverAnchor` (`HoverAnchorType.Range`): "the hover anchor
+      // range intersects the decoration" — upstream `Range.intersectRanges`
+      // (`unicodeHighlighter.ts` `_validForHoverAnchor`), i.e. the anchor's
+      // single character must fall inside the highlighted run. The port's
+      // anchor carries exactly one character (see
+      // `SemiCodeEditor._hoverAnchorRangeAtPosition`), so intersecting means
+      // the decoration covers it; requiring *containment of the decoration*
+      // instead (an earlier port reading) made a one-character anchor match
+      // only highlights of that same width.
+      final bool intersects =
+          decoration.range.startColumn < anchor.endColumn &&
+          decoration.range.endColumn > anchor.startColumn;
+      if (!intersects) {
         continue;
       }
       final String text = unicodeHighlightHoverText(
@@ -574,11 +584,91 @@ class MonacoUnicodeLocaleDetection {
     String vscodeLocale = 'en',
   }) : this.withLocales(osLocale: osLocale, vscodeLocale: vscodeLocale);
 
+  /// Detection from the host's OS/platform locales only.
+  ///
+  ///  * [_vscode] is what `platform.language` would be for that host: the
+  ///    host application locale ([platformLocale]) or, when the host does not
+  ///    report one, the OS locale, lower-cased — i.e. the
+  ///    `(_locale || navigator.language || 'en')` chain of upstream, sifted
+  ///    with Dart's spelling of both sources.
+  ///  * [_os] stays the caller-supplied ICU locale ([osLocale]); when omitted
+  ///    it falls back to the same value, since a host that reports one
+  ///    platform locale uses it for both.
+  ///
+  /// A host with neither value keeps the upstream `'en'` fallback.
+  ///
+  /// ```dart
+  /// SemiCodeEditor(
+  ///   controller: controller,
+  ///   // e.g. Flutter's `PlatformDispatcher.locale` / `Localizations.localeOf`
+  ///   unicodeHighlightLocale: MonacoUnicodeLocaleDetection.platformLocale(
+  ///     Localizations.localeOf(context).toLanguageTag(),
+  ///   ),
+  /// )
+  /// ```
+  factory MonacoUnicodeLocaleDetection.platformLocale({
+    String? platformLocale,
+    String? osLocale,
+  }) => MonacoUnicodeLocaleDetection.withLocales(
+    osLocale: (osLocale != null && osLocale.isNotEmpty)
+        ? osLocale
+        : (platformLocale != null && platformLocale.isNotEmpty
+              ? platformLocale
+              : null),
+    // `monacoPlatformLanguage` applies upstream's `toLowerCase()` to the
+    // `navigator.language` fallback; the injected locale keeps upstream's
+    // `_locale` spelling (no case folding).
+    vscodeLocale: monacoPlatformLanguage(
+      locale: platformLocale,
+      navigatorLanguage: osLocale,
+    ),
+  );
+
   /// `Intl.NumberFormat().resolvedOptions().locale`, when the host knows it.
   final String? osLocale;
 
   /// `platform.language` (see [monacoPlatformLanguage]).
   final String vscodeLocale;
+}
+
+/// Dart counterpart of the browser API upstream's `platform.language` chain
+/// reads, i.e. what stands in for `navigator.language`.
+///
+/// Upstream (`src/vs/base/common/platform.ts`):
+///
+/// ```ts
+/// (_locale || navigator.language || 'en').toLowerCase()
+/// ```
+///
+/// Documented deviations (Dart has no `navigator`):
+///
+///  * [platformDispatcherLocale] is the value of Flutter's
+///    `PlatformDispatcher.locale` as a BCP-47 tag
+///    (`PlatformDispatcher.instance.locale.toLanguageTag()`), which a UI host
+///    resolves *without* looking at the document/`window`. The caller must
+///    pass it in; this file has no `dart:ui` dependency by design.
+///  * [navigatorLanguage] lets a host that *does* run in a browser pass its
+///    exact `navigator.language` (for example from `dart:js_interop`); it wins
+///    over [platformDispatcherLocale] exactly like upstream reads the browser
+///    property first.
+///  * [locale] is upstream's `_locale` (the `--locale` command-line argument /
+///    `VSCODE_NLS_CONFIG` locale) and wins over both.
+///
+/// Returns null when no source is known, i.e. the state in which upstream would
+/// use its `'en'` fallback; use [monacoPlatformLanguage] for the complete chain.
+String? dartPlatformLanguage({
+  String? locale,
+  String? navigatorLanguage,
+  String? platformDispatcherLocale,
+}) {
+  if (locale != null && locale.isNotEmpty) return locale;
+  if (navigatorLanguage != null && navigatorLanguage.isNotEmpty) {
+    return navigatorLanguage;
+  }
+  if (platformDispatcherLocale != null && platformDispatcherLocale.isNotEmpty) {
+    return platformDispatcherLocale;
+  }
+  return null;
 }
 
 /// One banner row produced by upstream `UnicodeHighlighter._updateState` when

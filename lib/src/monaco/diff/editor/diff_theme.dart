@@ -44,6 +44,13 @@
 // the built-in themes — not the workbench-level `#383a49` / `#dddddd` defaults.
 //
 // The line/text colours keep their alpha so the glyphs stay readable.
+//
+// `editor.selectionBackground` / `editor.inactiveSelectionBackground` are not
+// `diffEditor.*` ids, but the inline deleted-code zone is ordinary *selectable*
+// DOM text (`line-delete-selectable`, `style.css`), so the browser paints the
+// native `::selection` over it, and the workbench maps `::selection` to exactly
+// these two editor ids. They are resolved as [SemiDiffTheme.selection] /
+// [SemiDiffTheme.inactiveSelection] for that zone's selection tint.
 
 import 'dart:ui' show Color;
 
@@ -69,6 +76,8 @@ class SemiDiffTheme {
     this.moveBorder = const Color(0x8B8B8B9C),
     this.moveActiveBorder = const Color(0xFFFFA500),
     this.toggledActionBackground = const Color(0x330090F1),
+    this.selection = const Color(0xFFADD6FF),
+    this.inactiveSelection = const Color(0xFFE5EBF1),
   });
 
   /// `diffEditor.insertedLineBackground`.
@@ -157,6 +166,23 @@ class SemiDiffTheme {
   /// outline in high-contrast themes (`hcDark: #FF008F`, `hcLight: #AD0707`).
   final Color? removedTextBorder;
 
+  /// `editor.selectionBackground`: the tint of the inline deleted-code zone's
+  /// selection.
+  ///
+  /// The zone's deleted lines are `line-delete-selectable` text
+  /// (`diffEditorViewZones.ts`), i.e. ordinary selectable DOM text, so the
+  /// browser paints the *native* selection over them; `::selection` is driven by
+  /// `editor.selectionBackground` (light `#ADD6FF`, dark `#264F78`).
+  final Color selection;
+
+  /// `editor.inactiveSelectionBackground`: the zone selection's tint while the
+  /// modified editor does not have focus (light `#E5EBF1`, dark `#3A3D41`).
+  ///
+  /// A drag inside the zone does not move focus into the editor, and the
+  /// diff editor's modified editor only holds focus after a click in it — this
+  /// is the colour the native selection takes in that state.
+  final Color inactiveSelection;
+
   /// 1:1: the light `vs` diff palette.
   static const SemiDiffTheme light = SemiDiffTheme(
     insertedLine: Color(0x339BB955),
@@ -175,6 +201,8 @@ class SemiDiffTheme {
     overviewRemoved: Color(0x66FF0000),
     border: Color(0xFFE0E0E0),
     toggledActionBackground: Color(0x330090F1),
+    selection: Color(0xFFADD6FF),
+    inactiveSelection: Color(0xFFE5EBF1),
   );
 
   /// 1:1: the dark `vs-dark` diff palette.
@@ -193,6 +221,8 @@ class SemiDiffTheme {
     overviewRemoved: Color(0x66FF0000),
     border: Color(0xFF2A2A2A),
     toggledActionBackground: Color(0x66007FD4),
+    selection: Color(0xFF264F78),
+    inactiveSelection: Color(0xFF3A3D41),
   );
 
   /// Resolves the palette from [theme]'s `diffEditor.*` color ids, falling
@@ -264,6 +294,19 @@ class SemiDiffTheme {
         'actionBar.toggledBackground',
         base.toggledActionBackground,
       ),
+      // `editor.selectionBackground` / `editor.inactiveSelectionBackground` are
+      // already resolved on the editor palette (`SemiCodeTheme.fromThemeColors`
+      // reads exactly these two keys, and the built-in palettes carry the
+      // upstream values); reuse them instead of duplicating the key lookup.
+      selection: theme.colors.selection,
+      // The editor palette leaves the inactive colour null for custom themes
+      // that only set the active one; `editorColors.ts` registers
+      // `editor.inactiveSelectionBackground` as
+      // `transparent(editorSelectionBackground, 0.5)`, so a theme that omits it
+      // resolves to exactly that (`SemiCodeTheme.builtin`'s fallback).
+      inactiveSelection:
+          theme.colors.inactiveSelection ??
+          theme.colors.selection.withValues(alpha: 0.5),
     );
   }
 

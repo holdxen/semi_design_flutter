@@ -79,6 +79,7 @@ import 'package:flutter/gestures.dart'
         PointerScrollEvent,
         PointerSignalEvent,
         kPrimaryMouseButton;
+import 'package:flutter/services.dart' show KeyDownEvent;
 import 'package:flutter/services.dart'
     show
         Clipboard,
@@ -86,6 +87,8 @@ import 'package:flutter/services.dart'
         HardwareKeyboard,
         LogicalKeyboardKey,
         SystemMouseCursors;
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter/widgets.dart';
 
 import '../../codicon/codicon.dart';
@@ -146,6 +149,27 @@ const double _deletedCodeLightbulbWidth = 18;
 /// 1:1: the per-hunk toolbar height from `gutterFeature.ts`
 /// (`height: '20px', width: '34px'`).
 const double diffGutterToolbarHeight = 20;
+
+/// Test-only view of a pane's inline-zone drag selection.
+///
+/// `DiffEditorPane`'s state class is private, so tests reach the selection
+/// through this interface on the state object:
+/// `tester.state<DiffEditorPaneStateTestApi>(find.byType(DiffEditorPane))`.
+abstract interface class DiffEditorPaneStateTestApi {
+  /// The zone selection this pane currently holds, or `null` when no zone holds
+  /// a non-collapsed selection.
+  DeletedCodeZoneSelection? get zoneSelectionForTest;
+}
+
+/// The pane's inline-zone drag selection (`copySelection.ts`'s DOM range over
+/// the zone's `domNode`), in the zone's own coordinates.
+typedef DeletedCodeZoneSelection = ({
+  String zoneId,
+  int anchorLine,
+  int anchorColumn,
+  int extentLine,
+  int extentColumn,
+});
 
 /// One side-by-side pane backed by an inner editor.
 class DiffEditorPane extends StatefulWidget {
@@ -341,10 +365,21 @@ final Expando<ViewModel> _paneAttachedViewModels = Expando<ViewModel>(
   'diffEditorPaneViewModel',
 );
 
-class _DiffEditorPaneState extends State<DiffEditorPane> {
+class _DiffEditorPaneState extends State<DiffEditorPane>
+    implements DiffEditorPaneStateTestApi {
   late ViewModel _viewModel;
   MonacoEditorController? _attachedController;
   final ViewZoneController _zoneController = ViewZoneController();
+
+  /// The pane's own focus node (`canRequestFocus: false`, so it is only ever
+  /// focused through a descendant): `hasPrimaryFocus` is then the port's
+  /// equivalent of "the inner editor has DOM focus", which decides whether a
+  /// selection is the active (`editor.selectionBackground`) or the inactive
+  /// (`editor.inactiveSelectionBackground`) one.
+  final FocusNode _paneFocusNode = FocusNode(
+    debugLabel: 'DiffEditorPane',
+    canRequestFocus: false,
+  );
 
   /// A drag selection inside one inline deleted-code zone
   /// (`copySelection.ts`'s `domNode` selection, in the zone's own coordinates).
@@ -376,11 +411,22 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
     );
   }
 
+  /// The inline deleted-code zone selection this pane currently holds, or
+  /// `null` when no zone holds a non-collapsed selection.
+  @override
+  DeletedCodeZoneSelection? get zoneSelectionForTest => _zoneSelectionId == null
+      ? null
+      : (
+          zoneId: _zoneSelectionId!,
+          anchorLine: _zoneSelectionAnchorLine,
+          anchorColumn: _zoneSelectionAnchorColumn,
+          extentLine: _zoneSelectionExtentLine,
+          extentColumn: _zoneSelectionExtentColumn,
+        );
+
   /// `addDisposableListener(domNode, 'copy')` of `copySelection.ts`: remap the
   /// zone selection to original-model positions and copy that range.
   void _copyZoneSelection(DiffDeletedCodeZone zone) {
-    // ignore: avoid_print
-    print('DBG _copyZoneSelection sel=${_zoneSelectionFor(zone)}');
     final ({
       int startLineIndex,
       int startColumn,
@@ -400,6 +446,65 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
       ),
     );
   }
+
+  /// The pane's stand-in for the browser's `copy` event reaching the zone node.
+  ///
+  /// Upstream the deleted-code zone is selectable read-only DOM text
+  /// (`line-delete-selectable`) and `copySelection.ts` subscribes to `copy` on
+  /// the node itself; the browser dispatches that event to the *document*, not
+  /// only to whatever element has focus, so a drag selection inside the zone
+  /// copies without the zone holding keyboard focus. The port's zone content is
+  /// a widget subtree that never takes focus (the inner editor keeps it, like
+  /// upstream), so the pane handles the same keystroke at its own focus node.
+  /// It claims the key only while a zone actually holds a non-collapsed
+  /// selection, leaving every other Ctrl/Cmd+C to the editor's own copy action.
+  ///
+  /// Every other key is ignored here on purpose: upstream the zone is a
+  /// **read-only DOM node** (`line-delete-selectable`, no `contenteditable`, no
+  /// keyboard listener of its own — `copySelection.ts` only subscribes to
+  /// `copy`), so `keydown` bubbles to the editor's DOM node and
+  /// `EditorHandler._onKeyDown` runs it against the *editor*: Delete/Backspace
+  /// delete at the model cursor, undo/redo go to the model's undo stack. The
+  /// zone's DOM selection is untouched by those keybindings (none of them
+  /// mutates the selection). The port's `Focus` therefore must not swallow any
+  /// of them — returning `ignored` hands the key to the inner editor's own
+  /// shortcuts below, which is the same routing. The zone selection is *not*
+  /// cleared either: the drag's DOM selection survives a keypress upstream too.
+  KeyEventResult _handleZoneCopyKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    if (event.logicalKey != LogicalKeyboardKey.keyC) {
+      return KeyEventResult.ignored;
+    }
+    final HardwareKeyboard keyboard = HardwareKeyboard.instance;
+    // `CtrlCmd+C`: Control on Windows/Linux, Command on macOS.
+    final bool primaryIsHeld =
+        keyboard.isMetaPressed ||
+        (!_isApplePlatform && keyboard.isControlPressed);
+    if (!primaryIsHeld) return KeyEventResult.ignored;
+    final String? zoneId = _zoneSelectionId;
+    if (zoneId == null) return KeyEventResult.ignored;
+    for (final DiffDeletedCodeZone zone in widget.projection.deletedCodeZones) {
+      if (zone.zoneId != zoneId) continue;
+      if (_zoneSelectionFor(zone) == null) return KeyEventResult.ignored;
+      _copyZoneSelection(zone);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  /// Whether `CtrlCmd+C` means Command here (macOS) or Control.
+  ///
+  /// Matches the editor's own `CtrlCmd` handling: the primary modifier is the
+  /// platform's command key.
+  bool get _isApplePlatform =>
+      defaultTargetPlatform == TargetPlatform.iOS ||
+      defaultTargetPlatform == TargetPlatform.macOS;
+
+  /// Whether the inner editor holds the primary focus — the port's equivalent of
+  /// the DOM editor having focus, which decides whether a selection is painted
+  /// with `editor.selectionBackground` or
+  /// `editor.inactiveSelectionBackground`.
+  bool get _zoneHasEditorFocus => _paneFocusNode.hasPrimaryFocus;
 
   String get _side =>
       widget.sideLabel ?? (widget.isOriginal ? 'original' : 'modified');
@@ -451,6 +556,7 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
     _attachedController = null;
     _zoneController.dispose();
     _viewModel.dispose();
+    _paneFocusNode.dispose();
     super.dispose();
   }
 
@@ -584,6 +690,12 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
             zone: zone,
             textStyle: widget.textStyle,
             theme: widget.theme,
+            // `::selection` takes `editor.selectionBackground` while the
+            // editor holds focus and `editor.inactiveSelectionBackground`
+            // otherwise; the pane knows whether the inner editor is focused.
+            selectionColor: _zoneHasEditorFocus
+                ? widget.theme.selection
+                : widget.theme.inactiveSelection,
             // `diffEditorViewZones.ts` pushes the zone with
             // `suppressMouseDown: false`; `copySelection.ts` then listens for
             // `copy` on the zone's `domNode`, where the browser created a DOM
@@ -1727,10 +1839,31 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
   @override
   Widget build(BuildContext context) {
     return Focus(
+      focusNode: _paneFocusNode,
       // The `MonacoEditorView` focus node inside is the traversal target;
       // `hasFocus` includes descendants, so this fires when the caret enters or
       // leaves the pane.
       canRequestFocus: false,
+      // `copySelection.ts` listens for the *browser's* `copy` event on the zone
+      // node, which fires wherever focus is inside the document — the zone's
+      // `line-delete-selectable` text is not focused, it is merely selected.
+      // A Flutter `Shortcuts` inside the zone would only see the key when focus
+      // happened to sit below it, so the pane claims Ctrl/Cmd+C here, in the
+      // browser's place, whenever a zone holds a non-collapsed selection.
+      //
+      //
+      // Why bubbling `onKeyEvent` is the right phase, even though the browser's
+      // `copy` event is not a keybinding: Flutter only reaches this parent
+      // handler after the inner editor declined the key (`FocusManager` walks
+      // `primaryFocus.ancestors`). That is precisely the state in which the
+      // browser dispatches `copy` *before* any editor handler: for a writable
+      // editor the editor's own `CopyAction` (`keyboard.ts`) answers
+      // `CtrlCmd+C` first and copies the editor selection, so a zone copy must
+      // not run either; the diff's modified pane keeps its own `CopyAction`
+      // upstream too (`copySelection.ts` is an additional listener, not a
+      // replacement). When the zone holds the only selection, the editor's copy
+      // finds nothing to copy and the key falls through to this handler.
+      onKeyEvent: _handleZoneCopyKey,
       onFocusChange: (bool hasFocus) {
         widget.onFocusChanged?.call(hasFocus);
         setState(() {});
@@ -1881,6 +2014,7 @@ class _DiffDeletedCodeZoneLines extends StatefulWidget {
     required this.zone,
     required this.textStyle,
     required this.theme,
+    required this.selectionColor,
     this.selection,
     this.onSelectionStart,
     this.onSelectionExtend,
@@ -1890,6 +2024,16 @@ class _DiffDeletedCodeZoneLines extends StatefulWidget {
   final DiffDeletedCodeZone zone;
   final TextStyle textStyle;
   final SemiDiffTheme theme;
+
+  /// The tint of the zone's drag selection.
+  ///
+  /// 1:1: the zone's `line-delete-selectable` text is ordinary selectable DOM
+  /// text, so the browser paints the native selection over it and `::selection`
+  /// resolves to `editor.selectionBackground`, or to
+  /// `editor.inactiveSelectionBackground` while the editor is not focused. The
+  /// pane picks between the two ([SemiDiffTheme.selection] /
+  /// [SemiDiffTheme.inactiveSelection]).
+  final Color selectionColor;
 
   /// The pane's drag selection of this zone, in the zone's own coordinates
   /// (anchored / extended endpoints, like `domRange.startContainer` /
@@ -1928,6 +2072,15 @@ class _DiffDeletedCodeZoneLinesState extends State<_DiffDeletedCodeZoneLines> {
   );
 
   Widget _line(int line) {
+    final TextSpan built = _deletedLineSpan(
+      widget.zone.zone.lines[line],
+      widget.zone.removedSegments[line] ??
+          const <({int startColumn, int endColumn})>[],
+      widget.textStyle,
+      widget.theme.removedText,
+      _selectionRangeOnLine(line),
+      widget.selectionColor,
+    );
     return SizedBox(
       height: widget.zone.lineHeight,
       child: DecoratedBox(
@@ -1945,13 +2098,9 @@ class _DiffDeletedCodeZoneLinesState extends State<_DiffDeletedCodeZoneLines> {
           child: Align(
             alignment: Alignment.centerLeft,
             child: Text.rich(
-              _deletedLineSpan(
-                widget.zone.zone.lines[line],
-                widget.zone.removedSegments[line] ??
-                    const <({int startColumn, int endColumn})>[],
-                widget.textStyle,
-                widget.theme.removedText,
-              ),
+              // The zone's drag selection is drawn into the span tree so it
+              // tracks the same shaped text the columns came from.
+              built,
               key: ValueKey<String>(
                 'diff-deleted-code-line-${widget.zone.zoneId}-$line',
               ),
@@ -1963,6 +2112,53 @@ class _DiffDeletedCodeZoneLinesState extends State<_DiffDeletedCodeZoneLines> {
         ),
       ),
     );
+  }
+
+  /// The 0-based half-open column range of the zone selection on [line], or
+  /// `null` when [line] is outside it.
+  ///
+  /// Mirrors the normalisation `copySelection.ts` performs on the DOM range
+  /// (`adjustedEnd.isBefore(adjustedStart)` swaps the endpoints): the drag's
+  /// anchor and extent may be in either order, and a range spans whole
+  /// intermediate lines between its endpoints.
+  ({int start, int end})? _selectionRangeOnLine(int line) {
+    final ({
+      int startLineIndex,
+      int startColumn,
+      int endLineIndex,
+      int endColumn,
+    })?
+    selection = widget.selection;
+    if (selection == null) return null;
+    int firstLine = selection.startLineIndex;
+    int firstColumn = selection.startColumn;
+    int lastLine = selection.endLineIndex;
+    int lastColumn = selection.endColumn;
+    if (lastLine < firstLine ||
+        (lastLine == firstLine && lastColumn < firstColumn)) {
+      int swap = firstLine;
+      firstLine = lastLine;
+      lastLine = swap;
+      swap = firstColumn;
+      firstColumn = lastColumn;
+      lastColumn = swap;
+    }
+    if (line < firstLine || line > lastLine) return null;
+    final int length = widget.zone.zone.lines[line].length;
+    // A zone column is a caret position between characters (1 = before the
+    // first character), which is what `copySelectionBetweenZoneLines` consumes:
+    // the selected characters on a line are `[startColumn - 1, endColumn - 1)`,
+    // so a drag from column 1 to column 3 highlights `on`, exactly the text the
+    // copy produces (`getValueInRange`). A selection spanning several lines
+    // covers the whole of every line strictly between its endpoints.
+    final int start = line == firstLine
+        ? (firstColumn - 1).clamp(0, length)
+        : 0;
+    final int end = line == lastLine
+        ? (lastColumn - 1).clamp(0, length)
+        : length;
+    if (end <= start) return null;
+    return (start: start, end: end);
   }
 
   @override
@@ -1980,22 +2176,20 @@ class _DiffDeletedCodeZoneLinesState extends State<_DiffDeletedCodeZoneLines> {
         // A press starts the zone selection and a drag extends it
         // (`domRange.startContainer` / `endContainer`).
         onPointerDown: (PointerDownEvent event) {
-          // ignore: avoid_print
-          print('DBG zone pointerDown local=${event.localPosition}');
-          final int line = _lineAt(event.localPosition);
+          final Offset local = _localOf(event.position);
+          final int line = _lineAt(local);
           widget.onSelectionStart?.call(
             line,
-            _columnAt(line, _dxIntoLine(event.localPosition)),
+            _columnAt(line, _dxIntoLine(local)),
           );
         },
         onPointerMove: (PointerMoveEvent event) {
-          // ignore: avoid_print
-          print('DBG zone pointerMove local=${event.localPosition} buttons=${event.buttons}');
           if (event.buttons & kPrimaryMouseButton == 0) return;
-          final int line = _lineAt(event.localPosition);
+          final Offset local = _localOf(event.position);
+          final int line = _lineAt(local);
           widget.onSelectionExtend?.call(
             line,
-            _columnAt(line, _dxIntoLine(event.localPosition)),
+            _columnAt(line, _dxIntoLine(local)),
           );
         },
         child: Shortcuts(
@@ -2015,12 +2209,13 @@ class _DiffDeletedCodeZoneLinesState extends State<_DiffDeletedCodeZoneLines> {
           },
           child: Actions(
             actions: <Type, Action<Intent>>{
-              _CopyZoneSelectionIntent: CallbackAction<_CopyZoneSelectionIntent>(
-                onInvoke: (_) {
-                  widget.onCopy?.call();
-                  return null;
-                },
-              ),
+              _CopyZoneSelectionIntent:
+                  CallbackAction<_CopyZoneSelectionIntent>(
+                    onInvoke: (_) {
+                      widget.onCopy?.call();
+                      return null;
+                    },
+                  ),
             },
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2035,14 +2230,33 @@ class _DiffDeletedCodeZoneLinesState extends State<_DiffDeletedCodeZoneLines> {
     );
   }
 
+  /// The pointer's position in this zone's coordinates.
+  ///
+  /// `PointerEvent.localPosition` cannot be used for that: a `Listener` is an
+  /// event *route* target and Flutter fills its local position from the
+  /// transform recorded when the route was built, which here is the zone
+  /// container's layout transform (the zone content is painted at its slot
+  /// offset by `EditorLinesViewport`), so the delivered local position is off by
+  /// that offset. Mapping the event's global position through this box is the
+  /// authoritative answer, and it is the same mapping the hit test used to route
+  /// the event here.
+  Offset _localOf(Offset globalPosition) {
+    final RenderObject? renderObject = context.findRenderObject();
+    if (renderObject is RenderBox && renderObject.hasSize) {
+      return renderObject.globalToLocal(globalPosition);
+    }
+    return Offset.zero;
+  }
+
   /// The row the pointer at [localPosition] is over
   /// (`lineNumberOffset = Math.floor((y - top) / lineHeight)`).
   int _lineAt(Offset localPosition) {
     final double lineHeight = widget.zone.lineHeight;
     if (lineHeight <= 0) return 0;
-    return (localPosition.dy / lineHeight)
-        .floor()
-        .clamp(0, widget.zone.zone.lines.length - 1);
+    return (localPosition.dy / lineHeight).floor().clamp(
+      0,
+      widget.zone.zone.lines.length - 1,
+    );
   }
 
   /// The x offset of [localPosition] from the line's content box, i.e. without
@@ -2051,6 +2265,73 @@ class _DiffDeletedCodeZoneLinesState extends State<_DiffDeletedCodeZoneLines> {
 
   /// The line text with the `char-delete` inner-change segments highlighted.
   TextSpan _deletedLineSpan(
+    String line,
+    List<({int startColumn, int endColumn})> segments,
+    TextStyle style,
+    Color removedText,
+    ({int start, int end})? selection,
+    Color selectionColor,
+  ) {
+    if (selection == null) {
+      return TextSpan(
+        style: style,
+        children: _charDeleteSpans(line, segments, style, removedText),
+      );
+    }
+    // A selection may start or end inside a `char-delete` run, so the line is
+    // split on every boundary (segment edges *and* the selection edges) and each
+    // piece gets the backgrounds that actually cover it: the `char-delete`
+    // highlight and, over it, the selection tint — the browser paints the native
+    // selection above the inline decoration the same way.
+    final Set<int> boundaries = <int>{
+      0,
+      line.length,
+      selection.start,
+      selection.end,
+    };
+    for (final ({int startColumn, int endColumn}) segment in segments) {
+      boundaries
+        ..add(segment.startColumn.clamp(1, line.length + 1) - 1)
+        ..add(segment.endColumn.clamp(1, line.length + 1) - 1);
+    }
+    final List<int> sorted = boundaries.toList()..sort();
+    final List<InlineSpan> children = <InlineSpan>[];
+    for (int i = 0; i < sorted.length - 1; i++) {
+      final int from = sorted[i];
+      final int to = sorted[i + 1];
+      if (to <= from) continue;
+      final bool isDeleted = _coveredBySegment(segments, from + 1, to + 1);
+      final bool isSelected = from >= selection.start && to <= selection.end;
+      final TextStyle? pieceStyle = isSelected
+          ? style.copyWith(
+              background: Paint()..color = selectionColor,
+              color: isDeleted ? null : style.color,
+            )
+          : (isDeleted
+                ? style.copyWith(background: Paint()..color = removedText)
+                : null);
+      children.add(TextSpan(text: line.substring(from, to), style: pieceStyle));
+    }
+    return TextSpan(style: style, children: children);
+  }
+
+  /// Whether `[startColumn, endColumn)` lies inside one of [segments].
+  bool _coveredBySegment(
+    List<({int startColumn, int endColumn})> segments,
+    int startColumn,
+    int endColumn,
+  ) {
+    for (final ({int startColumn, int endColumn}) segment in segments) {
+      if (startColumn >= segment.startColumn &&
+          endColumn <= segment.endColumn) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// The `char-delete` runs of a zone line with no selection over them.
+  List<InlineSpan> _charDeleteSpans(
     String line,
     List<({int startColumn, int endColumn})> segments,
     TextStyle style,
@@ -2078,7 +2359,7 @@ class _DiffDeletedCodeZoneLinesState extends State<_DiffDeletedCodeZoneLines> {
     if (cursor <= lineLength) {
       children.add(TextSpan(text: line.substring(cursor - 1)));
     }
-    return TextSpan(style: style, children: children);
+    return children;
   }
 }
 

@@ -49,6 +49,51 @@ void main() {
     expect(resolved.overviewRemoved, const Color(0xFF654321));
   });
 
+  test(
+    'the zone selection tint resolves editor.selectionBackground / '
+    'editor.inactiveSelectionBackground',
+    () {
+      // The inline deleted-code zone is `line-delete-selectable` text, i.e.
+      // ordinary selectable DOM text under the browser's native
+      // `::selection`, which the workbench maps to these two editor ids
+      // (`editorColors.ts`), not to a `diffEditor.*` id.
+      final SemiCodeTheme editorTheme = SemiCodeTheme.fromThemeColors(
+        <String, int>{
+          'editor.background': 0xFFFFFFFF,
+          'editor.foreground': 0xFF000000,
+          'editor.selectionBackground': 0xFF112233,
+          'editor.inactiveSelectionBackground': 0xFF445566,
+        },
+      );
+      final SemiDiffTheme resolved = SemiDiffTheme.of(editorTheme);
+      expect(resolved.selection, const Color(0xFF112233));
+      expect(resolved.inactiveSelection, const Color(0xFF445566));
+
+      // `vs` / `vs-dark` register exactly these values.
+      expect(SemiDiffTheme.light.selection, const Color(0xFFADD6FF));
+      expect(SemiDiffTheme.light.inactiveSelection, const Color(0xFFE5EBF1));
+      expect(SemiDiffTheme.dark.selection, const Color(0xFF264F78));
+      expect(SemiDiffTheme.dark.inactiveSelection, const Color(0xFF3A3D41));
+    },
+  );
+
+  test(
+    'a theme with only editor.selectionBackground derives the inactive tint',
+    () {
+      // `editorColors.ts` registers `editor.inactiveSelectionBackground` as
+      // `transparent(editorSelectionBackground, 0.5)` for both non-HC bases.
+      final SemiDiffTheme resolved = SemiDiffTheme.of(
+        _theme(<String, int>{'editor.selectionBackground': 0xFF336699}),
+      );
+      expect(resolved.selection, const Color(0xFF336699));
+      expect(
+        SemiDiffTheme.of(_theme(const <String, int>{})).selection,
+        const Color(0xFFADD6FF),
+        reason: 'an untouched light theme keeps the vs selection colour',
+      );
+    },
+  );
+
   test('built-in palettes match the upstream vs / vs-dark defaults', () {
     // `editorColors.ts`: diffEditor.unchangedRegionForeground resolves to
     // `foreground` (#616161 light, #cccccc dark); overview keys are null and

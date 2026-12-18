@@ -248,9 +248,11 @@ class RenderEditorLinesViewport extends RenderBox
   set scrollOffset(double value) {
     if (value == _scrollOffset) return;
     _scrollOffset = value;
-    // Scrolling moves existing children: their parent-data offsets have to
-    // follow (see `_syncSlotOffsets`), which is a layout pass in this container.
-    markNeedsLayout();
+    // Scrolling moves existing children, so only a repaint is needed: the
+    // children's static `offset` stays where `performLayout` put it and the
+    // scroll delta is applied on top by `_slotPosition` (paint), hit testing
+    // and `applyPaintTransform`.
+    markNeedsPaint();
   }
 
   double _horizontalScrollOffset;
@@ -258,9 +260,8 @@ class RenderEditorLinesViewport extends RenderBox
   set horizontalScrollOffset(double value) {
     if (value == _horizontalScrollOffset) return;
     _horizontalScrollOffset = value;
-    // Horizontal scrolling shifts existing children; their parent-data offsets
-    // have to follow too (see `_syncSlotOffsets`).
-    markNeedsLayout();
+    // Horizontal scrolling shifts existing children; no relayout.
+    markNeedsPaint();
   }
 
   bool _reversed;
@@ -366,13 +367,18 @@ class RenderEditorLinesViewport extends RenderBox
     while (child != null) {
       final EditorLineParentData parentData =
           child.parentData! as EditorLineParentData;
-      parentData.offset = Offset(
-        -_horizontalScrollOffset,
-        parentData.offsetY - _scrollOffset,
-      );
+      // The *static* slot position: scrolling is applied on top of it at use
+      // sites (`_slotPosition`), so a scroll stays a repaint-only operation.
+      parentData.offset = Offset(0, parentData.offsetY);
       child = childAfter(child);
     }
   }
+
+  /// Where [parentData]'s child currently sits, scrolling included.
+  Offset _slotPosition(EditorLineParentData parentData) => Offset(
+    -_horizontalScrollOffset,
+    parentData.offset.dy - _scrollOffset,
+  );
 
   /// Total content height implied by the tallest occupied slot.
   double _contentHeight() {
@@ -422,7 +428,7 @@ class RenderEditorLinesViewport extends RenderBox
     RenderBox child,
     EditorLineParentData parentData,
   ) {
-    final Offset slotOffset = parentData.offset;
+    final Offset slotOffset = _slotPosition(parentData);
     final double dy = slotOffset.dy;
     final double dx = slotOffset.dx;
     // Skip slots fully outside the viewport: they cost nothing to paint. The
@@ -434,6 +440,22 @@ class RenderEditorLinesViewport extends RenderBox
         dx < size.width) {
       context.paintChild(child, offset + slotOffset);
     }
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    final EditorLineParentData parentData =
+        child.parentData! as EditorLineParentData;
+    // Matches `paint`: the child is painted at `parentData.offset`. Anything
+    // else here makes `globalToLocal` (and therefore every pointer position a
+    // descendant handler sees) disagree with the painted position.
+    final Offset slotPosition = _slotPosition(parentData);
+    transform.translateByDouble(
+      slotPosition.dx,
+      slotPosition.dy,
+      0.0,
+      1.0,
+    );
   }
 
   @override
@@ -452,7 +474,7 @@ class RenderEditorLinesViewport extends RenderBox
       final EditorLineParentData parentData =
           child.parentData! as EditorLineParentData;
       if (parentData.isViewZone) {
-        final Offset childOffset = parentData.offset;
+        final Offset childOffset = _slotPosition(parentData);
         final double top = childOffset.dy;
         final double bottom = top + child.size.height;
         final bool inBand =
@@ -485,7 +507,7 @@ class RenderEditorLinesViewport extends RenderBox
         child = _reversed ? childAfter(child) : childBefore(child);
         continue;
       }
-      final Offset childOffset = parentData.offset;
+      final Offset childOffset = _slotPosition(parentData);
       if (_hitChildAt(result, child, childOffset, position)) return true;
       child = _reversed ? childAfter(child) : childBefore(child);
     }
@@ -510,7 +532,7 @@ class RenderEditorLinesViewport extends RenderBox
     while (child != null) {
       final EditorLineParentData parentData =
           child.parentData! as EditorLineParentData;
-      final double dy = parentData.offset.dy;
+      final double dy = _slotPosition(parentData).dy;
       if (position.dy >= dy && position.dy < dy + child.size.height) {
         return child;
       }
