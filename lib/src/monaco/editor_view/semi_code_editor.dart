@@ -84,6 +84,9 @@ import '../language/rename.dart';
 import '../language/new_symbol_name.dart';
 import '../language/workspace_symbol.dart';
 import '../language/semantic_tokens.dart';
+import '../language/semantic_tokens_config.dart';
+import '../language/semantic_tokens_rendering.dart';
+import '../language/semantic_token_styling.dart';
 import '../language/signature_help.dart';
 import '../language/snippet.dart';
 import '../language/snippet_session.dart';
@@ -1062,9 +1065,13 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   // `MessageController` bounds for the mouse-move dismissal: the anchor line
   // is learned when the message is shown, the first move fixes the bottom.
   ({int startLine, int endLine})? _messageMouseBounds;
-  Timer? _semanticTimer;
-  List<SemanticToken> _semanticTokens = const <SemanticToken>[];
-  int _semanticRequest = 0;
+  /// 1:1: `ModelSemanticColoring` — the document semantic-token driver.
+  ///
+  /// Holds the request lifecycle (debounce, single in-flight request,
+  /// version-guarded stale responses, theme/provider refreshes) that used to be
+  /// re-implemented inline here with a 150ms timer; `SemanticTokenRendering`
+  /// owns it now so the widget only forwards events.
+  SemanticTokenRendering? _semanticRendering;
 
   // `contrib/unicodeHighlighter`: view-owned highlighter when the host did not
   // supply one, plus the last scan's decorations.
@@ -2990,6 +2997,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         ? (oldWidget.options ?? MonacoEditorOptions())
         : oldWidget.controller!.options;
     if (previous != _options || oldWidget.theme != _theme) {
+      _semanticRendering?.handleThemeChange();
       _measureMetrics();
       _syncBracketColorizer();
       _applyWrap();
@@ -3291,6 +3299,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _lightbulbToken?.cancel();
     _lightbulbToken = null;
     _snippetSession?.dispose();
+    _semanticRendering?.dispose();
+    _semanticRendering = null;
     // `ReferencesController.dispose`: drop the peek session, its model and the
     // listener (`_referenceSearchVisible.reset()` in upstream terms). Safe to
     // run before the build-locked contributor cleanup below because the peek is
@@ -3357,7 +3367,6 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _foldingToken = null;
     _foldingRegistrySubscription?.call();
     _foldingRegistrySubscription = null;
-    _semanticTimer?.cancel();
     _unicodeTimer?.cancel();
     _detachUnusualLineTerminatorsHost();
     _unusualDialogFocus.dispose();
@@ -3591,6 +3600,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
 
   void _rebuildViewModel() {
     _viewModel = ViewModel(TextModel.wrap(_controller.model));
+    _syncSemanticRendering();
     _viewModel.setCollapsedRegions(
       // Upstream `onModelChanged` returns early when `editor.folding` is off,
       // so there is no folding model and nothing is hidden.
@@ -10472,119 +10482,86 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _controller.messageController.showMessage(message, position);
   }
 
-  void _scheduleSemanticTokens() {
-    _semanticTimer?.cancel();
-    if (widget.semanticTokensService == null) return;
-    _semanticTimer = Timer(const Duration(milliseconds: 150), () {
-      _refreshSemanticTokens();
-    });
+  /// 1:1: `ModelSemanticColoring.create(model, ...)` — attaches the semantic
+  /// token driver to the current model + language + theme.
+  ///
+  /// The driver owns the request lifecycle (debounce / single in-flight
+  /// request / version guard / theme + provider refresh), so the widget only
+  /// forwards content, theme and provider events.
+  void _syncSemanticRendering() {
+    _semanticRendering?.dispose();
+    _semanticRendering = null;
+    final SemanticTokensService? service = widget.semanticTokensService;
+    final TextModel? model = _viewModel.model;
+    if (service == null || model == null) return;
+    if (!service.registry.hasProvidersFor(_controller.languageId)) return;
+    // `ColorThemeData` -> `SemanticTokensProviderStyling`: every theme entry
+    // becomes a `type.modifier[:language]` rule (selector scoring lives in the
+    // styling layer).
+    final List<SemanticTokenStyleRule> rules = <SemanticTokenStyleRule>[
+      for (final MapEntry<String, int> entry
+          in _theme.semanticTokenColors.entries)
+        SemanticTokenStyleRule.fromColorEntry(entry.key, entry.value),
+    ];
+    _semanticRendering = SemanticTokenRendering(
+      service: service,
+      model: model,
+      languageId: _controller.languageId,
+      styling: SemanticTokenStyling(
+        legend: _semanticLegendFor(service),
+        rules: rules,
+      ),
+      isEnabled: _semanticColoringEnabled,
+      onDidChange: () {
+        if (mounted) setState(() {});
+      },
+    );
+    // `ModelSemanticColoring`'s constructor ends with
+    // `_fetchDocumentSemanticTokens.schedule(0)`: the first fetch is immediate,
+    // while content/theme changes use the debounced delay.
+    _semanticRendering!.schedule(Duration.zero);
   }
 
-  Future<void> _refreshSemanticTokens() async {
-    final SemanticTokensService? service = widget.semanticTokensService;
-    if (service == null) return;
-    final int request = ++_semanticRequest;
-    final int version = _controller.model.getVersionId();
-    final SemanticTokens? tokens = await service.provideTokens(
-      controller: _controller,
-    );
-    if (!mounted || request != _semanticRequest) return;
-    if (_controller.model.getVersionId() != version) return;
-    if (!mounted) return;
-    setState(() {
-      _semanticTokens = tokens?.data ?? const <SemanticToken>[];
-    });
+  /// The legend of the provider that will answer (`getLegend()` upstream).
+  SemanticTokensLegend _semanticLegendFor(SemanticTokensService service) {
+    final List<SemanticTokensProvider> providers =
+        service.registry.highestPriorityGroupFor(_controller.languageId);
+    return providers.isEmpty
+        ? const SemanticTokensLegend()
+        : providers.first.legend;
   }
+
+  /// 1:1: `isSemanticColoringEnabled(model, themeService, configService)`.
+  ///
+  /// The port has no configuration service and no per-model override, so the
+  /// setting is always upstream's default `'configuredByTheme'`; the theme's
+  /// `semanticHighlighting` flag decides. `SemiCodeTheme` models that flag as
+  /// "the theme ships semantic token colours" (VS Code's theme JSON sets
+  /// `"semanticHighlighting": true` together with `semanticTokenColors`, and a
+  /// theme without them cannot style semantic tokens anyway).
+  bool get _semanticColoringEnabled {
+    final bool themeSemanticHighlighting =
+        _theme.semanticTokenColors.isNotEmpty;
+    return isSemanticColoringEnabled(
+      setting: SemanticHighlightingSetting.configuredByTheme,
+      themeSemanticHighlighting: themeSemanticHighlighting,
+    );
+  }
+
+  void _scheduleSemanticTokens() {
+    // `onDidChangeContent` -> `_fetchDocumentSemanticTokens.schedule(...)`.
+    _semanticRendering?.schedule();
+  }
+
 
   List<SyntaxSpan> _transformSpans(
     int modelLine,
     String text,
     List<SyntaxSpan> baseSpans,
-  ) {
-    if (_semanticTokens.isEmpty) return baseSpans;
-    final int line = modelLine - 1;
-    final List<SemanticToken> lineTokens = <SemanticToken>[
-      for (final SemanticToken token in _semanticTokens)
-        if (token.line == line && token.length > 0) token,
-    ];
-    if (lineTokens.isEmpty) return baseSpans;
-    final int length = text.length;
-    final List<SyntaxSpan?> cells = List<SyntaxSpan?>.filled(length, null);
-    for (final SyntaxSpan span in baseSpans) {
-      final int start = span.start.clamp(0, length);
-      final int end = span.end.clamp(0, length);
-      for (int i = start; i < end; i++) {
-        cells[i] = span;
-      }
-    }
-    for (final SemanticToken token in lineTokens) {
-      final int start = token.character.clamp(0, length);
-      final int end = (token.character + token.length).clamp(0, length);
-      final Color? color = _semanticTokenColor(token);
-      if (color == null) continue;
-      for (int i = start; i < end; i++) {
-        final SyntaxSpan? base = cells[i];
-        cells[i] = SyntaxSpan(
-          start: i,
-          end: i + 1,
-          foreground: color.toARGB32(),
-          background: base?.background,
-          fontStyle: base?.fontStyle ?? 0,
-        );
-      }
-    }
-    final List<SyntaxSpan> result = <SyntaxSpan>[];
-    int i = 0;
-    while (i < length) {
-      final SyntaxSpan? cell = cells[i];
-      if (cell == null) {
-        i++;
-        continue;
-      }
-      int j = i + 1;
-      while (j < length) {
-        final SyntaxSpan? next = cells[j];
-        if (next == null ||
-            next.foreground != cell.foreground ||
-            next.background != cell.background ||
-            next.fontStyle != cell.fontStyle) {
-          break;
-        }
-        j++;
-      }
-      result.add(
-        SyntaxSpan(
-          start: i,
-          end: j,
-          foreground: cell.foreground,
-          background: cell.background,
-          fontStyle: cell.fontStyle,
-        ),
-      );
-      i = j;
-    }
-    return result;
-  }
+  ) =>
+      _semanticRendering?.mergeIntoLine(modelLine, text, baseSpans) ??
+      baseSpans;
 
-  /// Semantic-token color lookup. Selectors follow Monaco's shape:
-  /// `type.modifier`, `type`, `*.modifier`, `*` (most specific first).
-  /// Font styles (`bold`/`italic`/`underline`/`strikethrough`) are not part of
-  /// the color map yet; see the Phase 2 backlog (C3).
-  Color? _semanticTokenColor(SemanticToken token) {
-    final Map<String, int> colors = _theme.semanticTokenColors;
-    for (final String modifier in token.tokenModifiers) {
-      final int? specific = colors['${token.tokenType}.$modifier'];
-      if (specific != null) return Color(specific);
-    }
-    final int? type = colors[token.tokenType];
-    if (type != null) return Color(type);
-    for (final String modifier in token.tokenModifiers) {
-      final int? wildcard = colors['*.$modifier'];
-      if (wildcard != null) return Color(wildcard);
-    }
-    final int? all = colors['*'];
-    return all == null ? null : Color(all);
-  }
 
   void _scheduleCodeLenses() {
     _lensTimer?.cancel();
@@ -11119,7 +11096,6 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   void _scheduleDocumentColors() {
     _colorTimer?.cancel();
     _lensTimer?.cancel();
-    _semanticTimer?.cancel();
     if (widget.documentColorService == null || !_options.colorDecorators) {
       if (_documentColors.isNotEmpty && mounted) {
         setState(() => _documentColors = const <MonacoColorInformation>[]);
@@ -11464,7 +11440,6 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _inlayTimer?.cancel();
     _colorTimer?.cancel();
     _lensTimer?.cancel();
-    _semanticTimer?.cancel();
     if (widget.inlayHintService == null || !_options.inlayHints.enabled) {
       if (_inlayHints.isNotEmpty && mounted) {
         setState(() => _inlayHints = const <MonacoInlayHint>[]);
@@ -11592,7 +11567,6 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _inlayTimer?.cancel();
     _colorTimer?.cancel();
     _lensTimer?.cancel();
-    _semanticTimer?.cancel();
     if (widget.inlineCompletionService == null || _controller.readOnly) return;
     // `editor.inlineSuggest.enabled: false` never asks the providers
     // (`inlineCompletions.test.ts` "Does not trigger automatically if
@@ -11676,7 +11650,6 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _inlayTimer?.cancel();
     _colorTimer?.cancel();
     _lensTimer?.cancel();
-    _semanticTimer?.cancel();
     // `InlineCompletionsModel.stop`: cancel the in-flight provider request and
     // drop its result even if it resolves later.
     _inlineRequest++;
