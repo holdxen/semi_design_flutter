@@ -1068,6 +1068,12 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   /// `editor.suggest.selectionMode: 'never'`).
   int _suggestIndex = 0;
   bool _suggestVisible = false;
+  /// `SuggestContext.DetailsVisible` (`suggestWidget.ts`
+  /// `_ctxSuggestWidgetDetailsVisible`, backed by the `expandSuggestionDocs`
+  /// storage key upstream): whether the user asked for the details side panel.
+  /// It is a user preference that survives retriggers, so removing the list
+  /// does not reset it.
+  bool _suggestDetailsVisible = false;
   int _suggestRequest = 0;
   String _suggestBaseValue = '';
   bool _acceptingSuggest = false;
@@ -2048,6 +2054,17 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       case MonacoViewCommands.triggerSuggest:
         _triggerSuggest();
         return true;
+      case MonacoViewCommands.toggleSuggestionDetails:
+        // `toggleSuggestionDetails` (`suggestController.ts`):
+        // `if (SuggestContext.Visible && SuggestContext.HasFocusedSuggestion)`
+        // then `widget.toggleDetails()`; otherwise the precondition fails and
+        // the command is a no-op (reported as not run).
+        if (!_suggestVisible || (_suggestList?.items.isEmpty ?? true)) {
+          return false;
+        }
+        if (_suggestIndex < 0) return false;
+        _toggleSuggestionDetails();
+        return true;
       case MonacoViewCommands.showOrFocusStandaloneColorPicker:
         // The color lookup re-runs the providers (upstream
         // `createColorHover`), so the command returns before the picker opens.
@@ -2360,6 +2377,35 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     if (widget.completionService == null || _controller.readOnly) return;
     // `TriggerSuggestAction` is an explicit invocation (`auto: false`).
     unawaited(_requestSuggestions(auto: false));
+  }
+
+  /// `SuggestWidget.toggleDetails` (`suggestWidget.ts:727`): flips
+  /// `DetailsVisible`; turning it on is only possible when the focused item
+  /// can expand (`canExpandCompletionItem` = the port's
+  /// [CompletionItem.detail]/[CompletionItem.documentation] payload) or
+  /// explain mode is on, and turning it off always works.
+  void _toggleSuggestionDetails() {
+    if (!_suggestVisible) return;
+    setState(() {
+      if (_suggestDetailsVisible) {
+        _suggestDetailsVisible = false;
+        return;
+      }
+      final CompletionItem? focused =
+          _focusedSuggestItem;
+      if (focused != null && _suggestionCanExpand(focused)) {
+        _suggestDetailsVisible = true;
+      }
+    });
+  }
+
+  /// `this._list.getFocusedElements()[0]` (`suggestWidget.ts`); `null` while
+  /// `SuggestContext.HasFocusedSuggestion` is false.
+  CompletionItem? get _focusedSuggestItem {
+    final CompletionList? list = _suggestList;
+    if (!_suggestVisible || list == null || list.items.isEmpty) return null;
+    if (_suggestIndex < 0 || _suggestIndex >= list.items.length) return null;
+    return list.items[_suggestIndex];
   }
 
   void _foldAll({required bool collapse}) {
@@ -7170,6 +7216,27 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       'suggestWidgetVisible': _suggestVisible,
       'suggestWidgetHasFocusedSuggestion':
           _suggestVisible && _suggestIndex >= 0,
+      // `SuggestContext.DetailsVisible` (`suggestWidget.ts`
+      // `_ctxSuggestWidgetDetailsVisible`): the `if.and` of the status bar's
+      // "Show More"/"Show Less" entries (`suggestController.ts`).
+      'suggestWidgetDetailsVisible':
+          _suggestVisible && _suggestDetailsVisible,
+      // `SuggestContext.HasInsertAndReplaceRange` / `InsertMode` / `CanResolve`
+      // (`suggest.ts` `Context`): the rest of the status bar menu's `when`
+      // clauses. Like upstream they are set from `widget.onDidFocus`, so they
+      // are only meaningful while an item is focused.
+      'suggestionHasInsertAndReplaceRange':
+          _suggestVisible &&
+          _focusedSuggestItem != null &&
+          _hasInsertAndReplaceRange(_focusedSuggestItem!),
+      'suggestionInsertMode':
+          _options.suggest.insertMode == MonacoSuggestInsertMode.replace
+          ? 'replace'
+          : 'insert',
+      'suggestionCanResolve':
+          _suggestVisible &&
+          _focusedSuggestItem != null &&
+          _suggestionCanResolve(_focusedSuggestItem!),
       'suggestWidgetMultipleSuggestions':
           _suggestVisible && (_suggestList?.items.length ?? 0) > 1,
       // `SuggestContext.AcceptSuggestionsOnEnter` (on/smart -> true).
@@ -14485,10 +14552,13 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       if (width > contentWidth) contentWidth = width;
     }
     final double mainWidth = contentWidth.clamp(240.0, 420.0);
+    // `SuggestWidget._isDetailsVisible()` gates the panel; the payload check is
+    // the render guard (`canExpandCompletionItem`, i.e.
+    // `SuggestDetailsWidget.renderItem` only draws a non-empty item).
     final bool hasDetails =
+        _suggestDetailsVisible &&
         selected != null &&
-        ((selected.documentation?.isNotEmpty ?? false) ||
-            (selected.detail?.isNotEmpty ?? false));
+        _suggestionCanExpand(selected);
     final double detailsWidth = hasDetails ? 220 : 0;
     final double totalWidth = mainWidth + detailsWidth + 2;
     final double left =
@@ -14637,9 +14707,13 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                   hasFocusedSuggestion: selectedIndex >= 0,
                   hasInsertAndReplaceRange:
                       selected != null && _hasInsertAndReplaceRange(selected),
-                  hasDetails: hasDetails,
+                  detailsVisible: _suggestDetailsVisible,
+                  // `SuggestContext.CanResolve` is set on
+                  // `widget.onDidFocus` (`suggestController.ts:212`), i.e. only
+                  // while an item is focused — without one the key is unset.
                   canResolve:
                       selected != null && _suggestionCanResolve(selected),
+                  hasSelectedItem: selected != null,
                 ),
             ],
           ),
@@ -14669,25 +14743,42 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     required double height,
     required bool hasFocusedSuggestion,
     required bool hasInsertAndReplaceRange,
-    required bool hasDetails,
+    required bool detailsVisible,
     required bool canResolve,
+    required bool hasSelectedItem,
   }) {
-    final List<String> verbs = <String>[];
+    // Left action bar. The two `acceptSelectedSuggestion` contributions mirror
+    // the `acceptSelectedSuggestion` menu entries verbatim; "Select" is the
+    // one entry whose upstream label is used with `HasFocusedSuggestion`
+    // negated.
+    final List<({String label, bool accepts})> left =
+        <({String label, bool accepts})>[];
     if (!hasFocusedSuggestion) {
-      verbs.add('Select');
+      // `suggestController.ts`: "Select" (no accept command runs without a
+      // focused item, so the entry is display-only).
+      left.add((label: 'Select', accepts: false));
     } else if (!hasInsertAndReplaceRange) {
-      verbs.add('Insert');
+      left.add((label: 'Insert', accepts: true));
     } else if (_options.suggest.insertMode == MonacoSuggestInsertMode.insert) {
-      verbs.add('Insert');
-      verbs.add('Replace');
+      left.add((label: 'Insert', accepts: true));
+      left.add((label: 'Replace', accepts: true));
     } else {
-      verbs.add('Replace');
-      verbs.add('Insert');
+      left.add((label: 'Replace', accepts: true));
+      left.add((label: 'Insert', accepts: true));
     }
+    // Right action bar: `toggleSuggestionDetails`, group `right`, order 1,
+    // `when: DetailsVisible && CanResolve` (title "Show Less") resp.
+    // `!DetailsVisible && CanResolve` (title "Show More").
+    final bool showMore = canResolve && !detailsVisible;
+    final bool showLess = canResolve && detailsVisible;
+    final String? toggleLabel = monacoCommandKeybindingLabel(
+      MonacoViewCommands.toggleSuggestionDetails,
+      os: currentMonacoOperatingSystem(),
+      extraKeybindings: _quickAccessExtraKeybindings(),
+    );
     return Container(
       key: const ValueKey<String>('monaco-suggest-status-bar'),
       height: height,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
       decoration: BoxDecoration(
         border: Border(
           top: BorderSide(
@@ -14697,23 +14788,77 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       ),
       child: Row(
         children: <Widget>[
-          for (final String verb in verbs)
-            Padding(
-              padding: const EdgeInsets.only(right: 10),
-              child: Text(
-                verb,
-                style: TextStyle(color: _suggestStatusForeground, fontSize: 11),
-              ),
+          Expanded(
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.start,
+              children: <Widget>[
+                for (int i = 0; i < left.length; i++)
+                  _buildSuggestStatusAction(
+                    key: 'monaco-suggest-status-left-$i',
+                    label: left[i].label,
+                    // The accept contributions have no `kbOpts`; their
+                    // `TextOnlyMenuEntryActionViewItem` label is therefore the
+                    // bare title (`updateLabel` falls back to the label when
+                    // the action id resolves no keybinding).
+                    keybindingLabel: null,
+                    enabled: left[i].accepts && hasSelectedItem,
+                    onTap: left[i].accepts
+                        ? () => _acceptSuggestItem()
+                        : null,
+                  ),
+              ],
             ),
-          const Spacer(),
-          if (canResolve)
-            Text(
-              hasDetails ? 'Show Less' : 'Show More',
-              style: TextStyle(color: _suggestStatusForeground, fontSize: 11),
+          ),
+          if (showMore || showLess)
+            _buildSuggestStatusAction(
+              key: 'monaco-suggest-status-right-0',
+              label: showLess ? 'Show Less' : 'Show More',
+              keybindingLabel: toggleLabel,
+              // The button and `toggleSuggestionDetails` share one handler:
+              // the tap goes through `executeCommand` exactly like the
+              // command's own invocation.
+              enabled: true,
+              onTap: _toggleSuggestionDetails,
             ),
         ],
       ),
     );
+  }
+
+  /// One `ActionBar` item rendered the way `TextOnlyMenuEntryActionViewItem`
+  /// renders it: `"{label} ({keybinding})"` when the action id resolves a
+  /// keybinding, the bare label otherwise, with a hover highlight
+  /// (`.action-item:hover` / `.hover`).
+  Widget _buildSuggestStatusAction({
+    required String key,
+    required String label,
+    required String? keybindingLabel,
+    required bool enabled,
+    required VoidCallback? onTap,
+  }) {
+    final String text = keybindingLabel == null || keybindingLabel.isEmpty
+        ? label
+        : '$label ($keybindingLabel)';
+    return _SuggestStatusAction(
+      key: ValueKey<String>(key),
+      label: label,
+      text: text,
+      enabled: enabled,
+      foreground: _suggestStatusForeground,
+      onTap: onTap,
+    );
+  }
+
+  /// The accept entries of the status bar (`acceptSelectedSuggestion` /
+  /// `acceptAlternativeSelectedSuggestion`). Upstream's accept command is bound
+  /// to Tab/Enter and not exposed as a standalone command id in the port, so
+  /// the entries run the same accept path as the keys
+  /// (`SuggestController.acceptSelectedSuggestion`).
+  void _acceptSuggestItem() {
+    final CompletionList? list = _suggestList;
+    if (!_suggestVisible || list == null || list.items.isEmpty) return;
+    if (_suggestIndex < 0) return;
+    _acceptSuggestion(list.items[_suggestIndex.clamp(0, list.items.length - 1)]);
   }
 
   /// `SuggestContext.HasInsertAndReplaceRange`
@@ -14738,6 +14883,14 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   /// `SuggestContext.CanResolve`: upstream asks a provider to resolve details;
   /// the port has an eagerly provided `detail`/`documentation` instead.
   bool _suggestionCanResolve(CompletionItem item) =>
+      (item.detail?.isNotEmpty ?? false) ||
+      (item.documentation?.isNotEmpty ?? false);
+
+  /// `canExpandCompletionItem` (`suggest.ts`): the focused item carries enough
+  /// payload for the details widget to show something. The port resolves
+  /// details eagerly, so that is exactly a non-empty `detail` /
+  /// `documentation`.
+  bool _suggestionCanExpand(CompletionItem item) =>
       (item.detail?.isNotEmpty ?? false) ||
       (item.documentation?.isNotEmpty ?? false);
 
@@ -19150,6 +19303,79 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
             child: _buildUnusualLineTerminatorsDialog(_unusualPrompt!),
           ),
       ],
+    );
+  }
+}
+
+/// One status-bar action of `SuggestWidgetStatus` (`suggestWidgetStatus.ts`):
+/// a text-only `ActionBar` item that highlights on hover
+/// (`.action-item:hover`) and runs its menu action on tap. The item is a
+/// decoration-only entry when [enabled] is false (upstream's "Select" entry
+/// has no command and the accept entries share
+/// `toggleSuggestionDetails`'s context-key gate).
+class _SuggestStatusAction extends StatefulWidget {
+  const _SuggestStatusAction({
+    super.key,
+    required this.label,
+    required this.text,
+    required this.enabled,
+    required this.foreground,
+    required this.onTap,
+  });
+
+  final String label;
+  final String text;
+  final bool enabled;
+  final Color foreground;
+  final VoidCallback? onTap;
+
+  @override
+  State<_SuggestStatusAction> createState() => _SuggestStatusActionState();
+}
+
+class _SuggestStatusActionState extends State<_SuggestStatusAction> {
+  bool _hovered = false;
+
+  void _run() {
+    if (!widget.enabled) return;
+    widget.onTap?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bool highlight = _hovered && widget.enabled;
+    return Semantics(
+      button: widget.enabled,
+      enabled: widget.enabled,
+      label: widget.label,
+      onTap: widget.enabled ? _run : null,
+      child: MouseRegion(
+        cursor: widget.enabled
+            ? SystemMouseCursors.click
+            : SystemMouseCursors.basic,
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.enabled ? _run : null,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 5),
+            alignment: Alignment.center,
+            decoration: highlight
+                ? BoxDecoration(
+                    color: widget.foreground.withValues(alpha: 0.16),
+                    borderRadius: BorderRadius.circular(3),
+                  )
+                : null,
+            child: Text(
+              widget.text,
+              softWrap: false,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: widget.foreground, fontSize: 11),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

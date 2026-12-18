@@ -329,6 +329,10 @@ abstract final class MonacoViewCommands {
   static const String showDefinitionPreviewHover =
       'editor.action.showDefinitionPreviewHover';
   static const String triggerSuggest = 'editor.action.triggerSuggest';
+  // `contrib/suggest/browser/suggestController.ts`: `toggleSuggestionDetails`
+  // (the "Show More"/"Show Less" status bar action).
+  static const String toggleSuggestionDetails =
+      'editor.action.toggleSuggestionDetails';
   static const String toggleStickyScroll = 'editor.action.toggleStickyScroll';
 
   // `contrib/stickyScroll/browser/stickyScrollActions.ts`:
@@ -433,6 +437,7 @@ abstract final class MonacoViewCommands {
     decreaseHoverVerbosity,
     showDefinitionPreviewHover,
     triggerSuggest,
+    toggleSuggestionDetails,
     toggleStickyScroll,
     focusStickyScroll,
     selectNextStickyScrollLine,
@@ -2742,6 +2747,27 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
         'Completion',
         '触发建议',
         '代码补全',
+      ],
+    ),
+    // `toggleSuggestionDetails` (`suggestController.ts`): precondition
+    // `SuggestContext.Visible && SuggestContext.HasFocusedSuggestion`, and the
+    // "Show More"/"Show Less" entries of the status bar menu (group `right`,
+    // order 1, gated by `DetailsVisible` + `CanResolve`). Upstream declares
+    // CtrlCmd+Space / CtrlCmd+I `kbOpts`, which collide with
+    // `editor.action.triggerSuggest` at the same weight; the port registers no
+    // default chord (a status-bar-only action, like the hover verbosity
+    // actions) so the label is empty unless a host rule binds it.
+    _d(
+      MonacoViewCommands.toggleSuggestionDetails,
+      '切换建议详情',
+      _edit,
+      when: 'suggestWidgetVisible && suggestWidgetHasFocusedSuggestion',
+      aliases: <String>[
+        'Toggle Suggestion Details',
+        'Show More',
+        'Show Less',
+        '切换建议详情',
+        '显示更多',
       ],
     ),
     // `contrib/stickyScroll/browser/stickyScrollActions.ts`.
