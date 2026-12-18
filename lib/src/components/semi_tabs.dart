@@ -728,6 +728,7 @@ class _SemiTabsState extends State<SemiTabs> {
             t: t,
             global: global,
             type: widget.type,
+            size: widget.size,
             text: strings.tabsMore,
           );
     // 上游 `renderMoreDropdown`（TabBar.tsx:393-409）用 `menu` 而非自绘 `render`：
@@ -1914,25 +1915,46 @@ class _MoreTrigger extends StatelessWidget {
     required this.t,
     required this.global,
     required this.type,
+    required this.size,
     required this.text,
   });
 
   final SemiResolvedTabsThemeData t;
   final SemiThemeData global;
   final SemiTabsType type;
+  final SemiTabsSize size;
   final String text;
 
   @override
   Widget build(BuildContext context) {
     // 上游 `-more-trigger` 只有 `-line` / `-card` / `-button` 三个修饰类
-    // （tabs.scss:54-64），**没有 `-slash`**——slash 形态触发器无内边距。
+    // （tabs.scss:54-64），**没有 `-slash`**——slash 形态触发器无内边距；
+    // 同理也没有 small/medium 变体，内边距固定取 large。
+    //
+    // ★与页签保持同口径（移植端修正，同 SemiTabStrip）：触发器按 [size] 取
+    // 与页签同一套内边距/字号，否则 `size: small` 时「更多」会比页签明显
+    // 下坠（字号 14 vs 12 + large padding 16/14 vs small 8/6）。
     final (top, right, bottom, left) = switch (type) {
-      SemiTabsType.line => (
-        t.spacingTabsBarLineTabPaddingTop,
-        t.spacingTabsBarLineTabPaddingRight,
-        t.spacingTabsBarLineTabPaddingBottom,
-        t.spacingTabsBarLineTabPaddingLeft,
-      ),
+      SemiTabsType.line => switch (size) {
+        SemiTabsSize.small => (
+          t.spacingTabsBarLineTabSmallPaddingTop,
+          t.spacingTabsBarLineTabSmallPaddingRight,
+          t.spacingTabsBarLineTabSmallPaddingBottom,
+          t.spacingTabsBarLineTabSmallPaddingLeft,
+        ),
+        SemiTabsSize.medium => (
+          t.spacingTabsBarLineTabMediumPaddingTop,
+          t.spacingTabsBarLineTabMediumPaddingRight,
+          t.spacingTabsBarLineTabMediumPaddingBottom,
+          t.spacingTabsBarLineTabMediumPaddingLeft,
+        ),
+        SemiTabsSize.large => (
+          t.spacingTabsBarLineTabPaddingTop,
+          t.spacingTabsBarLineTabPaddingRight,
+          t.spacingTabsBarLineTabPaddingBottom,
+          t.spacingTabsBarLineTabPaddingLeft,
+        ),
+      },
       SemiTabsType.card => (
         t.spacingTabsBarCardTabPaddingY,
         t.spacingTabsBarCardTabPaddingX,
@@ -1947,6 +1969,11 @@ class _MoreTrigger extends StatelessWidget {
       ),
       SemiTabsType.slash => (0.0, 0.0, 0.0, 0.0),
     };
+    final fontSize = switch (size) {
+      SemiTabsSize.small => t.fontTabsBarSmallFontSize,
+      SemiTabsSize.medium => t.fontTabsBarMediumFontSize,
+      SemiTabsSize.large => t.fontTabsBarLargeFontSize,
+    };
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(left, top, right, bottom),
       child: Row(
@@ -1954,7 +1981,10 @@ class _MoreTrigger extends StatelessWidget {
         children: [
           Text(
             text,
-            style: TextStyle(fontSize: 14, color: global.colors.colorText2),
+            style: TextStyle(
+              fontSize: fontSize,
+              color: global.colors.colorText2,
+            ),
           ),
           Padding(
             padding: EdgeInsetsDirectional.only(

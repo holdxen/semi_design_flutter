@@ -596,9 +596,45 @@ class _SemiTabStripState extends State<SemiTabStrip> {
       );
     }
     if (more != null) {
-      items.add(_buildMoreTrigger(rest, t, global));
+      return <Widget>[
+        _buildMoreAnchor(_buildMoreTrigger(rest, t, global), t, items),
+      ];
     }
     return items;
+  }
+
+  /// 「更多」触发器的垂直锚定（底边钉到条底）。
+  ///
+  /// 顶栏行是 `crossAxisAlignment: start`：非折叠分支里条高取内容最大高度
+  /// （页签 + 底部 1px 轨道线），而 `extra` / `_buildMiddle` 被显式包成条高
+  /// 再 `center`。触发器没有这层包裹时按自身高度从顶部排放，于是与页签
+  /// 各自由上方 padding 决定文字位置——页签 small（padding 8/6）与触发器
+  /// large（16/14）并排就会错位约 9px。
+  ///
+  /// 这里把触发器底边钉到条底，文字自然贴着轨道线，与页签文字同一水平线：
+  /// - 条高由可见页签决定（`IntrinsicHeight` 收束到最高子项），只补底部
+  ///   1px 轨道线，因此不会把条撑得比页签高；
+  /// - `left` 方向（条是竖向 Row）不参与，保持原样。
+  Widget _buildMoreAnchor(
+    Widget child,
+    SemiResolvedTabsThemeData t,
+    List<Widget> tabs,
+  ) {
+    if (widget.type != SemiTabStripType.line ||
+        widget.tabPosition != SemiTabStripPosition.top) {
+      return child;
+    }
+    // 条高 = 可见页签内容高 + `border-bottom`（`Decoration` 里画的轨道线）。
+    return IntrinsicHeight(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          for (final tab in tabs) Flexible(child: tab),
+          Align(alignment: Alignment.bottomLeft, child: child),
+        ],
+      ),
+    );
   }
 
   Widget _wrapItem(
@@ -673,6 +709,7 @@ class _SemiTabStripState extends State<SemiTabStrip> {
             t: t,
             global: global,
             type: widget.type,
+            size: widget.size,
             text: strings.tabsMore,
           );
     // 上游 `renderMoreDropdown`（TabBar.tsx:393-409）用 `menu` 而非自绘 `render`：
@@ -1529,25 +1566,48 @@ class _MoreTrigger extends StatelessWidget {
     required this.t,
     required this.global,
     required this.type,
+    required this.size,
     required this.text,
   });
 
   final SemiResolvedTabsThemeData t;
   final SemiThemeData global;
   final SemiTabStripType type;
+  final SemiTabStripSize size;
   final String text;
 
   @override
   Widget build(BuildContext context) {
     // 上游 `-more-trigger` 只有 `-line` / `-card` / `-button` 三个修饰类
-    // （tabs.scss:54-64），**没有 `-slash`**——slash 形态触发器无内边距。
+    // （tabs.scss:54-64），**没有 `-slash`**——slash 形态触发器无内边距；
+    // 同理也没有 small/medium 变体，内边距固定取 large。
+    //
+    // ★与页签保持一致（移植端修正）：上游触发器用大号内边距、字号恒为 14，
+    // 与 `size: small`（页签 padding 8/6、字号 12）并排时，文字会比页签低
+    // 约 9px、右邻的关闭按钮也垂直对不齐。这里按 [size] 取与页签同一套
+    // 尺寸，并把触发器底边锚定到条底（见 `_buildMoreAnchor`）。
     final (top, right, bottom, left) = switch (type) {
-      SemiTabStripType.line => (
-        t.spacingTabsBarLineTabPaddingTop,
-        t.spacingTabsBarLineTabPaddingRight,
-        t.spacingTabsBarLineTabPaddingBottom,
-        t.spacingTabsBarLineTabPaddingLeft,
-      ),
+      SemiTabStripType.line => switch (size) {
+        SemiTabStripSize.small => (
+          t.spacingTabsBarLineTabSmallPaddingTop,
+          t.spacingTabsBarLineTabSmallPaddingRight,
+          t.spacingTabsBarLineTabSmallPaddingBottom,
+          t.spacingTabsBarLineTabSmallPaddingLeft,
+        ),
+        SemiTabStripSize.medium => (
+          t.spacingTabsBarLineTabMediumPaddingTop,
+          t.spacingTabsBarLineTabMediumPaddingRight,
+          t.spacingTabsBarLineTabMediumPaddingBottom,
+          t.spacingTabsBarLineTabMediumPaddingLeft,
+        ),
+        SemiTabStripSize.large => (
+          t.spacingTabsBarLineTabPaddingTop,
+          t.spacingTabsBarLineTabPaddingRight,
+          t.spacingTabsBarLineTabPaddingBottom,
+          t.spacingTabsBarLineTabPaddingLeft,
+        ),
+      },
+      // card/button 只有一套内边距（与页签本体的 card/button padding 同源）。
       SemiTabStripType.card => (
         t.spacingTabsBarCardTabPaddingY,
         t.spacingTabsBarCardTabPaddingX,
@@ -1562,6 +1622,11 @@ class _MoreTrigger extends StatelessWidget {
       ),
       SemiTabStripType.slash => (0.0, 0.0, 0.0, 0.0),
     };
+    final fontSize = switch (size) {
+      SemiTabStripSize.small => t.fontTabsBarSmallFontSize,
+      SemiTabStripSize.medium => t.fontTabsBarMediumFontSize,
+      SemiTabStripSize.large => t.fontTabsBarLargeFontSize,
+    };
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(left, top, right, bottom),
       child: Row(
@@ -1569,7 +1634,10 @@ class _MoreTrigger extends StatelessWidget {
         children: [
           Text(
             text,
-            style: TextStyle(fontSize: 14, color: global.colors.colorText2),
+            style: TextStyle(
+              fontSize: fontSize,
+              color: global.colors.colorText2,
+            ),
           ),
           Padding(
             padding: EdgeInsetsDirectional.only(

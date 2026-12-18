@@ -1856,6 +1856,35 @@ void main() {
       expect(find.text('pane3'), findsOneWidget);
     });
 
+    // 移植端修正（同 SemiTabStrip）：触发器随 size 取页签同口径字号/内边距。
+    for (final size in SemiTabsSize.values) {
+      testWidgets('more trigger text matches $size tab font size', (
+        tester,
+      ) async {
+        await pumpHost(
+          tester,
+          SemiTabs(
+            size: size,
+            tabPaneMotion: false,
+            tabList: const [
+              SemiTabData(itemKey: '1', tab: 'Tab 1', content: Text('pane1')),
+              SemiTabData(itemKey: '2', tab: 'Tab 2', content: Text('pane2')),
+            ],
+            activeKey: '1',
+            more: 1,
+          ),
+        );
+        final t = SemiTabsTheme.resolve(tester.element(find.byType(SemiTabs)));
+        final fontSize = switch (size) {
+          SemiTabsSize.small => t.fontTabsBarSmallFontSize,
+          SemiTabsSize.medium => t.fontTabsBarMediumFontSize,
+          SemiTabsSize.large => t.fontTabsBarLargeFontSize,
+        };
+        final moreText = tester.widget<Text>(find.text('更多'));
+        expect(moreText.style?.fontSize, fontSize);
+      });
+    }
+
     testWidgets('more: 0 renders no trigger and keeps every tab', (
       tester,
     ) async {

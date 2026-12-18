@@ -375,6 +375,46 @@ void main() {
       expect(changes, ['3']);
     });
 
+    // 移植端修正：上游 `-more-trigger` 字号恒 14、内边距固定取 large，
+    // 与 `size: small` 页签（字号 12、padding 8/6）并排时「更多」比页签
+    // 下坠约 9px。触发器应随 size 取同一套尺寸，且底边与条底齐平。
+    for (final size in SemiTabStripSize.values) {
+      testWidgets('more trigger matches $size tab metrics and bar bottom', (
+        tester,
+      ) async {
+        await pumpHost(
+          tester,
+          SemiTabStrip(
+            size: size,
+            tabList: const [
+              SemiTabStripData(itemKey: '1', tab: 'deprecated.c'),
+              SemiTabStripData(itemKey: '2', tab: 'hidden.txt'),
+            ],
+            activeKey: '1',
+            more: 1,
+          ),
+        );
+        final t = SemiTabsTheme.resolve(
+          tester.element(find.byType(SemiTabStrip)),
+        );
+        final fontSize = switch (size) {
+          SemiTabStripSize.small => t.fontTabsBarSmallFontSize,
+          SemiTabStripSize.medium => t.fontTabsBarMediumFontSize,
+          SemiTabStripSize.large => t.fontTabsBarLargeFontSize,
+        };
+        // 字号与页签一致。
+        final moreText = tester.widget<Text>(find.text('更多'));
+        expect(moreText.style?.fontSize, fontSize);
+        // 文字盒高度与页签文字盒一致（同一字号 + 默认行高）。
+        final tabRect = tester.getRect(find.text('deprecated.c'));
+        final moreRect = tester.getRect(find.text('更多'));
+        expect(moreRect.height, tabRect.height);
+        // 底边对齐：触发器文字与页签文字底边齐平（条高由页签 + 下内边距
+        // + 1px 轨道线决定，故不再与条底比较）。
+        expect(moreRect.bottom, closeTo(tabRect.bottom, 1));
+      });
+    }
+
     testWidgets('collapsible bar hides the desktop scrollbar', (tester) async {
       await pumpHost(
         tester,

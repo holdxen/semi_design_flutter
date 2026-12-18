@@ -32,7 +32,7 @@ tabList `List<SemiTabData>`。activeKey `String?`（非 null 即受控：点击/
 
 ### 溢出
 
-`collapsible` → 横条放入横向滚动容器（滚动条隐藏），两端箭头（chevron，RTL 翻转；间距 4、内边距 8、边框宽 0、禁用色、圆角 3——`.semi-button` 基座 `$radius-button`）按滚动位置启用，点击滚动 80px。`more: n` → 只渲染前 `length - n` 项，尾部「更多」触发器（text-2 色 + chevron-down 16px，图标外边距 8/8/0/0，形态同页签 padding——slash 形态无 padding，上游无 `-slash` 修饰类）hover 弹出 SemiDropdown。下拉走上游 `renderMoreDropdown` 的 `menu`（`Dropdown.Item` / `SemiMenuSurface`）而非自绘 `render`：无 300 封顶/滚动、面板内容自适应宽（行 `max-width: 280`）、`ul.semi-dropdown-menu` 上下 padding 4；行左右 padding 12/16、圆角 0、hover fill-0、选中只加粗 600（文字仍 text-0）、行首 12px tick 且非选中行用透明 tick 占位；点击行切换（★上游组 menu 时不传 `disabled`，下拉里的禁用页签行照常可点、照常选中——quirk 照抄）。`more: 0` 按上游真值语义不折叠（不渲染触发器）。`collapsible` 与 `more` 同时给时 collapsible 优先（TabBar.tsx render）。
+`collapsible` → 横条放入横向滚动容器（滚动条隐藏），两端箭头（chevron，RTL 翻转；间距 4、内边距 8、边框宽 0、禁用色、圆角 3——`.semi-button` 基座 `$radius-button`）按滚动位置启用，点击滚动 80px。`more: n` → 只渲染前 `length - n` 项，尾部「更多」触发器（text-2 色 + chevron-down 16px，图标外边距 8/8/0/0，形态同页签 padding——**按 `size` 取页签同一套内边距与字号，移植端修正**；slash 形态无 padding，上游无 `-slash` 修饰类）hover 弹出 SemiDropdown。下拉走上游 `renderMoreDropdown` 的 `menu`（`Dropdown.Item` / `SemiMenuSurface`）而非自绘 `render`：无 300 封顶/滚动、面板内容自适应宽（行 `max-width: 280`）、`ul.semi-dropdown-menu` 上下 padding 4；行左右 padding 12/16、圆角 0、hover fill-0、选中只加粗 600（文字仍 text-0）、行首 12px tick 且非选中行用透明 tick 占位；点击行切换（★上游组 menu 时不传 `disabled`，下拉里的禁用页签行照常可点、照常选中——quirk 照抄）。`more: 0` 按上游真值语义不折叠（不渲染触发器）。`collapsible` 与 `more` 同时给时 collapsible 优先（TabBar.tsx render）。
 
 ### 内容
 
@@ -222,6 +222,7 @@ pane 文本色 text-0；内容区 padding 上下 5 / 左右 0（左向改为左�
 
 - **collapsible**：Flutter 端为「横向滚动 + 两端箭头（点击滚 80px）」，上游是 OverflowList 溢出测量 + 箭头 hover 下拉列出隐藏项；`'auto'` 未移植（等价 true）。滚动条隐藏（`copyWith(scrollbars: false)`，上游无滚动条；桌面端 ScrollBehavior 默认会自动加 RawScrollbar）。
 - **more**：支持 `int` + `renderMoreTrigger`；上游 `more.dropdownProps` 未移植（SemiDropdown 无透传）。
+- **「更多」触发器尺寸**（移植端修正）：上游 `-more-trigger` 只有 `-line`/`-card`/`-button` 三个修饰类、内边距固定取 large，触发文字号恒 14——与 `size: small` 页签（padding 8/6、字号 12）并排时「更多」会比页签下坠约 9px、与关闭按钮对不齐。移植端让触发器随 `size` 取页签同一套 line padding 与字号，并在 `top` + line 形态下把触发器底边锚定到条底（`IntrinsicHeight` 收束到可见页签高 + 1px 轨道线），不改变条高。`SemiTabs` 与 `SemiTabStrip` 同口径。
 - **tabBarMiddleContent**：上游 Semi 没有这个位置——它的 `TabBar.renderExtra` 用 `float: right` 把附加内容贴右端，原版 app 是靠整套自定义 `renderTabBar`（`<div>tabs</div><Divider/><div flex:1>{extra}</div>`）才让附加内容紧跟标签。本移植把它做成显式参数：默认不传时行为与上游一致（附加内容贴右端），传了才走「紧跟标签」布局。仅在 `top` + 非折叠生效。
 - **未移植 API**：`className`/`style`/`contentStyle`/`tabBarStyle`/`tabBarClassName`/`renderTabBar`/`onVisibleTabsChange`/`visibleTabsStyle`/`renderArrow`/`arrowPosition`/`dropdownProps`/`preventScroll`——Flutter 由外层布局与主题承担。
 - **动效**：CSS enter animation → Flutter 单次进入动画（无 leave）；`AnimatedContainer` 无 delay 参数，4 个 transition delay 字段留档未消费（默认 0ms）；`fill-mode: forwards` 由动画停在 1 表达。
