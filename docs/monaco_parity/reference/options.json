@@ -464,9 +464,8 @@
       "key": "dragAndDrop",
       "type": "boolean",
       "default": true,
-      "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
-      "coveredBy": "—（显式例外，无需行为测试）"
+      "status": "implemented",
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "emptySelectionClipboard",
@@ -482,9 +481,8 @@
         "enabled": true,
         "showDropSelector": "afterDrop"
       },
-      "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
-      "coveredBy": "—（显式例外，无需行为测试）"
+      "status": "implemented",
+      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {
       "key": "editContext",

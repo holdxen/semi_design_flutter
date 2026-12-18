@@ -54,9 +54,9 @@ behaviour is wired.
 | 44 | `disableMonospaceOptimizations` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 45 | `domReadOnly` | implemented | options_behavior_test.dart（domReadOnly）； |
 | 46 | `doubleClickSelectsBlock` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
-| 47 | `dragAndDrop` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
+| 47 | `dragAndDrop` | implemented | test/monaco/parity/options_registry_test.dart（默认值/值域）； |
 | 48 | `emptySelectionClipboard` | implemented | test/monaco/parity/options_registry_test.dart（默认值/值域）； |
-| 49 | `dropIntoEditor` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
+| 49 | `dropIntoEditor` | implemented | test/monaco/parity/options_registry_test.dart（默认值/值域）； |
 | 50 | `editContext` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 51 | `renderRichScreenReaderContent` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 52 | `stickyScroll` | partial | test/monaco/parity/options_registry_test.dart（默认值/值域）；enabled rendering is wired; outline model selection and several sticky-scroll options remain incomplete. |
