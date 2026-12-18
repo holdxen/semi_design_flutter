@@ -1,3 +1,20 @@
+// `SelectionRangeService` — the port of upstream
+// `provideSelectionRanges(registry, model, positions, options, token)`
+// (`src/vs/editor/contrib/smartSelect/browser/smartSelect.ts`, `bfbf12b35b9`).
+//
+// Because the service owns the whole upstream provider chain, every chain it
+// returns also contains the **always-appended** word provider's ranges
+// (`_addInWordRanges` / `_addWordRanges`) plus the model's full range, and —
+// with `selectLeadingAndTrailingWhitespace` (the `smartSelect` option default)
+// — the leading/trailing-whitespace variants of a step that wraps onto a new
+// line. The language-provider merging, filtering, ordering, containment-chain
+// and duplicate rules themselves are asserted below exactly as before; the
+// built-in ranges they now carry are marked per expectation.
+//
+// The built-in bracket provider is prepended only when the registry has no
+// provider for the language (`providers.length === 1` after the word provider
+// is appended), which is why language-provider cases do not contain bracket
+// ranges.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
 import 'package:semi_design_flutter/src/monaco/language/language_features.dart';
@@ -61,9 +78,13 @@ void main() {
       );
       expect(chains, hasLength(1));
       expect(chains.single, <Range>[
-        Range(1, 6, 1, 9),
-        Range(1, 5, 1, 10),
-        Range(1, 1, 1, 10),
+        Range(1, 6, 1, 9), // "bar": provider, word subword and word range
+        Range(1, 5, 1, 10), // "bar": provider
+        Range(1, 1, 1, 10), // call: provider
+        // line 1 without and with leading/trailing whitespace, then the
+        // document range from the word provider
+        Range(1, 1, 1, 11),
+        Range(1, 1, 2, 4),
       ]);
       controller.dispose();
     });
@@ -86,7 +107,11 @@ void main() {
           controller: controller,
           positions: const <Position>[Position(1, 6)],
         );
-        expect(chains.single, <Range>[Range(1, 6, 1, 9)]);
+        expect(chains.single, <Range>[
+          Range(1, 6, 1, 9), // "bar": provider + word provider
+          Range(1, 1, 1, 11), // line 1 with trivia
+          Range(1, 1, 2, 4), // document range
+        ]);
         controller.dispose();
       },
     );
@@ -116,8 +141,16 @@ void main() {
         positions: const <Position>[Position(1, 2), Position(2, 2)],
       );
       expect(chains, hasLength(2));
-      expect(chains[0], <Range>[Range(1, 1, 1, 4), Range(1, 1, 1, 8)]);
-      expect(chains[1], <Range>[Range(2, 1, 2, 4), Range(1, 1, 2, 4)]);
+      expect(chains[0], <Range>[
+        Range(1, 1, 1, 4), // provider A + word range of "foo"
+        Range(1, 1, 1, 8), // provider B
+        Range(1, 1, 1, 11), // line 1 with trivia
+        Range(1, 1, 2, 4), // document range
+      ]);
+      expect(chains[1], <Range>[
+        Range(2, 1, 2, 4), // provider A + word range of "baz"
+        Range(1, 1, 2, 4), // provider B + document range
+      ]);
       controller.dispose();
     });
 
@@ -156,40 +189,52 @@ void main() {
         positions: const <Position>[Position(1, 2), Position(2, 2)],
       );
       expect(chains, hasLength(2));
-      expect(chains[0], <Range>[Range(1, 1, 1, 4)]);
-      expect(chains[1], <Range>[Range(2, 1, 2, 4)]);
+      expect(chains[0], <Range>[
+        Range(1, 1, 1, 4), // last provider + word range
+        Range(1, 1, 1, 11), // line 1 with trivia
+        Range(1, 1, 2, 4), // document range
+      ]);
+      expect(chains[1], <Range>[
+        Range(2, 1, 2, 4), // last provider + word range
+        Range(1, 1, 2, 4), // document range
+      ]);
       controller.dispose();
     });
 
-    test(
-      'empty chains when no provider matches and for other languages',
-      () async {
-        final SelectionRangeService service = SelectionRangeService();
-        service.registry.register(
-          selector: const LanguageSelector.language('json'),
-          provider: _SelectionRangeProvider(<List<SelectionRange>>[
-            _ranges(<Range>[Range(1, 1, 1, 4)]),
-          ]),
-        );
-        final MonacoEditorController controller = _controller();
-        final List<List<Range>> chains = await service.provideSelectionRanges(
+    test('only the built-in providers contribute when no language provider '
+        'matches', () async {
+      final SelectionRangeService service = SelectionRangeService();
+      service.registry.register(
+        selector: const LanguageSelector.language('json'),
+        provider: _SelectionRangeProvider(<List<SelectionRange>>[
+          _ranges(<Range>[Range(1, 1, 1, 4)]),
+        ]),
+      );
+      final MonacoEditorController controller = _controller();
+      final List<List<Range>> chains = await service.provideSelectionRanges(
+        controller: controller,
+        positions: const <Position>[Position(1, 2), Position(2, 2)],
+      );
+      expect(chains, hasLength(2));
+      expect(chains[0], <Range>[
+        Range(1, 1, 1, 4), // word range of "foo"
+        Range(1, 1, 1, 11), // line 1 with trivia
+        Range(1, 1, 2, 4), // document range
+      ]);
+      expect(chains[1], <Range>[
+        Range(2, 1, 2, 4), // word range of "baz"
+        Range(1, 1, 2, 4), // document range
+      ]);
+      // No positions never invokes providers.
+      expect(
+        await service.provideSelectionRanges(
           controller: controller,
-          positions: const <Position>[Position(1, 2), Position(2, 2)],
-        );
-        expect(chains, hasLength(2));
-        expect(chains[0], isEmpty);
-        expect(chains[1], isEmpty);
-        // No positions never invokes providers.
-        expect(
-          await service.provideSelectionRanges(
-            controller: controller,
-            positions: const <Position>[],
-          ),
-          isEmpty,
-        );
-        controller.dispose();
-      },
-    );
+          positions: const <Position>[],
+        ),
+        isEmpty,
+      );
+      controller.dispose();
+    });
 
     test(
       'cancelled token skips providers and drops in-flight results',

@@ -257,8 +257,18 @@ class _SemanticTokensState {
 /// * [onDidChangeSemanticTokens] re-emits `workspace/semanticTokens/refresh`;
 ///   hosts should re-query (and may call [resetDeltaState] to force a full
 ///   request).
+/// * The optional upstream capability members are exposed through the port's
+///   capability interfaces: this class also `implements`
+///   [SemanticTokensDeltaProvider] (`lastResultId` /
+///   `releaseDocumentSemanticTokens`) and
+///   [DocumentRangeSemanticTokensChangeNotifier] (`onDidChange`), both as pure
+///   bridges over the LSP request path above.
 class LspSemanticTokensProvider
-    implements SemanticTokensProvider, DocumentRangeSemanticTokensProvider {
+    implements
+        SemanticTokensProvider,
+        DocumentRangeSemanticTokensProvider,
+        SemanticTokensDeltaProvider,
+        DocumentRangeSemanticTokensChangeNotifier {
   LspSemanticTokensProvider(this._features);
 
   final LspLanguageFeatures _features;
@@ -424,6 +434,88 @@ class LspSemanticTokensProvider
     final LspSemanticTokensResult? result =
         await provideRangeSemanticTokensDetailed(model, range, token);
     return result?.toSemanticTokens();
+  }
+
+  // -------------------------------------------------------------------------
+  // Optional capability bridges
+  //
+  // Upstream's `DocumentSemanticTokensProvider` has three optional members
+  // beyond the required `getLegend`/`provideDocumentSemanticTokens`
+  // (`languages.ts:2558`): the `lastResultId` argument,
+  // `releaseDocumentSemanticTokens(resultId)` and `onDidChange`. The LSP
+  // adapter already implements the protocol-level delta flow per document, so
+  // these members are `implements` + forwarding only: they add the port's
+  // Dart-side capability shape without changing which LSP requests are sent.
+  // -------------------------------------------------------------------------
+
+  /// 1:1: `DocumentSemanticTokensProvider.provideDocumentSemanticTokens(model,
+  /// lastResultId, token)`.
+  ///
+  /// The adapter caches the previous `resultId` per document itself (the
+  /// `textDocument/semanticTokens/full/delta` step in
+  /// [provideSemanticTokensDetailed]), so [lastResultId] needs no forwarding:
+  /// the same document always makes the same delta/full decision. The returned
+  /// object is a full [SemanticTokens] (any delta edits already applied), which
+  /// is the shape [SemanticTokensService] accepts from a delta-capable
+  /// provider.
+  @override
+  Future<Object?> provideDocumentSemanticTokensWithResultId(
+    Document model,
+    String? lastResultId,
+    CancellationToken token,
+  ) => provideDocumentSemanticTokens(model, token);
+
+  /// 1:1: `DocumentSemanticTokensProvider.releaseDocumentSemanticTokens(resultId)`.
+  ///
+  /// Upstream only drops the provider's cached previous result, so the *next*
+  /// request for that document is a full one (`DocumentSemanticTokensAdapter.
+  /// releaseDocumentSemanticColoring` -> `_previousResults.delete(resultId)`).
+  /// The adapter's cache is keyed by document URI, so the matching entry is
+  /// found by its stored `resultId`; an unknown or null id releases nothing,
+  /// exactly like deleting a missing map entry. No LSP request is sent.
+  @override
+  void releaseDocumentSemanticTokens(String? resultId) {
+    if (resultId == null) return;
+    _states.removeWhere(
+      (String _, _SemanticTokensState state) => state.resultId == resultId,
+    );
+  }
+
+  /// 1:1: `onDidChange?: Event<void>` on both
+  /// `DocumentSemanticTokensProvider` and
+  /// `DocumentRangeSemanticTokensProvider`.
+  ///
+  /// The port's LSP event surface is the broadcast
+  /// [onDidChangeSemanticTokens] stream; this bridge adapts it to upstream's
+  /// `(listener) => disposable` shape. One shared subscription is opened
+  /// lazily for the first listener and cancelled when the last one is
+  /// disposed, so no listener means no subscription.
+  @override
+  MonacoDisposable Function(void Function() listener)? get onDidChange =>
+      _onDidChange;
+
+  final Set<void Function()> _changeListeners = <void Function()>{};
+  StreamSubscription<void>? _changeSubscription;
+
+  MonacoDisposable _onDidChange(void Function() listener) {
+    _changeListeners.add(listener);
+    _changeSubscription ??= onDidChangeSemanticTokens.listen((void _) {
+      for (final void Function() each
+          in List<void Function()>.of(_changeListeners)) {
+        each();
+      }
+    });
+    bool disposed = false;
+    return () {
+      if (disposed) return;
+      disposed = true;
+      _changeListeners.remove(listener);
+      if (_changeListeners.isEmpty) {
+        final StreamSubscription<void>? subscription = _changeSubscription;
+        _changeSubscription = null;
+        unawaited(subscription?.cancel());
+      }
+    };
   }
 }
 

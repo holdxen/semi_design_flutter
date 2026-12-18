@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/syntax_highlighter.dart';
 import 'package:semi_design_flutter/src/monaco/language/semantic_token_merge.dart';
 import 'package:semi_design_flutter/src/monaco/language/semantic_token_styling.dart';
+import 'package:semi_design_flutter/src/monaco/language/semantic_tokens.dart';
 
 /// Grammar token colour used by most expectations (a TextMate `mtk` colour).
 const int _grammarForeground = 0xFF00AA00;
@@ -51,6 +52,44 @@ SemanticTokenLineSpan _semantic(
     metadata: SemanticTokenMetadata.encode(style),
     style: style,
   );
+}
+
+/// Legend used by the styling-layer tests: index 0 is `class`.
+const SemanticTokensLegend _stylingLegend = SemanticTokensLegend(
+  tokenTypes: <String>['class', 'variable'],
+  tokenModifiers: <String>['declaration'],
+);
+
+/// Produces the semantic line spans for `[start, end)` through the same path
+/// the render layer uses: theme `semanticTokenColors` rules ->
+/// [SemanticTokenStyling] (`ColorThemeData.getTokenStyle` + `getMetadata`) ->
+/// [toSemanticTokenLines] (`toMultilineTokens2`). Starting tests here covers
+/// rule resolution, metadata packing and the merge in one go.
+List<SemanticTokenLineSpan> _styledSpans({
+  required List<SemanticTokenStyleRule> rules,
+  required int start,
+  required int end,
+  String tokenType = 'class',
+}) {
+  final SemanticTokenStyling styling = SemanticTokenStyling(
+    legend: _stylingLegend,
+    rules: rules,
+  );
+  final List<SemanticTokenLine> lines = toSemanticTokenLines(
+    SemanticTokens(
+      data: <SemanticToken>[
+        SemanticToken(
+          line: 0,
+          character: start,
+          length: end - start,
+          tokenType: tokenType,
+        ),
+      ],
+    ),
+    styling,
+    'dart',
+  );
+  return lines.single.spans;
 }
 
 void main() {
@@ -276,6 +315,182 @@ void main() {
       expect(merged[3].start, 3);
       expect(merged[3].end, 5);
       expect(merged[3].foreground, 0xFF000022);
+    });
+  });
+
+  // -------------------------------------------------------------------------
+  // fontStyle through the whole data layer
+  //
+  // Upstream: `semanticTokenColors` font styles land in the packed metadata
+  // (`semanticTokensProviderStyling.ts:getMetadata` ->
+  // `encodedTokenAttributes.ts` `FONT_STYLE_*` at `FONT_STYLE_OFFSET`) and
+  // `SparseTokensStore.addSparseTokens` merges them with the TextMate token's
+  // `FontStyle` through the `SEMANTIC_USE_*` mask. These tests start at the
+  // theme rule and end at the merged [SyntaxSpan], so a regression anywhere in
+  // rule resolution -> metadata -> merge -> span is caught.
+  // -------------------------------------------------------------------------
+  group('fontStyle, from semanticTokenColors to the merged SyntaxSpan', () {
+    test('italic+bold rules reach the span and keep TextMate underline', () {
+      const String text = 'abc';
+      // The TextMate token is underlined only; the semantic rule sets
+      // italic+bold and its own foreground.
+      final List<SyntaxSpan> merged = mergeSemanticTokens(
+        _grammarSingle(text, fontStyle: 4),
+        _styledSpans(
+          rules: <SemanticTokenStyleRule>[
+            const SemanticTokenStyleRule(
+              selector: SemanticTokenSelector(
+                type: 'class',
+                modifiers: <String>[],
+                id: 'class',
+              ),
+              style: SemanticTokenStyle(
+                foreground: 0xFF88AAFF,
+                italic: true,
+                bold: true,
+              ),
+            ),
+          ],
+          start: 0,
+          end: text.length,
+        ),
+        text,
+      );
+      expect(merged.single.foreground, 0xFF88AAFF);
+      // 1 italic + 2 bold (semantic) | 4 underline (grammar, not overridden).
+      expect(merged.single.fontStyle, 1 | 2 | 4);
+    });
+
+    test('a colour-only rule leaves the TextMate font style alone', () {
+      final List<SyntaxSpan> merged = mergeSemanticTokens(
+        _grammarSingle('abc', fontStyle: 1 | 8),
+        _styledSpans(
+          rules: <SemanticTokenStyleRule>[
+            SemanticTokenStyleRule.fromColorEntry('class', 0xFF112233),
+          ],
+          start: 0,
+          end: 3,
+        ),
+        'abc',
+      );
+      expect(merged.single.foreground, 0xFF112233);
+      // No SEMANTIC_USE_* font bit was set, so `(a & ~bMask)` keeps both.
+      expect(merged.single.fontStyle, 1 | 8);
+    });
+
+    test('an explicit false clears exactly that bit and no other', () {
+      const String text = 'abc';
+      final List<SyntaxSpan> merged = mergeSemanticTokens(
+        _grammarSingle(text, fontStyle: 1 | 2 | 4),
+        _styledSpans(
+          rules: <SemanticTokenStyleRule>[
+            const SemanticTokenStyleRule(
+              selector: SemanticTokenSelector(
+                type: 'class',
+                modifiers: <String>[],
+                id: 'class',
+              ),
+              style: SemanticTokenStyle(italic: false),
+            ),
+          ],
+          start: 0,
+          end: text.length,
+        ),
+        text,
+      );
+      // Only italic (bit 1) is cleared; grammar bold/underline survive.
+      expect(merged.single.fontStyle, 2 | 4);
+    });
+
+    test('the packed metadata carries the use bits the merge consumes', () {
+      final List<SemanticTokenLineSpan> spans = _styledSpans(
+        rules: <SemanticTokenStyleRule>[
+          const SemanticTokenStyleRule(
+            selector: SemanticTokenSelector(
+              type: 'class',
+              modifiers: <String>[],
+              id: 'class',
+            ),
+            style: SemanticTokenStyle(italic: true, underline: true),
+          ),
+        ],
+        start: 0,
+        end: 3,
+      );
+      final int metadata = spans.single.metadata;
+      expect(metadata & SemanticTokenMetadata.useItalic, isNot(0));
+      expect(metadata & SemanticTokenMetadata.useUnderline, isNot(0));
+      expect(metadata & SemanticTokenMetadata.useBold, 0);
+      expect(metadata & SemanticTokenMetadata.useStrikethrough, 0);
+      expect(metadata & SemanticTokenMetadata.useForeground, 0);
+    });
+
+    test('the packed FontStyle bits are what the merge reads', () {
+      // Upstream's `addSparseTokens` merges `bMetadata` itself
+      // (`(bMetadata & bMask)`), so the packed FontStyle bits are the source of
+      // truth. The port's companion `style` field exists only for the ARGB
+      // colours (they do not fit the packed layout); a span whose packed bits
+      // say italic must still contribute italic.
+      final SemanticTokenLineSpan span = SemanticTokenLineSpan(
+        startCharacter: 0,
+        endCharacter: 3,
+        metadata: SemanticTokenMetadata.useItalic |
+            SemanticTokenMetadata.italicMask,
+        style: const SemanticTokenStyle(),
+      );
+      final List<SyntaxSpan> merged = mergeSemanticTokens(
+        _grammarSingle('abc', fontStyle: 2),
+        <SemanticTokenLineSpan>[span],
+        'abc',
+      );
+      // Grammar bold survives; metadata's italic is added.
+      expect(merged.single.fontStyle, 1 | 2);
+    });
+
+    test('TextMate font style outside the semantic range is untouched', () {
+      // Grammar: [0,2) italic, [2,5) strikethrough. The semantic token covers
+      // only [2,4) and sets bold, so every span keeps the bits it did not
+      // override.
+      const String text = 'abcde';
+      final List<SyntaxSpan> merged = mergeSemanticTokens(
+        <SyntaxSpan>[
+          const SyntaxSpan(
+            start: 0,
+            end: 2,
+            foreground: _grammarForeground,
+            fontStyle: 1,
+          ),
+          const SyntaxSpan(
+            start: 2,
+            end: 5,
+            foreground: 0xFF222222,
+            fontStyle: 8,
+          ),
+        ],
+        _styledSpans(
+          rules: <SemanticTokenStyleRule>[
+            const SemanticTokenStyleRule(
+              selector: SemanticTokenSelector(
+                type: 'class',
+                modifiers: <String>[],
+                id: 'class',
+              ),
+              style: SemanticTokenStyle(bold: true),
+            ),
+          ],
+          start: 2,
+          end: 4,
+        ),
+        text,
+      );
+      expect(merged, hasLength(3));
+      expect(merged[0].fontStyle, 1, reason: 'before the token: italic');
+      expect(merged[1].fontStyle, 8 | 2, reason: 'inside: strikethrough+bold');
+      expect(merged[2].fontStyle, 8, reason: 'after: strikethrough only');
+      // The semantic rule set no colour, so every span keeps its grammar one.
+      expect(merged[0].foreground, _grammarForeground);
+      expect(merged[1].foreground, 0xFF222222);
+      expect(merged[2].foreground, 0xFF222222);
     });
   });
 }

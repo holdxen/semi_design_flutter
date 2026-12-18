@@ -98,7 +98,12 @@ List<SyntaxSpan> mergeSemanticTokens(
     if (useUnderline) fontStyleMask |= 4;
     if (useStrikethrough) fontStyleMask |= 8;
 
-    final int semanticFontStyleValue = _fontStyleBits(style);
+    // 1:1: `TokenMetadata.getFontStyle(bMetadata)` — the 4 packed bits at
+    // `FONT_STYLE_OFFSET`, already in `SyntaxSpan`'s 1/2/4/8 mask. Upstream
+    // merges `bMetadata` itself, so the packed bits are the source of truth.
+    final int semanticFontStyleValue =
+        (metadata & SemanticTokenMetadata.fontStyleMask) >>
+            SemanticTokenMetadata.fontStyleOffset;
     int mergeFontStyle(int grammarFontStyle) =>
         (grammarFontStyle & ~fontStyleMask) |
         (semanticFontStyleValue & fontStyleMask);
@@ -198,18 +203,6 @@ List<SyntaxSpan> mergeSemanticTokens(
     start = end;
   }
   return merged;
-}
-
-/// 1:1: the `FontStyle` bits of a resolved style, as the 4-bit mask
-/// `SyntaxSpan.fontStyle` uses (`1` italic, `2` bold, `4` underline,
-/// `8` strikethrough).
-int _fontStyleBits(SemanticTokenStyle style) {
-  int fontStyle = 0;
-  if (style.italic ?? false) fontStyle |= 1;
-  if (style.bold ?? false) fontStyle |= 2;
-  if (style.underline ?? false) fontStyle |= 4;
-  if (style.strikethrough ?? false) fontStyle |= 8;
-  return fontStyle;
 }
 
 /// Fallback foreground for a semantic token that extends past every grammar span

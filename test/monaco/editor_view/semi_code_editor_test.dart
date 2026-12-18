@@ -3098,7 +3098,11 @@ void main() {
     final EditorLineWidget row = tester
         .widgetList<EditorLineWidget>(find.byType(EditorLineWidget))
         .firstWhere((EditorLineWidget row) => row.line.lineNumber == 1);
-    expect(row.line.text, 'var : int  x');
+    // Injected text now: the label's own space is a no-break space
+    // (`fixInlayHintSpace`, upstream `inlayHintsController.ts`) and the
+    // `paddingLeft` / `paddingRight` whitespace runs reserve one character
+    // cell each — the character-grid materialisation of `widthInEm`.
+    expect(row.line.text, 'var :\u00a0int  x');
     final RenderEditorLine renderedRow = tester.renderObject<RenderEditorLine>(
       find.byWidget(row),
     );
@@ -3357,7 +3361,10 @@ void main() {
       ),
     );
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 200));
+    // Upstream `ModelSemanticColoring.REQUEST_MIN_DELAY` is 300ms
+    // (`documentSemanticTokens.ts:131`): the port's driver uses the upstream
+    // debounce instead of the old 150ms timer, so give it one full delay.
+    await tester.pump(const Duration(milliseconds: 350));
     await tester.pump();
     final EditorLayerStackView stack = tester.widget<EditorLayerStackView>(
       find.byKey(const ValueKey<String>('editor-underlays')),

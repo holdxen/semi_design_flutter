@@ -88,7 +88,7 @@ class _DeltaProvider
       released.add(resultId);
 
   @override
-  void Function(void Function() listener)? get onDidChange => null;
+  MonacoDisposable Function(void Function() listener)? get onDidChange => null;
 }
 
 /// 1:1: `RunOnceScheduler` with manual time so the tests are deterministic.
@@ -217,6 +217,60 @@ void main() {
       expect(merged.first.foreground, 0xFF00FF00);
       expect(merged.last.end, 'class A {}'.length);
       expect(driver, isNotNull); // silence the unused-local lint
+    });
+
+    test('mergeIntoLine keeps the semantic fontStyle and the grammar bits it '
+        'does not set', () async {
+      // Upstream: `tokenizationTextModelPart.getLineTokens` returns the
+      // `addSparseTokens` result, whose per-span `FontStyle` is
+      // `(grammarStyle & ~bMask) | (semanticStyle & bMask)`. The render driver
+      // must hand that merged mask through unchanged.
+      service = SemanticTokensService();
+      final SemanticTokenRendering driver = SemanticTokenRendering(
+        service: service,
+        model: model,
+        languageId: 'dart',
+        styling: SemanticTokenStyling(
+          legend: _legend,
+          rules: <SemanticTokenStyleRule>[
+            const SemanticTokenStyleRule(
+              selector: SemanticTokenSelector(
+                type: 'class',
+                modifiers: <String>[],
+                id: 'class',
+              ),
+              style: SemanticTokenStyle(foreground: 0xFF00FF00, italic: true),
+            ),
+          ],
+        ),
+      );
+      rendering = driver;
+      register(_Provider(response: (Document _) async => _classToken()));
+      await driver.requestTokens();
+      expect(
+        driver.lineTokensFor(1).single.metadata &
+            SemanticTokenMetadata.useItalic,
+        isNot(0),
+      );
+
+      final List<SyntaxSpan> merged = driver.mergeIntoLine(
+        1,
+        'class A {}',
+        <SyntaxSpan>[
+          const SyntaxSpan(
+            start: 0,
+            end: 10,
+            foreground: 0xFF333333,
+            fontStyle: 2, // TextMate bold
+          ),
+        ],
+      );
+      expect(merged, hasLength(2));
+      expect(merged.first.foreground, 0xFF00FF00);
+      // Semantic italic (1) + TextMate bold (2): neither overwrites the other.
+      expect(merged.first.fontStyle, 1 | 2);
+      expect(merged.last.foreground, 0xFF333333);
+      expect(merged.last.fontStyle, 2);
     });
 
     test('no provider means no tokens', () async {

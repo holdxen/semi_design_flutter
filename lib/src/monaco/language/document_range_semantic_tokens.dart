@@ -40,8 +40,12 @@ abstract interface class DocumentRangeSemanticTokensProvider {
 /// cancels the outstanding requests and re-arms the viewport scheduler.
 abstract interface class DocumentRangeSemanticTokensChangeNotifier {
   /// Registers [listener] for "the provider's tokens changed"; the returned
-    /// disposable unregisters it. Null means the provider has no such event.
-  void Function(void Function() listener)? get onDidChange;
+  /// disposable unregisters it. Null means the provider has no such event.
+  ///
+  /// Upstream's `Event<void>` is `(listener) => IDisposable`, so the getter
+  /// returns a function that subscribes and hands back the port's
+  /// [MonacoDisposable].
+  MonacoDisposable Function(void Function() listener)? get onDidChange;
 }
 
 class DocumentRangeSemanticTokensService {

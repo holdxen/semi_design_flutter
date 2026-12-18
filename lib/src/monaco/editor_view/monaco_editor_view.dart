@@ -45,6 +45,7 @@ import 'package:flutter/semantics.dart' show SemanticsService;
 import 'package:flutter/widgets.dart';
 
 import '../textbuffer/document.dart';
+import '../textbuffer/line_injected_text.dart';
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
 import '../textbuffer/strings.dart' show nextCharLength;
@@ -69,6 +70,7 @@ import 'editor_layer_stack.dart';
 import 'editor_line.dart';
 import 'editor_line_metrics.dart';
 import 'editor_inlay_hint.dart';
+import 'inlay_hints_layer.dart' show injectedTextCellsForRun;
 import 'editor_scroll_state.dart';
 import 'editor_scrollbar.dart';
 import 'bracket_pair_colorizer.dart';
@@ -152,6 +154,7 @@ class MonacoEditorView extends StatefulWidget {
     this.onLinkActivated,
     this.transformSpans,
     this.inlayHints = const <EditorInlayHint>[],
+    this.injectedTextColors,
     this.multiCursorModifier = MonacoMultiCursorModifier.altKey,
     this.extraKeybindings = const <KeybindingRule>[],
     this.onMiddleScrollDirectionChanged,
@@ -389,6 +392,15 @@ class MonacoEditorView extends StatefulWidget {
   /// Inlay hints injected into row text, in model coordinates.
   final List<EditorInlayHint> inlayHints;
 
+  /// Optional colours of one model-injected hint run, resolved by the host.
+  ///
+  /// Inlay hints are injected text now (`InlayHintsInjectionLayer`), so the
+  /// view paints them from the model's runs; upstream takes their colours from
+  /// `DynamicCssRules` class names, which Dart does not have, so the host answers
+  /// `editorInlayHint*Foreground` / `editorInlayHint*Background` per run.
+  final ({Color? foreground, Color? background}) Function(LineInjectedText run)?
+  injectedTextColors;
+
   /// Modifier used for Alt/Ctrl+click multi-cursor actions.
   final MonacoMultiCursorModifier multiCursorModifier;
 
@@ -457,16 +469,70 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     ];
   }
 
+  /// 1:1: `TextModel.getLineInjectedText(lineNumber)` for this view's document.
+  ///
+  /// Inlay hints are real model injections now (`InlayHintsInjectionLayer`),
+  /// so the mouse/selection column mapping must ask the model exactly as the
+  /// row renderer does; the legacy [EditorInlayHint] overlay stays additive for
+  /// hosts that keep their hints outside the model.
+  List<LineInjectedText> _injectedRunsForLine(int modelLine) {
+    final int line = modelLine.clamp(1, widget.document.getLineCount());
+    final int startOffset = widget.document.getOffsetAt(line, 1);
+    return LineInjectedText.fromDecorations(
+          widget.document.getInjectedTextInInterval(
+            startOffset,
+            startOffset + widget.document.getLineLength(line),
+          ),
+        )
+        .where((LineInjectedText text) => text.lineNumber == line)
+        .toList(growable: false);
+  }
+
+  /// The character-grid width of one injected run, with this view's font
+  /// metrics (`injectedTextCellsForRun`).
+  int _injectedCellsForRun(LineInjectedText run) => injectedTextCellsForRun(
+    run,
+    fontSize: widget.textStyle.fontSize ?? 0,
+    charWidth: widget.metrics.charWidth,
+  );
+
+  /// 1:1: `ModelLineProjectionData.translateToOutputPosition` — the rendered
+  /// columns the injected text (and the legacy overlay) add through [column].
+  ///
+  /// The `right` affinity mirrors the old overlay rule `hint.column <= column`:
+  /// a run anchored exactly at the queried model offset counts. Width-only runs
+  /// (`paddingLeft` / `paddingRight`) contribute the cells the row renderer
+  /// materialises for them, so the caret/selection geometry and the shaped row
+  /// agree.
   int _inlayWidthThrough(int modelLine, int column) {
+    final int inputOffset = (column - 1).clamp(0, 1 << 30);
     int width = 0;
     for (final EditorInlayHint hint in _inlayHintsForLine(modelLine)) {
       if (hint.column <= column) width += hint.displayText.length;
+    }
+    final List<LineInjectedText> runs = _injectedRunsForLine(modelLine);
+    if (runs.isNotEmpty) {
+      width +=
+          InjectedTextProjection(runs).translateToOutputOffset(
+            inputOffset,
+            affinity: InjectedTextPositionAffinity.right,
+          ) -
+          inputOffset;
+      for (final LineInjectedText run in runs) {
+        if (run.column - 1 > inputOffset) break;
+        if (run.options.content.isEmpty) width += _injectedCellsForRun(run);
+      }
     }
     return width;
   }
 
   /// The 1-based model column for a visual column in a row whose hints are
   /// injected (first row of a model line only).
+  ///
+  /// Tab expansion still runs on the raw text while injected text shifts the
+  /// rendered offsets, so each model offset's display column is
+  /// `indent + visual column + injected width through it` — the same rule the
+  /// overlay path used, now fed by the model's [InjectedTextProjection].
   int _inlayModelColumnForDisplay({
     required int modelLine,
     required String raw,
@@ -474,17 +540,26 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     required int displayColumn,
   }) {
     for (int column = 1; column <= raw.length + 1; column++) {
+      final int inputOffset = (column - 1).clamp(0, raw.length);
       final int before =
-          indent +
-          visualColumnForRawIndex(
-            raw,
-            (column - 1).clamp(0, raw.length),
-            widget.tabSize,
-          );
+          indent + visualColumnForRawIndex(raw, inputOffset, widget.tabSize);
       final int through = before + _inlayWidthThrough(modelLine, column);
       if (displayColumn <= through) return column;
     }
     return raw.length + 1;
+  }
+
+  /// 1:1: the model's rendered line for [modelLine]
+  /// (`LineInjectedText.applyInjectedText`).
+  ///
+  /// Handed to `EditorViewport` so its rows render the injected hints as real
+  /// text; a same-length answer means the line has no injections.
+  String _injectedDisplayText(int modelLine) {
+    final int line = modelLine.clamp(1, widget.document.getLineCount());
+    return LineInjectedText.applyInjectedText(
+      widget.document.getLineContent(line),
+      _injectedRunsForLine(line),
+    );
   }
 
   /// Exact glyph offset for a column.
@@ -1179,7 +1254,13 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
 
     final ViewLayout layout = _currentLayout();
     final double contentY = localPosition.dy + layout.scrollTop;
-    final ({int? viewLine, ResolvedViewZone? zone, bool inPadding, double top, double height})
+    final ({
+      int? viewLine,
+      ResolvedViewZone? zone,
+      bool inPadding,
+      double top,
+      double height,
+    })
     hit = layout.locateContentY(contentY);
     // CONTENT_EMPTY for padding/zone; no row under the pointer.
     if (hit.zone != null || hit.viewLine == null) return false;
@@ -1220,11 +1301,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
           indent +
           hintWidth +
           (truncation == null
-              ? visualColumnForRawIndex(
-                  rowText,
-                  rowText.length,
-                  widget.tabSize,
-                )
+              ? visualColumnForRawIndex(rowText, rowText.length, widget.tabSize)
               : visualColumnForRawIndex(
                       rowText,
                       truncation.limit,
@@ -2418,7 +2495,12 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         final double height = c.maxHeight.isFinite ? c.maxHeight : 0;
         _lastViewportHeight = height;
         _lastViewportWidth = width;
-        if (widget.inlayHints.isNotEmpty) _needsExactColumns = true;
+        // Model-injected hints widen the row past its column count exactly like
+        // the overlay hints did, so the geometry must come from the shaped row.
+        if (widget.inlayHints.isNotEmpty ||
+            widget.document.getInjectedTextDecorations().isNotEmpty) {
+          _needsExactColumns = true;
+        }
 
         // In view space the row count differs from the model line count (folds remove
         // rows, wrapping adds them), and the scroll extent must follow the rows or the
@@ -2882,6 +2964,8 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                       selections: _selections,
                       transformSpans: widget.transformSpans,
                       inlayHints: widget.inlayHints,
+                      injectedDisplayText: _injectedDisplayText,
+                      injectedTextColors: widget.injectedTextColors,
                       lineHeights: widget.lineHeights,
                       viewZoneController: widget.viewZoneController,
                       stopRenderingLineAfter: _stopRenderingLineAfter,
@@ -3312,12 +3396,7 @@ class _CaretLayer extends EditorLayer {
             paint,
           );
         case EditorCursorStyle.block:
-          final Rect block = Rect.fromLTWH(
-            left,
-            top,
-            g.charWidth,
-            rowHeight,
-          );
+          final Rect block = Rect.fromLTWH(left, top, g.charWidth, rowHeight);
           context.canvas.drawRect(block, paint);
           _paintBlockGlyph(context, caret, block, frame.opacity);
         case EditorCursorStyle.blockOutline:

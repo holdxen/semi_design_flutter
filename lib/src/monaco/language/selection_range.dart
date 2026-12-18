@@ -1,28 +1,50 @@
-// Selection-range (smart select) providers and their feature service.
+// Selection-range providers and the smart-select feature service.
 //
-// Mirrors upstream `provideSelectionRanges` (smartSelect.ts) for the
-// provider-driven part: every matching provider is asked for all positions at
-// once; a provider result is used only when it has one entry per position;
-// ranges that do not contain the position are dropped; all remaining ranges
-// are sorted from innermost to outermost and reduced to a containment chain.
+// 1:1 reference: VS Code `bfbf12b35b9`
+//  * `src/vs/editor/common/languages.ts` — `SelectionRange` (a single `range`)
+//    and `SelectionRangeProvider.provideSelectionRanges(model, positions,
+//    token)`, which returns one range chain per requested position.
+//  * `src/vs/editor/contrib/smartSelect/browser/smartSelect.ts` —
+//    `provideSelectionRanges(registry, model, positions, options, token)`:
+//    every matching language provider is asked for all positions at once; the
+//    built-in word provider is **always** appended and the built-in bracket
+//    provider is prepended **only when no language provider exists**
+//    (`providers.length === 1`). Merged ranges are sorted innermost-first,
+//    reduced to a containment chain, and — with
+//    `selectLeadingAndTrailingWhitespace` — expanded to the line bounds
+//    (without leading/trailing whitespace first, then including it).
+//  * `SelectionRangesOptions` and its two flags come from the
+//    `smartSelect` editor option.
 //
-// Upstream's built-in word and bracket range providers (and the
-// leading/trailing whitespace expansion) are smart-select feature behaviour
-// rather than language-provider behaviour, so they are intentionally left to
-// the UI layer.
+// The built-in providers are ported next to this file, mirroring upstream's
+// file split:
+//  * `word_selection_range.dart` (`wordSelections.ts`);
+//  * `bracket_selection_range.dart` (`bracketSelections.ts`).
+//
+// The smart-select state machine (`SmartSelectController.run`: the
+// `SelectionRanges` expand/shrink stack, multi-cursor, and forgetting the
+// state when the cursor moves) belongs to the controller, because it mutates
+// editor state; see `MonacoEditorController.smartSelect`.
+
 import '../controller/monaco_editor_controller.dart';
 import '../textbuffer/document.dart';
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
+import 'bracket_selection_range.dart';
 import 'language_features.dart';
+import 'word_selection_range.dart';
 
-/// Mirrors upstream `SelectionRange`.
+export 'bracket_selection_range.dart' show BracketSelectionRangeProvider;
+export 'word_selection_range.dart' show WordSelectionRangeProvider;
+
+/// 1:1: `SelectionRange` (`languages.ts`) — one entry of a provider's chain.
 class SelectionRange {
   const SelectionRange({required this.range});
 
-  final Range range;
+  final IRange range;
 }
 
+/// 1:1: `SelectionRangeProvider` (`languages.ts`).
 abstract interface class SelectionRangeProvider {
   /// Returns one list of ranges per position in [positions] (same order and
   /// length), from the innermost range to the outermost.
@@ -33,6 +55,43 @@ abstract interface class SelectionRangeProvider {
   );
 }
 
+/// 1:1: `SelectionRangesOptions` (`smartSelect.ts`) — the `smartSelect`
+/// editor option.
+class SelectionRangesOptions {
+  const SelectionRangesOptions({
+    this.selectLeadingAndTrailingWhitespace = true,
+    this.selectSubwords = true,
+  });
+
+  /// Reads the `smartSelect` option value exposed by
+  /// `MonacoEditorOptions.optionValue('smartSelect')`:
+  /// `{ selectLeadingAndTrailingWhitespace, selectSubwords }`.
+  factory SelectionRangesOptions.fromOptionValue(Object? value) {
+    if (value is Map) {
+      final Object? leading = value['selectLeadingAndTrailingWhitespace'];
+      final Object? subwords = value['selectSubwords'];
+      return SelectionRangesOptions(
+        selectLeadingAndTrailingWhitespace: leading is bool
+            ? leading
+            : const SelectionRangesOptions().selectLeadingAndTrailingWhitespace,
+        selectSubwords: subwords is bool
+            ? subwords
+            : const SelectionRangesOptions().selectSubwords,
+      );
+    }
+    return const SelectionRangesOptions();
+  }
+
+  /// Upstream default `true`: line ranges are offered with and without
+  /// leading/trailing whitespace whenever a range wraps onto a new line.
+  final bool selectLeadingAndTrailingWhitespace;
+
+  /// Upstream default `true`: the word provider also offers camelCase /
+  /// snake_case / kebab-case subwords.
+  final bool selectSubwords;
+}
+
+/// The feature service driving `provideSelectionRanges` (`smartSelect.ts`).
 class SelectionRangeService {
   SelectionRangeService([
     LanguageFeatureRegistry<SelectionRangeProvider>? registry,
@@ -42,57 +101,110 @@ class SelectionRangeService {
 
   /// Returns one chain per entry in [positions], ordered innermost first.
   ///
-  /// The outer list always has the same length as [positions]; a position
-  /// without provider ranges yields an empty chain.
+  /// 1:1: `provideSelectionRanges` (`smartSelect.ts`). The outer list always
+  /// has the same length as [positions]; a position without any range yields
+  /// an empty chain.
+  ///
+  /// [options] carries the `smartSelect` option flags; the language's
+  /// `wordPattern` and `brackets` are taken from the controller's language
+  /// configuration so that the built-in providers delimit words and brackets
+  /// exactly like upstream `model.getWordAtPosition` / `bracketPairs` do.
   Future<List<List<Range>>> provideSelectionRanges({
     required MonacoEditorController controller,
     required List<Position> positions,
+    SelectionRangesOptions options = const SelectionRangesOptions(),
     CancellationToken? token,
   }) async {
-    final CancellationToken effectiveToken =
-        token ?? (CancellationTokenSource()..token).token;
-    final List<List<Range>> raw = <List<Range>>[
+    final List<List<Range>> allRawRanges = <List<Range>>[
       for (final Position _ in positions) <Range>[],
     ];
-    if (positions.isEmpty || effectiveToken.isCancelled) {
-      return raw;
+    if (positions.isEmpty || (token?.isCancelled ?? false)) {
+      return allRawRanges;
     }
-    for (final SelectionRangeProvider provider in registry.providersFor(
-      controller.languageId,
-    )) {
-      if (effectiveToken.isCancelled) break;
-      try {
-        final List<List<SelectionRange>>? providerRanges = await provider
-            .provideSelectionRanges(
-              controller.model,
-              positions,
-              effectiveToken,
-            );
-        if (providerRanges == null || effectiveToken.isCancelled) continue;
-        // Upstream ignores results that are empty or do not match the number
-        // of requested positions.
-        if (providerRanges.isEmpty ||
-            providerRanges.length != positions.length) {
-          continue;
-        }
-        for (int i = 0; i < positions.length; i++) {
-          for (final SelectionRange selectionRange in providerRanges[i]) {
-            // Upstream only keeps ranges that contain the queried position.
-            if (Range.containsPosition(selectionRange.range, positions[i])) {
-              raw[i].add(selectionRange.range);
+
+    final Document model = controller.model;
+    final List<SelectionRangeProvider> providers = <SelectionRangeProvider>[
+      ...registry.providersFor(controller.languageId),
+      WordSelectionRangeProvider(
+        selectSubwords: options.selectSubwords,
+        wordPattern: controller.languageConfiguration?.wordPattern,
+      ),
+    ];
+    if (providers.length == 1) {
+      // ALWAYS have a word based selection range; the bracket range provider
+      // is only added when no language provider exists.
+      providers.insert(
+        0,
+        BracketSelectionRangeProvider(
+          brackets: controller.languageConfiguration?.brackets,
+        ),
+      );
+    }
+
+    // Upstream starts every provider and awaits them together. The port keeps
+    // the repo convention that a cancelled request skips providers that have
+    // not started yet and drops results that arrive after the token fired.
+    final List<Future<void>> work = <Future<void>>[];
+    for (final SelectionRangeProvider provider in providers) {
+      if (token?.isCancelled ?? false) break;
+      work.add(
+        Future<void>.sync(() async {
+          final List<List<SelectionRange>>? providerRanges = await provider
+              .provideSelectionRanges(
+                model,
+                positions,
+                token ?? _neverCancelled,
+              );
+          if (providerRanges == null || (token?.isCancelled ?? false)) {
+            return;
+          }
+          // Upstream ignores results that are empty or do not match the
+          // number of requested positions.
+          if (providerRanges.isEmpty ||
+              providerRanges.length != positions.length) {
+            return;
+          }
+          for (int i = 0; i < positions.length; i++) {
+            for (final SelectionRange selectionRange in providerRanges[i]) {
+              // Upstream only keeps ranges that contain the queried position.
+              if (Range.containsPosition(selectionRange.range, positions[i])) {
+                allRawRanges[i].add(_lift(selectionRange.range));
+              }
             }
           }
-        }
-      } catch (_) {
-        continue;
-      }
+        }).catchError((Object _) {
+          // `onUnexpectedExternalError`: a failing provider contributes nothing.
+        }),
+      );
     }
+    await Future.wait(work);
+    if (token?.isCancelled ?? false) {
+      return <List<Range>>[for (final Position _ in positions) <Range>[]];
+    }
+
     return <List<Range>>[
-      for (int i = 0; i < positions.length; i++) _chainFor(raw[i]),
+      for (int i = 0; i < positions.length; i++)
+        _chainFor(model, allRawRanges[i], options),
     ];
   }
 
-  static List<Range> _chainFor(List<Range> ranges) {
+  static final CancellationToken _neverCancelled =
+      (CancellationTokenSource()..token).token;
+
+  static Range _lift(IRange range) => Range(
+    range.startLineNumber,
+    range.startColumn,
+    range.endLineNumber,
+    range.endColumn,
+  );
+
+  /// Sorts the merged provider ranges innermost-first and reduces them to the
+  /// containment chain, then (optionally) adds the line/block trivia ranges.
+  static List<Range> _chainFor(
+    Document model,
+    List<Range> ranges,
+    SelectionRangesOptions options,
+  ) {
     if (ranges.isEmpty) return <Range>[];
     final List<Range> sorted = List<Range>.of(ranges)
       ..sort(_compareSelectionRanges);
@@ -108,7 +220,56 @@ class SelectionRangeService {
         last = range;
       }
     }
-    return chain;
+    if (!options.selectLeadingAndTrailingWhitespace) {
+      return chain;
+    }
+    return _withLeadingAndTrailingWhitespace(model, chain);
+  }
+
+  /// 1:1: the `selectLeadingAndTrailingWhitespace` block of
+  /// `provideSelectionRanges` — add the range without leading/trailing
+  /// whitespace and then the full line range whenever a chain step wraps onto
+  /// a new line.
+  static List<Range> _withLeadingAndTrailingWhitespace(
+    Document model,
+    List<Range> oneRanges,
+  ) {
+    final List<Range> oneRangesWithTrivia = <Range>[oneRanges[0]];
+    for (int i = 1; i < oneRanges.length; i++) {
+      final Range prev = oneRanges[i - 1];
+      final Range cur = oneRanges[i];
+      if (cur.startLineNumber != prev.startLineNumber ||
+          cur.endLineNumber != prev.endLineNumber) {
+        // add line/block range without leading/failing whitespace
+        final Range rangeNoWhitespace = Range(
+          prev.startLineNumber,
+          model.getLineFirstNonWhitespaceColumn(prev.startLineNumber),
+          prev.endLineNumber,
+          model.getLineLastNonWhitespaceColumn(prev.endLineNumber),
+        );
+        if (Range.containsRange(rangeNoWhitespace, prev) &&
+            !Range.equalsRange(rangeNoWhitespace, prev) &&
+            Range.containsRange(cur, rangeNoWhitespace) &&
+            !Range.equalsRange(cur, rangeNoWhitespace)) {
+          oneRangesWithTrivia.add(rangeNoWhitespace);
+        }
+        // add line/block range
+        final Range rangeFull = Range(
+          prev.startLineNumber,
+          1,
+          prev.endLineNumber,
+          model.getLineMaxColumn(prev.endLineNumber),
+        );
+        if (Range.containsRange(rangeFull, prev) &&
+            !Range.equalsRange(rangeFull, rangeNoWhitespace) &&
+            Range.containsRange(cur, rangeFull) &&
+            !Range.equalsRange(cur, rangeFull)) {
+          oneRangesWithTrivia.add(rangeFull);
+        }
+      }
+      oneRangesWithTrivia.add(cur);
+    }
+    return oneRangesWithTrivia;
   }
 }
 

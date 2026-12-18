@@ -186,6 +186,28 @@ class InlayHintInjectedTextHit {
 String fixInlayHintSpace(String text) =>
     text.replaceAll(RegExp('[ \t]'), '\u00a0');
 
+/// The character cells one injected run occupies on the ported character grid.
+///
+/// Upstream lays fixed-width injected text out by measuring its em width
+/// (`_getLayoutInfo`'s `widthInEm` is consumed by
+/// `LineInjectedText.getFixedWidthInjectedTextRanges` and the line renderer
+/// paints the run in a box of that width). The port's rows lay text out on a
+/// character grid, so a width-only run (the `paddingLeft` / `paddingRight`
+/// whitespace) is materialised as `ceil(widthInEm * fontSize / charWidth)`
+/// space cells. The row renderer and the column mapping must agree on that
+/// number, which is why the rule lives next to the layer that creates the runs.
+int injectedTextCellsForRun(
+  LineInjectedText run, {
+  required double fontSize,
+  required double charWidth,
+}) {
+  final double? widthInEm = run.options.widthInEm;
+  if (widthInEm == null || widthInEm <= 0 || fontSize <= 0 || charWidth <= 0) {
+    return 0;
+  }
+  return (widthInEm * fontSize / charWidth).ceil();
+}
+
 /// 1:1: `_fillInColors` — the theme colour ids per [InlayHintKind].
 String inlayHintForegroundColorId(InlayHintKind kind) => switch (kind) {
       InlayHintKind.parameter => 'editorInlayHintParameterForeground',

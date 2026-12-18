@@ -56,7 +56,7 @@ class _Full implements SemanticTokensProvider, SemanticTokensDeltaProvider {
       released.add(resultId);
 
   @override
-  void Function(void Function() listener)? get onDidChange => null;
+  MonacoDisposable Function(void Function() listener)? get onDidChange => null;
 }
 
 class _Throwing implements SemanticTokensProvider {

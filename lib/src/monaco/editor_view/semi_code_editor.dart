@@ -112,6 +112,7 @@ import 'editor_cursor_style.dart';
 import 'editor_glyph_margin.dart';
 import 'editor_gutter.dart';
 import 'goto_error_widget.dart';
+import 'inlay_hints_layer.dart';
 import 'editor_inlay_hint.dart';
 import 'editor_scrollbar.dart' show EditorRulerMarker;
 import 'editor_line_metrics.dart';
@@ -1022,6 +1023,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   Timer? _inlayTimer;
   List<MonacoInlayHint> _inlayHints = const <MonacoInlayHint>[];
   int _inlayRequest = 0;
+  CancellationTokenSource? _inlayToken;
+  MonacoDisposable? _inlayChangeSubscription;
+  String? _inlayChangeLanguage;
+  InlayHintsFragments? _inlayFragments;
+  InlayHintsInjectionLayer? _inlayLayer;
   Timer? _colorTimer;
   List<MonacoColorInformation> _documentColors =
       const <MonacoColorInformation>[];
@@ -3350,6 +3356,13 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _linkRegistrySubscription?.call();
     _linkRegistrySubscription = null;
     _inlayTimer?.cancel();
+    _inlayToken?.cancel();
+    _inlayToken = null;
+    _inlayChangeSubscription?.call();
+    _inlayChangeSubscription = null;
+    _inlayFragments?.dispose();
+    _inlayFragments = null;
+    _inlayLayer?.removeAllDecorations();
     _colorTimer?.cancel();
     _lensTimer?.cancel();
     _lensToken?.cancel();
@@ -10558,10 +10571,13 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     int modelLine,
     String text,
     List<SyntaxSpan> baseSpans,
-  ) =>
-      _semanticRendering?.mergeIntoLine(modelLine, text, baseSpans) ??
-      baseSpans;
-
+  ) {
+    final List<SyntaxSpan> merged =
+        _semanticRendering?.mergeIntoLine(modelLine, text, baseSpans) ??
+        baseSpans;
+    if (modelLine <= 2) {}
+    return merged;
+  }
 
   void _scheduleCodeLenses() {
     _lensTimer?.cancel();
@@ -11441,9 +11457,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _colorTimer?.cancel();
     _lensTimer?.cancel();
     if (widget.inlayHintService == null || !_options.inlayHints.enabled) {
-      if (_inlayHints.isNotEmpty && mounted) {
-        setState(() => _inlayHints = const <MonacoInlayHint>[]);
-      }
+      _clearInlayHints();
       return;
     }
     _inlayTimer = Timer(const Duration(milliseconds: 150), () {
@@ -11451,28 +11465,152 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     });
   }
 
+  /// 1:1: `_removeAllDecorations` + the fragment disposal of a cancelled pass.
+  ///
+  /// Drops the provider fragments, their injected decorations and the overlay
+  /// fallback list, so a disabled service or `editor.inlayHints.enabled: false`
+  /// leaves the model exactly as it was.
+  void _clearInlayHints() {
+    _inlayToken?.cancel();
+    _inlayToken = null;
+    _inlayFragments?.dispose();
+    _inlayFragments = null;
+    _inlayLayer?.removeAllDecorations();
+    if (_inlayHints.isNotEmpty && mounted) {
+      setState(() => _inlayHints = const <MonacoInlayHint>[]);
+    }
+  }
+
+  /// 1:1: `InlayHintsController._updateHintsDecorators`' entry point.
+  ///
+  /// Hints are asked for as [InlayHintsFragments] (upstream's per-session
+  /// container: anchors, ordering, provider change events) and applied as
+  /// **real injected text** through [InlayHintsInjectionLayer], so the rows,
+  /// the column mapping and the hit test all read the model instead of an
+  /// overlay list. The [EditorInlayHint] overlay stays as the view's
+  /// compatibility path for hosts that do not run a layer.
   Future<void> _refreshInlayHints() async {
     final InlayHintService? service = widget.inlayHintService;
-    if (service == null || !_options.inlayHints.enabled) return;
+    if (service == null || !_options.inlayHints.enabled) {
+      _clearInlayHints();
+      return;
+    }
     final int request = ++_inlayRequest;
     final int version = _controller.model.getVersionId();
     final int lineCount = _controller.model.getLineCount();
-    final List<MonacoInlayHint> hints = await service.provideHints(
-      controller: _controller,
-      range: Range(
-        1,
-        1,
-        lineCount,
-        _controller.model.getLineMaxColumn(lineCount),
-      ),
+    _syncInlayChangeSubscription(service);
+    _inlayToken?.cancel();
+    final CancellationTokenSource tokenSource = _inlayToken =
+        CancellationTokenSource();
+    InlayHintsFragments fragments;
+    try {
+      fragments = await service.provideFragments(
+        controller: _controller,
+        ranges: <Range>[
+          Range(1, 1, lineCount, _controller.model.getLineMaxColumn(lineCount)),
+        ],
+        token: tokenSource.token,
+      );
+    } catch (_) {
+      // A cancelled pass: `CancellationError` upstream, thrown by
+      // `InlayHintsFragments.create` after its awaits.
+      return;
+    }
+    if (!mounted || request != _inlayRequest) {
+      fragments.dispose();
+      return;
+    }
+    if (_controller.model.getVersionId() != version) {
+      fragments.dispose();
+      return;
+    }
+    final InlayHintsFragments? previous = _inlayFragments;
+    _inlayFragments = fragments;
+    previous?.dispose();
+    final InlayHintsInjectionLayer layer = _inlayLayer ??=
+        InlayHintsInjectionLayer(document: _controller.model);
+    layer.update(
+      fragments.items,
+      layout: _inlayLayoutInfo(),
+      maximumLength: _inlayHintMaximumLength,
     );
-    if (!mounted || request != _inlayRequest) return;
-    if (_controller.model.getVersionId() != version) return;
-    if (!mounted) return;
-    setState(() => _inlayHints = hints);
+    setState(() {
+      _inlayHints = <MonacoInlayHint>[
+        for (final InlayHintItem item in fragments.items) item.hint,
+      ];
+    });
+  }
+
+  /// `editor.inlayHints.maximumLength`: upstream's default is 43; the port's
+  /// option subset (`MonacoInlayHintsOptions`) does not expose it yet.
+  static const int _inlayHintMaximumLength = 43;
+
+  /// 1:1: `InlayHintsController._getLayoutInfo()` with the editor's own font.
+  InlayHintLayoutInfo _inlayLayoutInfo() => InlayHintLayoutInfo.resolve(
+    padding: _options.inlayHints.padding,
+    editorFontSize: _options.fontSize.round(),
+    editorFontFamily: _options.fontFamily ?? '',
+  );
+
+  /// 1:1: `InlayHintsController`'s per-session provider change subscription.
+  ///
+  /// Provider `onDidChangeInlayHints` events schedule another pass, so the
+  /// 150ms debounce is no longer the only trigger. It is (re)established by the
+  /// pass that runs it, and binds to the controller's language at that point
+  /// (a language change re-queries the providers on the next pass, upstream's
+  /// `onDidChangeModelLanguage -> _onModelChange`).
+  ///
+  /// The LSP binding's `LspInlayHintProvider` (`lsp_extended_providers.dart`)
+  /// does not implement [InlayHintChangeProvider] yet, so LSP-provided hints
+  /// still refresh through the debounce; that is the recorded gap, not a second
+  /// trigger path.
+  void _syncInlayChangeSubscription(InlayHintService service) {
+    final String languageId = _controller.languageId;
+    if (_inlayChangeSubscription != null &&
+        _inlayChangeLanguage == languageId) {
+      return;
+    }
+    _inlayChangeSubscription?.call();
+    _inlayChangeSubscription = null;
+    _inlayChangeLanguage = languageId;
+    _inlayChangeSubscription = service.listenForChanges(
+      languageId: languageId,
+      listener: _scheduleInlayHints,
+    );
+  }
+
+  /// The `editorInlayHint*` colours of one injected run, resolved on the run's
+  /// attached [RenderedInlayHintLabelPart].
+  ///
+  /// Upstream resolves those through `DynamicCssRules` class names; Dart has no
+  /// CSS, so the theme lookup happens here; the padding whitespace runs carry no
+  /// part and stay unstyled.
+  ({Color? foreground, Color? background}) _injectedTextColors(
+    LineInjectedText run,
+  ) {
+    final Object? attached = run.options.attachedData;
+    if (attached is! RenderedInlayHintLabelPart) {
+      return (foreground: null, background: null);
+    }
+    final InlayHintKind kind = attached.item.hint.kind;
+    return (
+      foreground: _theme.color(switch (kind) {
+        InlayHintKind.type => 'editorInlayHint.typeForeground',
+        InlayHintKind.parameter => 'editorInlayHint.parameterForeground',
+        InlayHintKind.other => 'editorInlayHint.foreground',
+      }, fallback: _theme.colors.foreground.withValues(alpha: 0.65)),
+      background: _theme.color(switch (kind) {
+        InlayHintKind.type => 'editorInlayHint.typeBackground',
+        InlayHintKind.parameter => 'editorInlayHint.parameterBackground',
+        InlayHintKind.other => 'editorInlayHint.background',
+      }, fallback: const Color(0x1AC4C4C4)),
+    );
   }
 
   List<EditorInlayHint> _editorInlayHints() {
+    // Compatibility path only: the view prefers the model's injected runs
+    // whenever the document carries them, and this list stays for hosts that
+    // render `EditorInlayHint` without a layer.
     if (_inlayHints.isEmpty || !_options.inlayHints.enabled) {
       return const <EditorInlayHint>[];
     }
@@ -15675,7 +15813,18 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                                                         null
                                                     ? null
                                                     : _transformSpans,
-                                                inlayHints: _editorInlayHints(),
+                                                // Injected text owns the hints
+                                                // once the layer exists; the
+                                                // overlay list is the view's
+                                                // compatibility path (and is
+                                                // empty before the first pass,
+                                                // when the layer is not yet
+                                                // created).
+                                                inlayHints: _inlayLayer == null
+                                                    ? _editorInlayHints()
+                                                    : const <EditorInlayHint>[],
+                                                injectedTextColors:
+                                                    _injectedTextColors,
                                                 multiCursorModifier:
                                                     options.multiCursorModifier,
                                                 extraKeybindings:

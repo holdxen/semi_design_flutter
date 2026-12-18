@@ -18,6 +18,7 @@ import 'package:flutter/widgets.dart';
 
 import '../controller/editor_options.dart' show MonacoRenderWhitespace;
 import '../textbuffer/document.dart';
+import '../textbuffer/line_injected_text.dart';
 import '../textbuffer/range.dart';
 import 'bracket_pair_colorizer.dart';
 import 'display_text.dart';
@@ -27,6 +28,7 @@ import 'editor_inlay_hint.dart';
 import 'editor_lines_viewport.dart';
 import 'editor_row_source.dart';
 import 'editor_row_window.dart';
+import 'inlay_hints_layer.dart' show injectedTextCellsForRun;
 import 'line_heights.dart';
 import 'long_lines_helper.dart';
 import 'syntax_highlighter.dart';
@@ -56,6 +58,8 @@ class EditorViewport extends StatefulWidget {
     this.tabSize = 4,
     this.selections = const <Range>[],
     this.transformSpans,
+    this.injectedDisplayText,
+    this.injectedTextColors,
     this.inlayHints = const <EditorInlayHint>[],
     this.lineHeights,
     this.viewZoneController,
@@ -141,6 +145,40 @@ class EditorViewport extends StatefulWidget {
   )?
   transformSpans;
 
+  /// Optional read-back of the model's injected text: the rendered line of one
+  /// model line.
+  ///
+  /// Upstream renders inlay hints as decorations whose `before` / `after`
+  /// options inject text into the line
+  /// (`src/vs/editor/contrib/inlayHints/browser/inlayHintsController.ts`
+  /// `_updateHintsDecorators`), and the line renderer asks the model for the
+  /// resulting text (`LineInjectedText.applyInjectedText`). A host that owns
+  /// such a layer
+  /// (`InlayHintsInjectionLayer`, `inlay_hints_layer.dart`) supplies this hook
+  /// to tell the viewport which lines carry injections; supplying it puts the
+  /// row renderer on the injection path and retires the legacy [inlayHints]
+  /// overlay (which stays available for hosts that keep their hints outside
+  /// the model).
+  ///
+  /// The hook is the cheap per-line signal: the string it returns must be the
+  /// model line with injected text applied, so a string whose length equals
+  /// the model line means "nothing injected". The runs themselves are read from
+  /// the model
+  /// (`Document.getInjectedTextInInterval`, the query
+  /// `TextModel.getLineInjectedText` makes) because the splice also needs their
+  /// columns, `attachedData` and `widthInEm`.
+  final String Function(int modelLine)? injectedDisplayText;
+
+  /// Optional colours of one injected run, resolved by the host.
+  ///
+  /// Upstream resolves hint colours through `DynamicCssRules` class names
+  /// (there is no CSS in Dart), so the host maps the run's `attachedData`
+  /// (a `RenderedInlayHintLabelPart`) to `editorInlayHint*Foreground` /
+  /// `editorInlayHint*Background`. Returning null leaves the run in the base
+  /// text style.
+  final ({Color? foreground, Color? background}) Function(LineInjectedText run)?
+  injectedTextColors;
+
   /// Model-positioned inlay hints injected into row text.
   final List<EditorInlayHint> inlayHints;
 
@@ -183,6 +221,14 @@ class EditorViewport extends StatefulWidget {
 class _EditorViewportState extends State<EditorViewport> {
   late EditorRowWindow? _window;
   ViewLayout? _layout;
+
+  /// Whether this build's document carries injected text at all.
+  ///
+  /// One model query per build from `Document.getInjectedTextDecorations()`
+  /// (owner 0 — the owner `TextModel.getLineInjectedText` reads by default), so
+  /// a host with no injections pays nothing per row and a plain
+  /// `EditorViewport` behaves exactly as before.
+  bool _hasInjectedTextThisBuild = false;
 
   /// The row source for the current widget, rebuilt when its inputs change.
   late EditorRowSource _rows;
@@ -347,6 +393,12 @@ class _EditorViewportState extends State<EditorViewport> {
         _layout = layout;
         final EditorRowWindow window = layout.window_;
         _window = window;
+
+        // One model query per build decides whether the per-line hook can
+        // answer "this line is injected" at all.
+        _hasInjectedTextThisBuild =
+            widget.injectedDisplayText != null &&
+            widget.document.getInjectedTextDecorations().isNotEmpty;
 
         // Content width for horizontal scrolling. A monospace row's width is its column
         // count times the character width, so this does not need to shape the text a
@@ -552,23 +604,53 @@ class _EditorViewportState extends State<EditorViewport> {
         color: whitespaceColor,
       );
     }
-    final List<EditorInlayHint> rowHints = _hintsForRow(row);
-    final List<EditorInlayHint> visibleRowHints = truncation == null
-        ? rowHints
-        : rowHints
-              .where((EditorInlayHint hint) => hint.column - 1 <= rawText.length)
-              .toList(growable: false);
-    if (visibleRowHints.isNotEmpty) {
+    // Injected text first: a host that supplies `injectedDisplayText` owns
+    // hints as real model injections, and the legacy [EditorInlayHint] overlay
+    // is then retired (one owner per row, never both).
+    final List<LineInjectedText> injectedRuns = _injectedRunsForRow(
+      row,
+      rawText,
+    );
+    if (injectedRuns.isNotEmpty) {
       final ({String text, List<SyntaxSpan> spans}) injected =
-          _injectInlayHints(
+          _applyInjectedRuns(
             text: text,
             spans: spans,
-            hints: visibleRowHints,
+            runs: _injectedEntriesForRuns(injectedRuns, rawText),
             indent: indent,
             rawText: rawText,
           );
       text = injected.text;
       spans = injected.spans;
+    } else {
+      final List<EditorInlayHint> rowHints = _hintsForRow(row);
+      final List<EditorInlayHint> visibleRowHints = truncation == null
+          ? rowHints
+          : rowHints
+                .where(
+                  (EditorInlayHint hint) => hint.column - 1 <= rawText.length,
+                )
+                .toList(growable: false);
+      if (visibleRowHints.isNotEmpty) {
+        final ({String text, List<SyntaxSpan> spans}) injected =
+            _applyInjectedRuns(
+              text: text,
+              spans: spans,
+              runs: <_InjectedRun>[
+                for (final EditorInlayHint hint in visibleRowHints)
+                  _InjectedRun(
+                    rawIndex: (hint.column - 1).clamp(0, rawText.length),
+                    content: hint.displayText,
+                    foreground: hint.color,
+                    background: hint.background,
+                  ),
+              ],
+              indent: indent,
+              rawText: rawText,
+            );
+        text = injected.text;
+        spans = injected.spans;
+      }
     }
     if (truncation != null) {
       text = '$text${truncation.suffix}';
@@ -674,7 +756,90 @@ class _EditorViewportState extends State<EditorViewport> {
     return result;
   }
 
+  /// The model's injected runs of a row, sorted by column.
+  ///
+  /// Read through `Document.getInjectedTextInInterval` exactly as
+  /// `TextModel.getLineInjectedText(lineNumber, ownerId)` reads, so the runs are
+  /// the ones `LineInjectedText.applyInjectedText` would see. [rawText] is the
+  /// visible prefix (a `stopRenderingLineAfter` truncation clips the runs with
+  /// it, like the overlay path does).
+  List<LineInjectedText> _injectedRunsForRow(int row, String rawText) {
+    final String Function(int modelLine)? displayText =
+        widget.injectedDisplayText;
+    if (displayText == null || !_hasInjectedTextThisBuild) {
+      return const <LineInjectedText>[];
+    }
+    // Injections belong to a model line's first row: a wrapped continuation
+    // starts mid-line, the same rule the overlay path states with
+    // `startColumn == 1`.
+    if (_rows.startColumnOf(row) != 1) return const <LineInjectedText>[];
+    final int modelLine = _rows.modelLineOf(row);
+    // Cheap per-line answer: a same-length rendered line means the model line
+    // came back unchanged, so this row has no injected text.
+    if (displayText(modelLine).length == _rows.textOf(row).length) {
+      return const <LineInjectedText>[];
+    }
+    final int startOffset = widget.document.getOffsetAt(modelLine, 1);
+    return LineInjectedText.fromDecorations(
+          widget.document.getInjectedTextInInterval(
+            startOffset,
+            startOffset + rawText.length,
+          ),
+        )
+        .where(
+          (LineInjectedText text) =>
+              text.lineNumber == modelLine && text.column - 1 <= rawText.length,
+        )
+        .toList(growable: false);
+  }
+
+  /// The renderer's version of [runs]: model position plus the characters and
+  /// colours a row needs.
+  ///
+  /// A width-only run (the `paddingLeft` / `paddingRight` whitespace of upstream
+  /// `_getLayoutInfo`) is materialised on the character grid; a run that carries
+  /// no content and no width contributes nothing and is dropped.
+  List<_InjectedRun> _injectedEntriesForRuns(
+    List<LineInjectedText> runs,
+    String rawText,
+  ) {
+    final List<_InjectedRun> entries = <_InjectedRun>[];
+    for (final LineInjectedText run in runs) {
+      String content = run.options.content;
+      if (content.isEmpty) {
+        final int cells = _injectedCellsForRun(run);
+        if (cells <= 0) continue;
+        content = ' ' * cells;
+      }
+      final ({Color? foreground, Color? background})? colors = widget
+          .injectedTextColors
+          ?.call(run);
+      entries.add(
+        _InjectedRun(
+          rawIndex: (run.column - 1).clamp(0, rawText.length),
+          content: content,
+          foreground: colors?.foreground,
+          background: colors?.background,
+        ),
+      );
+    }
+    return entries;
+  }
+
+  /// The character-grid width of one injected run (`injectedTextCellsForRun`),
+  /// with this viewport's font metrics.
+  int _injectedCellsForRun(LineInjectedText run) => injectedTextCellsForRun(
+    run,
+    fontSize: widget.textStyle.fontSize ?? 0,
+    charWidth: widget.metrics.charWidth,
+  );
+
   List<EditorInlayHint> _hintsForRow(int row) {
+    // One owner per row: a host that supplies the injection hook never reaches
+    // the legacy overlay.
+    if (widget.injectedDisplayText != null && _hasInjectedTextThisBuild) {
+      return const <EditorInlayHint>[];
+    }
     if (widget.inlayHints.isEmpty) return const <EditorInlayHint>[];
     if (_rows.startColumnOf(row) != 1) return const <EditorInlayHint>[];
     final int modelLine = _rows.modelLineOf(row);
@@ -692,8 +857,24 @@ class _EditorViewportState extends State<EditorViewport> {
       _rows.textOf(row),
       widget.stopRenderingLineAfter,
     );
-    final int maxRawIndex =
-        truncation?.limit ?? _rows.textOf(row).length;
+    final int maxRawIndex = truncation?.limit ?? _rows.textOf(row).length;
+    final String rawText = truncation == null
+        ? _rows.textOf(row)
+        : _rows.textOf(row).substring(0, truncation.limit);
+    final List<LineInjectedText> injectedRuns = _injectedRunsForRow(
+      row,
+      rawText,
+    );
+    if (injectedRuns.isNotEmpty) {
+      int columns = 0;
+      for (final LineInjectedText run in injectedRuns) {
+        columns += run.options.content.length;
+        if (run.options.content.isEmpty) {
+          columns += _injectedCellsForRun(run);
+        }
+      }
+      return columns;
+    }
     int columns = 0;
     for (final EditorInlayHint hint in _hintsForRow(row)) {
       if (hint.column - 1 <= maxRawIndex) columns += hint.displayText.length;
@@ -701,33 +882,36 @@ class _EditorViewportState extends State<EditorViewport> {
     return columns;
   }
 
-  ({String text, List<SyntaxSpan> spans}) _injectInlayHints({
+  /// Splices injected text into a row's display text and migrates its spans.
+  ///
+  /// [runs] are in model coordinates (`rawIndex` into [rawText]); their display
+  /// position is `indent + visual column`, so tab expansion, wrapping
+  /// indentation and `stopRenderingLineAfter` clipping are handled in one place
+  /// for both the model's injected runs and the legacy [EditorInlayHint]
+  /// overlay.
+  ({String text, List<SyntaxSpan> spans}) _applyInjectedRuns({
     required String text,
     required List<SyntaxSpan> spans,
-    required List<EditorInlayHint> hints,
+    required List<_InjectedRun> runs,
     required int indent,
     required String rawText,
   }) {
     final int baseColor = (widget.textStyle.color ?? const Color(0xFF000000))
         .toARGB32();
-    final List<({int pos, EditorInlayHint hint, String display})> entries =
-        <({int pos, EditorInlayHint hint, String display})>[];
-    for (final EditorInlayHint hint in hints) {
-      final int rawIndex = (hint.column - 1).clamp(0, rawText.length);
+    final List<({int pos, _InjectedRun run})> entries =
+        <({int pos, _InjectedRun run})>[];
+    for (final _InjectedRun run in runs) {
+      final int rawIndex = run.rawIndex.clamp(0, rawText.length);
       final int visual =
           indent + visualColumnForRawIndex(rawText, rawIndex, widget.tabSize);
-      entries.add((
-        pos: visual.clamp(0, text.length),
-        hint: hint,
-        display: hint.displayText,
-      ));
+      entries.add((pos: visual.clamp(0, text.length), run: run));
     }
     entries.sort((a, b) => a.pos.compareTo(b.pos));
 
     int insertedAtOrBefore(int position) {
       int sum = 0;
       for (final entry in entries) {
-        if (entry.pos <= position) sum += entry.display.length;
+        if (entry.pos <= position) sum += entry.run.content.length;
       }
       return sum;
     }
@@ -735,7 +919,7 @@ class _EditorViewportState extends State<EditorViewport> {
     int insertedBefore(int position) {
       int sum = 0;
       for (final entry in entries) {
-        if (entry.pos < position) sum += entry.display.length;
+        if (entry.pos < position) sum += entry.run.content.length;
       }
       return sum;
     }
@@ -786,16 +970,16 @@ class _EditorViewportState extends State<EditorViewport> {
       }
       baseCursor = copyEnd;
       while (entryIndex < entries.length && entries[entryIndex].pos == pos) {
-        final entry = entries[entryIndex];
+        final ({int pos, _InjectedRun run}) entry = entries[entryIndex];
         final int start = outLength;
-        buffer.write(entry.display);
-        outLength += entry.display.length;
+        buffer.write(entry.run.content);
+        outLength += entry.run.content.length;
         outSpans.add(
           SyntaxSpan(
             start: start,
             end: outLength,
-            foreground: entry.hint.color?.toARGB32() ?? baseColor,
-            background: entry.hint.background?.toARGB32(),
+            foreground: entry.run.foreground?.toARGB32() ?? baseColor,
+            background: entry.run.background?.toARGB32(),
           ),
         );
         entryIndex++;
@@ -867,6 +1051,26 @@ class _EditorViewportState extends State<EditorViewport> {
 
   /// Whether the last build's window differs from the one before it.
   bool get debugWindowChanged => _window != null;
+}
+
+/// One text run a row injects: its model position, the characters it contributes
+/// and the colours the host attached to it.
+///
+/// [rawIndex] is a 0-based offset into the row's raw model text; the display
+/// position is derived from it (`indent + visual column`), which is what keeps
+/// the splice the same for tabs and wrapped indentation.
+class _InjectedRun {
+  const _InjectedRun({
+    required this.rawIndex,
+    required this.content,
+    this.foreground,
+    this.background,
+  });
+
+  final int rawIndex;
+  final String content;
+  final Color? foreground;
+  final Color? background;
 }
 
 /// Reports its child's `RenderEditorLine` to a callback as it mounts and unmounts.

@@ -27,6 +27,7 @@ import '../language/language_configuration.dart';
 import '../language/linked_editing.dart';
 import '../language/marker_service.dart';
 import '../language/rename.dart';
+import '../language/selection_range.dart';
 import '../language/snippet_session.dart';
 import '../language/tokenization/tokenization_registry.dart';
 import '../language/tokenization/tokenization_types.dart';
@@ -150,6 +151,7 @@ abstract interface class MonacoEditorController {
     DocumentHighlightService? documentHighlightService,
     LinkedEditingRangeService? linkedEditingRangeService,
     RenameService? renameService,
+    SelectionRangeService? selectionRangeService,
     String? documentName,
     MarkerService? markerService,
     MarkerSortOrder markerNavigationOrder = MarkerSortOrder.severity,
@@ -172,6 +174,7 @@ abstract interface class MonacoEditorController {
       documentHighlightService: documentHighlightService,
       linkedEditingRangeService: linkedEditingRangeService,
       renameService: renameService,
+      selectionRangeService: selectionRangeService,
       documentName: documentName,
       markerService: markerService,
       markerNavigationOrder: markerNavigationOrder,
@@ -409,6 +412,26 @@ abstract interface class MonacoEditorController {
 
   /// `cancelLinkedEditingInput` / Escape: ends the active session.
   void stopLinkedEditing();
+
+  // --- Smart select (`contrib/smartSelect`) --------------------------------
+
+  /// Selection-range providers smart select expands through.
+  SelectionRangeService get selectionRangeService;
+
+  /// Replaces the selection-range service; null restores the built-in default.
+  ///
+  /// The language runtime owns one [SelectionRangeService] shared with its
+  /// LSP and built-in providers, so a host attaches the same instance here.
+  void attachSelectionRangeService(SelectionRangeService? service);
+
+  /// Upstream `SmartSelectController.run(forward)`: expands (forward) or
+  /// shrinks every cursor through the range stack built by the first call.
+  ///
+  /// The first call asks the selection-range providers for one chain per
+  /// cursor; the stack is forgotten as soon as a cursor moves (upstream
+  /// `onDidChangeCursorPosition`), so the next call rebuilds it. Completion
+  /// covers the provider query and the selection update.
+  Future<void> smartSelect({required bool expand});
 
   // --- Marker navigation (`contrib/gotoError`) -----------------------------
 
@@ -768,6 +791,7 @@ class _MonacoEditorController implements MonacoEditorController {
     DocumentHighlightService? documentHighlightService,
     LinkedEditingRangeService? linkedEditingRangeService,
     RenameService? renameService,
+    SelectionRangeService? selectionRangeService,
     String? documentName,
     MarkerService? markerService,
     MarkerSortOrder markerNavigationOrder = MarkerSortOrder.severity,
@@ -791,6 +815,7 @@ class _MonacoEditorController implements MonacoEditorController {
        _formattingService = formattingService,
        _rangeFormattingService = rangeFormattingService,
        _renameService = renameService,
+       _defaultSelectionRangeService = SelectionRangeService(),
        _documentName = documentName,
        _markerService = markerService,
        _markerNavigationOrder = markerNavigationOrder,
@@ -810,6 +835,8 @@ class _MonacoEditorController implements MonacoEditorController {
     _documentListener = _handleDocumentChanged;
     _document.addContentListener(_documentListener);
     _document.addDecorationListener(_handleModelDecorationsChanged);
+    _selectionRangeService =
+        selectionRangeService ?? _defaultSelectionRangeService;
     _defaultDocumentHighlightService = DocumentHighlightService();
     _documentHighlightService =
         documentHighlightService ?? _defaultDocumentHighlightService;
@@ -865,6 +892,8 @@ class _MonacoEditorController implements MonacoEditorController {
   final DocumentFormattingService? _formattingService;
   final DocumentRangeFormattingService? _rangeFormattingService;
   RenameService? _renameService;
+  late final SelectionRangeService _defaultSelectionRangeService;
+  late SelectionRangeService _selectionRangeService;
   late void Function(DocumentContentChangedEvent) _documentListener;
   late DocumentHighlightService _defaultDocumentHighlightService;
   late DocumentHighlightService _documentHighlightService;
@@ -964,8 +993,19 @@ class _MonacoEditorController implements MonacoEditorController {
 
   /// Theme/font/colour context for copy-with-syntax-highlighting.
   MonacoRichTextCopyStyle? _richTextCopyStyle;
-  final List<List<Selection>> _smartSelectStack = <List<Selection>>[];
-  List<Selection>? _smartSelectCurrent;
+
+  /// Smart select (`SmartSelectController._state`): one `SelectionRanges`
+  /// stack per cursor, built once by the first expand/shrink and dropped when
+  /// a cursor moves.
+  List<_SmartSelectRanges>? _smartSelectState;
+
+  /// The cursor positions that produced [_smartSelectState] (upstream
+  /// `onDidChangeCursorPosition` compares the position the listener saw).
+  List<Position>? _smartSelectPositions;
+
+  /// Set while smart select applies its own selection, so the update does not
+  /// forget the state it just moved through.
+  bool _smartSelectIgnoreSelection = false;
   bool _disposed = false;
   int? _detectedTabSize;
   bool? _detectedInsertSpaces;
@@ -2561,8 +2601,6 @@ class _MonacoEditorController implements MonacoEditorController {
       _transformAutoClosedPairs(event.changes);
     }
     if (_suspendModelSync) return;
-    _smartSelectStack.clear();
-    _smartSelectCurrent = null;
     final List<Selection> before = _cursors.selections;
     if (event.resultingSelection != null) {
       _cursors.restoreSelections(event.resultingSelection);
@@ -3468,12 +3506,12 @@ class _MonacoEditorController implements MonacoEditorController {
     }, allowReadOnly: true);
     _register(
       'editor.action.smartSelect.expand',
-      (Object? _) => _smartSelect(expand: true),
+      (Object? _) => unawaited(smartSelect(expand: true)),
       allowReadOnly: true,
     );
     _register(
       'editor.action.smartSelect.shrink',
-      (Object? _) => _smartSelect(expand: false),
+      (Object? _) => unawaited(smartSelect(expand: false)),
       allowReadOnly: true,
     );
     // `standalone/browser/toggleHighContrast/toggleHighContrast.ts`: a
@@ -5558,83 +5596,137 @@ class _MonacoEditorController implements MonacoEditorController {
     if (plans.isNotEmpty) _applyUserEditPlans(plans);
   }
 
-  Selection _selectionFromOffsetsForward(int start, int end) {
-    final Position a = _document.getPositionAt(start);
-    final Position b = _document.getPositionAt(end);
-    return Selection(a.lineNumber, a.column, b.lineNumber, b.column);
+  @override
+  SelectionRangeService get selectionRangeService => _selectionRangeService;
+
+  @override
+  void attachSelectionRangeService(SelectionRangeService? service) {
+    _selectionRangeService = service ?? _defaultSelectionRangeService;
   }
 
-  void _smartSelect({required bool expand}) {
-    final List<Selection> current = _cursors.selections;
-    if (_smartSelectCurrent == null ||
-        !Selection.selectionsArrEqual(current, _smartSelectCurrent)) {
-      _smartSelectStack.clear();
+  @override
+  Future<void> smartSelect({required bool expand}) async {
+    final List<Selection> selections = List<Selection>.of(_cursors.selections);
+    if (_smartSelectState == null) {
+      // Upstream `SmartSelectController.run`: the providers are only asked
+      // while there is no state. The query is async, so both the result and
+      // the editor state that produced it are validated afterwards.
+      final List<List<Range>> ranges = await _selectionRangeService
+          .provideSelectionRanges(
+            controller: this,
+            positions: <Position>[
+              for (final Selection selection in selections)
+                selection.getPosition(),
+            ],
+            options: _smartSelectOptions,
+          );
+      if (_disposed) return;
+      if (ranges.isEmpty || ranges.length != selections.length) {
+        // invalid result
+        return;
+      }
+      if (!Selection.selectionsArrEqual(_cursors.selections, selections)) {
+        // invalid editor state
+        return;
+      }
+      final List<_SmartSelectRanges> chains = <_SmartSelectRanges>[];
+      for (int i = 0; i < ranges.length; i++) {
+        final Selection selection = selections[i];
+        chains.add(
+          _SmartSelectRanges(0, <IRange>[
+            // prepend current selection
+            selection,
+            // filter ranges inside the selection
+            for (final Range range in ranges[i])
+              if (Range.containsPosition(range, selection.getStartPosition()) &&
+                  Range.containsPosition(range, selection.getEndPosition()))
+                range,
+          ]),
+        );
+      }
+      _smartSelectState = chains;
     }
-
-    if (!expand) {
-      if (_smartSelectStack.isEmpty) return;
-      final List<Selection> previous = _smartSelectStack.removeLast();
-      _smartSelectCurrent = previous;
-      _cursors.setSelections(previous);
-      _emit(selection: true, userInitiated: true);
+    final List<_SmartSelectRanges>? state = _smartSelectState;
+    if (state == null) {
+      // no state
       return;
     }
+    final List<_SmartSelectRanges> moved = <_SmartSelectRanges>[
+      for (final _SmartSelectRanges selectionRanges in state)
+        selectionRanges.mov(expand),
+    ];
+    _smartSelectState = moved;
+    final List<Selection> newSelections = <Selection>[
+      for (final _SmartSelectRanges selectionRanges in moved)
+        _selectionFromRange(selectionRanges.ranges[selectionRanges.index]),
+    ];
+    if (Selection.selectionsArrEqual(newSelections, _cursors.selections)) {
+      // Either end of the chain or a duplicated range; nothing to do.
+      return;
+    }
+    _smartSelectIgnoreSelection = true;
+    try {
+      _cursors.setSelections(newSelections);
+    } finally {
+      _smartSelectIgnoreSelection = false;
+    }
+    _rememberSmartSelectPositions();
+    _emit(selection: true, userInitiated: true);
+  }
 
-    final int lineCount = _document.getLineCount();
-    final int documentLength = _document.getValue().length;
-    final List<Selection> expanded = <Selection>[];
-    bool changed = false;
-    for (final Selection selection in current) {
-      final ({int start, int end}) offsets = _selectionOffsets(selection);
-      Selection next = selection;
-      if (offsets.start == offsets.end) {
-        final PositionRange? word = wordRangeAt(
-          _document,
-          selection.getPosition(),
-          wordSeparators: _options.wordSeparators,
-        );
-        if (word != null) {
-          next = Selection(
-            word.start.lineNumber,
-            word.start.column,
-            word.end.lineNumber,
-            word.end.column,
-          );
-        } else {
-          final int line = selection.getPosition().lineNumber;
-          final int lineStart = _document.getOffsetAt(line, 1);
-          final int lineEnd = line < lineCount
-              ? _document.getOffsetAt(line + 1, 1)
-              : documentLength;
-          next = _selectionFromOffsetsForward(lineStart, lineEnd);
-        }
-      } else {
-        final int startLine = selection.startLineNumber;
-        final int endLine = selection.endLineNumber;
-        final int lineStart = _document.getOffsetAt(startLine, 1);
-        final int lineContentEnd = _document.getOffsetAt(
-          endLine,
-          _document.getLineMaxColumn(endLine),
-        );
-        final int lineWithEolEnd = endLine < lineCount
-            ? _document.getOffsetAt(endLine + 1, 1)
-            : lineContentEnd;
-        if (offsets.start != lineStart || offsets.end != lineContentEnd) {
-          next = _selectionFromOffsetsForward(lineStart, lineContentEnd);
-        } else if (lineWithEolEnd != lineContentEnd) {
-          next = _selectionFromOffsetsForward(lineStart, lineWithEolEnd);
-        } else if (offsets.start != 0 || offsets.end != documentLength) {
-          next = _selectionFromOffsetsForward(0, documentLength);
+  /// The `smartSelect` editor option, read through
+  /// `MonacoEditorOptions.optionValue('smartSelect')`.
+  SelectionRangesOptions get _smartSelectOptions =>
+      SelectionRangesOptions.fromOptionValue(
+        _options.optionValue('smartSelect'),
+      );
+
+  /// Upstream `Selection.fromPositions(range.getStartPosition(),
+  /// range.getEndPosition())`.
+  ///
+  /// The chain's index 0 is the selection the stack was built from, so
+  /// shrinking all the way back restores its direction; later entries are
+  /// provider ranges and have no direction.
+  Selection _selectionFromRange(IRange range) {
+    if (range is Selection) {
+      return Selection.fromPositions(
+        range.getStartPosition(),
+        range.getEndPosition(),
+      );
+    }
+    return Selection.fromPositions(
+      Position(range.startLineNumber, range.startColumn),
+      Position(range.endLineNumber, range.endColumn),
+    );
+  }
+
+  void _rememberSmartSelectPositions() {
+    _smartSelectPositions = <Position>[
+      for (final Selection selection in _cursors.selections)
+        selection.getPosition(),
+    ];
+  }
+
+  /// Upstream `onDidChangeCursorPosition`: a cursor move forgets the stack.
+  ///
+  /// Selection mutations always go through [_emit], so the check lives here
+  /// instead of on a listener.
+  void _forgetSmartSelectStateIfCursorMoved() {
+    if (_smartSelectIgnoreSelection || _smartSelectState == null) return;
+    final List<Position>? previous = _smartSelectPositions;
+    final List<Selection> current = _cursors.selections;
+    bool moved = previous == null || previous.length != current.length;
+    if (!moved) {
+      for (int i = 0; i < current.length; i++) {
+        if (!previous[i].equalsPosition(current[i].getPosition())) {
+          moved = true;
+          break;
         }
       }
-      if (next != selection) changed = true;
-      expanded.add(next);
     }
-    if (!changed) return;
-    _smartSelectStack.add(current);
-    _smartSelectCurrent = expanded;
-    _cursors.setSelections(expanded);
-    _emit(selection: true, userInitiated: true);
+    if (!moved) return;
+    _smartSelectState = null;
+    _smartSelectPositions = null;
   }
 
   void _insertCursorAtLineEnds() {
@@ -10177,6 +10269,9 @@ class _MonacoEditorController implements MonacoEditorController {
       }
       _lastCursorSelection = current;
     }
+    // Smart select forgets its range stack when a cursor moves
+    // (`SmartSelectController._selectionListener`).
+    if (content || selection) _forgetSmartSelectStateIfCursorMoved();
     // `contrib/gotoError`: the cursor listener resets the marker index once
     // the cursor leaves the selected marker, so the next navigation re-anchors
     // at the new cursor position. Runs before listeners are notified.
@@ -10235,6 +10330,8 @@ class _MonacoEditorController implements MonacoEditorController {
     }
     _snippetSession?.dispose();
     _snippetSession = null;
+    _smartSelectState = null;
+    _smartSelectPositions = null;
     _disposed = true;
     _listeners.clear();
     _commands.clear();
@@ -10419,4 +10516,30 @@ class _LineCommentLineData {
   bool ignore = false;
   int commentStrOffset = 0;
   int commentStrLength;
+}
+
+/// Upstream `SelectionRanges` (`smartSelect.ts`): one cursor's position inside
+/// its range chain, with `mov` stepping to the next/previous distinct range.
+class _SmartSelectRanges {
+  _SmartSelectRanges(this.index, this.ranges);
+
+  /// Index into [ranges]; 0 is the selection the chain was built from.
+  final int index;
+
+  /// Innermost first: the selection, then every provider range that contains
+  /// it, each one nested inside the next.
+  final List<IRange> ranges;
+
+  _SmartSelectRanges mov(bool forward) {
+    final int index = this.index + (forward ? 1 : -1);
+    if (index < 0 || index >= ranges.length) {
+      return this;
+    }
+    final _SmartSelectRanges res = _SmartSelectRanges(index, ranges);
+    if (Range.equalsRange(res.ranges[index], ranges[this.index])) {
+      // next range equals this range, retry with next-next
+      return res.mov(forward);
+    }
+    return res;
+  }
 }

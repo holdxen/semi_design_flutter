@@ -66,17 +66,20 @@ abstract final class SemanticTokenMetadata {
   /// 1:1: `BACKGROUND_OFFSET`.
   static const int backgroundOffset = 24;
 
-  /// 1:1: `ITALIC_MASK`.
-  static const int italicMask = 0x08 << fontStyleOffset;
+  /// 1:1: `FONT_STYLE_MASK` (`0b0000_0000_0000_0000_0111_1000_0000_0000`).
+  static const int fontStyleMask = 0x00007800;
+
+  /// 1:1: `ITALIC_MASK` (`0b0000_0000_0000_0000_0000_1000_0000_0000`).
+  static const int italicMask = FontStyle.italic << fontStyleOffset;
 
   /// 1:1: `BOLD_MASK`.
-  static const int boldMask = 0x10 << fontStyleOffset;
+  static const int boldMask = FontStyle.bold << fontStyleOffset;
 
   /// 1:1: `UNDERLINE_MASK`.
-  static const int underlineMask = 0x20 << fontStyleOffset;
+  static const int underlineMask = FontStyle.underline << fontStyleOffset;
 
   /// 1:1: `STRIKETHROUGH_MASK`.
-  static const int strikethroughMask = 0x40 << fontStyleOffset;
+  static const int strikethroughMask = FontStyle.strikethrough << fontStyleOffset;
 
   /// 1:1: `FOREGROUND_MASK` (9 bits).
   static const int foregroundMask = 0x1FF << foregroundOffset;

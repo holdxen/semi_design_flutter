@@ -59,7 +59,11 @@ abstract interface class SemanticTokensDeltaProvider {
 
   /// Upstream `onDidChange`: fires when the provider's tokens changed and the
   /// model must re-request them.
-  void Function(void Function() listener)? get onDidChange;
+  ///
+  /// Upstream's `Event<void>` is `(listener) => IDisposable`; the port's
+  /// listener-plus-disposable shape is [MonacoDisposable]. Null means the
+  /// provider has no such event.
+  MonacoDisposable Function(void Function() listener)? get onDidChange;
 }
 
 /// 1:1: `getDocumentSemanticTokens` (`getSemanticTokens.ts:49`).

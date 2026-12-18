@@ -442,4 +442,87 @@ void main() {
       expect(lines[1].spans.single.endCharacter, 7);
     });
   });
+
+  // Upstream: `MetadataConsts` in `encodedTokenAttributes.ts` — the four
+  // `FontStyle` masks sit inside `FONT_STYLE_MASK` at `FONT_STYLE_OFFSET`
+  // (bits 11-14), and `TokenMetadata.getFontStyle` shifts them back to the
+  // `FontStyle` 1/2/4/8 values.
+  group('font-style bit masks (encodedTokenAttributes.ts MetadataConsts)', () {
+    test('the four masks sit at FONT_STYLE_OFFSET and compose FONT_STYLE_MASK', () {
+      // Upstream literals: ITALIC_MASK 0b...1000_0000_0000 (0x800),
+      // BOLD_MASK 0x1000, UNDERLINE_MASK 0x2000, STRIKETHROUGH_MASK 0x4000,
+      // FONT_STYLE_MASK 0b0111_1000_0000_0000 (0x7800).
+      expect(SemanticTokenMetadata.italicMask, 0x800);
+      expect(SemanticTokenMetadata.boldMask, 0x1000);
+      expect(SemanticTokenMetadata.underlineMask, 0x2000);
+      expect(SemanticTokenMetadata.strikethroughMask, 0x4000);
+      expect(SemanticTokenMetadata.fontStyleMask, 0x7800);
+      expect(
+        SemanticTokenMetadata.italicMask |
+            SemanticTokenMetadata.boldMask |
+            SemanticTokenMetadata.underlineMask |
+            SemanticTokenMetadata.strikethroughMask,
+        SemanticTokenMetadata.fontStyleMask,
+      );
+    });
+
+    test('encode puts each FontStyle bit under its mask', () {
+      final int italic = SemanticTokenMetadata.encode(
+        const SemanticTokenStyle(italic: true),
+      );
+      expect(
+        italic & SemanticTokenMetadata.italicMask,
+        SemanticTokenMetadata.italicMask,
+      );
+      expect(italic & SemanticTokenMetadata.boldMask, 0);
+      expect(italic & SemanticTokenMetadata.useItalic, isNot(0));
+      // `TokenMetadata.getFontStyle` would return FontStyle.italic.
+      expect(
+        (italic & SemanticTokenMetadata.fontStyleMask) >>
+            SemanticTokenMetadata.fontStyleOffset,
+        1,
+      );
+
+      final int bold = SemanticTokenMetadata.encode(
+        const SemanticTokenStyle(bold: true),
+      );
+      expect(
+        bold & SemanticTokenMetadata.boldMask,
+        SemanticTokenMetadata.boldMask,
+      );
+      expect(
+        (bold & SemanticTokenMetadata.fontStyleMask) >>
+            SemanticTokenMetadata.fontStyleOffset,
+        2,
+      );
+
+      final int underlineAndStrikethrough = SemanticTokenMetadata.encode(
+        const SemanticTokenStyle(underline: true, strikethrough: true),
+      );
+      expect(
+        underlineAndStrikethrough & SemanticTokenMetadata.underlineMask,
+        SemanticTokenMetadata.underlineMask,
+      );
+      expect(
+        underlineAndStrikethrough & SemanticTokenMetadata.strikethroughMask,
+        SemanticTokenMetadata.strikethroughMask,
+      );
+      expect(
+        (underlineAndStrikethrough & SemanticTokenMetadata.fontStyleMask) >>
+            SemanticTokenMetadata.fontStyleOffset,
+        4 | 8,
+      );
+    });
+
+    test('an explicit false sets the use bit but leaves the mask clear', () {
+      final int metadata = SemanticTokenMetadata.encode(
+        const SemanticTokenStyle(italic: false),
+      );
+      expect(metadata & SemanticTokenMetadata.italicMask, 0);
+      expect(
+        metadata & SemanticTokenMetadata.useItalic,
+        SemanticTokenMetadata.useItalic,
+      );
+    });
+  });
 }
