@@ -33,7 +33,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
 import 'package:semi_design_flutter/src/monaco/diff/editor/diff_editor_pane.dart';
-import 'package:semi_design_flutter/src/monaco/diff/editor/diff_editor_view_zones.dart';
 
 /// `line-delete` rows: `one` and `two` are deleted, `X` is inserted, so the
 /// zone renders original lines 2..3 (`a\none\ntwo\nz` vs `a\nX\nz`).
@@ -171,6 +170,7 @@ void main() {
   });
 
   group('copySelection.ts (inline deleted-code zone)', () {
+
     testWidgets('a plain click does not copy and leaves the lightbulb path', (
       WidgetTester tester,
     ) async {
@@ -278,7 +278,6 @@ void main() {
         expect(copied, hasLength(1));
         expect(copied.single, startsWith('on'));
       },
-      skip: true, // see _reachesZoneContent in the file header.
     );
 
     testWidgets(
@@ -339,7 +338,6 @@ void main() {
           startsWith('on'),
         );
       },
-      skip: true, // see _reachesZoneContent in the file header.
     );
 
     testWidgets(
@@ -385,7 +383,6 @@ void main() {
         await tester.pump();
         expect(copied, hasLength(1));
       },
-      skip: true, // see _reachesZoneContent in the file header.
     );
   });
 

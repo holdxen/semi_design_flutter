@@ -678,9 +678,31 @@ class _EditorViewportState extends State<EditorViewport> {
           ),
           style: widget.textStyle,
           metrics: widget.metrics,
+          isViewZoneBackdrop: _isBackdropRowOfViewZone(row, layout),
         ),
       ),
     );
+  }
+
+  /// Whether [row]'s band lies inside a visible view zone.
+  ///
+  /// Zones and rows share `EditorLinesViewport`, and a zone can be materialised
+  /// ahead of the rows it covers while the window still contains a row laid out
+  /// at the same content-space offset (the zone is pushed when its `top` is
+  /// below the row's, but a layout that grows a zone after the row window was
+  /// computed leaves both in the tree). Upstream the zone node paints over
+  /// `linesContent` and is the only hit target in its band, so such a row is a
+  /// backdrop: it paints (under the zone) and declines the pointer.
+  bool _isBackdropRowOfViewZone(int row, ViewLayout layout) {
+    final List<ResolvedViewZone> zones = layout.zonesInViewport;
+    if (zones.isEmpty) return false;
+    final double top = layout.lineTop(row);
+    final double bottom = top + layout.lineHeightFor(row);
+    for (final ResolvedViewZone zone in zones) {
+      if (!zone.isVisible || zone.height <= 0) continue;
+      if (zone.top < bottom && zone.top + zone.height > top) return true;
+    }
+    return false;
   }
 
   /// Clips syntax spans to the rendered prefix when `stopRenderingLineAfter`

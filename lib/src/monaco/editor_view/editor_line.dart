@@ -84,6 +84,7 @@ class EditorLineWidget extends LeafRenderObjectWidget {
     required this.style,
     required this.lineHeight,
     this.textAlign = TextAlign.left,
+    this.isViewZoneBackdrop = false,
   });
 
   /// Builds a row whose height comes from resolved font metrics.
@@ -96,12 +97,14 @@ class EditorLineWidget extends LeafRenderObjectWidget {
     required TextStyle style,
     required EditorLineMetrics metrics,
     TextAlign textAlign = TextAlign.left,
+    bool isViewZoneBackdrop = false,
   }) : this(
           key: key,
           line: line,
           style: style,
           lineHeight: metrics.lineHeight,
           textAlign: textAlign,
+          isViewZoneBackdrop: isViewZoneBackdrop,
         );
 
   final EditorLine line;
@@ -112,12 +115,24 @@ class EditorLineWidget extends LeafRenderObjectWidget {
 
   final TextAlign textAlign;
 
+  /// Whether this row is painted *inside* a view zone's band.
+  ///
+  /// Upstream a view zone is a DOM node in the content-widget layer, above
+  /// `linesContent`; a zone whose spec says `suppressMouseDown: false` still
+  /// fills that band visually, so nothing of the row underneath is visible and
+  /// the editor's mousedown only ever targets the zone. Rows and zones share one
+  /// container here, so a row laid out inside a zone band has to paint its text
+  /// but leave the pointer to the zone content: see
+  /// [RenderEditorLine.isViewZoneBackdrop].
+  final bool isViewZoneBackdrop;
+
   @override
   RenderEditorLine createRenderObject(BuildContext context) => RenderEditorLine(
     line: line,
     style: style,
     lineHeight: lineHeight,
     textAlign: textAlign,
+    isViewZoneBackdrop: isViewZoneBackdrop,
     textDirection: Directionality.maybeOf(context) ?? TextDirection.ltr,
   );
 
@@ -128,6 +143,7 @@ class EditorLineWidget extends LeafRenderObjectWidget {
       ..style = style
       ..lineHeight = lineHeight
       ..textAlign = textAlign
+      ..isViewZoneBackdrop = isViewZoneBackdrop
       ..textDirection = Directionality.maybeOf(context) ?? TextDirection.ltr;
   }
 }
@@ -139,6 +155,7 @@ class RenderEditorLine extends RenderBox {
     required this._style,
     required this._lineHeight,
     this._textAlign = TextAlign.left,
+    this._isViewZoneBackdrop = false,
     this._textDirection = TextDirection.ltr,
   });
 
@@ -193,6 +210,20 @@ class RenderEditorLine extends RenderBox {
     _textDirection = value;
     _painter = null;
     markNeedsLayout();
+  }
+
+  bool _isViewZoneBackdrop;
+
+  /// Whether this row sits inside a view zone's band and must not take the
+  /// pointer (see [EditorLineWidget.isViewZoneBackdrop]).
+  bool get isViewZoneBackdrop => _isViewZoneBackdrop;
+  set isViewZoneBackdrop(bool value) {
+    if (value == _isViewZoneBackdrop) return;
+    _isViewZoneBackdrop = value;
+    // Hit testing is ancestor-win: the container already offered the point to
+    // the zone slot before walking the rows, so this only changes whether the
+    // row itself (not its container) adds a hit entry.
+    markNeedsPaint();
   }
 
   TextPainter? _painter;
@@ -352,6 +383,17 @@ class RenderEditorLine extends RenderBox {
 
   @override
   bool hitTestSelf(Offset position) => true;
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    // Rows painted inside a view zone's band are covered by the zone's own node
+    // upstream, so a pointer there belongs to the zone, never to this row. The
+    // container hit-tests the zone slots first and only reaches the rows when
+    // the zone content ignored the point, so declining here hands the pointer
+    // to the zone instead of to an `EditorLine`'s tap/pan recogniser.
+    if (_isViewZoneBackdrop) return false;
+    return super.hitTest(result, position: position);
+  }
 
   /// The caret column nearest to a local horizontal offset.
   ///

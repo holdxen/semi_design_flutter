@@ -970,6 +970,25 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   MonacoHover? _hover;
   bool _hoverLoading = false;
   bool _hoverPointerOver = false;
+
+  /// 1:1: `ContentHoverRendered._focusedHoverPartIndex`: the rendered hover row
+  /// (`RenderedMarkdownHoverPart`) the verbosity actions target when their
+  /// command runs without an `index` argument. -1 while no row has focus.
+  int _hoverFocusedPartIndex = -1;
+
+  /// 1:1: `GotoDefinitionAtPositionEditorContribution`'s `_lastHover`
+  /// (`contrib/gotoSymbol/browser/link/goToDefinitionAtPosition.ts`), which is
+  /// also a hover participant upstream: while it is set, the definition
+  /// preview hover is open at the caret. It is the dedicated path behind
+  /// `editor.action.showDefinitionPreviewHover`
+  /// (`ShowDefinitionPreviewHoverAction`).
+  ({
+    Position position,
+    Range range,
+    List<MonacoLocation> locations,
+    int selectedIndex,
+  })?
+  _definitionPreview;
   int _hoverRequest = 0;
   int _hoveredLinkIndex = -1;
 
@@ -1955,6 +1974,22 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         return true;
       case MonacoViewCommands.showHover:
         _showHoverAtCaret();
+        return true;
+      // `hoverActions.ts`: both verbosity actions carry the `hoverVisible`
+      // precondition; an unsatisfied precondition means the action does
+      // nothing, so the command runs but leaves the (hidden) hover alone.
+      case MonacoViewCommands.increaseHoverVerbosity:
+        return _handleHoverVerbosityCommand(
+          MonacoHoverVerbosityAction.increase,
+          argument,
+        );
+      case MonacoViewCommands.decreaseHoverVerbosity:
+        return _handleHoverVerbosityCommand(
+          MonacoHoverVerbosityAction.decrease,
+          argument,
+        );
+      case MonacoViewCommands.showDefinitionPreviewHover:
+        unawaited(_showDefinitionPreviewHover());
         return true;
       case MonacoViewCommands.triggerSuggest:
         _triggerSuggest();
@@ -7034,6 +7069,12 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       referenceSearchVisibleContextKey: _referencePeek?.isOpen ?? false,
       'editorHasHoverProvider': hasHoverProvider,
       'hasHoverProvider': hasHoverProvider,
+      // `EditorContextKeys.hoverVisible` (`editorHoverVisible`): the
+      // precondition of `editor.action.increaseHoverVerbosityLevel` /
+      // `decreaseHoverVerbosityLevel` (`hoverActions.ts`). Upstream binds it
+      // from `ContentHoverController.isHoverVisible`; the port's equivalent is
+      // the overlay's own visibility rule.
+      'hoverVisible': _hoverIsVisible,
       'editorHasCompletionItemProvider': hasCompletionItemProvider,
       'hasCompletionItemProvider': hasCompletionItemProvider,
       // `contrib/parameterHints/browser/provideSignatureHelp.ts` `Context`.
@@ -14779,12 +14820,248 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         _hover != null || _hoverLoading || _hoverAnswerPosition != null;
     _hoverPosition = null;
     _hoverAnswerPosition = null;
+    _hoverFocusedPartIndex = -1;
     if (rebuilt && mounted) {
       setState(() {
         _hover = null;
         _hoverLoading = false;
       });
     }
+  }
+
+  /// 1:1: `ContentHoverController.isHoverVisible` — the state behind the
+  /// `editorHoverVisible` context key ([_buildKeyContext] publishes it as
+  /// `hoverVisible`). It is true exactly while [_buildHoverOverlay] renders a
+  /// hover: a provider result, a hover participant row (inlay hint / unicode)
+  /// or the `Loading...` part.
+  bool get _hoverIsVisible =>
+      _definitionPreview != null ||
+      _hover != null ||
+      _hoverLoading ||
+      _inlayHoverVisible ||
+      _hoverAnswerPosition != null;
+
+  /// The rendered hover rows of the open content hover, in rendering order
+  /// (`ContentHoverRendered._renderedParts`): the provider results
+  /// (`MarkdownHover`) first, then the synchronous participants' rows (the
+  /// unicode participant at ordinal 5, the inlay-hint participant after it).
+  ///
+  /// Upstream sorts every part by `ordinal` across participants; the port keeps
+  /// this order stable because it is also the row order the overlay renders and
+  /// the index space `focusHoverPartWithIndex` / `focusedHoverPartIndex` use.
+  List<MonacoHoverPart> _hoverRenderParts({
+    required MonacoHover? hover,
+    required List<UnicodeHighlightHoverEntry> unicodeEntries,
+    required List<MonacoHoverPart> inlayParts,
+  }) => <MonacoHoverPart>[
+    if (hover != null)
+      ...(hover.parts.isNotEmpty
+          ? hover.parts
+          : <MonacoHoverPart>[
+              MonacoHoverPart(
+                contents: hover.contents,
+                ordinal: 0,
+                range: hover.range,
+              ),
+            ]),
+    for (final UnicodeHighlightHoverEntry entry in unicodeEntries)
+      MonacoHoverPart(
+        contents: entry.text.replaceAll('`', ''),
+        ordinal: entry.ordinal,
+        range: entry.range,
+      ),
+    ...inlayParts,
+  ];
+
+  /// `MarkdownRenderedHoverParts.doesMarkdownHoverAtIndexSupportVerbosityAction`
+  /// (`markdownHoverParticipant.ts`) for the rendered [index]
+  /// (`ContentHoverRendered.doesHoverAtIndexSupportVerbosityAction`).
+  ///
+  /// Only the provider rows carry a `HoverSource`; the unicode and inlay-hint
+  /// rows are appended participants without one, so they never support a
+  /// verbosity action and [_hoverPartIndex] returns null for them.
+  bool _hoverPartSupportsVerbosity(
+    int index,
+    MonacoHoverVerbosityAction action,
+  ) {
+    final HoverService? service = widget.hoverService;
+    final MonacoHover? hover = _hover;
+    if (service == null || hover == null) return false;
+    final int? partIndex = _hoverPartIndex(index);
+    if (partIndex == null) return false;
+    return service.supportsVerbosityAction(hover, action, partIndex: partIndex);
+  }
+
+  /// Maps a rendered hover row [index] to an index in [MonacoHover.parts].
+  ///
+  /// The provider rows come first and one-to-one, so the mapping is the
+  /// identity over `hover.parts.length`; every other row (unicode / inlay
+  /// hint, appended by their participants) has no part and yields null.
+  int? _hoverPartIndex(int index) {
+    final MonacoHover? hover = _hover;
+    if (hover == null || index < 0 || index >= hover.parts.length) return null;
+    return index;
+  }
+
+  /// 1:1: `ContentHoverController.focusedHoverPartIndex`.
+  int _focusedHoverPartIndex() => _hoverFocusedPartIndex;
+
+  /// `IncreaseHoverVerbosityLevel` / `DecreaseHoverVerbosityLevel`
+  /// (`contrib/hover/browser/hoverActions.ts`).
+  ///
+  /// The action argument is `{ index: number; focus: boolean }`; a missing
+  /// `index` targets [ContentHoverController.focusedHoverPartIndex] (the focused
+  /// hover row, -1 when none is focused). With a negative index upstream
+  /// updates the whole range of markdown parts (`ContentHoverRendered.
+  /// _findRangeOfMarkdownHoverParts`), i.e. every provider row — exactly
+  /// `0..hover.parts.length-1` in the port's index space. The `focus` argument
+  /// is accepted and ignored: the port's hover rows do not take keyboard
+  /// focus.
+  ///
+  /// The precondition is `EditorContextKeys.hoverVisible`: while the hover is
+  /// hidden the action does nothing. The command itself stays registered and
+  /// reports true (the port's `executeCommand` result only says whether a
+  /// handler ran, see `_registerViewCommand`).
+  bool _handleHoverVerbosityCommand(
+    MonacoHoverVerbosityAction action,
+    Object? argument,
+  ) {
+    if (!_hoverIsVisible) return true;
+    final HoverService? service = widget.hoverService;
+    final MonacoHover? hover = _hover;
+    if (service == null || hover == null) return true;
+    int index;
+    if (argument is Map && argument['index'] is int) {
+      index = argument['index'] as int;
+    } else {
+      index = _focusedHoverPartIndex();
+    }
+    final List<int> targets;
+    if (index >= 0) {
+      // A rendered row that maps to no provider part (the appended unicode /
+      // inlay-hint rows) supports no verbosity action and is left alone.
+      final int? partIndex = _hoverPartIndex(index);
+      if (partIndex == null) return true;
+      targets = <int>[partIndex];
+    } else {
+      targets = <int>[for (int i = 0; i < hover.parts.length; i++) i];
+    }
+    unawaited(_applyHoverVerbosityLevel(hover, targets, action));
+    return true;
+  }
+
+  /// `ContentHoverRendered.updateHoverVerbosityLevel` +
+  /// `MarkdownRenderedHoverParts.updateMarkdownHoverPartVerbosityLevel` +
+  /// `_updateRenderedHoverPart`: each targeted part is re-queried through the
+  /// provider and the hover is re-merged, keeping every other part.
+  Future<void> _applyHoverVerbosityLevel(
+    MonacoHover hover,
+    List<int> targets,
+    MonacoHoverVerbosityAction action,
+  ) async {
+    final HoverService? service = widget.hoverService;
+    final Position? position = _hoverPosition;
+    if (service == null || position == null) return;
+    MonacoHover current = hover;
+    for (final int partIndex in targets) {
+      final MonacoHover? next = await service.updateHoverVerbosityLevel(
+        controller: _controller,
+        position: position,
+        hover: current,
+        action: action,
+        partIndex: partIndex,
+      );
+      // `updateMarkdownHoverPartVerbosityLevel` returns undefined for a part
+      // that cannot change and for a failed/superseded fetch; the rendered
+      // hover then keeps the previous part (`if (!renderedPart) continue`).
+      if (next == null || !mounted) continue;
+      current = next;
+      // The hover may have been hidden or re-anchored while the provider ran.
+      if (_hoverPosition != position) return;
+      // `_updateRenderedHoverPart`: replace the row in place.
+      setState(() => _hover = next);
+    }
+  }
+
+  /// `ShowDefinitionPreviewHoverAction`
+  /// (`contrib/hover/browser/hoverActions.ts`).
+  ///
+  /// Upstream first asks `GotoDefinitionAtPositionEditorContribution.
+  /// startFindDefinitionFromCursor(position)` to start the definition lookup
+  /// and, once it resolved, shows the content hover at the caret with
+  /// `HoverStartMode.Immediate`, `HoverStartSource.Keyboard` and `focus: true`:
+  ///
+  /// ```ts
+  /// const promise = goto.startFindDefinitionFromCursor(position);
+  /// promise.then(() => {
+  ///   controller.showContentHover(range, HoverStartMode.Immediate,
+  ///                              HoverStartSource.Keyboard, true);
+  /// });
+  /// ```
+  ///
+  /// So it is *not* a plain `showHover`: the definition lookup runs first and
+  /// its result is what makes the "Go to definition" preview part show (the
+  /// port's counterpart of `GotoDefinitionAtPositionEditorContribution`'s
+  /// `_lastHover`). Without a definition service there is no lookup and, as
+  /// upstream (`if (!goto) return;`), nothing is shown.
+  Future<void> _showDefinitionPreviewHover() async {
+    final DefinitionService? service = widget.definitionService;
+    if (service == null) return;
+    _suggestRequest++;
+    _hideSuggest();
+    _hideSignatureHelp();
+    final int request = ++_locationRequest;
+    final Position position = _controller.primarySelection.getPosition();
+    final Range range = Range(
+      position.lineNumber,
+      position.column,
+      position.lineNumber,
+      position.column,
+    );
+    final List<MonacoLocation> locations = await service.findDefinitions(
+      controller: _controller,
+      position: position,
+    );
+    if (!mounted || request != _locationRequest) return;
+    // `startFindDefinitionFromCursor` resolves its promise either way; the
+    // hover then opens at the caret. The lookup result anchors the definition
+    // preview row (no locations -> no row, the content hover still opens).
+    _hoverTimer?.cancel();
+    _hoverHideTimer?.cancel();
+    _hoverPointerOver = false;
+    setState(() {
+      _definitionPreview = (
+        position: position,
+        range: range,
+        locations: locations,
+        selectedIndex: 0,
+      );
+      _hoverPosition = position;
+      _hover = null;
+      _hoverLoading = false;
+      _hoverAnswerPosition = position;
+    });
+    await _requestHover(position);
+  }
+
+  /// The definition preview hover's rows
+  /// (`GotoDefinitionAtPositionEditorContribution`'s `_lastHover`
+  /// `MarkdownHover`): one "Go to definition" entry per location, the selected
+  /// one first.
+  List<Widget> _buildDefinitionPreviewRows(TextStyle textStyle) {
+    final preview = _definitionPreview;
+    if (preview == null) return const <Widget>[];
+    return <Widget>[
+      for (int i = 0; i < preview.locations.length; i++)
+        Padding(
+          padding: EdgeInsets.only(top: i == 0 ? 0 : 4),
+          child: Text(
+            '转到定义',
+            key: ValueKey<String>('monaco-hover-definition-preview-$i'),
+            style: textStyle,
+          ),
+        ),
+    ];
   }
 
   void _onScrollForHover() {
@@ -14867,25 +15144,37 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   Widget _buildHoverOverlay() {
     final Position? position = _hoverPosition;
     if (position == null) return const SizedBox.shrink();
+    // `GotoDefinitionAtPositionEditorContribution._lastHover`: while the
+    // definition preview hover is open (an `HoverParticipant` upstream) it is
+    // the hover's only content.
+    final bool definitionPreview = _definitionPreview != null;
     // The loading message is a hover part on the anchor range (`MarkdownHover`
     // with the anchor range) until a provider result arrives.
-    final MonacoHover? hover =
-        _hover ??
-        (_hoverLoading
-            ? MonacoHover(
-                contents: 'Loading...',
-                range: Range(
-                  position.lineNumber,
-                  position.column,
-                  position.lineNumber,
-                  position.column,
-                ),
-              )
-            : null);
+    final MonacoHover? hover = definitionPreview
+        ? null
+        : _hover ??
+              (_hoverLoading
+                  ? MonacoHover(
+                      contents: 'Loading...',
+                      range: Range(
+                        position.lineNumber,
+                        position.column,
+                        position.lineNumber,
+                        position.column,
+                      ),
+                    )
+                  : null);
+    // Applied verbosity updates change `_hover`; a definition preview owns the
+    // hover and has no provider part to re-query.
+    final HoverService? hoverService = widget.hoverService;
+    // A `Loading...` part is a `MarkdownHover` without a `HoverSource`
+    // (`createLoadingMessage`), so it renders without verbosity actions.
+    final MonacoHover? hoverWithSource = definitionPreview ? null : _hover;
     // The inlay-hint hover part is a hover participant upstream
     // (`InlayHintsHover`), so it only joins once the hover operation for this
     // anchor answered (the delay is the `editor.hover.delay` gate).
-    final List<MonacoHoverPart> inlayParts = _hoverAnswerPosition == position
+    final List<MonacoHoverPart> inlayParts =
+        !definitionPreview && _hoverAnswerPosition == position
         ? _inlayHoverParts()
         : const <MonacoHoverPart>[];
     // The unicode hover participant (`UnicodeHighlighterHoverParticipant`,
@@ -14893,34 +15182,56 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     // it only joins once the hover operation for this anchor answered (the
     // `editor.hover.delay` gate); it needs no provider at all.
     final List<UnicodeHighlightHoverEntry> unicodeEntries =
-        _hoverAnswerPosition == position
+        !definitionPreview && _hoverAnswerPosition == position
         ? _unicodeHoverEntriesAt(position)
         : const <UnicodeHighlightHoverEntry>[];
     if (hover == null && inlayParts.isEmpty && unicodeEntries.isEmpty) {
-      return const SizedBox.shrink();
+      if (definitionPreview) {
+        // fall through: the definition preview rows render below
+      } else {
+        return const SizedBox.shrink();
+      }
     }
     final MonacoHoverOptions hoverOptions = _hoverOptions;
     // Upstream renders one `.hover-row` per provider result (`MarkdownHover`);
     // a hover built directly by a host carries no parts and renders its text.
-    final List<MonacoHoverPart> parts = <MonacoHoverPart>[
-      if (hover != null)
-        ...(hover.parts.isNotEmpty
-            ? hover.parts
-            : <MonacoHoverPart>[
-                MonacoHoverPart(
-                  contents: hover.contents,
-                  ordinal: 0,
-                  range: hover.range,
-                ),
-              ]),
-      for (final UnicodeHighlightHoverEntry entry in unicodeEntries)
-        MonacoHoverPart(
-          contents: entry.text.replaceAll('`', ''),
-          ordinal: entry.ordinal,
-          range: entry.range,
-        ),
-      ...inlayParts,
+    final List<MonacoHoverPart> parts = _hoverRenderParts(
+      hover: hover,
+      unicodeEntries: unicodeEntries,
+      inlayParts: inlayParts,
+    );
+    // `_renderHoverPart` per row: `hoverSource.supportsVerbosityAction(...)`
+    // needs a `HoverSource`, which only a `HoverService` result carries, and
+    // the rendered index must map into the provider parts (appended unicode /
+    // inlay-hint rows have none).
+    final List<bool> canIncreaseByIndex = <bool>[
+      for (int i = 0; i < parts.length; i++)
+        hoverWithSource != null &&
+            hoverService != null &&
+            _hoverPartSupportsVerbosity(
+              i,
+              MonacoHoverVerbosityAction.increase,
+            ),
     ];
+    final List<bool> canDecreaseByIndex = <bool>[
+      for (int i = 0; i < parts.length; i++)
+        hoverWithSource != null &&
+            hoverService != null &&
+            _hoverPartSupportsVerbosity(
+              i,
+              MonacoHoverVerbosityAction.decrease,
+            ),
+    ];
+    // The actions column exists when at least one row supports a direction
+    // (`_renderHoverPart` prepends it only then); its 22px width + 4px gap is
+    // what the overlay's pointer-down hit test uses to keep the hover open.
+    final int verbosityRowCount = <int>[
+      for (int i = 0; i < parts.length; i++)
+        if (canIncreaseByIndex[i] || canDecreaseByIndex[i]) i,
+    ].length;
+    final ({double left, int count})? verbosityHitTest = verbosityRowCount == 0
+        ? null
+        : (left: 22.0 + 4, count: verbosityRowCount);
     final int viewLine = _viewModel.modelToViewLine(
       position.lineNumber,
       position.column,
@@ -15001,7 +15312,16 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
           _scheduleHoverHide();
         },
         child: Listener(
-          onPointerDown: (_) => _hideHover(),
+          onPointerDown: (PointerDownEvent event) {
+            // The hover's own verbosity buttons must not dismiss the hover they
+            // belong to: `ClickAction` on `div.verbosity-actions` runs the
+            // command against the still-open hover
+            // (`markdownHoverParticipant.ts`).
+            if (_isHoverVerbosityHit(event.localPosition, verbosityHitTest)) {
+              return;
+            }
+            _hideHover();
+          },
           child: Container(
             key: const ValueKey<String>('monaco-hover'),
             constraints: BoxConstraints(maxWidth: maxWidth),
@@ -15020,18 +15340,81 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                for (int i = 0; i < parts.length; i++)
-                  Padding(
-                    padding: EdgeInsets.only(top: i == 0 ? 0 : 8),
-                    child: Text.rich(
-                      parseMonacoMarkdown(
-                        parts[i].contents,
-                        baseStyle: textStyle,
+                if (definitionPreview)
+                  ..._buildDefinitionPreviewRows(textStyle),
+                // `_renderHoverPart` renders the row's
+                // `div.verbosity-actions` before the markdown, so the actions
+                // column is a sibling of the row text rather than part of it.
+                if (verbosityRowCount > 0)
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      SizedBox(
+                        width: 22,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            for (int i = 0; i < verbosityRowCount; i++)
+                              Padding(
+                                padding: EdgeInsets.only(
+                                  top: (definitionPreview || i > 0) ? 8 : 0,
+                                ),
+                                child: _buildHoverVerbosityRowActions(
+                                  index: i,
+                                  canIncrease: canIncreaseByIndex[i],
+                                  canDecrease: canDecreaseByIndex[i],
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: <Widget>[
+                            for (int i = 0; i < parts.length; i++)
+                              GestureDetector(
+                                // `_createListenersForPart`: hover row `i`
+                                // becomes the `_focusedHoverPartIndex` when it
+                                // takes focus; the verbosity actions default
+                                // their target to it.
+                                onTapDown: (_) => _hoverFocusedPartIndex = i,
+                                behavior: HitTestBehavior.opaque,
+                                child: _buildHoverPartRow(
+                                  index: i,
+                                  parts: parts,
+                                  textStyle: textStyle,
+                                  codeBackground: codeBackground,
+                                  linkColor: linkColor,
+                                  topPadding: (definitionPreview || i > 0)
+                                      ? 8
+                                      : 0,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  )
+                else
+                  for (int i = 0; i < parts.length; i++)
+                    GestureDetector(
+                      // `_createListenersForPart`: see above.
+                      onTapDown: (_) => _hoverFocusedPartIndex = i,
+                      behavior: HitTestBehavior.opaque,
+                      child: _buildHoverPartRow(
+                        index: i,
+                        parts: parts,
+                        textStyle: textStyle,
                         codeBackground: codeBackground,
                         linkColor: linkColor,
+                        topPadding: (definitionPreview || i > 0) ? 8 : 0,
                       ),
                     ),
-                  ),
                 // `appendLink(uri, 'Adjust settings', …)` of the unicode
                 // participant: the span renderer has no link activation, so the
                 // link is one row of tappable spans, one per participant row.
@@ -15054,6 +15437,169 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         ),
       ),
     );
+  }
+
+  /// Whether [localPosition] (relative to the `monaco-hover` container, which
+  /// has a 8px horizontal / 4px vertical padding) is on a verbosity button.
+  ///
+  /// The buttons are rendered before the row text, so the overlay records the
+  /// horizontal span its actions columns occupied (left to right) together
+  /// with how many rows rendered them.
+  bool _isHoverVerbosityHit(
+    Offset localPosition,
+    ({double left, int count})? hitTest,
+  ) {
+    if (hitTest == null || hitTest.count <= 0) return false;
+    return localPosition.dx - 8 < hitTest.left;
+  }
+
+  /// One `.hover-row` of the hover (`MarkdownHoverParticipant._renderHoverPart`):
+  /// the row's markdown. The verbosity buttons that upstream prepends to the
+  /// row (`div.verbosity-actions`) are rendered by
+  /// [_buildHoverVerbosityRowActions] in the overlay's actions column.
+  Widget _buildHoverPartRow({
+    required int index,
+    required List<MonacoHoverPart> parts,
+    required TextStyle textStyle,
+    required Color? codeBackground,
+    required Color? linkColor,
+    required double topPadding,
+  }) {
+    return Padding(
+      padding: EdgeInsets.only(top: topPadding),
+      child: Text.rich(
+        parseMonacoMarkdown(
+          parts[index].contents,
+          baseStyle: textStyle,
+          codeBackground: codeBackground,
+          linkColor: linkColor,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHoverVerbosityRowActions({
+    required int index,
+    required bool canIncrease,
+    required bool canDecrease,
+  }) {
+    final Color? linkColor = _theme.colorOrNull('textLink.foreground');
+    final Color foreground = _hoverForeground;
+    return Row(
+      key: ValueKey<String>('monaco-hover-verbosity-actions-$index'),
+      mainAxisSize: MainAxisSize.min,
+      // Upstream has one vertical column per row; the 22px actions column
+      // (`.verbosity-actions`) shows both buttons on one line.
+      children: <Widget>[
+        _buildHoverVerbosityAction(
+          index: index,
+          action: MonacoHoverVerbosityAction.increase,
+          enabled: canIncrease,
+          icon: 'add-small',
+          label: _hoverVerbosityLabel(
+            MonacoHoverVerbosityAction.increase,
+            'Increase Hover Verbosity',
+          ),
+          linkColor: linkColor,
+          foreground: foreground,
+        ),
+        _buildHoverVerbosityAction(
+          index: index,
+          action: MonacoHoverVerbosityAction.decrease,
+          enabled: canDecrease,
+          icon: 'remove-small',
+          label: _hoverVerbosityLabel(
+            MonacoHoverVerbosityAction.decrease,
+            'Decrease Hover Verbosity',
+          ),
+          linkColor: linkColor,
+          foreground: foreground,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildHoverVerbosityAction({
+    required int index,
+    required MonacoHoverVerbosityAction action,
+    required bool enabled,
+    required String icon,
+    required String label,
+    required Color? linkColor,
+    required Color foreground,
+  }) {
+    final String suffix = action == MonacoHoverVerbosityAction.increase
+        ? 'increase'
+        : 'decrease';
+    final Widget glyph = CodiconIcon.byName(
+      icon,
+      size: 11,
+      color: enabled
+          ? (linkColor ?? foreground)
+          : foreground.withValues(alpha: 0.6),
+    );
+    final Key key = ValueKey<String>('monaco-hover-verbosity-$suffix-$index');
+    if (!enabled) {
+      // `.disabled { opacity: 0.6 }` and no click handler: upstream returns
+      // before it installs the `ClickAction`. The button keeps the 22px
+      // actions column width.
+      return KeyedSubtree(
+        key: key,
+        child: Opacity(
+          opacity: 0.6,
+          child: SizedBox(width: 11, height: 16, child: Center(child: glyph)),
+        ),
+      );
+    }
+    // `setupManagedHover(hoverDelegate, actionElement, label)`: the managed
+    // hover needs an `Overlay` ancestor, which an editor hosted without a
+    // `Navigator`/`MaterialApp` does not provide. The semantic label is always
+    // exposed; the floating tooltip is added when one is available.
+    final Widget semantics = Semantics(
+      label: label,
+      child: SizedBox(width: 11, height: 16, child: Center(child: glyph)),
+    );
+    return SizedBox(
+      width: 11,
+      height: 16,
+      child: Builder(
+        builder: (BuildContext context) {
+          final Widget labelled =
+              Overlay.maybeOf(context, rootOverlay: true) == null
+              ? semantics
+              : Tooltip(message: label, child: semantics);
+          return MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              key: key,
+              behavior: HitTestBehavior.opaque,
+              onTap: () {
+                // `executeCommand(..., { focus: true })`.
+                _controller.executeCommand(
+                  action == MonacoHoverVerbosityAction.increase
+                      ? MonacoViewCommands.increaseHoverVerbosity
+                      : MonacoViewCommands.decreaseHoverVerbosity,
+                  <String, Object?>{'index': index, 'focus': true},
+                );
+              },
+              child: labelled,
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  /// `labelForHoverVerbosityAction` (`markdownHoverParticipant.ts`):
+  /// `keybindingService.appendKeybinding(label, actionId)` — the plain label
+  /// when the action has no keybinding (the verbosity actions have none).
+  String _hoverVerbosityLabel(MonacoHoverVerbosityAction action, String label) {
+    final String commandId = action == MonacoHoverVerbosityAction.increase
+        ? MonacoViewCommands.increaseHoverVerbosity
+        : MonacoViewCommands.decreaseHoverVerbosity;
+    final String? keybinding = _quickAccessKeybindingLabelForId(commandId);
+    if (keybinding == null || keybinding.isEmpty) return label;
+    return '$label ($keybinding)';
   }
 
   /// The unicode hover row's `Adjust settings` link.

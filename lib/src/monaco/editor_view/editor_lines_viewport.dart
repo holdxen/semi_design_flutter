@@ -24,9 +24,13 @@ import 'editor_line_metrics.dart';
 
 /// Carries the row's vertical offset from the container to the child.
 ///
-/// Extends [ContainerBoxParentData] because the container mixins require it —
-/// `offset` itself is unused (the row's position lives in [offsetY] so it can be
-/// negative while scrolling without fighting the parent-data API).
+/// `offset` is kept in sync with [offsetY] by the container's `performLayout`
+/// (see `RenderEditorLinesViewport._syncSlotOffsets`): a child's *own* render
+/// objects — and its `localToGlobal`, its hit-test box, and every pointer
+/// position bridged through it — sit at the box origin, so without the offset
+/// the painted position and the position the child reports disagree by exactly
+/// that `offsetY`. [offsetY] stays the authoring value (it may go negative while
+/// scrolling, which `offset` cannot).
 class EditorLineParentData extends ContainerBoxParentData<RenderBox> {
   /// Top edge of the row, in the container's coordinate space.
   double offsetY = 0;
@@ -35,9 +39,18 @@ class EditorLineParentData extends ContainerBoxParentData<RenderBox> {
   /// `lineHeight`.
   double? height;
 
+  /// Whether this child is a view zone slot rather than a line row.
+  ///
+  /// Upstream renders view zones in the content-widget layer, which sits above
+  /// `linesContent` in the DOM, so a press inside a zone hits the zone and not
+  /// the line underneath. Rows and zones share this container in the port, so
+  /// `hitTestChildren` consults this flag to keep the same order.
+  bool isViewZone = false;
+
   @override
   String toString() =>
-      'offsetY=$offsetY${height == null ? '' : ', height=$height'}';
+      'offsetY=$offsetY${height == null ? '' : ', height=$height'}'
+      '${isViewZone ? ', zone' : ''}';
 }
 
 /// Lays out a list of already-materialised rows.
@@ -114,19 +127,29 @@ class _EditorLineParentDataWidget
   const _EditorLineParentDataWidget({
     required this.offsetY,
     this.height,
+    this.isViewZone = false,
     required super.child,
   });
 
   final double offsetY;
   final double? height;
 
+  /// Whether the child is a view zone slot (hit-tested above the rows).
+  final bool isViewZone;
+
   @override
   void applyParentData(RenderObject renderObject) {
     final Object parentData = renderObject.parentData!;
     if (parentData is EditorLineParentData) {
-      if (parentData.offsetY != offsetY || parentData.height != height) {
+      // The zone flag takes part in the change check: a slot that switches
+      // between a row and a zone at the same offset/height (e.g. a zone that
+      // resolves to zero height) must still update the paint/hit order.
+      if (parentData.offsetY != offsetY ||
+          parentData.height != height ||
+          parentData.isViewZone != isViewZone) {
         parentData.offsetY = offsetY;
         parentData.height = height;
+        parentData.isViewZone = isViewZone;
         final RenderObject? targetParent = renderObject.parent;
         if (targetParent is RenderObject) targetParent.markNeedsLayout();
       }
@@ -194,6 +217,7 @@ class EditorViewZoneSlot extends StatelessWidget {
   Widget build(BuildContext context) => _EditorLineParentDataWidget(
     offsetY: offsetY,
     height: height,
+    isViewZone: true,
     child: child,
   );
 }
@@ -224,8 +248,9 @@ class RenderEditorLinesViewport extends RenderBox
   set scrollOffset(double value) {
     if (value == _scrollOffset) return;
     _scrollOffset = value;
-    // Scrolling moves existing children, so only a repaint is needed.
-    markNeedsPaint();
+    // Scrolling moves existing children: their parent-data offsets have to
+    // follow (see `_syncSlotOffsets`), which is a layout pass in this container.
+    markNeedsLayout();
   }
 
   double _horizontalScrollOffset;
@@ -233,8 +258,9 @@ class RenderEditorLinesViewport extends RenderBox
   set horizontalScrollOffset(double value) {
     if (value == _horizontalScrollOffset) return;
     _horizontalScrollOffset = value;
-    // Horizontal scrolling shifts existing children; no relayout.
-    markNeedsPaint();
+    // Horizontal scrolling shifts existing children; their parent-data offsets
+    // have to follow too (see `_syncSlotOffsets`).
+    markNeedsLayout();
   }
 
   bool _reversed;
@@ -252,6 +278,18 @@ class RenderEditorLinesViewport extends RenderBox
     _textDirection = value;
     markNeedsLayout();
   }
+
+  /// Top edge (viewport coordinates) of the last view zone band the latest hit
+  /// test walked into, and whether that zone's subtree accepted the point.
+  ///
+  /// Recorded so a consumer between this container and the rows' recognisers
+  /// can tell a press that reached a row painted *inside* a zone band from one
+  /// that hit a zone whose content ignores the pointer (rows painted over a
+  /// `nearestLine` zone). Cleared at the start of every hit test, so a stale
+  /// value never outlives the pointer event that produced it.
+  double? lastZoneHitTop;
+  double? lastZoneHitHeight;
+  bool lastZoneHitAccepted = false;
 
   /// Number of children currently attached (rows, not lines).
   int get rowCount {
@@ -310,6 +348,30 @@ class RenderEditorLinesViewport extends RenderBox
         ? constraints.minWidth
         : (maxWidth > constraints.maxWidth ? constraints.maxWidth : maxWidth);
     size = Size(width, height);
+    _syncSlotOffsets();
+  }
+
+  /// Sets every slot's [ContainerBoxParentData.offset] to the position the
+  /// container was placed at, so the child's own geometry agrees with it.
+  ///
+  /// The container itself is placed at `(0, 0)` in its parent (`Positioned.fill`
+  /// in `EditorViewport`), so this reduces to the slot's content position:
+  /// horizontal scroll on x, `offsetY - scrollOffset` on y. Children are
+  /// *painted and hit-tested* at the same coordinates (see `paint` and
+  /// `hitTestChildren`), so the row and zone subtrees end up with coherent
+  /// `localToGlobal` values — which the pointer handling above this container
+  /// relies on when it bridges a global pointer position into a row.
+  void _syncSlotOffsets() {
+    RenderBox? child = firstChild;
+    while (child != null) {
+      final EditorLineParentData parentData =
+          child.parentData! as EditorLineParentData;
+      parentData.offset = Offset(
+        -_horizontalScrollOffset,
+        parentData.offsetY - _scrollOffset,
+      );
+      child = childAfter(child);
+    }
   }
 
   /// Total content height implied by the tallest occupied slot.
@@ -328,47 +390,118 @@ class RenderEditorLinesViewport extends RenderBox
 
   @override
   void paint(PaintingContext context, Offset offset) {
+    // Upstream paints view zones in the content-widget layer, which sits above
+    // `linesContent` in the DOM (`ViewContentWidget.container`), so a zone's
+    // node covers whatever its band overlaps. This container holds both kinds
+    // of slot, so rows paint first and zones paint over them — the paint and
+    // the hit-test order (`hitTestChildren`, zones first) must agree, or a
+    // press could land on a row the user cannot see.
     RenderBox? child = firstChild;
     while (child != null) {
       final EditorLineParentData parentData =
           child.parentData! as EditorLineParentData;
-      final double dy = parentData.offsetY - _scrollOffset;
-      final double dx = -_horizontalScrollOffset;
-      // Skip rows fully outside the viewport: they cost nothing to paint. The
-      // horizontal test is one-sided because a row can start off-screen to the left
-      // (scrolled past its first character) and still have visible text.
-      if (dy + child.size.height > 0 &&
-          dy < size.height &&
-          dx + child.size.width > 0 &&
-          dx < size.width) {
-        context.paintChild(child, Offset(offset.dx + dx, offset.dy + dy));
-      }
+      if (!parentData.isViewZone) _paintSlot(context, offset, child, parentData);
       child = childAfter(child);
+    }
+    child = firstChild;
+    while (child != null) {
+      final EditorLineParentData parentData =
+          child.parentData! as EditorLineParentData;
+      if (parentData.isViewZone) _paintSlot(context, offset, child, parentData);
+      child = childAfter(child);
+    }
+  }
+
+  /// Paints [child] at its slot position unless it lies fully outside the box.
+  ///
+  /// The position is [ContainerBoxParentData.offset], the same value the child's
+  /// own geometry uses, so what is painted and what is reported are one thing.
+  void _paintSlot(
+    PaintingContext context,
+    Offset offset,
+    RenderBox child,
+    EditorLineParentData parentData,
+  ) {
+    final Offset slotOffset = parentData.offset;
+    final double dy = slotOffset.dy;
+    final double dx = slotOffset.dx;
+    // Skip slots fully outside the viewport: they cost nothing to paint. The
+    // horizontal test is one-sided because a row can start off-screen to the left
+    // (scrolled past its first character) and still have visible text.
+    if (dy + child.size.height > 0 &&
+        dy < size.height &&
+        dx + child.size.width > 0 &&
+        dx < size.width) {
+      context.paintChild(child, offset + slotOffset);
     }
   }
 
   @override
   bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
-    // Rows may overlap in a reversed list, so walk from the top-most down.
+    lastZoneHitTop = null;
+    lastZoneHitHeight = null;
+    lastZoneHitAccepted = false;
+    // Upstream paints view zones in a *separate* container above the lines
+    // (`ViewContentWidget.container` / the content widgets of the view zone
+    // layer, DOM order after `linesContent`), so a press inside a zone hits the
+    // zone, not the line it replaces. The rows container here holds both, so the
+    // zone slots are hit first (in reverse paint order, like the rows below);
+    // a zone whose child ignores the pointer falls through to the rows.
     RenderBox? child = _reversed ? firstChild : lastChild;
-    Offset local = position;
     while (child != null) {
       final EditorLineParentData parentData =
           child.parentData! as EditorLineParentData;
-      final Offset childOffset = Offset(
-        -_horizontalScrollOffset,
-        parentData.offsetY - _scrollOffset,
-      );
-      final bool hit = result.addWithPaintOffset(
-        offset: childOffset,
-        position: local,
-        hitTest: (BoxHitTestResult r, Offset transformed) =>
-            child!.hitTest(r, position: transformed),
-      );
-      if (hit) return true;
+      if (parentData.isViewZone) {
+        final Offset childOffset = parentData.offset;
+        final double top = childOffset.dy;
+        final double bottom = top + child.size.height;
+        final bool inBand =
+            position.dy >= top &&
+            position.dy < bottom &&
+            position.dx >= childOffset.dx &&
+            position.dx < childOffset.dx + child.size.width;
+        if (inBand) {
+          lastZoneHitTop = top;
+          lastZoneHitHeight = child.size.height;
+        }
+        if (_hitChildAt(result, child, childOffset, position)) {
+          if (inBand) lastZoneHitAccepted = true;
+          return true;
+        }
+      }
+      child = _reversed ? childAfter(child) : childBefore(child);
+    }
+    // Rows may overlap in a reversed list, so walk from the top-most down.
+    //
+    // Zone slots are skipped: they were offered the point above, and offering
+    // it again here would hit the zone's *content* as if it were a row — a
+    // press on a zone whose content ignores the pointer has to fall through to
+    // the rows, never back into the zone.
+    child = _reversed ? firstChild : lastChild;
+    while (child != null) {
+      final EditorLineParentData parentData =
+          child.parentData! as EditorLineParentData;
+      if (parentData.isViewZone) {
+        child = _reversed ? childAfter(child) : childBefore(child);
+        continue;
+      }
+      final Offset childOffset = parentData.offset;
+      if (_hitChildAt(result, child, childOffset, position)) return true;
       child = _reversed ? childAfter(child) : childBefore(child);
     }
     return false;
+  }
+
+  /// Offers [position] (in this container's coordinates) to [child], which is
+  /// laid out at [childOffset], and records the child's entries in [result]
+  /// when it accepts the point.
+  bool _hitChildAt(
+    BoxHitTestResult result,
+    RenderBox child,
+    Offset childOffset,
+    Offset position,
+  ) {
+    return child.hitTest(result, position: position - childOffset);
   }
 
   /// The row whose box contains [position] (viewport coordinates), if any.
@@ -377,7 +510,7 @@ class RenderEditorLinesViewport extends RenderBox
     while (child != null) {
       final EditorLineParentData parentData =
           child.parentData! as EditorLineParentData;
-      final double dy = parentData.offsetY - _scrollOffset;
+      final double dy = parentData.offset.dy;
       if (position.dy >= dy && position.dy < dy + child.size.height) {
         return child;
       }

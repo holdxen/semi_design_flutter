@@ -313,6 +313,21 @@ abstract final class MonacoViewCommands {
   static const String gotoLine = 'editor.action.gotoLine';
   static const String gotoOffset = 'editor.action.gotoOffset';
   static const String showHover = 'editor.action.showHover';
+  // `contrib/hover/browser/hoverActionIds.ts`: `increaseHoverVerbosityLevel` /
+  // `decreaseHoverVerbosityLevel` ("Increase/Decrease Hover Verbosity Level"),
+  // registered as `Increase/DecreaseHoverVerbosityLevel` in `hoverActions.ts`
+  // with precondition `EditorContextKeys.hoverVisible` (the
+  // `editorHoverVisible` context key) and **no** `kbOpts` — the actions are
+  // only reachable through the hover's own verbosity buttons, so the port adds
+  // no default keybinding either.
+  static const String increaseHoverVerbosity =
+      'editor.action.increaseHoverVerbosityLevel';
+  static const String decreaseHoverVerbosity =
+      'editor.action.decreaseHoverVerbosityLevel';
+  // `contrib/hover/browser/hoverActions.ts` `ShowDefinitionPreviewHoverAction`:
+  // "Show Definition Preview Hover", precondition `undefined`, no `kbOpts`.
+  static const String showDefinitionPreviewHover =
+      'editor.action.showDefinitionPreviewHover';
   static const String triggerSuggest = 'editor.action.triggerSuggest';
   static const String toggleStickyScroll = 'editor.action.toggleStickyScroll';
 
@@ -414,6 +429,9 @@ abstract final class MonacoViewCommands {
     gotoLine,
     gotoOffset,
     showHover,
+    increaseHoverVerbosity,
+    decreaseHoverVerbosity,
+    showDefinitionPreviewHover,
     triggerSuggest,
     toggleStickyScroll,
     focusStickyScroll,
@@ -2672,6 +2690,44 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
         'Hover',
         '悬停提示',
         '显示悬停',
+      ],
+    ),
+    // `hoverActions.ts` `IncreaseHoverVerbosityLevel` /
+    // `DecreaseHoverVerbosityLevel`: precondition `EditorContextKeys.hoverVisible`
+    // and no default keybinding (they are driven by the hover's own
+    // `.verbosity-actions` buttons).
+    _d(
+      MonacoViewCommands.increaseHoverVerbosity,
+      '增加悬停信息详细度',
+      _nav,
+      when: 'hoverVisible',
+      aliases: <String>[
+        'Increase Hover Verbosity Level',
+        'Increase Hover Verbosity',
+        '增加悬停详细度',
+      ],
+    ),
+    _d(
+      MonacoViewCommands.decreaseHoverVerbosity,
+      '减少悬停信息详细度',
+      _nav,
+      when: 'hoverVisible',
+      aliases: <String>[
+        'Decrease Hover Verbosity Level',
+        'Decrease Hover Verbosity',
+        '减少悬停详细度',
+      ],
+    ),
+    // `hoverActions.ts` `ShowDefinitionPreviewHoverAction`: precondition
+    // `undefined`, no `kbOpts`.
+    _d(
+      MonacoViewCommands.showDefinitionPreviewHover,
+      '显示定义预览悬停',
+      _nav,
+      aliases: <String>[
+        'Show Definition Preview Hover',
+        'Definition Preview Hover',
+        '定义预览悬停',
       ],
     ),
     // `contrib/suggest/browser/suggestController.ts`.

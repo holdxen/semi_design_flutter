@@ -47,8 +47,9 @@
 // path (`_helpPositionJumpOverViewZone`) is unchanged. Closing the gap needs a
 // hit-test order (or a stacked paint) for view-zone slots in
 // `editor_view/editor_lines_viewport.dart` and `editor_view/editor_viewport.dart`
-// — owned by the editor-view merge, not by the diff module. `experimental.useTrueInlineView` also stays on the
-// display-document renderer (`DiffPane`): upstream injects the deleted text into
+// — owned by the editor-view merge, not by the diff module.
+// `experimental.useTrueInlineView` also stays on the display-document renderer
+// (`DiffPane`): upstream injects the deleted text into
 // the modified editor's view model (`InjectedText`), which the port's inner
 // editor does not support yet. Both layouts share the same `DiffModel` and
 // collapse state.
@@ -353,7 +354,6 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
   int _zoneSelectionExtentLine = 0;
   int _zoneSelectionExtentColumn = 1;
 
-
   /// The zone-local selection of [zone], or `null` when this zone holds none
   /// (`domRange.collapsed`).
   ({
@@ -376,45 +376,11 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
     );
   }
 
-  /// The half-open `[start, end)` zone coordinates of the zone's current
-  /// selection in reading order (the order the highlight is painted in).
-  ({
-    int startLine,
-    int startColumn,
-    int endLine,
-    int endColumn,
-  })?
-  _orderedZoneSelection(DiffDeletedCodeZone zone) {
-    final ({
-      int startLineIndex,
-      int startColumn,
-      int endLineIndex,
-      int endColumn,
-    })?
-    selection = _zoneSelectionFor(zone);
-    if (selection == null) return null;
-    final bool reversed =
-        selection.endLineIndex < selection.startLineIndex ||
-        (selection.endLineIndex == selection.startLineIndex &&
-            selection.endColumn < selection.startColumn);
-    return reversed
-        ? (
-            startLine: selection.endLineIndex,
-            startColumn: selection.endColumn,
-            endLine: selection.startLineIndex,
-            endColumn: selection.startColumn,
-          )
-        : (
-            startLine: selection.startLineIndex,
-            startColumn: selection.startColumn,
-            endLine: selection.endLineIndex,
-            endColumn: selection.endColumn,
-          );
-  }
-
   /// `addDisposableListener(domNode, 'copy')` of `copySelection.ts`: remap the
   /// zone selection to original-model positions and copy that range.
   void _copyZoneSelection(DiffDeletedCodeZone zone) {
+    // ignore: avoid_print
+    print('DBG _copyZoneSelection sel=${_zoneSelectionFor(zone)}');
     final ({
       int startLineIndex,
       int startColumn,
@@ -1084,6 +1050,7 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
                   Positioned.fill(
                     child: Listener(
                       behavior: HitTestBehavior.opaque,
+
                       onPointerDown: (PointerDownEvent event) =>
                           _closeDeletedCodeActions(),
                     ),
@@ -2003,19 +1970,18 @@ class _DiffDeletedCodeZoneLinesState extends State<_DiffDeletedCodeZoneLines> {
     return ClipRect(
       child: Listener(
         key: ValueKey<String>('diff-deleted-code-listen-${widget.zone.zoneId}'),
-        // `line-delete-selectable`: the zone's text is hit-testable, and it is
-        // what a pointer over the deleted lines lands on. The slot is flagged
-        // `hitTestOnTop` (see `ViewZoneSpec.hitTestOnTop`), so the viewport
-        // visits it before the editor rows the zone is painted over — an
-        // opaque listener makes the slot stop the walk there, exactly like the
-        // upstream `domNode` covering the lines.
+        // The zone's `line-delete-selectable` content: opaque so that, once a
+        // pointer reaches the zone slot, the walk stops here instead of
+        // falling through to the editor rows the way the upstream `domNode`
+        // covers them. NOTE: today the viewport hit-tests the rows painted
+        // over this slot first, so presses in the zone are delivered to an
+        // `EditorLine`; see the module header for the remaining gap.
         behavior: HitTestBehavior.opaque,
-        // `line-delete-selectable`: a press starts a DOM selection and a drag
-        // extends it. The press itself is not a tap, so the editor under the
-        // zone still receives its own mousedown and jumps the caret over the
-        // zone exactly as before (the zone keeps
-        // `suppressMouseDown: false`).
+        // A press starts the zone selection and a drag extends it
+        // (`domRange.startContainer` / `endContainer`).
         onPointerDown: (PointerDownEvent event) {
+          // ignore: avoid_print
+          print('DBG zone pointerDown local=${event.localPosition}');
           final int line = _lineAt(event.localPosition);
           widget.onSelectionStart?.call(
             line,
@@ -2023,6 +1989,8 @@ class _DiffDeletedCodeZoneLinesState extends State<_DiffDeletedCodeZoneLines> {
           );
         },
         onPointerMove: (PointerMoveEvent event) {
+          // ignore: avoid_print
+          print('DBG zone pointerMove local=${event.localPosition} buttons=${event.buttons}');
           if (event.buttons & kPrimaryMouseButton == 0) return;
           final int line = _lineAt(event.localPosition);
           widget.onSelectionExtend?.call(
@@ -2030,25 +1998,37 @@ class _DiffDeletedCodeZoneLinesState extends State<_DiffDeletedCodeZoneLines> {
             _columnAt(line, _dxIntoLine(event.localPosition)),
           );
         },
-        child: CallbackShortcuts(
+        child: Shortcuts(
           // `copySelection.ts` listens for `copy` on the zone node: the pane's
           // deleted code is selectable read-only content
           // (`line-delete-selectable`), so Ctrl/Cmd+C inside it copies the zone
           // selection. `Copy` (`editor.action.clipboardCopyAction`) is bound to
           // `CtrlCmd+C`; the two activators are that binding's Control and
-          // Command halves.
-          bindings: <ShortcutActivator, VoidCallback>{
-            const SingleActivator(LogicalKeyboardKey.keyC, control: true): () =>
-                widget.onCopy?.call(),
-            const SingleActivator(LogicalKeyboardKey.keyC, meta: true): () =>
-                widget.onCopy?.call(),
+          // Command halves. `Shortcuts` (unlike `CallbackShortcuts`) runs for
+          // every focused descendant of the pane's editor focus node, which is
+          // where the keystroke lands once the drag started inside the zone.
+          shortcuts: <ShortcutActivator, Intent>{
+            const SingleActivator(LogicalKeyboardKey.keyC, control: true):
+                const _CopyZoneSelectionIntent(),
+            const SingleActivator(LogicalKeyboardKey.keyC, meta: true):
+                const _CopyZoneSelectionIntent(),
           },
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: <Widget>[
-              for (int line = 0; line < widget.zone.zone.lines.length; line++)
-                _line(line),
-            ],
+          child: Actions(
+            actions: <Type, Action<Intent>>{
+              _CopyZoneSelectionIntent: CallbackAction<_CopyZoneSelectionIntent>(
+                onInvoke: (_) {
+                  widget.onCopy?.call();
+                  return null;
+                },
+              ),
+            },
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                for (int line = 0; line < widget.zone.zone.lines.length; line++)
+                  _line(line),
+              ],
+            ),
           ),
         ),
       ),
@@ -3014,4 +2994,9 @@ class _DiffRevertArrowPainter extends CustomPainter {
   @override
   bool shouldRepaint(_DiffRevertArrowPainter oldDelegate) =>
       oldDelegate.color != color;
+}
+
+/// `copySelection.ts`'s `copy` on the deleted-code view zone.
+class _CopyZoneSelectionIntent extends Intent {
+  const _CopyZoneSelectionIntent();
 }
