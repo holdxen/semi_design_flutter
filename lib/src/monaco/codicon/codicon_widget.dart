@@ -21,13 +21,12 @@ import 'codicon_modifier.dart';
 /// CodiconIcon.byName('chevron-down', modifier: CodiconModifier.rotate(90))
 /// ```
 ///
-/// Unknown names resolve to `null` in `Codicon.byName`. The same is true for
-/// VS Code HEAD names that have no glyph in the bundled font (for example
-/// `compare`): the mapping deliberately omits them to avoid tofu (see
-/// `Codicon.unavailableNames`). In either case (or when [icon] is null) the
-/// widget does not throw: it renders [fallback] when one is supplied, otherwise
-/// an empty square of the resolved size. This keeps a missing icon from
-/// breaking a toolbar or breadcrumb row.
+/// Unknown names resolve to `null` in `Codicon.byName`; for the bundled
+/// `@vscode/codicons@0.0.46-51` font no VS Code HEAD name is missing (the
+/// diagnostic `Codicon.unavailableNames` list is empty). When a name is
+/// unknown (or when [icon] is null) the widget does not throw: it renders
+/// [fallback] when one is supplied, otherwise an empty square of the resolved
+/// size. This keeps a missing icon from breaking a toolbar or breadcrumb row.
 ///
 /// Modifiers ([CodiconModifier]) cover the upstream `codicon-modifiers.css`
 /// rules: spin animation (`sync`/`gear` with `codicon-modifier-spin`, and

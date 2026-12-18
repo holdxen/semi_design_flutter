@@ -26,3 +26,10 @@ export 'lines_diff_computer.dart';
 export 'default_lines_diff_computer.dart';
 export 'legacy_lines_diff_computer.dart';
 export 'lines_diff_computers.dart';
+
+// 文档级 diff provider（`common/diff/documentDiffProvider.ts`）与校验/回退
+// （`verifyLinesDiff.ts` / `linesDiffWithFallback.ts`）。
+export 'document_diff_provider.dart';
+export 'document_diff_provider_impl.dart';
+export 'lines_diff_with_fallback.dart';
+export 'verify_lines_diff.dart';

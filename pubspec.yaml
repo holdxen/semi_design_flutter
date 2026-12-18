@@ -43,12 +43,12 @@ flutter:
   # https://flutter.dev/to/resolution-aware-images
 
   # Codicon icon font used by the Monaco port (`lib/src/monaco/codicon/`).
-  # The font file is byte-identical to `@vscode/codicons@0.0.46-21/22`
+  # The font file is byte-identical to `@vscode/codicons@0.0.46-51`
   # (`dist/codicon.ttf`, fontVersion 1.15) as bundled with Monaco 0.57.0; the
   # Dart mapping is generated from VS Code HEAD `codiconsLibrary`/`codiconsDerived`
-  # (789 names / 658 code points), filtered to the 742 names / 611 code points
+  # (789 names / 658 code points), font cmap 659 code points U+EA60..U+ECFB
   # that have glyphs in this font. See `assets/fonts/README.md` for provenance,
-  # license, the 47 unavailable HEAD code points and how zero-tofu is verified.
+  # license and how zero-tofu is verified (no unavailable HEAD code points).
   fonts:
     - family: codicon
       fonts:

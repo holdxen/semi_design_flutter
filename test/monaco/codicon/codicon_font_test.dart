@@ -13,17 +13,19 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('font asset', () {
-    test('assets/fonts/codicon.ttf is the Monaco 0.57 codicon 1.15 font', () {
+    test('assets/fonts/codicon.ttf is the @vscode/codicons 0.0.46-51 font', () {
       final File file = File('assets/fonts/codicon.ttf');
       expect(file.existsSync(), isTrue);
-      // Byte-identical to @vscode/codicons@0.0.46-21/22 dist/codicon.ttf
-      // (SHA-256 cc2472e239e17062e7760af87f8f5997720cc0d94aa014a615c418baaf6333a8).
-      expect(file.lengthSync(), 140956);
+      // Byte-identical to @vscode/codicons@0.0.46-51 dist/codicon.ttf
+      // (SHA-256 64027d2f24db48f81abe77f68c82e6aa70ee50e4827e1b6c3dd2b99170100a14),
+      // the build VS Code HEAD (bfbf12b35b9, "^0.0.46-51") copies into its tree.
+      expect(file.lengthSync(), 154520);
       final List<int> bytes = file.readAsBytesSync();
-      expect(bytes.length, 140956);
+      expect(bytes.length, 154520);
       // `name` table exposes the upstream family/version.
       final String ascii = String.fromCharCodes(bytes);
       expect(ascii, contains('codicon'));
+      // The 0.0.46-51 release keeps the font name version; it only adds glyphs.
       expect(ascii, contains('Version 1.15'));
       expect(ascii, contains('The icon font for Visual Studio Code'));
       expect(ascii, isNot(contains('Version 1.3')));
@@ -34,12 +36,19 @@ void main() {
           .readAsBytesSync();
       final CodiconFontReference font = CodiconFontReference.fromBytes(bytes);
 
-      // 604 glyphs including .notdef; 603 glyphs are reachable from the cmap.
-      expect(font.numGlyphs, 604);
-      expect(font.distinctGlyphCount, 603);
-      expect(font.codePoints.length, 612);
+      // 651 glyphs including .notdef; 650 glyphs are reachable from the cmap.
+      expect(font.numGlyphs, 651);
+      expect(font.distinctGlyphCount, 650);
+      expect(font.codePoints.length, 659);
       expect(font.codePoints.reduce((int a, int b) => a < b ? a : b), 0xea60);
-      expect(font.codePoints.reduce((int a, int b) => a > b ? a : b), 0xeccc);
+      expect(font.codePoints.reduce((int a, int b) => a > b ? a : b), 0xecfb);
+      // The upgrade adds exactly the 47 code points the old Monaco 0.57 font
+      // lacked (U+ECCD..U+ECFB, contiguous), including `compare` (U+ECFA) and
+      // `git-branch-checkout` (U+ECFB).
+      expect(
+        font.codePoints,
+        containsAll(<int>{for (int cp = 0xeccd; cp <= 0xecfb; cp++) cp}),
+      );
     });
 
     test(
@@ -56,10 +65,12 @@ void main() {
         final HeadCodiconReference head = HeadCodiconReference.load();
         final Set<int> headCodePoints = head.headCodePoints.values.toSet();
 
-        expect(codiconCodepoints.length, 742);
-        expect(mappedCodePoints.length, 611);
-        expect(unavailableCodePoints.length, 47);
-        expect(codiconUnavailableCodepoints.length, 47);
+        expect(codiconCodepoints.length, 789);
+        expect(mappedCodePoints.length, 658);
+        // The upgraded font covers every HEAD code point: nothing is
+        // unavailable any more.
+        expect(unavailableCodePoints, isEmpty);
+        expect(codiconUnavailableCodepoints, isEmpty);
         expect(
           unavailableCodePoints,
           headCodePoints.difference(fontCodePoints),
@@ -90,7 +101,7 @@ void main() {
         );
         expect(
           mappedCodePoints.reduce((int a, int b) => a > b ? a : b),
-          0xeccc,
+          0xecfb,
         );
       },
     );
@@ -117,7 +128,7 @@ void main() {
       expect(assets, contains('assets/fonts/codicon.ttf'));
 
       final ByteData data = await rootBundle.load('assets/fonts/codicon.ttf');
-      expect(data.lengthInBytes, 140956);
+      expect(data.lengthInBytes, 154520);
     });
 
     testWidgets('packaged family resolves and renders the mapped glyph', (

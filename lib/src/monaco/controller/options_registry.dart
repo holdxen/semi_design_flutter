@@ -73,7 +73,7 @@ const List<MonacoOptionSpec> monacoOptionSpecs = <MonacoOptionSpec>[
   MonacoOptionSpec(key: "disableMonospaceOptimizations", type: "boolean", defaultValue: false, status: MonacoOptionStatus.explicitException, note: "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"),
   MonacoOptionSpec(key: "domReadOnly", type: "boolean", defaultValue: false, status: MonacoOptionStatus.implemented),
   MonacoOptionSpec(key: "doubleClickSelectsBlock", type: "boolean", defaultValue: true, status: MonacoOptionStatus.explicitException, note: "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"),
-  MonacoOptionSpec(key: "dragAndDrop", type: "boolean", defaultValue: true, status: MonacoOptionStatus.explicitException, note: "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"),
+  MonacoOptionSpec(key: "dragAndDrop", type: "boolean", defaultValue: true, status: MonacoOptionStatus.implemented, note: "已接入 MonacoEditorView 文本拖拽启动门控（复刻 mouseHandler.ts start(): !readOnly && dragAndDrop && !columnSelection && !altKey && detail<2 && 选区非空且包含按下位置）；见 drag_and_drop_option_test.dart。"),
   MonacoOptionSpec(key: "emptySelectionClipboard", type: "boolean", defaultValue: true, status: MonacoOptionStatus.implemented),
   MonacoOptionSpec(key: "dropIntoEditor", type: "object", defaultValue: const <String, Object?>{"enabled": true, "showDropSelector": "afterDrop"}, status: MonacoOptionStatus.explicitException, note: "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"),
   MonacoOptionSpec(key: "editContext", type: "boolean", defaultValue: true, status: MonacoOptionStatus.explicitException, note: "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"),

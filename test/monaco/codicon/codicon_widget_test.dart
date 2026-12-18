@@ -143,28 +143,37 @@ void main() {
     });
 
     testWidgets(
-      'HEAD names missing from the font render the fallback, not tofu',
+      'formerly missing HEAD names render after the 0.0.46-51 font upgrade',
       (WidgetTester tester) async {
-        // `compare` is a VS Code HEAD derived icon (U+ECFA) with no glyph in
-        // the bundled @vscode/codicons@0.0.46 font. It must fall back instead
-        // of drawing a missing-glyph box.
+        // `compare` (U+ECFA) and `git-branch-checkout` (U+ECFB) are the HEAD
+        // derived icons the old Monaco 0.57 `@vscode/codicons@0.0.46-21/22`
+        // font could not draw. The upgraded 0.0.46-51 font renders them as
+        // real glyphs instead of falling back (the fallback is still provided
+        // to prove it is not used).
         await tester.pumpWidget(
           _host(CodiconIcon.byName('compare', fallback: const Text('missing'))),
         );
-        expect(find.byType(Icon), findsNothing);
-        expect(find.text('missing'), findsOneWidget);
-        expect(Codicon.byName('compare'), isNull);
-        expect(Codicon.isUnavailable('compare'), isTrue);
+        expect(find.byType(Icon), findsOneWidget);
+        expect(find.text('missing'), findsNothing);
+        expect(Codicon.byName('compare'), isNotNull);
+        expect(Codicon.isUnavailable('compare'), isFalse);
+        expect(Codicon.byName('compare')!.codePoint, 0xecfa);
+        final RichText compareText = tester.widget<RichText>(
+          find.byType(RichText),
+        );
+        expect(compareText.text.toPlainText(), String.fromCharCode(0xecfa));
         expect(tester.takeException(), isNull);
 
-        // Without an explicit fallback it still renders no Icon glyph.
         await tester.pumpWidget(
           _host(CodiconIcon.byName('git-branch-checkout')),
         );
-        expect(find.byType(Icon), findsNothing);
-        final SizedBox box = tester.widget<SizedBox>(find.byType(SizedBox));
-        expect(box.width, 16.0);
-        expect(box.height, 16.0);
+        final Icon icon = tester.widget<Icon>(find.byType(Icon));
+        expect(find.byType(Icon), findsOneWidget);
+        expect(icon.icon!.codePoint, 0xecfb);
+        expect(
+          tester.widget<RichText>(find.byType(RichText)).text.toPlainText(),
+          String.fromCharCode(0xecfb),
+        );
       },
     );
 

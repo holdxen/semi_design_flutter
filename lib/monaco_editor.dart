@@ -4,6 +4,7 @@
 // it exposes the controller, options and the high-level widgets, not the
 // renderer internals. Existing deep imports keep working; new host code should
 // import this library instead.
+export 'src/monaco/codicon/codicon.dart';
 export 'src/monaco/commands/keybinding.dart';
 export 'src/monaco/commands/default_keybindings.dart';
 export 'src/monaco/commands/command_catalog.dart';

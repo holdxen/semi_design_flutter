@@ -38,6 +38,8 @@ import '../diff/editor/diff_editor_api.dart'
         revealFirstDiffCommandId,
         toLineChanges,
         translatePosition;
+import '../diff/editor/diff_editor_view_model.dart'
+    show DiffEditorModel, DiffEditorViewModel;
 import '../diff/editor/diff_editor_context_keys.dart'
     show DiffEditorContextKeyValues, applyDiffEditorContextKeys;
 import '../diff/editor/diff_editor_model_state.dart'
@@ -52,6 +54,9 @@ import '../diff/editor/diff_revert.dart'
         revertEditsForFocusedRangeMappings,
         revertEditsForRangeMappings;
 import '../diff/line_range.dart' show LineRange;
+import '../diff/document_diff_provider.dart'
+    show DiffTextModel, IDocumentDiffProvider;
+import '../diff/document_diff_provider_impl.dart' show DocumentDiffProvider;
 import '../diff/lines_diff_computer.dart' show MovedText;
 import '../diff/lines_diff_computers.dart' show LinesDiffComputers;
 import '../diff/range_mapping.dart' show DetailedLineRangeMapping, RangeMapping;
@@ -74,6 +79,20 @@ import '../textmate/textmate.dart' show RawTheme;
 export '../language/tokenization/tokenization.dart';
 export '../languages/languages.dart';
 export '../diff/editor/diff_editor_api.dart';
+export '../diff/document_diff_provider.dart'
+    show
+        DiffFallbackReason,
+        DiffTextModel,
+        DocumentDiff,
+        IDocumentDiffProvider,
+        IDocumentDiffProviderOptions,
+        nullDocumentDiff;
+export '../diff/document_diff_provider_impl.dart' show DocumentDiffProvider;
+export '../diff/editor/diff_editor_view_model.dart'
+    show DiffEditorModel, DiffEditorViewModel, DiffState;
+export '../diff/lines_diff_with_fallback.dart'
+    show ILinesDiffWithFallback, resolveLinesDiffComputerWithFallback;
+export '../diff/verify_lines_diff.dart' show LinesDiffValidity, verifyLinesDiff;
 
 /// A disposable returned by event subscriptions and command registration.
 class MonacoSubscription {
@@ -105,6 +124,15 @@ class MonacoEvent<T> {
       listener(value);
     }
   }
+}
+
+/// A payload-less `Event<void>` notifier (`Emitter<void>` upstream).
+///
+/// Used for the diff facade's `onDidChangeModel` / `onDidUpdateDiff`
+/// (`Listenable` so subscribers use `addListener` / `removeListener`, like
+/// `onDidContentSizeChange`).
+class _VoidNotifier extends ChangeNotifier {
+  void emit() => notifyListeners();
 }
 
 /// Upstream `ICommandDescriptor` shape.
@@ -141,7 +169,7 @@ typedef MonacoCodeEditorOpener = bool Function(
 ///     `onWillDisposeModel` once and releases an owned [Document]. This works
 ///     even when the model was not destroyed through the service, like
 ///     upstream `model.dispose()`.
-class MonacoModel {
+class MonacoModel implements DiffTextModel {
   MonacoModel({
     required this.id,
     required this.document,
@@ -159,7 +187,10 @@ class MonacoModel {
        _onLanguageChanged = onLanguageChanged,
        _languageId = languageId;
 
+  @override
   final String id;
+
+  @override
   final Document document;
   final bool _ownsDocument;
   final void Function(MonacoModel model)? _onDispose;
@@ -172,6 +203,7 @@ class MonacoModel {
   String _languageId;
   bool _disposed = false;
 
+  @override
   bool get isDisposed => _disposed;
 
   /// User-facing URI; Monaco uses the model URI as its identity.
@@ -374,17 +406,28 @@ class DiffEditorViewState {
 
 class MonacoDiffEditor extends ChangeNotifier {
   MonacoDiffEditor({
-    required this.original,
-    required this.modified,
+    required MonacoModel original,
+    required MonacoModel modified,
     required this.originalController,
     required this.modifiedController,
     MonacoEditorOptions? options,
     DiffEditorOptions? diffOptions,
     DiffEditorLayoutController? layoutController,
     EditorScrollState? scrollState,
-  }) : _editorOptions = options ?? MonacoEditorOptions.defaults,
+    IDocumentDiffProvider? diffProvider,
+    this.diffDebounce = Duration.zero,
+  }) : _original = original,
+       _modified = modified,
+       _editorOptions = options ?? MonacoEditorOptions.defaults,
        _diffOptions = diffOptions ?? DiffEditorOptions(),
-       _ownsScrollState = scrollState == null {
+       _ownsScrollState = scrollState == null,
+       _ownsDiffProvider = diffProvider == null,
+       _diffProvider =
+           diffProvider ??
+           DocumentDiffProvider(
+             diffAlgorithm:
+                 (diffOptions ?? DiffEditorOptions()).diffAlgorithm,
+           ) {
     // Both panes are row-aligned and share one scroll model (upstream's
     // synchronized scrolling); a host can pass its own state so the widget and
     // the API observe the same offsets (`saveViewState` / `restoreViewState`).
@@ -397,10 +440,64 @@ class MonacoDiffEditor extends ChangeNotifier {
     _syncSimpleDiff();
     layout.addListener(_onLayoutChanged);
     _applyControllerOptions();
+    // Upstream `DiffEditorWidget` owns one `DiffEditorViewModel` per model pair:
+    // `_diffModelSrc = disposableObservableValue<RefCounted<DiffEditorViewModel>>`
+    // created from `createViewModel(model)`. The port's facade creates the view
+    // model here and replaces it on `setModel` / `setDiffModel`.
+    _diffViewModel = _createDiffViewModel(_original, _modified);
+    _ownsDiffModel = true;
+    _diffModelListener = _handleDiffModelUpdated;
+    _diffViewModel!.onDidUpdateDiff.addListener(_diffModelListener!);
   }
 
-  final MonacoModel original;
-  final MonacoModel modified;
+  /// Upstream `IDiffEditor.getModel()?.original`: the original model.
+  ///
+  /// Upstream's model pair lives on the `DiffEditorViewModel`
+  /// (`_diffModel.get()?.model`) and is replaced through `setModel` /
+  /// `setDiffModel`, which also re-points both inner editors' models. The port
+  /// keeps the pair in mutable fields and mirrors that swap onto the fixed
+  /// controllers (`MonacoEditorController.setModel`), so a hosting
+  /// `SemiDiffEditor` rebuilds through its `MonacoEditorChange.model`
+  /// notification.
+  MonacoModel get original => _original;
+
+  /// Upstream `IDiffEditor.getModel()?.modified`: the modified model.
+  MonacoModel get modified => _modified;
+
+  MonacoModel _original;
+  MonacoModel _modified;
+
+  /// The async diff provider owned by this facade's default view model
+  /// (`WorkerBasedDocumentDiffProvider` upstream, resolved through
+  /// `IDiffProviderFactoryService`).
+  final IDocumentDiffProvider _diffProvider;
+  final bool _ownsDiffProvider;
+
+  /// The debounce of `DiffEditorViewModel`'s content-change recompute
+  /// (`diffEditorViewModel.ts`: `new RunOnceScheduler(..., 200)`).
+  ///
+  /// Upstream hard-codes 200 ms there because each computation is a worker
+  /// round trip. The port's provider computes synchronously and coalesces
+  /// consecutive schedules into one microtask, so `Duration.zero` (the default)
+  /// recomputes on the next microtask and needs no timer — a documented
+  /// deviation from the upstream 200 ms. Set a nonzero duration for exact
+  /// scheduler parity, or in tests that assert the debounce.
+  final Duration diffDebounce;
+
+  /// `_diffModelSrc` / `_diffModel` (`DiffEditorWidget`): the current view
+  /// model, replaced by [setModel] / [setDiffModel].
+  DiffEditorViewModel? _diffViewModel;
+
+  /// Whether the current view model is owned by this facade (created by
+  /// [createViewModel]/[setModel]) rather than adopted caller-owned
+  /// ([setDiffModel]).
+  bool _ownsDiffModel = false;
+
+  /// The `onDidUpdateDiff` subscription on [_diffViewModel].
+  void Function()? _diffModelListener;
+
+  final _VoidNotifier _onDidChangeModelNotifier = _VoidNotifier();
+  final _VoidNotifier _onDidUpdateDiffNotifier = _VoidNotifier();
   final MonacoEditorController originalController;
   final MonacoEditorController modifiedController;
 
@@ -499,6 +596,74 @@ class MonacoDiffEditor extends ChangeNotifier {
   ({MonacoModel original, MonacoModel modified}) getModel() =>
       (original: original, modified: modified);
 
+  /// `DiffEditorWidget.onDidChangeModel`: fired when [setModel] /
+  /// [setDiffModel] replace the diff model.
+  ///
+  /// Upstream derives it from the `_diffModel` observable
+  /// (`Event.fromObservableLight(this._diffModel)`), which changes only when the
+  /// view model object changes, i.e. on `setModel` / `setDiffModel` — editing a
+  /// model's content does not fire it.
+  Listenable get onDidChangeModel => _onDidChangeModelNotifier;
+
+  /// `IDiffEditor.onDidUpdateDiff` (`diffEditorWidget.ts`):
+  /// `Event.fromObservableLight(this._diffValue)`.
+  ///
+  /// Fired when the view model commits a new diff state: the initial
+  /// computation, a content edit (debounced by [diffDebounce]), an option change
+  /// the computation depends on ([updateOptions]) or an
+  /// `IDocumentDiffProvider.onDidChange`.
+  Listenable get onDidUpdateDiff => _onDidUpdateDiffNotifier;
+
+  /// Upstream `DiffEditorWidget.createViewModel(model)`.
+  ///
+  /// Creates the async view model for [original] / [modified] (defaulting to
+  /// the current models) on the facade's [IDocumentDiffProvider] and
+  /// [DiffEditorOptions]. The returned view model is caller-owned; pass it back
+  /// to [setDiffModel] to keep one computation shared across diff widgets.
+  DiffEditorViewModel createViewModel({
+    MonacoModel? original,
+    MonacoModel? modified,
+  }) => _createDiffViewModel(original ?? _original, modified ?? _modified);
+
+  /// Upstream `DiffEditorWidget.setModel(model: IDiffEditorModel)`.
+  ///
+  /// 1:1 flow: `_editors.original.setModel(vm.model.original)`,
+  /// `_editors.modified.setModel(vm.model.modified)` and
+  /// `_diffModelSrc.set(RefCounted.create(this.createViewModel(model)))`. The
+  /// port swaps the models, re-points both inner controllers
+  /// (`MonacoEditorController.setModel`, which also fires
+  /// `MonacoEditorChange.model` for a hosting `SemiDiffEditor`) and replaces the
+  /// view model, so the diff is recomputed asynchronously.
+  ///
+  /// Switching to the same model pair is a no-op, like upstream's
+  /// `if (this._diffModel.get() !== viewModel?.object)` guard.
+  void setModel(MonacoModel original, MonacoModel modified) {
+    if (_disposed) return;
+    if (identical(original, _original) && identical(modified, _modified)) {
+      return;
+    }
+    _replaceDiffModel(
+      _createDiffViewModel(original, modified),
+      owned: true,
+      notifyModelChanged: true,
+    );
+  }
+
+  /// Upstream `DiffEditorWidget.setDiffModel(viewModel)`.
+  ///
+  /// Adopts an external [DiffEditorViewModel] (created with [createViewModel]).
+  /// The adopted model stays caller-owned — the facade does not dispose it.
+  ///
+  /// Deviation: upstream accepts `RefCounted<IDiffEditorViewModel> | null`
+  /// (`setDiffModel(null)` clears both inner editors' models); the port's two
+  /// inner controllers are bound for the facade's lifetime and [original] /
+  /// [modified] are non-nullable, so the no-model state is not representable.
+  /// Use [setModel] to change the diffed documents.
+  void setDiffModel(DiffEditorViewModel viewModel) {
+    if (_disposed) return;
+    _replaceDiffModel(viewModel, owned: false, notifyModelChanged: true);
+  }
+
   /// Reports a measured width.
   ///
   /// [smoothResizeStartWidth] mirrors upstream: the width at which the ongoing
@@ -547,6 +712,12 @@ class MonacoDiffEditor extends ChangeNotifier {
   /// zero-line convention, see `toLineChanges`). Upstream returns `null`
   /// while no diff model is available; the port always has a model, so it
   /// returns `null` only after [dispose].
+  ///
+  /// Deviation: upstream reads the *committed* view-model state
+  /// (`this._diffModel.get()?.diff.get()`), which can lag an edit until the
+  /// worker round trip finishes; the port's computers are synchronous, so the
+  /// result is computed from the inner editors' current documents and is
+  /// always up to date.
   List<ILineChange>? getLineChanges() {
     if (_disposed) return null;
     return toLineChanges(_computeLinesDiff().changes);
@@ -557,6 +728,10 @@ class MonacoDiffEditor extends ChangeNotifier {
   /// The legacy and modern change lists, byte-wise `identical` and the
   /// `quitEarly` timeout flag. See [DiffComputationResult] for the `moves`
   /// field, which upstream exposes on the internal diff state only.
+  ///
+  /// Deviation (see [getLineChanges]): computed synchronously from the current
+  /// documents instead of returning the last committed
+  /// `DiffEditorViewModel.diff` state.
   DiffComputationResult? getDiffComputationResult() {
     if (_disposed) return null;
     final List<String> originalLines = _currentOriginalLines();
@@ -757,11 +932,14 @@ class MonacoDiffEditor extends ChangeNotifier {
 
   /// Upstream `IDiffEditor.waitForDiff()` (`diffEditorWidget.ts`).
   ///
-  /// The port computes the diff synchronously, so there is nothing to await;
-  /// the future completes immediately after the current diff state is ready
-  /// (`diffEditorViewModel.ts waitForDiff`).
+  /// 1:1: `const diffModel = this._diffModel.get(); if (!diffModel) return;
+  /// await diffModel.waitForDiff();` — waits for the view model's in-flight
+  /// computation (`isDiffUpToDate`). The provider backend is synchronous
+  /// (no web worker), so the future normally completes within a microtask, but
+  /// it does await a pending debounce/option/provider recompute.
   Future<void> waitForDiff() async {
     if (_disposed) return;
+    await _diffViewModel?.waitForDiff();
   }
 
   /// Upstream `IDiffEditor.getContentHeight()` (`diffEditorWidget.ts`):
@@ -967,6 +1145,7 @@ class MonacoDiffEditor extends ChangeNotifier {
     DiffEditorOptions? diffOptions,
   }) {
     if (_disposed) return;
+    final DiffEditorOptions previousDiffOptions = _diffOptions;
     if (options != null) _editorOptions = options;
     if (diffOptions != null) {
       _diffOptions = diffOptions;
@@ -978,11 +1157,152 @@ class MonacoDiffEditor extends ChangeNotifier {
     _applyControllerOptions();
     layoutController.updateOptions(_diffOptions);
     _syncSimpleDiff(notify: true);
+    if (diffOptions != null) {
+      // `diffEditorViewModel.ts` reads the diff provider from
+      // `IDiffProviderFactoryService.createDiffProvider({diffAlgorithm})`, so
+      // an algorithm change creates a new provider and recomputes the diff.
+      // The port's provider keeps the algorithm as a mutable option
+      // (`WorkerBasedDocumentDiffProvider.setOptions`) and fires
+      // `onDidChange`, which makes the view model recompute.
+      _syncDiffProviderAlgorithm(previousDiffOptions);
+      _updateDiffModelOptions();
+    }
     notifyListeners();
+  }
+
+  /// Pushes a `diffEditor.diffAlgorithm` change into the provider (upstream
+  /// rebuilds the provider from the factory service instead).
+  ///
+  /// Only the port's own `DocumentDiffProvider` exposes the algorithm as an
+  /// option (`setOptions`); for a caller-injected provider the algorithm is
+  /// the caller's responsibility (upstream's factory creates one provider per
+  /// algorithm too).
+  void _syncDiffProviderAlgorithm(DiffEditorOptions previous) {
+    if (previous.diffAlgorithm == _diffOptions.diffAlgorithm) return;
+    final IDocumentDiffProvider provider = _diffProvider;
+    if (provider is DocumentDiffProvider) {
+      provider.setOptions(diffAlgorithm: _diffOptions.diffAlgorithm);
+    }
+  }
+
+  /// Re-reads the computation options in the view model
+  /// (`diffEditorViewModel.ts`: `ignoreTrimWhitespace`, `maxComputationTimeMs`,
+  /// `showMoves`). Layout-only options only re-render.
+  void _updateDiffModelOptions() {
+    _diffViewModel?.updateOptions(
+      options: _diffOptions,
+      computeMoves:
+          _diffOptions.experimental.showMoves && _diffOptions.renderSideBySide,
+    );
   }
 
   void _onLayoutChanged() {
     if (!_disposed) notifyListeners();
+  }
+
+  /// `DiffEditorWidget.createViewModel(model)` result for a model pair.
+  ///
+  /// `computeMoves` is `diffEditorOptions.ts`'s `showMoves`
+  /// (`experimental.showMoves && renderSideBySide`), the flag
+  /// `diffEditorViewModel.ts` forwards to the provider.
+  DiffEditorViewModel _createDiffViewModel(
+    MonacoModel original,
+    MonacoModel modified,
+  ) => DiffEditorViewModel(
+    model: DiffEditorModel(original: original, modified: modified),
+    diffProvider: _diffProvider,
+    options: _diffOptions,
+    computeMoves:
+        _diffOptions.experimental.showMoves && _diffOptions.renderSideBySide,
+    debounce: diffDebounce,
+  );
+
+  /// `_diffModelSrc.set(...)`: swaps the view model, re-points both inner
+  /// controllers at the new model pair and fires [onDidChangeModel].
+  void _replaceDiffModel(
+    DiffEditorViewModel? next, {
+    required bool owned,
+    required bool notifyModelChanged,
+  }) {
+    if (identical(_diffViewModel, next)) return;
+    // `setDiffModel` accepts a typed view model; the port additionally has to
+    // recover the `MonacoModel` handles (for `getModel()` and the controllers),
+    // so validate before disposing the previous view model.
+    final DiffEditorModel? nextModel = next?.model;
+    final MonacoModel? nextOriginal = nextModel == null
+        ? null
+        : _requireMonacoModel(nextModel.original, 'original');
+    final MonacoModel? nextModified = nextModel == null
+        ? null
+        : _requireMonacoModel(nextModel.modified, 'modified');
+
+    final DiffEditorViewModel? previous = _diffViewModel;
+    final void Function()? listener = _diffModelListener;
+    if (previous != null && listener != null) {
+      previous.onDidUpdateDiff.removeListener(listener);
+    }
+    if (previous != null && _ownsDiffModel) previous.dispose();
+    _diffViewModel = next;
+    _ownsDiffModel = owned;
+    _diffModelListener = null;
+
+    if (next != null) {
+      _original = nextOriginal!;
+      _modified = nextModified!;
+      // `DiffEditorWidget.setDiffModel`: `if (currentModel?.model.original !==
+      // vm?.model.original || currentModel?.model.modified !==
+      // vm?.model.modified) this._options.resetWidthBasedLayout(tx);` — a new
+      // model pair leaves a smooth-resize temporary inline layout.
+      final bool documentsChanged =
+          previous != null &&
+          (!identical(previous.model.original.document, nextOriginal.document) ||
+              !identical(
+                previous.model.modified.document,
+                nextModified.document,
+              ));
+      if (documentsChanged) layoutController.resetWidthBasedLayout();
+      if (!identical(originalController.model, nextOriginal.document)) {
+        originalController.setModel(
+          nextOriginal.document,
+          languageId: nextOriginal.languageId,
+        );
+      }
+      if (!identical(modifiedController.model, nextModified.document)) {
+        modifiedController.setModel(
+          nextModified.document,
+          languageId: nextModified.languageId,
+        );
+      }
+      _cachedSimpleOriginal = null;
+      _cachedSimpleModified = null;
+      _diffModelListener = _handleDiffModelUpdated;
+      next.onDidUpdateDiff.addListener(_diffModelListener!);
+    }
+    if (notifyModelChanged) {
+      _onDidChangeModelNotifier.emit();
+      notifyListeners();
+    }
+  }
+
+  void _handleDiffModelUpdated() {
+    if (!_disposed) _onDidUpdateDiffNotifier.emit();
+  }
+
+  /// Recovers the `MonacoModel` behind a view model's `DiffTextModel`.
+  ///
+  /// The view model's `model` is typed with the diff layer's `DiffTextModel`;
+  /// `MonacoModel implements DiffTextModel`, so a model built through
+  /// [createViewModel] always satisfies this. A view model built by a host over
+  /// some other `DiffTextModel` cannot back the facade's `getModel()` /
+  /// controllers, so it is rejected with a clear error.
+  MonacoModel _requireMonacoModel(DiffTextModel model, String side) {
+    if (model is MonacoModel) return model;
+    throw ArgumentError.value(
+      model,
+      side,
+      'MonacoDiffEditor.setDiffModel requires a view model over MonacoModel '
+      'instances (create one with MonacoDiffEditor.createViewModel())',
+    );
   }
 
   /// Applies the upstream `DiffEditorEditors` option mapping to both
@@ -1111,6 +1431,22 @@ class MonacoDiffEditor extends ChangeNotifier {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    // `DiffEditorWidget` disposes the `_diffModelSrc` ref (which owns the
+    // `DiffEditorViewModel` it created). A caller-owned model adopted through
+    // [setDiffModel] is left to its owner.
+    final DiffEditorViewModel? viewModel = _diffViewModel;
+    final void Function()? modelListener = _diffModelListener;
+    if (viewModel != null && modelListener != null) {
+      viewModel.onDidUpdateDiff.removeListener(modelListener);
+    }
+    if (viewModel != null && _ownsDiffModel) viewModel.dispose();
+    _diffViewModel = null;
+    _diffModelListener = null;
+    if (_ownsDiffProvider && _diffProvider is DocumentDiffProvider) {
+      _diffProvider.dispose();
+    }
+    _onDidChangeModelNotifier.dispose();
+    _onDidUpdateDiffNotifier.dispose();
     layoutController.removeListener(_onLayoutChanged);
     if (_ownsLayout) layoutController.dispose();
     originalHandle.dispose();
@@ -1334,12 +1670,14 @@ class MonacoEditorAPI {
     MonacoEditorOptions? options,
     DiffEditorOptions? diffOptions,
     DiffEditorLayoutController? layoutController,
+    Duration diffDebounce = Duration.zero,
   }) => _monaco.createDiffEditor(
     original: original,
     modified: modified,
     options: options,
     diffOptions: diffOptions,
     layoutController: layoutController,
+    diffDebounce: diffDebounce,
   );
 
   MonacoTheme defineTheme({
@@ -1780,6 +2118,7 @@ class Monaco {
     DiffEditorOptions? diffOptions,
     DiffEditorLayoutController? layoutController,
     EditorScrollState? scrollState,
+    Duration diffDebounce = Duration.zero,
   }) {
     final MonacoEditorOptions editorOptions =
         options ?? MonacoEditorOptions.defaults;
@@ -1803,6 +2142,7 @@ class Monaco {
       diffOptions: diff,
       layoutController: layoutController,
       scrollState: scrollState,
+      diffDebounce: diffDebounce,
     );
     _diffEditors.add(editor);
     onDidCreateDiffEditor.emit(editor);

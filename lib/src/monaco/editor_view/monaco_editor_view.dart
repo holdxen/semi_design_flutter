@@ -53,7 +53,7 @@ import '../textbuffer/selection.dart';
 import '../textbuffer/word_character_classifier.dart' show usualWordSeparators;
 import '../controller/monaco_editor_controller.dart';
 import '../controller/editor_options.dart'
-    show MonacoMultiCursorModifier, MonacoRenderWhitespace;
+    show MonacoEditorOptions, MonacoMultiCursorModifier, MonacoRenderWhitespace;
 import '../commands/context_key_service.dart';
 import '../commands/default_keybindings.dart';
 import '../commands/keybinding.dart';
@@ -2119,6 +2119,47 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     return offset >= start && offset <= end;
   }
 
+  /// 1:1: `mouseHandler.ts` `MouseHandler.start`'s drag-and-drop gate.
+  ///
+  /// Upstream arms a text drag (instead of a selection drag) only when the
+  /// press is a single click on a non-empty primary selection that contains
+  /// the pressed position, with all of the following true:
+  ///
+  ///  * `editor.readOnly` is off — a read-only editor may not move text;
+  ///  * `editor.dragAndDrop` is on (`contrib/dnd/browser/dnd.ts`);
+  ///  * `editor.columnSelection` is off (box selection owns the drag);
+  ///  * Alt is not held ("we don't support multiple mouse");
+  ///  * `e.detail < 2`, i.e. the press does not continue a multi-click
+  ///    sequence — only a single click on a selection can start a drag.
+  ///
+  /// The `detail` test is emulated against the view's click state, which is
+  /// recorded on pointer-up by `_handleTapDown`: a press that would become the
+  /// second (or later) click of the same character within
+  /// [_multiClickInterval] keeps selecting (word/line) instead of dragging.
+  bool _canStartTextDrag(
+    MonacoEditorController controller,
+    Position target,
+  ) {
+    final MonacoEditorOptions options = controller.options;
+    if (controller.readOnly ||
+        !options.dragAndDrop ||
+        options.columnSelection ||
+        _altPressed()) {
+      return false;
+    }
+    final bool sameTarget =
+        _lastClickTarget != null && target == _lastClickTarget;
+    final bool inTime =
+        DateTime.now().difference(_lastClickTime) <= _multiClickInterval;
+    if (sameTarget && inTime && _clickCount >= 1) return false;
+    final Selection primary = controller.primarySelection;
+    final bool nonEmpty =
+        primary.startLineNumber != primary.endLineNumber ||
+        primary.startColumn != primary.endColumn;
+    if (!nonEmpty) return false;
+    return _positionInRange(primary.getRange(), target);
+  }
+
   bool _ctrlOrMetaPressed() {
     final Set<LogicalKeyboardKey> pressed =
         HardwareKeyboard.instance.logicalKeysPressed;
@@ -2853,17 +2894,11 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
             if (controller != null &&
                 target != null &&
                 !_multiCursorPressed() &&
-                !_shiftPressed()) {
-              final Selection primary = controller.primarySelection;
-              final bool nonEmpty =
-                  primary.startLineNumber != primary.endLineNumber ||
-                  primary.startColumn != primary.endColumn;
-              final Range source = primary.getRange();
-              if (nonEmpty && _positionInRange(source, target)) {
-                _pendingTextDrag = true;
-                _textDragSource = source;
-                return;
-              }
+                !_shiftPressed() &&
+                _canStartTextDrag(controller, target)) {
+              _pendingTextDrag = true;
+              _textDragSource = controller.primarySelection.getRange();
+              return;
             }
             _handleTapDown(event.localPosition);
           },

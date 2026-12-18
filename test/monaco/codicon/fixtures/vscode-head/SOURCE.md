@@ -23,8 +23,8 @@ override library entries with the same identifier.
 `test/monaco/codicon/head_codicons_reference.dart` parse these snapshots with
 independent parsers.
 
-The font used with this mapping is not from the same commit: VS Code HEAD
-depends on `@vscode/codicons@^0.0.46-51`, whose font has 47 more glyphs
-(`U+ECCD..U+ECFB`). The bundled font is the one from Monaco 0.57.0
-(`@vscode/codicons@0.0.46-21/22`), so those 47 HEAD names are tracked as
-unavailable rather than rendered as tofu. See `assets/fonts/README.md`.
+The bundled font matches this mapping: VS Code HEAD depends on
+`@vscode/codicons@^0.0.46-51`, whose 659 cmap code points cover all 658 HEAD
+code points (`U+EA60..U+ECFB`), including the 47 glyphs (`U+ECCD..U+ECFB`)
+that the previous Monaco 0.57.0 font (`@vscode/codicons@0.0.46-21/22`) lacked.
+Nothing is tracked as unavailable for this font. See `assets/fonts/README.md`.

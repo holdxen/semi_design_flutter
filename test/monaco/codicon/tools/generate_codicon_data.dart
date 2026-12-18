@@ -43,9 +43,11 @@ const String _fontAsset = 'assets/fonts/codicon.ttf';
 /// `codicons.ts`); see `fixtures/vscode-head/SOURCE.md`.
 const String _vscodeHeadCommit = 'bfbf12b35b9';
 
-/// The bundled font is byte-identical to `@vscode/codicons` 0.0.46-21/22.
-const String _fontSourcePackage =
-    '@vscode/codicons@0.0.46-21 / @vscode/codicons@0.0.46-22';
+/// The bundled font is `@vscode/codicons` 0.0.46-51, the build that VS Code
+/// HEAD (`bfbf12b35b9`, `"@vscode/codicons": "^0.0.46-51"`) copies into its
+/// tree. It covers `U+EA60..U+ECFB` (659 cmap code points), so the font no
+/// longer has a gap against the HEAD mapping.
+const String _fontSourcePackage = '@vscode/codicons@0.0.46-51';
 
 final RegExp _registerCall = RegExp(
   r"(\w+)\s*:\s*register\(\s*'([^']+)'\s*,\s*(0x[0-9a-fA-F]+|'[^']+'|\d+)\s*\)",
@@ -169,8 +171,10 @@ void main() {
   out.writeln(
     '// (`codiconsLibrary` + `codiconsDerived`, derived overrides applied).',
   );
-  out.writeln('// Font source: $_fontSourcePackage, byte-identical to the');
-  out.writeln('// codicon.ttf bundled with Monaco 0.57.0.');
+  out.writeln(
+    '// Font source: $_fontSourcePackage, the build VS Code HEAD copies',
+  );
+  out.writeln('// into src/vs/base/browser/ui/codicons/codicon/codicon.ttf.');
   out.writeln('// Provenance and licensing: assets/fonts/README.md.');
   out.writeln('//');
   out.writeln(
@@ -193,11 +197,17 @@ void main() {
   out.writeln(
     '// ($aliasGroups alias groups sharing a glyph, $aliasNames alias names).',
   );
-  out.writeln(
-    '// Unavailable in font: ${unavailableNames.length} names / '
-    '${unavailableCodePoints.length} code points',
-  );
-  out.writeln('// (${_codePointRange(unavailableCodePoints)}).');
+  if (unavailableNames.isEmpty) {
+    out.writeln(
+      '// Unavailable in font: none (every HEAD code point has a glyph).',
+    );
+  } else {
+    out.writeln(
+      '// Unavailable in font: ${unavailableNames.length} names / '
+      '${unavailableCodePoints.length} code points',
+    );
+    out.writeln('// (${_codePointRange(unavailableCodePoints)}).');
+  }
   out.writeln(
     '// Derived overrides: ${head.overriddenIdentifiers.join(', ')}; '
     'name collisions: ${head.nameCollisions.join(', ')}.',
@@ -242,14 +252,22 @@ void main() {
     '/// identifier, exactly like the upstream `Codicon` object spread. This map',
   );
   out.writeln(
-    '/// contains all ${headNames.length} HEAD names / ${headCodePoints.length} code points,',
+    '/// contains all ${headNames.length} HEAD names / ${headCodePoints.length} code points.',
   );
-  out.writeln(
-    '/// including the ${unavailableNames.length} names whose code points have no glyph in the',
-  );
-  out.writeln(
-    '/// bundled font. Use [codiconCodepoints] for the renderable subset.',
-  );
+  if (unavailableNames.isEmpty) {
+    out.writeln(
+      '/// Every entry has a glyph in the bundled font; [codiconCodepoints]',
+    );
+    out.writeln('/// mirrors this map for the renderable subset.');
+  } else {
+    out.writeln(
+      '/// It includes the ${unavailableNames.length} names whose code points have no',
+    );
+    out.writeln(
+      '/// glyph in the bundled font; use [codiconCodepoints] for the renderable',
+    );
+    out.writeln('/// subset.');
+  }
   out.writeln('const Map<String, int> codiconHeadCodepoints = <String, int>{');
   for (final String name in headNames) {
     out.writeln("  '$name': 0x${head.codePoints[name]!.toRadixString(16)},");
@@ -275,9 +293,15 @@ void main() {
   out.writeln(
     '/// code point (for example `add`, `plus`, `gist-new` and `repo-create`).',
   );
-  out.writeln(
-    '/// HEAD names omitted here are listed in [codiconUnavailableCodepoints].',
-  );
+  if (unavailableNames.isEmpty) {
+    out.writeln(
+      '/// Every VS Code HEAD name is present here (nothing is omitted).',
+    );
+  } else {
+    out.writeln(
+      '/// HEAD names omitted here are listed in [codiconUnavailableCodepoints].',
+    );
+  }
   out.writeln('const Map<String, int> codiconCodepoints = <String, int>{');
   for (final String name in availableNames) {
     out.writeln("  '$name': 0x${head.codePoints[name]!.toRadixString(16)},");
@@ -286,17 +310,30 @@ void main() {
   out.writeln();
   out.writeln('/// VS Code HEAD names that have no glyph in the bundled font.');
   out.writeln('///');
-  out.writeln(
-    '/// ${unavailableNames.length} names (${unavailableCodePoints.length} code points, '
-    '${_codePointRange(unavailableCodePoints)}) are known to HEAD but are not',
-  );
-  out.writeln('/// covered by the bundled font. Rendering them would produce');
-  out.writeln(
-    '/// tofu, so they are excluded from [codiconCodepoints] / [codiconIcons]:',
-  );
-  out.writeln(
-    '/// `Codicon.byName` returns `null` and `CodiconIcon` uses its fallback.',
-  );
+  if (unavailableNames.isEmpty) {
+    out.writeln(
+      '/// Empty for the bundled `@vscode/codicons@0.0.46-51` font: every HEAD',
+    );
+    out.writeln(
+      '/// name has a glyph, so nothing is excluded from [codiconCodepoints] /',
+    );
+    out.writeln('/// [codiconIcons]. The API is kept for diagnostics and for');
+    out.writeln('/// font downgrades.');
+  } else {
+    out.writeln(
+      '/// ${unavailableNames.length} names (${unavailableCodePoints.length} code points, '
+      '${_codePointRange(unavailableCodePoints)}) are known to HEAD but are not',
+    );
+    out.writeln(
+      '/// covered by the bundled font. Rendering them would produce',
+    );
+    out.writeln(
+      '/// tofu, so they are excluded from [codiconCodepoints] / [codiconIcons]:',
+    );
+    out.writeln(
+      '/// `Codicon.byName` returns `null` and `CodiconIcon` uses its fallback.',
+    );
+  }
   out.writeln(
     'const Map<String, int> codiconUnavailableCodepoints = <String, int>{',
   );
@@ -305,10 +342,16 @@ void main() {
   }
   out.writeln('};');
   out.writeln();
-  out.writeln(
-    '/// The ${unavailableNames.length} VS Code HEAD names missing from the bundled font,',
-  );
-  out.writeln('/// in alphabetical order.');
+  if (unavailableNames.isEmpty) {
+    out.writeln(
+      '/// VS Code HEAD names missing from the bundled font (empty).',
+    );
+  } else {
+    out.writeln(
+      '/// The ${unavailableNames.length} VS Code HEAD names missing from the bundled font,',
+    );
+    out.writeln('/// in alphabetical order.');
+  }
   out.writeln(
     'const List<String> codiconUnavailableNames = <String>[${_quotedList(unavailableNames)}];',
   );
@@ -446,16 +489,27 @@ void main() {
   );
   out.writeln('/// `CodiconIcon` from `codicon_widget.dart`.');
   out.writeln('///');
-  out.writeln(
-    '/// Renderable names follow VS Code HEAD `Codicon` identifiers but only',
-  );
-  out.writeln(
-    '/// include glyphs present in the bundled font. Names that HEAD knows but',
-  );
-  out.writeln(
-    '/// the font lacks are tracked in [codiconUnavailableCodepoints] and',
-  );
-  out.writeln('/// [codiconUnavailableNames].');
+  if (unavailableNames.isEmpty) {
+    out.writeln(
+      '/// Renderable names follow VS Code HEAD `Codicon` identifiers, and the',
+    );
+    out.writeln('/// bundled font covers every one of them. The diagnostic');
+    out.writeln(
+      '/// [codiconUnavailableCodepoints] / [codiconUnavailableNames] lists are',
+    );
+    out.writeln('/// empty.');
+  } else {
+    out.writeln(
+      '/// Renderable names follow VS Code HEAD `Codicon` identifiers but only',
+    );
+    out.writeln(
+      '/// include glyphs present in the bundled font. Names that HEAD knows but',
+    );
+    out.writeln(
+      '/// the font lacks are tracked in [codiconUnavailableCodepoints] and',
+    );
+    out.writeln('/// [codiconUnavailableNames].');
+  }
   out.writeln('abstract final class Codicon {');
   out.writeln('  const Codicon._();');
   out.writeln();
@@ -502,14 +556,24 @@ void main() {
   out.writeln(
     '  /// VS Code HEAD names that have no glyph in the bundled font',
   );
-  out.writeln('  /// (${unavailableNames.length} names).');
+  if (unavailableNames.isEmpty) {
+    out.writeln('  /// (empty: every HEAD name has a glyph).');
+  } else {
+    out.writeln('  /// (${unavailableNames.length} names).');
+  }
   out.writeln(
     '  static const Map<String, int> unavailableCodepoints = codiconUnavailableCodepoints;',
   );
   out.writeln();
-  out.writeln(
-    '  /// The ${unavailableNames.length} VS Code HEAD names missing from the bundled font.',
-  );
+  if (unavailableNames.isEmpty) {
+    out.writeln(
+      '  /// VS Code HEAD names missing from the bundled font (empty).',
+    );
+  } else {
+    out.writeln(
+      '  /// The ${unavailableNames.length} VS Code HEAD names missing from the bundled font.',
+    );
+  }
   out.writeln(
     '  static const List<String> unavailableNames = codiconUnavailableNames;',
   );

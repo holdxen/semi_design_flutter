@@ -9,7 +9,7 @@
 import 'dart:async';
 import 'dart:convert' show jsonDecode;
 import 'dart:math' as math;
-import 'dart:ui' show FlutterView;
+import 'dart:ui' show FlutterView, SemanticsRole;
 
 import 'package:flutter/gestures.dart'
     show PointerSignalEvent, kSecondaryButton;
@@ -72,6 +72,7 @@ import '../language/document_highlight.dart';
 import '../language/document_link.dart';
 import '../language/document_range_semantic_tokens.dart';
 import '../language/document_symbol.dart';
+import '../language/sticky_scroll_model.dart';
 import '../language/formatting.dart' show MonacoTextEdit;
 import '../language/folding_range.dart';
 import '../language/hover.dart';
@@ -1220,7 +1221,31 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   Selection? _lastPrimary;
   bool _hadFocus = false;
   bool _mediaQueryHighContrast = false;
-  List<FoldingRegion> _foldingRegions = const <FoldingRegion>[];
+
+  List<FoldingRegion> _foldingRegionsValue = const <FoldingRegion>[];
+
+  /// Every replacement of the fold range set bumps this revision, so the
+  /// sticky-scroll caches (sorted regions, start-line lookup, folding-model
+  /// candidate) are rebuilt once per change instead of once per rebuild.
+  int _foldingRegionsRevision = 0;
+
+  List<FoldingRegion>? _sortedFoldRegionsValue;
+  int _sortedFoldRegionsRevision = -1;
+  Map<int, FoldingRegion>? _stickyFoldByStartValue;
+  int _stickyFoldByStartRevision = -1;
+
+  List<FoldingRegion> get _foldingRegions => _foldingRegionsValue;
+
+  set _foldingRegions(List<FoldingRegion> value) {
+    if (identical(value, _foldingRegionsValue)) return;
+    _foldingRegionsValue = value;
+    _foldingRegionsRevision++;
+    _sortedFoldRegionsValue = null;
+    _stickyFoldByStartValue = null;
+    _stickyFoldingModelSource = null;
+    _stickyRowsCacheKey = null;
+    _stickyRowsCache = null;
+  }
 
   /// Last computed minimap section headers and the state they were derived
   /// from (`contrib/sectionHeaders` `SectionHeaderDetector`).
@@ -1264,12 +1289,16 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   /// arrive). Consumed by the next provider apply.
   Set<int>? _pendingFoldingRestore;
 
-  /// Model line of the sticky-scroll row under the pointer.
+  /// Index into the current sticky rows of the row under the pointer.
   ///
   /// Upstream highlights only the sticky line content
   /// (`editorStickyScrollHover.background` on `.sticky-line-content:hover`);
   /// this view paints the whole row so the hit target and the highlight agree.
-  int? _stickyHoveredLine;
+  /// The index (not the model line) is what upstream's
+  /// `StickyScrollController._showEndForLine` stores, so the Shift end-line
+  /// preview keeps pointing at the same stack slot when the row it labels is
+  /// re-rendered with the scope's end line.
+  int? _stickyHoveredIndex;
 
   /// Index into the current sticky rows of the row that owns keyboard focus, or
   /// null when the sticky scroll widget is not focused.
@@ -1278,6 +1307,46 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   /// unfocused; the port uses null so the "not focused" case cannot collide with
   /// the first row. `stickyScrollFocused` is published from this value.
   int? _stickyFocusedIndex;
+
+  // --- Sticky model state (`StickyScrollController` / `StickyModelProvider`) --
+
+  /// Async candidate-provider chain for the current
+  /// `editor.stickyScroll.defaultModel` and symbol service. Null while the
+  /// editor has no document-symbol providers, in which case the synchronous
+  /// folding / indentation models below are the whole model.
+  StickyModelProvider? _stickyModelProvider;
+  String? _stickyModelProviderDefaultModel;
+
+  /// Last model the provider chain produced, and whether the chain finished
+  /// for the current configuration (so "no model" is distinguishable from
+  /// "still computing").
+  StickyModel? _stickyModel;
+  bool _stickyModelResolved = false;
+  int _stickyModelGeneration = 0;
+  CancellationTokenSource? _stickyModelToken;
+  Timer? _stickyModelTimer;
+  final List<MonacoDisposable> _stickySymbolRegistrySubscriptions =
+      <MonacoDisposable>[];
+
+  /// Synchronous folding / indentation models and the inputs they were built
+  /// from. They back the sticky widget while the async chain is pending and
+  /// are the whole model when no symbol service is configured.
+  StickyModel? _stickyFoldingModel;
+  List<FoldingRegion>? _stickyFoldingModelSource;
+  StickyModel? _stickyIndentationModel;
+  List<StickyRange>? _stickyIndentationModelSource;
+  List<StickyRange>? _stickyIndentationScopesCache;
+  int? _stickyIndentationScopesVersion;
+  String? _stickyIndentationScopesLanguageId;
+  int? _stickyIndentationScopesTabSize;
+
+  /// Per-build cache of the rendered sticky rows: `_stickyLines()` is called
+  /// from the build method and from the sticky focus commands, and the model
+  /// walk, the fold-region scan and the hidden-range filter are only valid for
+  /// one scroll position and model version.
+  Object? _stickyRowsCacheKey;
+  List<({int line, String content, FoldingRegion? fold, int endLine})>?
+  _stickyRowsCache;
 
   /// View-level commands this widget registered on [_controller]. They are
   /// removed on dispose or controller swap (the handler closes over this state
@@ -1923,6 +1992,13 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
 
   /// Fold regions sorted by start line (outer before inner).
   List<FoldingRegion> get _sortedFoldRegions {
+    // Sticky scroll queries this for every row it renders, so the sort is
+    // cached until the fold range set changes (`_foldingRegionsRevision`).
+    final List<FoldingRegion>? cached = _sortedFoldRegionsValue;
+    if (cached != null &&
+        _sortedFoldRegionsRevision == _foldingRegionsRevision) {
+      return cached;
+    }
     final List<FoldingRegion> sorted = _foldingRegions
         .where((FoldingRegion region) => region.isFoldable)
         .toList();
@@ -1931,6 +2007,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       if (byStart != 0) return byStart;
       return b.endLine.compareTo(a.endLine);
     });
+    _sortedFoldRegionsValue = sorted;
+    _sortedFoldRegionsRevision = _foldingRegionsRevision;
     return sorted;
   }
 
@@ -1995,6 +2073,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
           ? next.where((FoldingRegion fold) => fold.isCollapsed)
           : const <FoldingRegion>[],
     );
+    // The folding-model candidate provider reads the live range list, so a
+    // fold change re-runs the sticky model chain (upstream
+    // `FoldingController.getFoldingModel` feeds a fresh model to
+    // `findScrollWidgetState` after every folding update).
+    _scheduleStickyModelRefresh();
   }
 
   /// Parent fold of the innermost region containing the primary cursor.
@@ -2702,6 +2785,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _syncBracketColorizer();
     _rebuildViewModel();
     _subscribeFoldingProviderChanges();
+    _subscribeStickySymbolProviders();
+    _scheduleStickyModelRefresh(immediate: true);
     _lastFoldingMaximumRegions = _options.foldingMaximumRegions;
     _lastFoldingEnabled = _options.folding;
     if (_foldingFromProviders) _scheduleFoldingRanges();
@@ -2939,6 +3024,23 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     )) {
       _subscribeColorProviders();
       _scheduleDocumentColors();
+    }
+    final bool stickyInputsChanged =
+        !identical(
+          oldWidget.documentSymbolService,
+          widget.documentSymbolService,
+        ) ||
+        !identical(oldWidget.foldingRegions, widget.foldingRegions) ||
+        !identical(oldWidget.collapsedRegions, widget.collapsedRegions) ||
+        !identical(oldWidget.foldingRangeService, widget.foldingRangeService) ||
+        oldWidget.languageId != widget.languageId;
+    if (stickyInputsChanged) {
+      // `documentSymbolProvider.onDidChange` / model-switch counterpart: a
+      // different symbol service, language or folding source needs a fresh
+      // sticky model.
+      _subscribeStickySymbolProviders();
+      _invalidateStickyModel();
+      _scheduleStickyModelRefresh(immediate: true);
     }
     final bool controllerChanged = !identical(
       oldWidget.controller,
@@ -3425,6 +3527,17 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _scroll.removeListener(_onScrollForCodeLens);
     _scroll.removeListener(_onScrollForSemanticTokens);
     HardwareKeyboard.instance.removeHandler(_onHardwareKeyForLinkHover);
+    _stickyModelTimer?.cancel();
+    _stickyModelTimer = null;
+    _stickyModelToken?.cancel();
+    _stickyModelToken = null;
+    _stickyModelProvider?.dispose();
+    _stickyModelProvider = null;
+    for (final MonacoDisposable subscription
+        in _stickySymbolRegistrySubscriptions) {
+      subscription();
+    }
+    _stickySymbolRegistrySubscriptions.clear();
     _suggestTimer?.cancel();
     _suggestScrollController.dispose();
     _signatureTimer?.cancel();
@@ -4116,6 +4229,27 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       if (providerFolding) {
         _scheduleFoldingRanges();
       }
+    }
+    if (change.model || change.language) {
+      // `onDidChangeModel` / `onDidChangeModelLanguage`: the sticky model
+      // belongs to the previous document, so `updateStickyModelProvider`
+      // rebuilds the chain and `update()` re-queries it.
+      _invalidateStickyModel();
+      _scheduleStickyModelRefresh(immediate: true);
+    } else if (change.content) {
+      // `onDidChangeModelContent` -> `_updateSoon.schedule()` + the 300 ms
+      // delayer inside `StickyModelProvider.update`. The previous model was
+      // stamped for the old version, so the synchronous folding / indentation
+      // model backs the widget until the chain answers.
+      _invalidateStickyModel();
+      _scheduleStickyModelRefresh();
+    }
+    if (change.options &&
+        _stickyModelProviderDefaultModel != _stickyScrollDefaultModel) {
+      // `StickyLineCandidateProvider.readConfiguration`: a different
+      // `defaultModel` selects a different candidate chain.
+      _invalidateStickyModel();
+      _scheduleStickyModelRefresh(immediate: true);
     }
     if (change.content && _colorPickerModel != null) {
       if (_colorPickerEditingModel) {
@@ -15268,21 +15402,6 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     );
   }
 
-  int _lineIndent(String content, int tabSize) {
-    int width = 0;
-    for (int i = 0; i < content.length; i++) {
-      final int c = content.codeUnitAt(i);
-      if (c == 0x20) {
-        width++;
-      } else if (c == 0x09) {
-        width += tabSize - (width % tabSize);
-      } else {
-        break;
-      }
-    }
-    return width;
-  }
-
   /// A `editor.stickyScroll` sub-option, read from the upstream-shaped options
   /// map.
   ///
@@ -15318,50 +15437,338 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     return raw is String ? raw : 'outlineModel';
   }
 
-  /// Whether [line] is hidden behind a collapsed fold region.
+  /// Upstream `StickyLineCandidateProvider.filterHiddenRanges`: a candidate
+  /// whose span lies inside a collapsed fold region's hidden area is dropped.
   ///
-  /// Upstream `StickyLineCandidateProvider.filterHiddenRanges` removes sticky
-  /// candidates that live inside `getHiddenAreas()`; this view projects hidden
-  /// lines through collapsed [FoldingRegion]s.
-  bool _isStickyLineHidden(int line) {
-    for (final FoldingRegion region in _foldingRegions) {
-      if (region.isCollapsed &&
-          line > region.startLine &&
-          line <= region.endLine) {
+  /// The hidden lines of a collapsed region are `startLine + 1 .. endLine`,
+  /// and upstream keeps the candidate only when it starts before the hidden
+  /// area; the extra `end + 1` allowance matches
+  /// `candidate.end <= hiddenRange.endLineNumber + 1`.
+  bool _isStickyCandidateHidden(int startLine, int endLine) {
+    for (final FoldingRegion region in _sortedFoldRegions) {
+      if (!region.isCollapsed) continue;
+      if (startLine >= region.startLine + 1 && endLine <= region.endLine + 1) {
         return true;
       }
     }
     return false;
   }
 
-  /// The foldable region whose header is [line], for the sticky folding icon.
+  /// The foldable region whose header is [line], for the sticky folding icon
+  /// (`stickyScrollWidget._renderFoldingIconForLine` looks the line up in the
+  /// folding model and returns an icon only when `line === startLineNumber`).
+  ///
+  /// The start-line map is cached per fold revision because the icon lookup
+  /// runs once per sticky row while the region scan is O(regions).
   FoldingRegion? _stickyFoldRegionAt(int line) {
-    for (final FoldingRegion region in _sortedFoldRegions) {
-      if (region.startLine == line) return region;
+    if (_stickyFoldByStartRevision != _foldingRegionsRevision ||
+        _stickyFoldByStartValue == null) {
+      final Map<int, FoldingRegion> byStart = <int, FoldingRegion>{};
+      for (final FoldingRegion region in _sortedFoldRegions) {
+        byStart.putIfAbsent(region.startLine, () => region);
+      }
+      _stickyFoldByStartValue = byStart;
+      _stickyFoldByStartRevision = _foldingRegionsRevision;
     }
-    return null;
+    return _stickyFoldByStartValue![line];
   }
+
+  // -------------------------------------------------------------------------
+  // Sticky model provider (`stickyScrollModelProvider.ts`)
+  // -------------------------------------------------------------------------
+
+  /// Rebuilds the async candidate chain when `editor.stickyScroll.defaultModel`
+  /// or the document-symbol service changed. Returns whether an outline model
+  /// can be produced for the current language; a false result means the
+  /// synchronous folding / indentation models are the whole model.
+  bool _syncStickyModelProvider() {
+    final String defaultModel = _stickyScrollDefaultModel;
+    final DocumentSymbolService? service = widget.documentSymbolService;
+    final bool hasSymbolProviders =
+        service != null &&
+        (service.registry.hasProvidersFor(_controller.languageId) ||
+            service.symbolInformationRegistry.hasProvidersFor(
+              _controller.languageId,
+            ));
+    if (!hasSymbolProviders) {
+      _stickyModelProvider?.dispose();
+      _stickyModelProvider = null;
+      _stickyModelProviderDefaultModel = null;
+      _stickyModel = null;
+      _stickyModelResolved = false;
+      return false;
+    }
+    final StickyModelProvider? current = _stickyModelProvider;
+    if (current != null && _stickyModelProviderDefaultModel == defaultModel) {
+      return true;
+    }
+    current?.dispose();
+    final DocumentSymbolService symbolService = widget.documentSymbolService!;
+    int versionId() => _controller.model.getVersionId();
+    String languageId() => _controller.languageId;
+    final StickyModelProvider provider = StickyModelProvider(
+      defaultModel: defaultModel,
+      outline: StickyModelFromOutlineProvider(
+        service: symbolService,
+        controller: _controller,
+      ),
+      folding: StickyModelFromFoldingProvider(
+        regions: () => _sortedFoldRegions,
+        versionId: versionId,
+        languageId: languageId,
+      ),
+      indentation: StickyModelFromIndentationProvider(
+        scopes: _stickyIndentationScopes,
+        versionId: versionId,
+        languageId: languageId,
+      ),
+    );
+    _stickyModelProvider = provider;
+    _stickyModelProviderDefaultModel = defaultModel;
+    _stickyModel = null;
+    _stickyModelResolved = false;
+    _stickyRowsCacheKey = null;
+    _stickyRowsCache = null;
+    return true;
+  }
+
+  /// Drops the resolved model without touching the provider chain, so the next
+  /// build falls back to the synchronous model while a refresh is pending.
+  void _invalidateStickyModel() {
+    _stickyModel = null;
+    _stickyModelResolved = false;
+    _stickyRowsCacheKey = null;
+    _stickyRowsCache = null;
+  }
+
+  /// Schedules `StickyModelProvider.update()`.
+  ///
+  /// Upstream runs the provider chain behind a `Delayer(300)`; the same delay
+  /// keeps a content edit from re-querying the symbol providers per keystroke
+  /// (the chain also cancels the previous request, mirroring
+  /// `_cancelModelPromise`).
+  void _scheduleStickyModelRefresh({bool immediate = false}) {
+    if (!mounted) return;
+    _stickyModelTimer?.cancel();
+    _stickyModelTimer = null;
+    if (!_options.stickyScroll) {
+      // `StickyLineCandidateProvider.readConfiguration` returns before wiring
+      // its listeners while the option is off, so no model is computed.
+      return;
+    }
+    if (immediate) {
+      _startStickyModelRefresh();
+      return;
+    }
+    if (!_syncStickyModelProvider()) return;
+    _stickyModelTimer = Timer(const Duration(milliseconds: 300), () {
+      _stickyModelTimer = null;
+      _startStickyModelRefresh();
+    });
+  }
+
+  void _startStickyModelRefresh() {
+    if (!mounted) return;
+    if (!_syncStickyModelProvider()) return;
+    final StickyModelProvider provider = _stickyModelProvider!;
+    final int generation = ++_stickyModelGeneration;
+    final int version = _controller.model.getVersionId();
+    final String languageId = _controller.languageId;
+    _stickyModelToken?.cancel();
+    final CancellationTokenSource source = CancellationTokenSource();
+    _stickyModelToken = source;
+    unawaited(
+      _refreshStickyModel(
+        provider,
+        generation,
+        version,
+        languageId,
+        source.token,
+      ),
+    );
+  }
+
+  /// Applies a provider-chain result.
+  ///
+  /// Guarded like upstream `StickyLineCandidateProvider.updateStickyModel`:
+  /// a newer request (`_stickyModelGeneration`), a cancelled token, a document
+  /// version/language change while the query ran, or a model stamped for an
+  /// older version all discard the result.
+  Future<void> _refreshStickyModel(
+    StickyModelProvider provider,
+    int generation,
+    int version,
+    String languageId,
+    CancellationToken token,
+  ) async {
+    StickyModel? model;
+    try {
+      model = await provider.update(token);
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
+    if (generation != _stickyModelGeneration || token.isCancelled) return;
+    if (version != _controller.model.getVersionId() ||
+        languageId != _controller.languageId) {
+      return;
+    }
+    if (model != null &&
+        (model.versionId != version || model.languageId != languageId)) {
+      return;
+    }
+    setState(() {
+      _stickyModel = model;
+      _stickyModelResolved = true;
+    });
+  }
+
+  /// Subscribes to document-symbol provider registration changes
+  /// (`documentSymbolProvider.onDidChange(() => update())` upstream).
+  void _subscribeStickySymbolProviders() {
+    for (final MonacoDisposable subscription
+        in _stickySymbolRegistrySubscriptions) {
+      subscription();
+    }
+    _stickySymbolRegistrySubscriptions.clear();
+    final DocumentSymbolService? service = widget.documentSymbolService;
+    if (service == null) return;
+    void refresh() {
+      if (!mounted) return;
+      _invalidateStickyModel();
+      _scheduleStickyModelRefresh();
+    }
+
+    _stickySymbolRegistrySubscriptions.add(
+      service.registry.onDidChange(refresh),
+    );
+    _stickySymbolRegistrySubscriptions.add(
+      service.symbolInformationRegistry.onDidChange(refresh),
+    );
+  }
+
+  /// Model the sticky widget renders right now.
+  ///
+  /// The resolved provider-chain model wins. While the chain has not produced
+  /// one (first build, pending outline query, refresh after an edit) the
+  /// synchronous fallback follows the same chain order: folding regions when
+  /// the configured chain includes them and the host supplied some, otherwise
+  /// the indentation model; `defaultModel: 'indentationModel'` skips folding
+  /// exactly like upstream's provider switch.
+  StickyModel? _stickyModelForBuild() {
+    final StickyModel? resolved = _stickyModel;
+    if (resolved != null &&
+        resolved.versionId == _controller.model.getVersionId() &&
+        resolved.languageId == _controller.languageId) {
+      return resolved;
+    }
+    if (_stickyModelResolved) {
+      // The chain finished and every provider was INVALID.
+      return null;
+    }
+    final StickyModelKind? kind = stickyModelKindOf(_stickyScrollDefaultModel);
+    if (kind == null) return null;
+    if (kind != StickyModelKind.indentationModel) {
+      final StickyModel? folding = _stickyFoldingModelForBuild();
+      if (folding != null) return folding;
+    }
+    return _stickyIndentationModelForBuild();
+  }
+
+  StickyModel? _stickyFoldingModelForBuild() {
+    final List<FoldingRegion> regions = _sortedFoldRegions;
+    if (regions.isEmpty) return null;
+    if (identical(regions, _stickyFoldingModelSource)) {
+      return _stickyFoldingModel;
+    }
+    final StickyElement element = stickyElementFromFoldingRegions(regions);
+    final StickyModel? model = element.children.isEmpty
+        ? null
+        : StickyModel(
+            versionId: _controller.model.getVersionId(),
+            languageId: _controller.languageId,
+            element: element,
+          );
+    _stickyFoldingModelSource = regions;
+    _stickyFoldingModel = model;
+    return model;
+  }
+
+  /// Indentation scopes for the current document, cached per document version,
+  /// language and tab size. This stands in for upstream `IndentRangeProvider`
+  /// (`computeIndentationScopes`); the scope ends give the Shift+Click target
+  /// and the "last visible line" test the same meaning as a folding model.
+  List<StickyRange> _stickyIndentationScopes() {
+    final Document doc = _controller.model;
+    final int tabSize = _controller.tabSize;
+    final int version = doc.getVersionId();
+    final String languageId = _controller.languageId;
+    final List<StickyRange>? cached = _stickyIndentationScopesCache;
+    if (cached != null &&
+        _stickyIndentationScopesVersion == version &&
+        _stickyIndentationScopesLanguageId == languageId &&
+        _stickyIndentationScopesTabSize == tabSize) {
+      return cached;
+    }
+    final List<String> lines = <String>[
+      for (int line = 1; line <= doc.getLineCount(); line++)
+        doc.getLineContent(line),
+    ];
+    final List<StickyRange> scopes = computeIndentationScopes(
+      lines,
+      tabSize: tabSize,
+    );
+    _stickyIndentationScopesCache = scopes;
+    _stickyIndentationScopesVersion = version;
+    _stickyIndentationScopesLanguageId = languageId;
+    _stickyIndentationScopesTabSize = tabSize;
+    return scopes;
+  }
+
+  StickyModel? _stickyIndentationModelForBuild() {
+    final List<StickyRange> scopes = _stickyIndentationScopes();
+    if (scopes.isEmpty) return null;
+    if (identical(scopes, _stickyIndentationModelSource)) {
+      return _stickyIndentationModel;
+    }
+    final StickyElement element = stickyElementFromIndentationScopes(scopes);
+    final StickyModel model = StickyModel(
+      versionId: _controller.model.getVersionId(),
+      languageId: _controller.languageId,
+      element: element,
+    );
+    _stickyIndentationModelSource = scopes;
+    _stickyIndentationModel = model;
+    return model;
+  }
+
+  /// Whether the Shift key is currently held (`mouseEvent.shiftKey` upstream).
+  bool get _isStickyShiftHeld => HardwareKeyboard.instance.isShiftPressed;
 
   /// Upstream `findScrollWidgetState`: the scope headers that scrolled past the
   /// viewport top, capped by `maxLineCount` and by 25% of the editor height.
   ///
-  /// Model selection mirrors `StickyModelProvider`'s fallback order as far as
-  /// this view can support it: outline model first, then the folding model,
-  /// then the indentation model. A document-symbol-backed outline model is not
-  /// available here (the quick-outline service is asynchronous and per-query),
-  /// so `outlineModel` falls back to the host-supplied folding regions and only
-  /// then to the indentation heuristic; `defaultModel: 'indentationModel'`
-  /// skips the folding fallback exactly as upstream does.
-  List<({int line, String content, FoldingRegion? fold})> _stickyLines() {
+  /// Candidates come from [`StickyModel`] through
+  /// `StickyLineCandidateProvider.getCandidateStickyLinesIntersecting` (the
+  /// outline / folding / indentation model the provider chain selected), then
+  /// go through upstream's viewport test and hidden-range filter. Each row also
+  /// carries the scope's end line (`endLineNumbers` in the upstream widget
+  /// state, i.e. candidate end + 1) for Shift+Click.
+  List<({int line, String content, FoldingRegion? fold, int endLine})>
+  _stickyLines() {
     final Document doc = _controller.model;
     final int lineCount = doc.getLineCount();
     if (lineCount <= 1) {
-      return const <({int line, String content, FoldingRegion? fold})>[];
+      return const <
+        ({int line, String content, FoldingRegion? fold, int endLine})
+      >[];
     }
     final ViewLayout layout = _viewLayout();
     final int viewCount = _viewModel.viewLineCount;
     if (viewCount <= 0) {
-      return const <({int line, String content, FoldingRegion? fold})>[];
+      return const <
+        ({int line, String content, FoldingRegion? fold, int endLine})
+      >[];
     }
     int viewRow = layout.lineNumberAtContentY(_scroll.scrollTop);
     if (viewRow < 1) viewRow = 1;
@@ -15378,92 +15785,88 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       ),
     );
     if (maxLineCount <= 0) {
-      return const <({int line, String content, FoldingRegion? fold})>[];
+      return const <
+        ({int line, String content, FoldingRegion? fold, int endLine})
+      >[];
     }
 
-    final bool useFoldingModel =
-        _stickyScrollDefaultModel != 'indentationModel' &&
-        _sortedFoldRegions.isNotEmpty;
-    final List<int> candidates = useFoldingModel
-        ? _stickyFoldingAncestors(layout, maxLineCount)
-        : _stickyIndentationAncestors(doc, topLine, maxLineCount);
-    if (candidates.isEmpty) {
-      return const <({int line, String content, FoldingRegion? fold})>[];
+    // `editor.getVisibleRanges()`: the first visible line through the last
+    // visible line (the model lines the candidates must intersect).
+    final double visibleRows =
+        _scroll.viewportHeight / layout.defaultLineHeight;
+    final int lastViewRow = math.min(
+      viewCount,
+      viewRow + math.max(0, visibleRows.ceil() - 1),
+    );
+    final int bottomLine = _viewModel.getLine(lastViewRow).modelLineNumber;
+
+    final StickyModel? model = _stickyModelForBuild();
+    final Object cacheKey = (
+      model,
+      _foldingRegionsRevision,
+      doc.getVersionId(),
+      _viewModel,
+      _scroll.scrollTop,
+      _scroll.viewportHeight,
+      maxLineCount,
+    );
+    final List<({int line, String content, FoldingRegion? fold, int endLine})>?
+    cached = _stickyRowsCache;
+    if (cached != null && _stickyRowsCacheKey == cacheKey) {
+      return cached;
+    }
+
+    final List<StickyLineCandidate> candidates = model == null
+        ? const <StickyLineCandidate>[]
+        : StickyLineCandidateProvider(
+            model: model,
+            lineCount: lineCount,
+            lineHeight: layout.defaultLineHeight,
+          ).getCandidateStickyLinesIntersecting(
+            StickyRange(topLine, bottomLine),
+          );
+    final List<StickyLineCandidate> pushed = <StickyLineCandidate>[];
+    for (final StickyLineCandidate candidate in candidates) {
+      final int startView = _viewModel.modelToViewLine(
+        candidate.startLineNumber,
+        1,
+      );
+      final int endView = _viewModel.modelToViewLine(
+        candidate.endLineNumber,
+        1,
+      );
+      if (startView < 1 || endView < 1) continue;
+      final double topOfBeginningLine =
+          layout.lineTop(startView) - _scroll.scrollTop;
+      final double bottomOfEndLine =
+          layout.lineBottom(endView) - _scroll.scrollTop;
+      if (candidate.top > topOfBeginningLine &&
+          candidate.top <= bottomOfEndLine) {
+        pushed.add(candidate);
+        if (pushed.length == maxLineCount) break;
+      }
     }
     final Set<int> seen = <int>{};
-    return <({int line, String content, FoldingRegion? fold})>[
-      for (final int line in candidates)
-        if (seen.add(line) && !_isStickyLineHidden(line))
-          (
-            line: line,
-            content: doc.getLineContent(line),
-            fold: _stickyFoldRegionAt(line),
-          ),
-    ];
-  }
-
-  /// Indentation-model fallback (`StickyModelFromCandidateIndentationFoldingProvider`):
-  /// the enclosing lines whose indentation is strictly lower than the line below.
-  List<int> _stickyIndentationAncestors(
-    Document doc,
-    int topLine,
-    int maxLineCount,
-  ) {
-    final int tabSize = _controller.tabSize;
-    int targetIndent = _lineIndent(doc.getLineContent(topLine), tabSize);
-    final List<int> ancestors = <int>[];
-    for (int line = topLine - 1; line >= 1; line--) {
-      final String content = doc.getLineContent(line);
-      if (content.trim().isEmpty) continue;
-      final int indent = _lineIndent(content, tabSize);
-      if (indent >= targetIndent) continue;
-      ancestors.add(line);
-      targetIndent = indent;
-      if (targetIndent == 0) break;
-    }
-    ancestors.sort();
-    // Upstream `findScrollWidgetState` walks candidates from the outermost
-    // scope inwards and stops at `maxNumberStickyLines`; keep the outer scopes,
-    // not the innermost ones nearest the viewport top.
-    return ancestors.length <= maxLineCount
-        ? ancestors
-        : ancestors.sublist(0, maxLineCount);
-  }
-
-  /// Folding-model fallback (`StickyModelFromCandidateSyntaxFoldingProvider`):
-  /// the host-supplied fold regions containing the top visible line.
-  ///
-  /// Upstream `findScrollWidgetState` walks candidates from the outermost
-  /// scope inwards and keeps one when its sticky stack position has scrolled
-  /// past the scope head but its stack slot still starts before the scope
-  /// bottom (`topOfElement > topOfBeginningLine && topOfElement <=
-  /// bottomOfEndLine`). The fold ranges carry the same nesting the folding
-  /// provider model exposes, so the stack position is `depth * lineHeight`.
-  List<int> _stickyFoldingAncestors(ViewLayout layout, int maxLineCount) {
-    final List<FoldingRegion> regions = _sortedFoldRegions;
-    final List<int> ancestors = <int>[];
-    final List<int> open = <int>[];
-    for (int i = 0; i < regions.length; i++) {
-      final FoldingRegion region = regions[i];
-      // Nesting depth: regions still open when this one starts are its
-      // ancestors (the sort puts outer ranges before inner ranges).
-      while (open.isNotEmpty && regions[open.last].endLine < region.startLine) {
-        open.removeLast();
+    final List<({int line, String content, FoldingRegion? fold, int endLine})>
+    rows = <({int line, String content, FoldingRegion? fold, int endLine})>[];
+    for (final StickyLineCandidate candidate in pushed) {
+      if (_isStickyCandidateHidden(
+        candidate.startLineNumber,
+        candidate.endLineNumber,
+      )) {
+        continue;
       }
-      final int depth = open.length;
-      open.add(i);
-      final int startView = _viewModel.modelToViewLine(region.startLine, 1);
-      final int endView = _viewModel.modelToViewLine(region.endLine, 1);
-      if (startView < 1 || endView < 1) continue;
-      final double top = depth * layout.defaultLineHeight;
-      final double topOfBeginning =
-          layout.lineTop(startView) - _scroll.scrollTop;
-      final double bottomOfEnd = layout.lineBottom(endView) - _scroll.scrollTop;
-      if (!(top > topOfBeginning && top <= bottomOfEnd)) continue;
-      ancestors.add(region.startLine);
-      if (ancestors.length >= maxLineCount) break;
+      if (!seen.add(candidate.startLineNumber)) continue;
+      rows.add((
+        line: candidate.startLineNumber,
+        content: doc.getLineContent(candidate.startLineNumber),
+        fold: _stickyFoldRegionAt(candidate.startLineNumber),
+        endLine: math.min(lineCount, candidate.endLineNumber + 1),
+      ));
     }
-    return ancestors;
+    _stickyRowsCacheKey = cacheKey;
+    _stickyRowsCache = rows;
+    return rows;
   }
 
   // -------------------------------------------------------------------------
@@ -15480,8 +15883,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   /// stickyScrollVisible`, so a disabled or empty sticky widget declines.
   bool _focusStickyScroll() {
     if (!_options.stickyScroll) return false;
-    final List<({int line, String content, FoldingRegion? fold})> lines =
-        _stickyLines();
+    final List<({int line, String content, FoldingRegion? fold, int endLine})>
+    lines = _stickyLines();
     if (lines.isEmpty) return false;
     if (_stickyFocusedIndex != null) return true;
     setState(() => _stickyFocusedIndex = lines.length - 1);
@@ -15519,8 +15922,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   bool _goToFocusedStickyScrollLine() {
     final int? index = _stickyFocusedIndex;
     if (index == null) return false;
-    final List<({int line, String content, FoldingRegion? fold})> lines =
-        _stickyLines();
+    final List<({int line, String content, FoldingRegion? fold, int endLine})>
+    lines = _stickyLines();
     setState(() => _stickyFocusedIndex = null);
     if (index >= lines.length) return false;
     final int line = lines[index].line;
@@ -15590,8 +15993,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     required double gutterWidth,
     required double glyphWidth,
   }) {
-    final List<({int line, String content, FoldingRegion? fold})> lines =
-        _stickyLines();
+    final List<({int line, String content, FoldingRegion? fold, int endLine})>
+    lines = _stickyLines();
     if (lines.isEmpty) return const SizedBox.shrink();
     final Color fg = _theme.colors.foreground;
     final Color lineNumberColor = _theme.color(
@@ -15602,42 +16005,54 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     final Document doc = _controller.model;
     final int totalLines = doc.getLineCount();
     final ViewLayout layout = _viewLayout();
-    return Container(
-      key: const ValueKey<String>('monaco-sticky-scroll'),
-      decoration: BoxDecoration(
-        color: _theme.color(
-          'editorStickyScroll.background',
-          fallback: _theme.colors.background,
+    // Upstream `StickyScrollWidget` marks the lines container with
+    // `role="list"` and every sticky line with `role="listitem"`; the line
+    // number strip is `role="none"`. The container label names the widget so
+    // screen readers announce what the list is.
+    return Semantics(
+      key: const ValueKey<String>('monaco-sticky-scroll-semantics'),
+      container: true,
+      explicitChildNodes: true,
+      role: SemanticsRole.list,
+      label: 'Sticky scroll',
+      child: Container(
+        key: const ValueKey<String>('monaco-sticky-scroll'),
+        decoration: BoxDecoration(
+          color: _theme.color(
+            'editorStickyScroll.background',
+            fallback: _theme.colors.background,
+          ),
+          // Upstream CSS: `border-bottom: 1px solid
+          // var(--vscode-editorStickyScroll-border)`; built-in light/dark
+          // themes do not define it, high-contrast themes do.
+          border: border == null
+              ? null
+              : Border(bottom: BorderSide(color: border)),
         ),
-        // Upstream CSS: `border-bottom: 1px solid
-        // var(--vscode-editorStickyScroll-border)`; built-in light/dark themes
-        // do not define it, high-contrast themes do.
-        border: border == null
-            ? null
-            : Border(bottom: BorderSide(color: border)),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          for (int i = 0; i < lines.length; i++)
-            _buildStickyLine(
-              entry: lines[i],
-              index: i,
-              doc: doc,
-              totalLines: totalLines,
-              layout: layout,
-              gutterWidth: gutterWidth,
-              glyphWidth: glyphWidth,
-              lineNumberColor: lineNumberColor,
-              foreground: fg,
-            ),
-        ],
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            for (int i = 0; i < lines.length; i++)
+              _buildStickyLine(
+                entry: lines[i],
+                index: i,
+                doc: doc,
+                totalLines: totalLines,
+                layout: layout,
+                gutterWidth: gutterWidth,
+                glyphWidth: glyphWidth,
+                lineNumberColor: lineNumberColor,
+                foreground: fg,
+              ),
+          ],
+        ),
       ),
     );
   }
 
   Widget _buildStickyLine({
-    required ({int line, String content, FoldingRegion? fold}) entry,
+    required ({int line, String content, FoldingRegion? fold, int endLine})
+    entry,
     required int index,
     required Document doc,
     required int totalLines,
@@ -15647,7 +16062,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     required Color lineNumberColor,
     required Color foreground,
   }) {
-    final bool hovered = _stickyHoveredLine == entry.line;
+    final bool hovered = _stickyHoveredIndex == index;
     // Upstream focuses the sticky line DOM node (browser focus outline). The
     // port keeps Flutter focus on the editor and marks the focused row with the
     // same background the hover state uses, so the row that Down/Enter act on
@@ -15660,108 +16075,125 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       'editorStickyScrollHover.background',
       fallback: foreground.withValues(alpha: 0.08),
     );
-    return MouseRegion(
-      onEnter: (_) {
-        if (_stickyHoveredLine != entry.line) {
-          setState(() => _stickyHoveredLine = entry.line);
-        }
-      },
-      onExit: (_) {
-        if (_stickyHoveredLine == entry.line) {
-          setState(() => _stickyHoveredLine = null);
-        }
-      },
-      child: GestureDetector(
-        key: ValueKey<String>('monaco-sticky-line-${entry.line}'),
-        behavior: HitTestBehavior.opaque,
-        onTapUp: (TapUpDetails details) => _jumpToStickyLine(
-          entry.line,
-          details.localPosition.dx,
-          gutterWidth: gutterWidth,
-          glyphWidth: glyphWidth,
-        ),
-        child: Container(
-          key: ValueKey<String>('monaco-sticky-line-bg-${entry.line}'),
-          height: layout.defaultLineHeight,
-          color: (hovered || focused) ? hoverBackground : null,
-          child: Row(
-            children: <Widget>[
-              if (glyphWidth > 0) SizedBox(width: glyphWidth),
-              SizedBox(
-                width: gutterWidth - _lineNumberPadding,
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: Text(
-                    '${entry.line}',
-                    maxLines: 1,
-                    style: _textStyle.copyWith(color: lineNumberColor),
+    // Upstream: the sticky line DOM node carries `role="listitem"`, its text
+    // is the accessible name, and the row is keyboard-focusable (`tabIndex
+    // 0`). The port hand builds every row, so the row wraps its painted
+    // content in one semantics node; activation mirrors a plain click.
+    return Semantics(
+      key: ValueKey<String>('monaco-sticky-semantics-${entry.line}'),
+      container: true,
+      role: SemanticsRole.listItem,
+      label: '${entry.line}: ${entry.content}',
+      onTap: () => _activateStickyLine(entry.line),
+      child: ExcludeSemantics(
+        child: MouseRegion(
+          onEnter: (_) {
+            if (_stickyHoveredIndex != index) {
+              setState(() => _stickyHoveredIndex = index);
+            }
+          },
+          onExit: (_) {
+            if (_stickyHoveredIndex == index) {
+              setState(() => _stickyHoveredIndex = null);
+            }
+          },
+          child: GestureDetector(
+            key: ValueKey<String>('monaco-sticky-line-${entry.line}'),
+            behavior: HitTestBehavior.opaque,
+            onTapUp: (TapUpDetails details) => _handleStickyLineTap(
+              entry,
+              details.localPosition.dx,
+              gutterWidth: gutterWidth,
+              glyphWidth: glyphWidth,
+            ),
+            child: Container(
+              key: ValueKey<String>('monaco-sticky-line-bg-${entry.line}'),
+              height: layout.defaultLineHeight,
+              color: (hovered || focused) ? hoverBackground : null,
+              child: Row(
+                children: <Widget>[
+                  if (glyphWidth > 0) SizedBox(width: glyphWidth),
+                  SizedBox(
+                    width: gutterWidth - _lineNumberPadding,
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        '${entry.line}',
+                        maxLines: 1,
+                        style: _textStyle.copyWith(color: lineNumberColor),
+                      ),
+                    ),
                   ),
-                ),
-              ),
-              SizedBox(
-                width: _lineNumberPadding,
-                child: fold == null
-                    ? null
-                    : Align(
-                        alignment: Alignment.centerRight,
-                        child: MouseRegion(
-                          cursor: _stickyFoldingIconVisible(fold)
-                              ? SystemMouseCursors.click
-                              : SystemMouseCursors.basic,
-                          child: Opacity(
-                            opacity: _stickyFoldingIconVisible(fold) ? 1 : 0,
-                            child: GestureDetector(
-                              key: ValueKey<String>(
-                                'monaco-sticky-fold-${entry.line}',
-                              ),
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () => _toggleStickyFold(fold, index),
-                              child: SizedBox(
-                                width: 16,
-                                height: layout.defaultLineHeight,
-                                child: Center(
-                                  child: Text(
-                                    fold.isCollapsed ? '▸' : '▾',
-                                    maxLines: 1,
-                                    style: _textStyle.copyWith(
-                                      color: lineNumberColor,
+                  SizedBox(
+                    width: _lineNumberPadding,
+                    child: fold == null
+                        ? null
+                        : Align(
+                            alignment: Alignment.centerRight,
+                            child: MouseRegion(
+                              cursor: _stickyFoldingIconVisible(fold, index)
+                                  ? SystemMouseCursors.click
+                                  : SystemMouseCursors.basic,
+                              child: Opacity(
+                                opacity: _stickyFoldingIconVisible(fold, index)
+                                    ? 1
+                                    : 0,
+                                child: GestureDetector(
+                                  key: ValueKey<String>(
+                                    'monaco-sticky-fold-${entry.line}',
+                                  ),
+                                  behavior: HitTestBehavior.opaque,
+                                  onTap: () => _toggleStickyFold(fold, index),
+                                  child: SizedBox(
+                                    width: 16,
+                                    height: layout.defaultLineHeight,
+                                    child: Center(
+                                      child: Text(
+                                        fold.isCollapsed ? '▸' : '▾',
+                                        maxLines: 1,
+                                        style: _textStyle.copyWith(
+                                          color: lineNumberColor,
+                                        ),
+                                      ),
                                     ),
                                   ),
                                 ),
                               ),
                             ),
                           ),
+                  ),
+                  Expanded(
+                    child: ClipRect(
+                      child: Transform.translate(
+                        key: ValueKey<String>(
+                          'monaco-sticky-line-text-${entry.line}',
                         ),
-                      ),
-              ),
-              Expanded(
-                child: ClipRect(
-                  child: Transform.translate(
-                    key: ValueKey<String>(
-                      'monaco-sticky-line-text-${entry.line}',
-                    ),
-                    // `stickyScrollWidget._updateScrollLeftPosition`: the
-                    // line text follows the editor's horizontal scroll unless
-                    // `scrollWithEditor` is disabled; gutter stays fixed.
-                    offset: Offset(
-                      _stickyScrollScrollWithEditor ? -_scroll.scrollLeft : 0,
-                      0,
-                    ),
-                    child: OverflowBox(
-                      alignment: Alignment.centerLeft,
-                      maxWidth: double.infinity,
-                      child: _stickyLineText(
-                        entry.line,
-                        entry.content,
-                        doc,
-                        totalLines,
-                        foreground,
+                        // `stickyScrollWidget._updateScrollLeftPosition`: the
+                        // line text follows the editor's horizontal scroll unless
+                        // `scrollWithEditor` is disabled; gutter stays fixed.
+                        offset: Offset(
+                          _stickyScrollScrollWithEditor
+                              ? -_scroll.scrollLeft
+                              : 0,
+                          0,
+                        ),
+                        child: OverflowBox(
+                          alignment: Alignment.centerLeft,
+                          maxWidth: double.infinity,
+                          child: _stickyLineText(
+                            entry.line,
+                            entry.content,
+                            doc,
+                            totalLines,
+                            foreground,
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -15771,7 +16203,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   /// Upstream shows the folding icon for collapsed regions unconditionally,
   /// and for expanded regions only with `showFoldingControls: 'always'` or
   /// while the pointer is over the line's gutter.
-  bool _stickyFoldingIconVisible(FoldingRegion fold) {
+  bool _stickyFoldingIconVisible(FoldingRegion fold, int index) {
     if (!_options.folding) return false;
     switch (_options.showFoldingControls) {
       case MonacoShowFoldingControls.never:
@@ -15779,7 +16211,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       case MonacoShowFoldingControls.always:
         return true;
       case MonacoShowFoldingControls.mouseover:
-        return fold.isCollapsed || _stickyHoveredLine == fold.startLine;
+        return fold.isCollapsed || _stickyHoveredIndex == index;
     }
   }
 
@@ -15806,6 +16238,60 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
             1,
       ),
     );
+  }
+
+  /// Sticky line click (`click` listener in
+  /// `StickyScrollController._registerMouseListeners`):
+  ///
+  ///  * Ctrl/Alt/Meta clicks are ignored upstream ("modifier pressed");
+  ///  * a Shift+Click reveals the scope's end line
+  ///    (`_revealLineInCenterIfOutsideViewport(new Position(end, 1))`) without
+  ///    touching the selection;
+  ///  * a plain click selects the clicked position and reveals the scope head.
+  void _handleStickyLineTap(
+    ({int line, String content, FoldingRegion? fold, int endLine}) entry,
+    double localX, {
+    required double gutterWidth,
+    required double glyphWidth,
+  }) {
+    final Set<LogicalKeyboardKey> pressed =
+        HardwareKeyboard.instance.logicalKeysPressed;
+    final bool hasModifier =
+        pressed.contains(LogicalKeyboardKey.controlLeft) ||
+        pressed.contains(LogicalKeyboardKey.controlRight) ||
+        pressed.contains(LogicalKeyboardKey.metaLeft) ||
+        pressed.contains(LogicalKeyboardKey.metaRight) ||
+        pressed.contains(LogicalKeyboardKey.altLeft) ||
+        pressed.contains(LogicalKeyboardKey.altRight);
+    if (hasModifier) return;
+    if (_isStickyShiftHeld) {
+      _revealStickyScopeEnd(entry.endLine);
+      return;
+    }
+    _jumpToStickyLine(
+      entry.line,
+      localX,
+      gutterWidth: gutterWidth,
+      glyphWidth: glyphWidth,
+    );
+  }
+
+  /// Shift+Click target: the scope's last line, centered only when it is
+  /// outside the viewport (`revealLineInCenterIfOutsideViewport` upstream).
+  void _revealStickyScopeEnd(int endLine) {
+    final int lineCount = _controller.model.getLineCount();
+    final int line = endLine < 1
+        ? 1
+        : (endLine > lineCount ? lineCount : endLine);
+    revealLine(line, revealType: MonacoRevealType.centerIfOutsideViewport);
+  }
+
+  /// Semantics activation of a sticky row: same effect as a plain click on the
+  /// scope header (upstream's listitem has no accessibility action of its own,
+  /// the row is keyboard-focusable instead; this keeps the row usable by
+  /// assistive technology).
+  void _activateStickyLine(int line) {
+    _jumpToStickyLine(line, 0, gutterWidth: 0, glyphWidth: 0);
   }
 
   /// Sticky line click: select the clicked position and reveal the scope head,

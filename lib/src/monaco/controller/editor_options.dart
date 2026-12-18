@@ -687,6 +687,7 @@ class MonacoEditorOptions {
     this.emptySelectionClipboard = true,
     this.multiCursorPaste = MonacoMultiCursorPaste.spread,
     this.columnSelection = false,
+    this.dragAndDrop = true,
     Object? quickSuggestions = _unset,
     this.quickSuggestionsDelay = 10,
     this.suggestOnTriggerCharacters = true,
@@ -830,6 +831,15 @@ class MonacoEditorOptions {
 
   /// `editor.columnSelection`.
   final bool columnSelection;
+
+  /// `editor.dragAndDrop` (upstream `EditorOption.dragAndDrop`, default true):
+  /// "Controls whether the editor should allow moving selections via drag and
+  /// drop."
+  ///
+  /// Ported by `MonacoEditorView`'s selection press handler: it refuses to arm
+  /// a text drag when false, so a drag that starts inside a selection keeps
+  /// selecting instead of moving the selected text.
+  final bool dragAndDrop;
 
   /// `editor.quickSuggestions`; `quickSuggestions: true/false/'on'/'off'`
   /// shorthands are normalized to the per-token-type object like upstream
@@ -1065,6 +1075,7 @@ class MonacoEditorOptions {
     bool? emptySelectionClipboard,
     MonacoMultiCursorPaste? multiCursorPaste,
     bool? columnSelection,
+    bool? dragAndDrop,
     Object? quickSuggestions = _unset,
     int? quickSuggestionsDelay,
     bool? suggestOnTriggerCharacters,
@@ -1152,6 +1163,7 @@ class MonacoEditorOptions {
           emptySelectionClipboard ?? this.emptySelectionClipboard,
       multiCursorPaste: multiCursorPaste ?? this.multiCursorPaste,
       columnSelection: columnSelection ?? this.columnSelection,
+      dragAndDrop: dragAndDrop ?? this.dragAndDrop,
       quickSuggestions: identical(quickSuggestions, _unset)
           ? this.quickSuggestions
           : MonacoQuickSuggestionsOptions.fromValue(quickSuggestions),
@@ -1266,6 +1278,8 @@ class MonacoEditorOptions {
         return domReadOnly;
       case 'readOnlyMessage':
         return readOnlyMessage;
+      case 'dragAndDrop':
+        return dragAndDrop;
       case 'ariaLabel':
         return ariaLabel;
       case 'ariaRequired':
@@ -1477,6 +1491,7 @@ class MonacoEditorOptions {
         other.emptySelectionClipboard == emptySelectionClipboard &&
         other.multiCursorPaste == multiCursorPaste &&
         other.columnSelection == columnSelection &&
+        other.dragAndDrop == dragAndDrop &&
         other.quickSuggestions == quickSuggestions &&
         other.acceptSuggestionOnEnter == acceptSuggestionOnEnter &&
         other.suggestSelection == suggestSelection &&
@@ -1549,6 +1564,7 @@ class MonacoEditorOptions {
   @override
   int get hashCode => Object.hashAll(<Object?>[
     readOnly,
+    dragAndDrop,
     fontSize,
     lineHeight,
     fontFamily,

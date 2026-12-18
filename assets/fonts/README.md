@@ -7,30 +7,34 @@ This directory holds the icon font used by the Monaco port's codicon system
 
 | File | What it is |
 | --- | --- |
-| `codicon.ttf` | Icon font, 140,956 bytes, 612 cmap code points, 604 glyphs (including `.notdef`), SHA-256 `cc2472e239e17062e7760af87f8f5997720cc0d94aa014a615c418baaf6333a8`. |
-| `LICENSE-CC-BY-4.0.txt` | License of the icon glyphs / font (`CC-BY-4.0`), copied from `@vscode/codicons@0.0.46-22` `LICENSE` (CRLF normalized to LF), SHA-256 `021d878cca575352b2610aee14308dc9b6bf4f453b9a2286b6ffd42f4c8f8670`. |
-| `LICENSE-MIT.txt` | License of the upstream code / CSS / mapping (`MIT`), copied from `@vscode/codicons@0.0.46-22` `LICENSE-CODE` (CRLF normalized to LF), SHA-256 `c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383`. |
+| `codicon.ttf` | Icon font, 154,520 bytes, 659 cmap code points, 651 glyphs (including `.notdef`), SHA-256 `64027d2f24db48f81abe77f68c82e6aa70ee50e4827e1b6c3dd2b99170100a14`. |
+| `LICENSE-CC-BY-4.0.txt` | License of the icon glyphs / font (`CC-BY-4.0`), copied from `@vscode/codicons@0.0.46-51` `LICENSE` (CRLF normalized to LF), SHA-256 `021d878cca575352b2610aee14308dc9b6bf4f453b9a2286b6ffd42f4c8f8670`. |
+| `LICENSE-MIT.txt` | License of the upstream code / CSS / mapping (`MIT`), copied from `@vscode/codicons@0.0.46-51` `LICENSE-CODE` (CRLF normalized to LF), SHA-256 `c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383`. |
 
 ## Provenance
 
-* **Font source in this repo:** copied byte-for-byte from the Monaco 0.57.0
-  checkout at
-  `node_modules/monaco-editor-core/esm/vs/base/browser/ui/codicons/codicon/codicon.ttf`
-  (`monaco-editor` `0.57.0`, `monaco-editor-core`
-  `0.56.0-dev-20260625`).
-* **Identified upstream package:** `@vscode/codicons` `0.0.46-21` and
-  `0.0.46-22` both ship a byte-identical `dist/codicon.ttf` with SHA-256
-  `cc2472e239e17062e7760af87f8f5997720cc0d94aa014a615c418baaf6333a8`
-  (package metadata `"fontVersion": "1.15"`). Both packages have identical
-  `dist/` contents.
-  Tarballs:
-  <https://registry.npmjs.org/@vscode/codicons/-/codicons-0.0.46-21.tgz> and
-  <https://registry.npmjs.org/@vscode/codicons/-/codicons-0.0.46-22.tgz>.
-* **Font metadata:** `name` table `Version 1.15`; `maxp.numGlyphs = 604`;
-  603 distinct glyph ids are reachable from the `cmap`; the cmap maps 612 code
-  points in `U+EA60..U+ECCC` (9 code points in that range have no glyph:
-  `U+EA89`, `U+EA8D..U+EA8E`, `U+EAC8`, `U+EACA..U+EACB`, `U+EB0A`, `U+EB4F`,
-  `U+EC5F`). Multiple code points can share a glyph id (for example `U+EA68`
+* **Font source in this repo:** copied byte-for-byte from
+  `@vscode/codicons@0.0.46-51` `dist/codicon.ttf` (SHA-256
+  `64027d2f24db48f81abe77f68c82e6aa70ee50e4827e1b6c3dd2b99170100a14`,
+  tarball
+  <https://registry.npmjs.org/@vscode/codicons/-/codicons-0.0.46-51.tgz>).
+  VS Code HEAD `bfbf12b35b9` declares `"@vscode/codicons": "^0.0.46-51"` and
+  copies this `dist/codicon.ttf` into
+  `src/vs/base/browser/ui/codicons/codicon/` at compile time (the font is not
+  checked into the VS Code git checkout). Monaco 0.57.0 instead bundles
+  `@vscode/codicons@0.0.46-21/22` (`U+EA60..U+ECCC`, 612 cmap code points);
+  this asset was upgraded because the HEAD mapping needs the 47 newer
+  code points `U+ECCD..U+ECFB`.
+* **Previous font:** the Monaco 0.57.0 copy was byte-identical to
+  `@vscode/codicons@0.0.46-21/22` `dist/codicon.ttf` (SHA-256
+  `cc2472e239e17062e7760af87f8f5997720cc0d94aa014a615c418baaf6333a8`).
+* **Font metadata:** `name` table `Version 1.15` (the package metadata still
+  declares `"fontVersion": "1.15"`; this release only adds glyphs);
+  `maxp.numGlyphs = 651`; 650 distinct glyph ids are reachable from the
+  `cmap`; the cmap maps 659 code points in `U+EA60..U+ECFB`. The 9 code points
+  in the legacy range that never had a glyph are still unmapped: `U+EA89`,
+  `U+EA8D..U+EA8E`, `U+EAC8`, `U+EACA..U+EACB`, `U+EB0A`, `U+EB4F`,
+  `U+EC5F`. Multiple code points can share a glyph id (for example `U+EA68`
   and `U+EC6F` both map to glyph 119).
 * **Author / attribution:** Microsoft Corporation — Visual Studio Code
   Codicons (<https://github.com/microsoft/vscode-codicons>).
@@ -66,40 +70,26 @@ the font release:
   them also keep an extra derived identifier field (`exportIcon`, `newLine`,
   `thumbsDownFilled`, `thumbsUpFilled`).
 
-### Font/HEAD gap and zero-tofu policy
+### Font/HEAD coverage and zero-tofu policy
 
-The Monaco 0.57 font is from `@vscode/codicons@0.0.46-21/22`, while VS Code
-HEAD depends on `@vscode/codicons@^0.0.46-51` (659 cmap code points up to
-`U+ECFB`). Consequently 47 HEAD code points (`U+ECCD..U+ECFB`, contiguous) and
-their 47 names have no glyph in the bundled font:
+The bundled font is now the `@vscode/codicons@0.0.46-51` build that VS Code
+HEAD depends on (`659` cmap code points up to `U+ECFB`), so there is no
+font/HEAD gap: every one of the `658` HEAD code points has a real glyph.
+The 47 names (`U+ECCD..U+ECFB`) that the old Monaco 0.57 font could not
+render are now part of the renderable mapping:
 
-* `mic-download`, `mic-download-compact`, `voice-mode-download`,
-  `voice-mode-download-compact`, `google-gemini`, `kimi`, `microsoft`,
-  `fish1-happy` .. `fish4-very-sad` (16 fish icons), `person-voice`,
-  `person-voice-compact`, `person-voice-filled`,
-  `person-voice-filled-compact`, `cloud-download-compact`,
-  `cloud-upload-compact`, `mic-compact`, `arrow-up-compact`, `xai`,
-  `arrow-circle-up-sparkle`, `close-small`, `book-compact`, `mic-off`,
-  `mic-off-compact`, `copilot-dot`, `copilot-dot-compact`,
-  `layout-density-compact`, `layout-density-default`, `gripper-corner`,
-  `metered-connection`, `report-question`, `trophy`, `compare`,
-  `git-branch-checkout`.
-* In particular the new HEAD derived icons `compare` (`U+ECFA`) and
-  `git-branch-checkout` (`U+ECFB`) are unavailable.
-
-The upgrade keeps **every mapped code point renderable**:
-
-* `codiconCodepoints` / `codiconIcons` contain only HEAD names whose code point
-  has a glyph in `codicon.ttf`: **742 names / 611 code points**, covering
-  **90 alias groups / 131 alias names**. Every value is present in the font
-  cmap (verified by the tests).
-* The 47 missing HEAD names are tracked as data in
-  `codiconUnavailableCodepoints` and `codiconUnavailableNames` (and
-  `Codicon.unavailableCodepoints` / `unavailableNames`). `Codicon.byName` and
-  `Codicon.codepointOf` return `null` for them, so `CodiconIcon` renders its
-  fallback/empty box instead of tofu. `Codicon.headCodepointOf(name)` still
-  returns the HEAD code point, and `Codicon.isUnavailable(name)` /
-  `unavailableNamesForCodepoint(cp)` allow diagnostics.
+* `codiconCodepoints` / `codiconIcons` now contain all **789 HEAD names /
+  658 code points**, covering **90 alias groups / 131 alias names**. Every
+  value is present in the font cmap (verified by the tests), so no mapped
+  name can render as tofu.
+* In particular the HEAD derived icons `compare` (`U+ECFA`) and
+  `git-branch-checkout` (`U+ECFB`) now render.
+* `codiconUnavailableCodepoints` / `codiconUnavailableNames` (and
+  `Codicon.unavailableCodepoints` / `unavailableNames`) remain part of the
+  public API but are now empty: `Codicon.byName` and `Codicon.codepointOf`
+  return `null` only for names that are not in the HEAD mapping at all.
+  [CodiconIcon] still renders its fallback/empty box for unknown or null
+  icons instead of tofu.
 * One font glyph, `U+ECB2`, is not reachable from the effective HEAD mapping
   (the old `git-fetch` glyph replaced by `U+EC1D`). It is reported in
   `codiconFontOnlyCodepoints` / `Codicon.fontOnlyCodepoints` and is not

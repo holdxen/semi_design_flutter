@@ -102,25 +102,30 @@ void main() {
       expect(head.headCodePoints.values.contains(0xecb2), isFalse);
     });
 
-    test('font reference has 612 cmap code points and 604 glyphs', () {
-      expect(font.codePoints.length, 612);
-      expect(font.numGlyphs, 604);
-      expect(font.distinctGlyphCount, 603);
+    test('font reference has 659 cmap code points and 651 glyphs', () {
+      expect(font.codePoints.length, 659);
+      expect(font.numGlyphs, 651);
+      expect(font.distinctGlyphCount, 650);
       expect(font.codePoints.reduce((int a, int b) => a < b ? a : b), 0xea60);
-      expect(font.codePoints.reduce((int a, int b) => a > b ? a : b), 0xeccc);
+      expect(font.codePoints.reduce((int a, int b) => a > b ? a : b), 0xecfb);
     });
 
-    test('font coverage: 611 HEAD code points render, 47 are missing', () {
+    test('font coverage: all 658 HEAD code points render, none are missing', () {
       final Set<int> headCodePoints = head.headCodePoints.values.toSet();
       final Set<int> missing = headCodePoints.difference(fontCodePoints);
       final Set<int> fontOnly = fontCodePoints.difference(headCodePoints);
 
-      expect(expectedAvailable.length, 742);
-      expect(expectedAvailable.values.toSet().length, 611);
-      expect(expectedUnavailable.length, 47);
-      expect(expectedUnavailable.values.toSet().length, 47);
+      expect(expectedAvailable.length, 789);
+      expect(expectedAvailable.values.toSet().length, 658);
+      expect(expectedUnavailable.length, 0);
+      expect(expectedUnavailable.values.toSet().length, 0);
       expect(missing, expectedUnavailable.values.toSet());
-      expect(missing, <int>{for (int cp = 0xeccd; cp <= 0xecfb; cp++) cp});
+      // The 0.0.46-51 upgrade covers the formerly missing U+ECCD..U+ECFB range.
+      expect(missing, isEmpty);
+      expect(
+        fontCodePoints,
+        containsAll(<int>{for (int cp = 0xeccd; cp <= 0xecfb; cp++) cp}),
+      );
       expect(fontOnly, <int>{0xecb2});
     });
   });
@@ -143,10 +148,10 @@ void main() {
     });
 
     test('every renderable name has a glyph and an IconData', () {
-      expect(codiconCodepoints.length, 742);
+      expect(codiconCodepoints.length, 789);
       expect(codiconIcons.length, codiconCodepoints.length);
       expect(codiconIcons.keys.toSet(), codiconCodepoints.keys.toSet());
-      expect(codiconCodepoints.values.toSet().length, 611);
+      expect(codiconCodepoints.values.toSet().length, 658);
       expect(
         codiconCodepoints.values.toSet().difference(fontCodePoints),
         isEmpty,
@@ -174,7 +179,9 @@ void main() {
     });
 
     test('every unavailable HEAD name is tracked and never renders', () {
-      expect(codiconUnavailableCodepoints.length, 47);
+      // The 0.0.46-51 font has no gap, so the diagnostic lists are empty; the
+      // loop below stays as the invariant for future font downgrades.
+      expect(codiconUnavailableCodepoints.length, 0);
       for (final MapEntry<String, int> entry in expectedUnavailable.entries) {
         final String name = entry.key;
         final int codePoint = entry.value;
@@ -193,9 +200,10 @@ void main() {
         expect(Codicon.namesForCodepoint(codePoint), isEmpty);
         expect(Codicon.unavailableNamesForCodepoint(codePoint), <String>[name]);
       }
-      expect(codiconUnavailableCodepoints.length, 47);
-      expect(codiconUnavailableNames.length, 47);
+      expect(codiconUnavailableCodepoints.length, 0);
+      expect(codiconUnavailableNames.length, 0);
       expect(codiconUnavailableNames.toSet(), expectedUnavailable.keys.toSet());
+      expect(codiconUnavailableNames, isEmpty);
     });
 
     test('font-only glyph U+ECB2 is reported but not reachable by name', () {
@@ -359,21 +367,29 @@ void main() {
       );
     });
 
-    test('new HEAD-only derived icons are tracked as unavailable', () {
-      expect(Codicon.isUnavailable('compare'), isTrue);
-      expect(Codicon.isUnavailable('git-branch-checkout'), isTrue);
-      expect(Codicon.headCodepointOf('compare'), 0xecfa);
-      expect(Codicon.headCodepointOf('git-branch-checkout'), 0xecfb);
-      expect(Codicon.unavailableCodepointOf('compare'), 0xecfa);
-      expect(Codicon.unavailableCodepointOf('git-branch-checkout'), 0xecfb);
-      expect(Codicon.byName('compare'), isNull);
-      expect(Codicon.byName('git-branch-checkout'), isNull);
-      expect(Codicon.aliasesOf('compare'), isEmpty);
-      expect(
-        codiconUnavailableNames,
-        containsAll(<String>['compare', 'git-branch-checkout']),
-      );
-    });
+    test(
+      'new HEAD-only derived icons are renderable after the font upgrade',
+      () {
+        expect(Codicon.isUnavailable('compare'), isFalse);
+        expect(Codicon.isUnavailable('git-branch-checkout'), isFalse);
+        expect(Codicon.headCodepointOf('compare'), 0xecfa);
+        expect(Codicon.headCodepointOf('git-branch-checkout'), 0xecfb);
+        expect(Codicon.unavailableCodepointOf('compare'), isNull);
+        expect(Codicon.unavailableCodepointOf('git-branch-checkout'), isNull);
+        expect(Codicon.byName('compare'), isNotNull);
+        expect(Codicon.byName('compare')!.codePoint, 0xecfa);
+        expect(Codicon.byName('git-branch-checkout'), isNotNull);
+        expect(Codicon.byName('git-branch-checkout')!.codePoint, 0xecfb);
+        expect(Codicon.codepointOf('compare'), 0xecfa);
+        expect(Codicon.codepointOf('git-branch-checkout'), 0xecfb);
+        expect(Codicon.namesForCodepoint(0xecfa), <String>['compare']);
+        expect(Codicon.namesForCodepoint(0xecfb), <String>[
+          'git-branch-checkout',
+        ]);
+        expect(Codicon.aliasesOf('compare'), isEmpty);
+        expect(codiconUnavailableNames, isEmpty);
+      },
+    );
   });
 
   group('spot checks', () {
@@ -462,8 +478,8 @@ void main() {
       }
     });
 
-    test('HEAD icons absent from the 1.15 font are listed as unavailable', () {
-      final Map<String, int> missing = <String, int>{
+    test('HEAD icons added by the 0.0.46-51 font are renderable', () {
+      final Map<String, int> upgraded = <String, int>{
         'mic-download': 0xeccd,
         'google-gemini': 0xecd1,
         'person-voice': 0xece4,
@@ -474,18 +490,22 @@ void main() {
         'copilot-dot': 0xecf2,
         'layout-density-compact': 0xecf4,
       };
-      for (final MapEntry<String, int> entry in missing.entries) {
-        expect(Codicon.isUnavailable(entry.key), isTrue, reason: entry.key);
+      for (final MapEntry<String, int> entry in upgraded.entries) {
+        expect(Codicon.isUnavailable(entry.key), isFalse, reason: entry.key);
         expect(Codicon.headCodepointOf(entry.key), entry.value);
-        expect(Codicon.byName(entry.key), isNull);
-        expect(Codicon.unavailableNamesForCodepoint(entry.value), <String>[
-          entry.key,
-        ]);
+        expect(Codicon.byName(entry.key), isNotNull, reason: entry.key);
+        expect(Codicon.byName(entry.key)!.codePoint, entry.value);
+        expect(Codicon.codepointOf(entry.key), entry.value);
+        expect(Codicon.namesForCodepoint(entry.value), contains(entry.key));
+        expect(Codicon.unavailableNamesForCodepoint(entry.value), isEmpty);
+        expect(
+          fontCodePoints.contains(entry.value),
+          isTrue,
+          reason: '${entry.key} must have a glyph in the 0.0.46-51 font',
+        );
       }
-      expect(codiconUnavailableNames.length, 47);
-      expect(codiconUnavailableCodepoints.values.toSet(), <int>{
-        for (int cp = 0xeccd; cp <= 0xecfb; cp++) cp,
-      });
+      expect(codiconUnavailableNames, isEmpty);
+      expect(codiconUnavailableCodepoints, isEmpty);
     });
 
     test('generated static constants exist, including camelCase and keywords', () {

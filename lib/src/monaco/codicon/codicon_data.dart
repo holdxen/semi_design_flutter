@@ -9,17 +9,16 @@
 //
 // Name/code point source: VS Code HEAD bfbf12b35b9
 // (`codiconsLibrary` + `codiconsDerived`, derived overrides applied).
-// Font source: @vscode/codicons@0.0.46-21 / @vscode/codicons@0.0.46-22, byte-identical to the
-// codicon.ttf bundled with Monaco 0.57.0.
+// Font source: @vscode/codicons@0.0.46-51, the build VS Code HEAD copies
+// into src/vs/base/browser/ui/codicons/codicon/codicon.ttf.
 // Provenance and licensing: assets/fonts/README.md.
 //
 // HEAD: 793 identifiers, 789 names, 658 code points
 // (library: 764 identifiers, derived: 32).
-// Font: 612 cmap code points; 1 font-only glyph (U+ECB2).
-// Renderable mapping: 742 names / 611 code points
+// Font: 659 cmap code points; 1 font-only glyph (U+ECB2).
+// Renderable mapping: 789 names / 658 code points
 // (90 alias groups sharing a glyph, 131 alias names).
-// Unavailable in font: 47 names / 47 code points
-// (U+ECCD..U+ECFB).
+// Unavailable in font: none (every HEAD code point has a glyph).
 // Derived overrides: gitFetch, chatImport, chatExport; name collisions: chat-export, chat-import, export, git-fetch, newline, thumbsdown-filled, thumbsup-filled.
 
 import 'package:flutter/widgets.dart' show IconData;
@@ -46,9 +45,9 @@ const double codiconDefaultSize = 16.0;
 ///
 /// Derived entries from `codiconsDerived` override library entries by
 /// identifier, exactly like the upstream `Codicon` object spread. This map
-/// contains all 789 HEAD names / 658 code points,
-/// including the 47 names whose code points have no glyph in the
-/// bundled font. Use [codiconCodepoints] for the renderable subset.
+/// contains all 789 HEAD names / 658 code points.
+/// Every entry has a glyph in the bundled font; [codiconCodepoints]
+/// mirrors this map for the renderable subset.
 const Map<String, int> codiconHeadCodepoints = <String, int>{
   'account': 0xeb99,
   'activate-breakpoints': 0xea97,
@@ -845,12 +844,12 @@ const Map<String, int> codiconHeadCodepoints = <String, int>{
 /// order.
 ///
 /// Only VS Code HEAD names whose code point has a real glyph in
-/// `assets/fonts/codicon.ttf` are included (742 names / 611 unique
+/// `assets/fonts/codicon.ttf` are included (789 names / 658 unique
 /// code points), so no value in this map can render as tofu.
 ///
 /// Alias names that share a glyph appear as separate entries with the same
 /// code point (for example `add`, `plus`, `gist-new` and `repo-create`).
-/// HEAD names omitted here are listed in [codiconUnavailableCodepoints].
+/// Every VS Code HEAD name is present here (nothing is omitted).
 const Map<String, int> codiconCodepoints = <String, int>{
   'account': 0xeb99,
   'activate-breakpoints': 0xea97,
@@ -867,6 +866,7 @@ const Map<String, int> codiconCodepoints = <String, int>{
   'arrow-circle-left': 0xebfd,
   'arrow-circle-right': 0xebfe,
   'arrow-circle-up': 0xebff,
+  'arrow-circle-up-sparkle': 0xeced,
   'arrow-down': 0xea9a,
   'arrow-left': 0xea9b,
   'arrow-right': 0xea9c,
@@ -876,6 +876,7 @@ const Map<String, int> codiconCodepoints = <String, int>{
   'arrow-small-up': 0xeaa0,
   'arrow-swap': 0xebcb,
   'arrow-up': 0xeaa1,
+  'arrow-up-compact': 0xeceb,
   'ask': 0xec80,
   'ask-compact': 0xecc1,
   'attach': 0xec34,
@@ -892,6 +893,7 @@ const Map<String, int> codiconCodepoints = <String, int>{
   'blank': 0xec03,
   'bold': 0xeaa3,
   'book': 0xeaa4,
+  'book-compact': 0xecef,
   'bookmark': 0xeaa5,
   'bracket': 0xeb0f,
   'bracket-dot': 0xebe5,
@@ -951,11 +953,14 @@ const Map<String, int> codiconCodepoints = <String, int>{
   'close-all': 0xeac1,
   'close-compact': 0xecaa,
   'close-dirty': 0xea71,
+  'close-small': 0xecee,
   'cloud': 0xebaa,
   'cloud-compact': 0xecbf,
   'cloud-download': 0xeac2,
+  'cloud-download-compact': 0xece8,
   'cloud-small': 0xec7a,
   'cloud-upload': 0xeac3,
+  'cloud-upload-compact': 0xece9,
   'code': 0xeac4,
   'code-oss': 0xec2b,
   'code-review': 0xec37,
@@ -975,6 +980,7 @@ const Map<String, int> codiconCodepoints = <String, int>{
   'comment-draft': 0xec0e,
   'comment-unresolved': 0xec0a,
   'comment-unresolved-compact': 0xecad,
+  'compare': 0xecfa,
   'compare-changes': 0xeafd,
   'compass': 0xebd5,
   'compass-active': 0xebd7,
@@ -983,6 +989,8 @@ const Map<String, int> codiconCodepoints = <String, int>{
   'copilot': 0xec1e,
   'copilot-blocked': 0xec3d,
   'copilot-compact': 0xec8a,
+  'copilot-dot': 0xecf2,
+  'copilot-dot-compact': 0xecf3,
   'copilot-error': 0xec4d,
   'copilot-in-progress': 0xec4c,
   'copilot-large': 0xec3a,
@@ -1106,6 +1114,22 @@ const Map<String, int> codiconCodepoints = <String, int>{
   'files': 0xeaf0,
   'filter': 0xeaf1,
   'filter-filled': 0xebce,
+  'fish1-happy': 0xecd4,
+  'fish1-neutral': 0xecd5,
+  'fish1-sad': 0xecd6,
+  'fish1-very-sad': 0xecd7,
+  'fish2-happy': 0xecd8,
+  'fish2-neutral': 0xecd9,
+  'fish2-sad': 0xecda,
+  'fish2-very-sad': 0xecdb,
+  'fish3-happy': 0xecdc,
+  'fish3-neutral': 0xecdd,
+  'fish3-sad': 0xecde,
+  'fish3-very-sad': 0xecdf,
+  'fish4-happy': 0xece0,
+  'fish4-neutral': 0xece1,
+  'fish4-sad': 0xece2,
+  'fish4-very-sad': 0xece3,
   'flag': 0xec3f,
   'flame': 0xeaf2,
   'fold': 0xeaf5,
@@ -1134,6 +1158,7 @@ const Map<String, int> codiconCodepoints = <String, int>{
   'gist-secret': 0xeafa,
   'git-branch': 0xec6f,
   'git-branch-changes': 0xec6c,
+  'git-branch-checkout': 0xecfb,
   'git-branch-compact': 0xec8e,
   'git-branch-conflicts': 0xec6e,
   'git-branch-create': 0xec6f,
@@ -1170,12 +1195,14 @@ const Map<String, int> codiconCodepoints = <String, int>{
   'go-to-editing-session': 0xec35,
   'go-to-file': 0xea94,
   'go-to-search': 0xec32,
+  'google-gemini': 0xecd1,
   'grabber': 0xeb02,
   'graph': 0xeb03,
   'graph-left': 0xebad,
   'graph-line': 0xebe2,
   'graph-scatter': 0xebe3,
   'gripper': 0xeb04,
+  'gripper-corner': 0xecf6,
   'group-by-ref-type': 0xeb97,
   'heart': 0xeb05,
   'heart-filled': 0xec04,
@@ -1206,6 +1233,7 @@ const Map<String, int> codiconCodepoints = <String, int>{
   'keyboard-tab': 0xec3c,
   'keyboard-tab-above': 0xec44,
   'keyboard-tab-below': 0xec45,
+  'kimi': 0xecd2,
   'law': 0xeb12,
   'layers': 0xebd2,
   'layers-active': 0xebd4,
@@ -1214,6 +1242,8 @@ const Map<String, int> codiconCodepoints = <String, int>{
   'layout-activitybar-left': 0xebec,
   'layout-activitybar-right': 0xebed,
   'layout-centered': 0xebf7,
+  'layout-density-compact': 0xecf4,
+  'layout-density-default': 0xecf5,
   'layout-menubar': 0xebf6,
   'layout-panel': 0xebf2,
   'layout-panel-center': 0xebef,
@@ -1276,9 +1306,16 @@ const Map<String, int> codiconCodepoints = <String, int>{
   'menubar-more': 0xea7c,
   'merge': 0xebab,
   'merge-into': 0xec6b,
+  'metered-connection': 0xecf7,
   'mic': 0xec12,
+  'mic-compact': 0xecea,
+  'mic-download': 0xeccd,
+  'mic-download-compact': 0xecce,
   'mic-filled': 0xec1c,
+  'mic-off': 0xecf0,
+  'mic-off-compact': 0xecf1,
   'microscope': 0xea79,
+  'microsoft': 0xecd3,
   'milestone': 0xeb20,
   'mirror': 0xea69,
   'mirror-private': 0xea75,
@@ -1320,6 +1357,10 @@ const Map<String, int> codiconCodepoints = <String, int>{
   'person-filled': 0xea67,
   'person-follow': 0xea67,
   'person-outline': 0xea67,
+  'person-voice': 0xece4,
+  'person-voice-compact': 0xece5,
+  'person-voice-filled': 0xece6,
+  'person-voice-filled-compact': 0xece7,
   'piano': 0xec1a,
   'pie-chart': 0xebe4,
   'pin': 0xeb2b,
@@ -1378,6 +1419,7 @@ const Map<String, int> codiconCodepoints = <String, int>{
   'repo-selected': 0xec69,
   'repo-sync': 0xea77,
   'report': 0xeb42,
+  'report-question': 0xecf8,
   'request-changes': 0xeb43,
   'right-panel-hide': 0xecc7,
   'right-panel-show': 0xecc8,
@@ -1540,6 +1582,7 @@ const Map<String, int> codiconCodepoints = <String, int>{
   'triangle-left': 0xeb6f,
   'triangle-right': 0xeb70,
   'triangle-up': 0xeb71,
+  'trophy': 0xecf9,
   'twitter': 0xeb72,
   'type-hierarchy': 0xebb9,
   'type-hierarchy-sub': 0xebba,
@@ -1566,6 +1609,8 @@ const Map<String, int> codiconCodepoints = <String, int>{
   'vm-small': 0xec79,
   'voice-mode': 0xeccb,
   'voice-mode-compact': 0xeccc,
+  'voice-mode-download': 0xeccf,
+  'voice-mode-download-compact': 0xecd0,
   'vr': 0xec18,
   'vscode': 0xec29,
   'vscode-insiders': 0xec2a,
@@ -1591,6 +1636,7 @@ const Map<String, int> codiconCodepoints = <String, int>{
   'wrench': 0xeb65,
   'wrench-subaction': 0xeb65,
   'x': 0xea76,
+  'xai': 0xecec,
   'zap': 0xea86,
   'zoom-in': 0xeb81,
   'zoom-out': 0xeb82,
@@ -1598,111 +1644,14 @@ const Map<String, int> codiconCodepoints = <String, int>{
 
 /// VS Code HEAD names that have no glyph in the bundled font.
 ///
-/// 47 names (47 code points, U+ECCD..U+ECFB) are known to HEAD but are not
-/// covered by the bundled font. Rendering them would produce
-/// tofu, so they are excluded from [codiconCodepoints] / [codiconIcons]:
-/// `Codicon.byName` returns `null` and `CodiconIcon` uses its fallback.
-const Map<String, int> codiconUnavailableCodepoints = <String, int>{
-  'arrow-circle-up-sparkle': 0xeced,
-  'arrow-up-compact': 0xeceb,
-  'book-compact': 0xecef,
-  'close-small': 0xecee,
-  'cloud-download-compact': 0xece8,
-  'cloud-upload-compact': 0xece9,
-  'compare': 0xecfa,
-  'copilot-dot': 0xecf2,
-  'copilot-dot-compact': 0xecf3,
-  'fish1-happy': 0xecd4,
-  'fish1-neutral': 0xecd5,
-  'fish1-sad': 0xecd6,
-  'fish1-very-sad': 0xecd7,
-  'fish2-happy': 0xecd8,
-  'fish2-neutral': 0xecd9,
-  'fish2-sad': 0xecda,
-  'fish2-very-sad': 0xecdb,
-  'fish3-happy': 0xecdc,
-  'fish3-neutral': 0xecdd,
-  'fish3-sad': 0xecde,
-  'fish3-very-sad': 0xecdf,
-  'fish4-happy': 0xece0,
-  'fish4-neutral': 0xece1,
-  'fish4-sad': 0xece2,
-  'fish4-very-sad': 0xece3,
-  'git-branch-checkout': 0xecfb,
-  'google-gemini': 0xecd1,
-  'gripper-corner': 0xecf6,
-  'kimi': 0xecd2,
-  'layout-density-compact': 0xecf4,
-  'layout-density-default': 0xecf5,
-  'metered-connection': 0xecf7,
-  'mic-compact': 0xecea,
-  'mic-download': 0xeccd,
-  'mic-download-compact': 0xecce,
-  'mic-off': 0xecf0,
-  'mic-off-compact': 0xecf1,
-  'microsoft': 0xecd3,
-  'person-voice': 0xece4,
-  'person-voice-compact': 0xece5,
-  'person-voice-filled': 0xece6,
-  'person-voice-filled-compact': 0xece7,
-  'report-question': 0xecf8,
-  'trophy': 0xecf9,
-  'voice-mode-download': 0xeccf,
-  'voice-mode-download-compact': 0xecd0,
-  'xai': 0xecec,
-};
+/// Empty for the bundled `@vscode/codicons@0.0.46-51` font: every HEAD
+/// name has a glyph, so nothing is excluded from [codiconCodepoints] /
+/// [codiconIcons]. The API is kept for diagnostics and for
+/// font downgrades.
+const Map<String, int> codiconUnavailableCodepoints = <String, int>{};
 
-/// The 47 VS Code HEAD names missing from the bundled font,
-/// in alphabetical order.
-const List<String> codiconUnavailableNames = <String>[
-  'arrow-circle-up-sparkle',
-  'arrow-up-compact',
-  'book-compact',
-  'close-small',
-  'cloud-download-compact',
-  'cloud-upload-compact',
-  'compare',
-  'copilot-dot',
-  'copilot-dot-compact',
-  'fish1-happy',
-  'fish1-neutral',
-  'fish1-sad',
-  'fish1-very-sad',
-  'fish2-happy',
-  'fish2-neutral',
-  'fish2-sad',
-  'fish2-very-sad',
-  'fish3-happy',
-  'fish3-neutral',
-  'fish3-sad',
-  'fish3-very-sad',
-  'fish4-happy',
-  'fish4-neutral',
-  'fish4-sad',
-  'fish4-very-sad',
-  'git-branch-checkout',
-  'google-gemini',
-  'gripper-corner',
-  'kimi',
-  'layout-density-compact',
-  'layout-density-default',
-  'metered-connection',
-  'mic-compact',
-  'mic-download',
-  'mic-download-compact',
-  'mic-off',
-  'mic-off-compact',
-  'microsoft',
-  'person-voice',
-  'person-voice-compact',
-  'person-voice-filled',
-  'person-voice-filled-compact',
-  'report-question',
-  'trophy',
-  'voice-mode-download',
-  'voice-mode-download-compact',
-  'xai',
-];
+/// VS Code HEAD names missing from the bundled font (empty).
+const List<String> codiconUnavailableNames = <String>[];
 
 /// Code points present in the bundled font but not reachable from the HEAD
 /// name mapping.
@@ -1732,6 +1681,7 @@ const Map<String, IconData> codiconIcons = <String, IconData>{
   'arrow-circle-left': Codicon.arrowCircleLeft,
   'arrow-circle-right': Codicon.arrowCircleRight,
   'arrow-circle-up': Codicon.arrowCircleUp,
+  'arrow-circle-up-sparkle': Codicon.arrowCircleUpSparkle,
   'arrow-down': Codicon.arrowDown,
   'arrow-left': Codicon.arrowLeft,
   'arrow-right': Codicon.arrowRight,
@@ -1741,6 +1691,7 @@ const Map<String, IconData> codiconIcons = <String, IconData>{
   'arrow-small-up': Codicon.arrowSmallUp,
   'arrow-swap': Codicon.arrowSwap,
   'arrow-up': Codicon.arrowUp,
+  'arrow-up-compact': Codicon.arrowUpCompact,
   'ask': Codicon.ask,
   'ask-compact': Codicon.askCompact,
   'attach': Codicon.attach,
@@ -1757,6 +1708,7 @@ const Map<String, IconData> codiconIcons = <String, IconData>{
   'blank': Codicon.blank,
   'bold': Codicon.bold,
   'book': Codicon.book,
+  'book-compact': Codicon.bookCompact,
   'bookmark': Codicon.bookmark,
   'bracket': Codicon.bracket,
   'bracket-dot': Codicon.bracketDot,
@@ -1816,11 +1768,14 @@ const Map<String, IconData> codiconIcons = <String, IconData>{
   'close-all': Codicon.closeAll,
   'close-compact': Codicon.closeCompact,
   'close-dirty': Codicon.closeDirty,
+  'close-small': Codicon.closeSmall,
   'cloud': Codicon.cloud,
   'cloud-compact': Codicon.cloudCompact,
   'cloud-download': Codicon.cloudDownload,
+  'cloud-download-compact': Codicon.cloudDownloadCompact,
   'cloud-small': Codicon.cloudSmall,
   'cloud-upload': Codicon.cloudUpload,
+  'cloud-upload-compact': Codicon.cloudUploadCompact,
   'code': Codicon.code,
   'code-oss': Codicon.codeOss,
   'code-review': Codicon.codeReview,
@@ -1840,6 +1795,7 @@ const Map<String, IconData> codiconIcons = <String, IconData>{
   'comment-draft': Codicon.commentDraft,
   'comment-unresolved': Codicon.commentUnresolved,
   'comment-unresolved-compact': Codicon.commentUnresolvedCompact,
+  'compare': Codicon.compare,
   'compare-changes': Codicon.compareChanges,
   'compass': Codicon.compass,
   'compass-active': Codicon.compassActive,
@@ -1848,6 +1804,8 @@ const Map<String, IconData> codiconIcons = <String, IconData>{
   'copilot': Codicon.copilot,
   'copilot-blocked': Codicon.copilotBlocked,
   'copilot-compact': Codicon.copilotCompact,
+  'copilot-dot': Codicon.copilotDot,
+  'copilot-dot-compact': Codicon.copilotDotCompact,
   'copilot-error': Codicon.copilotError,
   'copilot-in-progress': Codicon.copilotInProgress,
   'copilot-large': Codicon.copilotLarge,
@@ -1974,6 +1932,22 @@ const Map<String, IconData> codiconIcons = <String, IconData>{
   'files': Codicon.files,
   'filter': Codicon.filter,
   'filter-filled': Codicon.filterFilled,
+  'fish1-happy': Codicon.fish1Happy,
+  'fish1-neutral': Codicon.fish1Neutral,
+  'fish1-sad': Codicon.fish1Sad,
+  'fish1-very-sad': Codicon.fish1VerySad,
+  'fish2-happy': Codicon.fish2Happy,
+  'fish2-neutral': Codicon.fish2Neutral,
+  'fish2-sad': Codicon.fish2Sad,
+  'fish2-very-sad': Codicon.fish2VerySad,
+  'fish3-happy': Codicon.fish3Happy,
+  'fish3-neutral': Codicon.fish3Neutral,
+  'fish3-sad': Codicon.fish3Sad,
+  'fish3-very-sad': Codicon.fish3VerySad,
+  'fish4-happy': Codicon.fish4Happy,
+  'fish4-neutral': Codicon.fish4Neutral,
+  'fish4-sad': Codicon.fish4Sad,
+  'fish4-very-sad': Codicon.fish4VerySad,
   'flag': Codicon.flag,
   'flame': Codicon.flame,
   'fold': Codicon.fold,
@@ -2002,6 +1976,7 @@ const Map<String, IconData> codiconIcons = <String, IconData>{
   'gist-secret': Codicon.gistSecret,
   'git-branch': Codicon.gitBranch,
   'git-branch-changes': Codicon.gitBranchChanges,
+  'git-branch-checkout': Codicon.gitBranchCheckout,
   'git-branch-compact': Codicon.gitBranchCompact,
   'git-branch-conflicts': Codicon.gitBranchConflicts,
   'git-branch-create': Codicon.gitBranchCreate,
@@ -2038,12 +2013,14 @@ const Map<String, IconData> codiconIcons = <String, IconData>{
   'go-to-editing-session': Codicon.goToEditingSession,
   'go-to-file': Codicon.goToFile,
   'go-to-search': Codicon.goToSearch,
+  'google-gemini': Codicon.googleGemini,
   'grabber': Codicon.grabber,
   'graph': Codicon.graph,
   'graph-left': Codicon.graphLeft,
   'graph-line': Codicon.graphLine,
   'graph-scatter': Codicon.graphScatter,
   'gripper': Codicon.gripper,
+  'gripper-corner': Codicon.gripperCorner,
   'group-by-ref-type': Codicon.groupByRefType,
   'heart': Codicon.heart,
   'heart-filled': Codicon.heartFilled,
@@ -2074,6 +2051,7 @@ const Map<String, IconData> codiconIcons = <String, IconData>{
   'keyboard-tab': Codicon.keyboardTab,
   'keyboard-tab-above': Codicon.keyboardTabAbove,
   'keyboard-tab-below': Codicon.keyboardTabBelow,
+  'kimi': Codicon.kimi,
   'law': Codicon.law,
   'layers': Codicon.layers,
   'layers-active': Codicon.layersActive,
@@ -2082,6 +2060,8 @@ const Map<String, IconData> codiconIcons = <String, IconData>{
   'layout-activitybar-left': Codicon.layoutActivitybarLeft,
   'layout-activitybar-right': Codicon.layoutActivitybarRight,
   'layout-centered': Codicon.layoutCentered,
+  'layout-density-compact': Codicon.layoutDensityCompact,
+  'layout-density-default': Codicon.layoutDensityDefault,
   'layout-menubar': Codicon.layoutMenubar,
   'layout-panel': Codicon.layoutPanel,
   'layout-panel-center': Codicon.layoutPanelCenter,
@@ -2144,9 +2124,16 @@ const Map<String, IconData> codiconIcons = <String, IconData>{
   'menubar-more': Codicon.menuBarMore,
   'merge': Codicon.merge,
   'merge-into': Codicon.mergeInto,
+  'metered-connection': Codicon.meteredConnection,
   'mic': Codicon.mic,
+  'mic-compact': Codicon.micCompact,
+  'mic-download': Codicon.micDownload,
+  'mic-download-compact': Codicon.micDownloadCompact,
   'mic-filled': Codicon.micFilled,
+  'mic-off': Codicon.micOff,
+  'mic-off-compact': Codicon.micOffCompact,
   'microscope': Codicon.microscope,
+  'microsoft': Codicon.microsoft,
   'milestone': Codicon.milestone,
   'mirror': Codicon.mirror,
   'mirror-private': Codicon.mirrorPrivate,
@@ -2188,6 +2175,10 @@ const Map<String, IconData> codiconIcons = <String, IconData>{
   'person-filled': Codicon.personFilled,
   'person-follow': Codicon.personFollow,
   'person-outline': Codicon.personOutline,
+  'person-voice': Codicon.personVoice,
+  'person-voice-compact': Codicon.personVoiceCompact,
+  'person-voice-filled': Codicon.personVoiceFilled,
+  'person-voice-filled-compact': Codicon.personVoiceFilledCompact,
   'piano': Codicon.piano,
   'pie-chart': Codicon.pieChart,
   'pin': Codicon.pin,
@@ -2246,6 +2237,7 @@ const Map<String, IconData> codiconIcons = <String, IconData>{
   'repo-selected': Codicon.repoSelected,
   'repo-sync': Codicon.repoSync,
   'report': Codicon.report,
+  'report-question': Codicon.reportQuestion,
   'request-changes': Codicon.requestChanges,
   'right-panel-hide': Codicon.rightPanelHide,
   'right-panel-show': Codicon.rightPanelShow,
@@ -2408,6 +2400,7 @@ const Map<String, IconData> codiconIcons = <String, IconData>{
   'triangle-left': Codicon.triangleLeft,
   'triangle-right': Codicon.triangleRight,
   'triangle-up': Codicon.triangleUp,
+  'trophy': Codicon.trophy,
   'twitter': Codicon.twitter,
   'type-hierarchy': Codicon.typeHierarchy,
   'type-hierarchy-sub': Codicon.typeHierarchySub,
@@ -2434,6 +2427,8 @@ const Map<String, IconData> codiconIcons = <String, IconData>{
   'vm-small': Codicon.vmSmall,
   'voice-mode': Codicon.voiceMode,
   'voice-mode-compact': Codicon.voiceModeCompact,
+  'voice-mode-download': Codicon.voiceModeDownload,
+  'voice-mode-download-compact': Codicon.voiceModeDownloadCompact,
   'vr': Codicon.vr,
   'vscode': Codicon.vscode,
   'vscode-insiders': Codicon.vscodeInsiders,
@@ -2459,6 +2454,7 @@ const Map<String, IconData> codiconIcons = <String, IconData>{
   'wrench': Codicon.wrench,
   'wrench-subaction': Codicon.wrenchSubaction,
   'x': Codicon.x,
+  'xai': Codicon.xai,
   'zap': Codicon.zap,
   'zoom-in': Codicon.zoomIn,
   'zoom-out': Codicon.zoomOut,
@@ -3136,6 +3132,53 @@ const Map<int, List<String>> codiconNamesByCodepoint = <int, List<String>>{
   0xecca: <String>['vscode-outline'],
   0xeccb: <String>['voice-mode'],
   0xeccc: <String>['voice-mode-compact'],
+  0xeccd: <String>['mic-download'],
+  0xecce: <String>['mic-download-compact'],
+  0xeccf: <String>['voice-mode-download'],
+  0xecd0: <String>['voice-mode-download-compact'],
+  0xecd1: <String>['google-gemini'],
+  0xecd2: <String>['kimi'],
+  0xecd3: <String>['microsoft'],
+  0xecd4: <String>['fish1-happy'],
+  0xecd5: <String>['fish1-neutral'],
+  0xecd6: <String>['fish1-sad'],
+  0xecd7: <String>['fish1-very-sad'],
+  0xecd8: <String>['fish2-happy'],
+  0xecd9: <String>['fish2-neutral'],
+  0xecda: <String>['fish2-sad'],
+  0xecdb: <String>['fish2-very-sad'],
+  0xecdc: <String>['fish3-happy'],
+  0xecdd: <String>['fish3-neutral'],
+  0xecde: <String>['fish3-sad'],
+  0xecdf: <String>['fish3-very-sad'],
+  0xece0: <String>['fish4-happy'],
+  0xece1: <String>['fish4-neutral'],
+  0xece2: <String>['fish4-sad'],
+  0xece3: <String>['fish4-very-sad'],
+  0xece4: <String>['person-voice'],
+  0xece5: <String>['person-voice-compact'],
+  0xece6: <String>['person-voice-filled'],
+  0xece7: <String>['person-voice-filled-compact'],
+  0xece8: <String>['cloud-download-compact'],
+  0xece9: <String>['cloud-upload-compact'],
+  0xecea: <String>['mic-compact'],
+  0xeceb: <String>['arrow-up-compact'],
+  0xecec: <String>['xai'],
+  0xeced: <String>['arrow-circle-up-sparkle'],
+  0xecee: <String>['close-small'],
+  0xecef: <String>['book-compact'],
+  0xecf0: <String>['mic-off'],
+  0xecf1: <String>['mic-off-compact'],
+  0xecf2: <String>['copilot-dot'],
+  0xecf3: <String>['copilot-dot-compact'],
+  0xecf4: <String>['layout-density-compact'],
+  0xecf5: <String>['layout-density-default'],
+  0xecf6: <String>['gripper-corner'],
+  0xecf7: <String>['metered-connection'],
+  0xecf8: <String>['report-question'],
+  0xecf9: <String>['trophy'],
+  0xecfa: <String>['compare'],
+  0xecfb: <String>['git-branch-checkout'],
 };
 
 /// Code point -> canonical [IconData] (the alphabetically first name).
@@ -3751,59 +3794,58 @@ const Map<int, IconData> codiconIconsByCodepoint = <int, IconData>{
   0xecca: Codicon.vscodeOutline,
   0xeccb: Codicon.voiceMode,
   0xeccc: Codicon.voiceModeCompact,
+  0xeccd: Codicon.micDownload,
+  0xecce: Codicon.micDownloadCompact,
+  0xeccf: Codicon.voiceModeDownload,
+  0xecd0: Codicon.voiceModeDownloadCompact,
+  0xecd1: Codicon.googleGemini,
+  0xecd2: Codicon.kimi,
+  0xecd3: Codicon.microsoft,
+  0xecd4: Codicon.fish1Happy,
+  0xecd5: Codicon.fish1Neutral,
+  0xecd6: Codicon.fish1Sad,
+  0xecd7: Codicon.fish1VerySad,
+  0xecd8: Codicon.fish2Happy,
+  0xecd9: Codicon.fish2Neutral,
+  0xecda: Codicon.fish2Sad,
+  0xecdb: Codicon.fish2VerySad,
+  0xecdc: Codicon.fish3Happy,
+  0xecdd: Codicon.fish3Neutral,
+  0xecde: Codicon.fish3Sad,
+  0xecdf: Codicon.fish3VerySad,
+  0xece0: Codicon.fish4Happy,
+  0xece1: Codicon.fish4Neutral,
+  0xece2: Codicon.fish4Sad,
+  0xece3: Codicon.fish4VerySad,
+  0xece4: Codicon.personVoice,
+  0xece5: Codicon.personVoiceCompact,
+  0xece6: Codicon.personVoiceFilled,
+  0xece7: Codicon.personVoiceFilledCompact,
+  0xece8: Codicon.cloudDownloadCompact,
+  0xece9: Codicon.cloudUploadCompact,
+  0xecea: Codicon.micCompact,
+  0xeceb: Codicon.arrowUpCompact,
+  0xecec: Codicon.xai,
+  0xeced: Codicon.arrowCircleUpSparkle,
+  0xecee: Codicon.closeSmall,
+  0xecef: Codicon.bookCompact,
+  0xecf0: Codicon.micOff,
+  0xecf1: Codicon.micOffCompact,
+  0xecf2: Codicon.copilotDot,
+  0xecf3: Codicon.copilotDotCompact,
+  0xecf4: Codicon.layoutDensityCompact,
+  0xecf5: Codicon.layoutDensityDefault,
+  0xecf6: Codicon.gripperCorner,
+  0xecf7: Codicon.meteredConnection,
+  0xecf8: Codicon.reportQuestion,
+  0xecf9: Codicon.trophy,
+  0xecfa: Codicon.compare,
+  0xecfb: Codicon.gitBranchCheckout,
 };
 
 /// Code point -> unavailable HEAD names, in alphabetical order.
 const Map<int, List<String>> codiconUnavailableNamesByCodepoint =
-    <int, List<String>>{
-      0xeccd: <String>['mic-download'],
-      0xecce: <String>['mic-download-compact'],
-      0xeccf: <String>['voice-mode-download'],
-      0xecd0: <String>['voice-mode-download-compact'],
-      0xecd1: <String>['google-gemini'],
-      0xecd2: <String>['kimi'],
-      0xecd3: <String>['microsoft'],
-      0xecd4: <String>['fish1-happy'],
-      0xecd5: <String>['fish1-neutral'],
-      0xecd6: <String>['fish1-sad'],
-      0xecd7: <String>['fish1-very-sad'],
-      0xecd8: <String>['fish2-happy'],
-      0xecd9: <String>['fish2-neutral'],
-      0xecda: <String>['fish2-sad'],
-      0xecdb: <String>['fish2-very-sad'],
-      0xecdc: <String>['fish3-happy'],
-      0xecdd: <String>['fish3-neutral'],
-      0xecde: <String>['fish3-sad'],
-      0xecdf: <String>['fish3-very-sad'],
-      0xece0: <String>['fish4-happy'],
-      0xece1: <String>['fish4-neutral'],
-      0xece2: <String>['fish4-sad'],
-      0xece3: <String>['fish4-very-sad'],
-      0xece4: <String>['person-voice'],
-      0xece5: <String>['person-voice-compact'],
-      0xece6: <String>['person-voice-filled'],
-      0xece7: <String>['person-voice-filled-compact'],
-      0xece8: <String>['cloud-download-compact'],
-      0xece9: <String>['cloud-upload-compact'],
-      0xecea: <String>['mic-compact'],
-      0xeceb: <String>['arrow-up-compact'],
-      0xecec: <String>['xai'],
-      0xeced: <String>['arrow-circle-up-sparkle'],
-      0xecee: <String>['close-small'],
-      0xecef: <String>['book-compact'],
-      0xecf0: <String>['mic-off'],
-      0xecf1: <String>['mic-off-compact'],
-      0xecf2: <String>['copilot-dot'],
-      0xecf3: <String>['copilot-dot-compact'],
-      0xecf4: <String>['layout-density-compact'],
-      0xecf5: <String>['layout-density-default'],
-      0xecf6: <String>['gripper-corner'],
-      0xecf7: <String>['metered-connection'],
-      0xecf8: <String>['report-question'],
-      0xecf9: <String>['trophy'],
-      0xecfa: <String>['compare'],
-      0xecfb: <String>['git-branch-checkout'],
-    };
+    <int, List<String>>{};
 
 /// Names whose glyph spins by default, like `.codicon-loading` in upstream
 /// `codicon-modifiers.css` (only renderable names).
@@ -3836,10 +3878,10 @@ const Set<int> codiconModifierSpinCodepoints = <int>{0xea77, 0xeaf8, 0xeb19};
 /// To render an icon with size, color, semantics and modifiers, use
 /// `CodiconIcon` from `codicon_widget.dart`.
 ///
-/// Renderable names follow VS Code HEAD `Codicon` identifiers but only
-/// include glyphs present in the bundled font. Names that HEAD knows but
-/// the font lacks are tracked in [codiconUnavailableCodepoints] and
-/// [codiconUnavailableNames].
+/// Renderable names follow VS Code HEAD `Codicon` identifiers, and the
+/// bundled font covers every one of them. The diagnostic
+/// [codiconUnavailableCodepoints] / [codiconUnavailableNames] lists are
+/// empty.
 abstract final class Codicon {
   const Codicon._();
 
@@ -3849,11 +3891,11 @@ abstract final class Codicon {
   /// Font package: [codiconFontPackage].
   static const String fontPackage = codiconFontPackage;
 
-  /// All 742 renderable name -> [IconData] entries
+  /// All 789 renderable name -> [IconData] entries
   /// (`codiconIcons`).
   static const Map<String, IconData> icons = codiconIcons;
 
-  /// All 742 renderable name -> code point entries
+  /// All 789 renderable name -> code point entries
   /// (`codiconCodepoints`).
   static const Map<String, int> codepoints = codiconCodepoints;
 
@@ -3863,23 +3905,23 @@ abstract final class Codicon {
   /// font; use it for diagnostics, not for rendering.
   static const Map<String, int> headCodepoints = codiconHeadCodepoints;
 
-  /// All 611 renderable code point -> canonical
+  /// All 658 renderable code point -> canonical
   /// [IconData] entries.
   static const Map<int, IconData> iconsByCodepoint = codiconIconsByCodepoint;
 
   /// VS Code HEAD names that have no glyph in the bundled font
-  /// (47 names).
+  /// (empty: every HEAD name has a glyph).
   static const Map<String, int> unavailableCodepoints =
       codiconUnavailableCodepoints;
 
-  /// The 47 VS Code HEAD names missing from the bundled font.
+  /// VS Code HEAD names missing from the bundled font (empty).
   static const List<String> unavailableNames = codiconUnavailableNames;
 
   /// Font code points not reachable through the HEAD name mapping
   /// (`U+ECB2`).
   static const List<int> fontOnlyCodepoints = codiconFontOnlyCodepoints;
 
-  /// All 742 renderable icon names in alphabetical order.
+  /// All 789 renderable icon names in alphabetical order.
   static List<String> get names => codiconIcons.keys.toList(growable: false);
 
   /// All 789 VS Code HEAD icon names in alphabetical order.
@@ -3991,6 +4033,13 @@ abstract final class Codicon {
     fontPackage: codiconFontPackage,
   );
 
+  /// `arrow-circle-up-sparkle` (`U+ECED`).
+  static const IconData arrowCircleUpSparkle = IconData(
+    0xeced,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
   /// `arrow-down` (`U+EA9A`).
   static const IconData arrowDown = IconData(
     0xea9a,
@@ -4050,6 +4099,13 @@ abstract final class Codicon {
   /// `arrow-up` (`U+EAA1`).
   static const IconData arrowUp = IconData(
     0xeaa1,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `arrow-up-compact` (`U+ECEB`).
+  static const IconData arrowUpCompact = IconData(
+    0xeceb,
     fontFamily: codiconFontFamily,
     fontPackage: codiconFontPackage,
   );
@@ -4162,6 +4218,13 @@ abstract final class Codicon {
   /// `book` (`U+EAA4`).
   static const IconData book = IconData(
     0xeaa4,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `book-compact` (`U+ECEF`).
+  static const IconData bookCompact = IconData(
+    0xecef,
     fontFamily: codiconFontFamily,
     fontPackage: codiconFontPackage,
   );
@@ -4579,6 +4642,13 @@ abstract final class Codicon {
     fontPackage: codiconFontPackage,
   );
 
+  /// `close-small` (`U+ECEE`).
+  static const IconData closeSmall = IconData(
+    0xecee,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
   /// `cloud` (`U+EBAA`).
   static const IconData cloud = IconData(
     0xebaa,
@@ -4600,6 +4670,13 @@ abstract final class Codicon {
     fontPackage: codiconFontPackage,
   );
 
+  /// `cloud-download-compact` (`U+ECE8`).
+  static const IconData cloudDownloadCompact = IconData(
+    0xece8,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
   /// `cloud-small` (`U+EC7A`).
   static const IconData cloudSmall = IconData(
     0xec7a,
@@ -4610,6 +4687,13 @@ abstract final class Codicon {
   /// `cloud-upload` (`U+EAC3`).
   static const IconData cloudUpload = IconData(
     0xeac3,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `cloud-upload-compact` (`U+ECE9`).
+  static const IconData cloudUploadCompact = IconData(
+    0xece9,
     fontFamily: codiconFontFamily,
     fontPackage: codiconFontPackage,
   );
@@ -4747,6 +4831,13 @@ abstract final class Codicon {
     fontPackage: codiconFontPackage,
   );
 
+  /// `compare` (`U+ECFA`).
+  static const IconData compare = IconData(
+    0xecfa,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
   /// `compare-changes` (`U+EAFD`).
   static const IconData compareChanges = IconData(
     0xeafd,
@@ -4799,6 +4890,20 @@ abstract final class Codicon {
   /// `copilot-compact` (`U+EC8A`).
   static const IconData copilotCompact = IconData(
     0xec8a,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `copilot-dot` (`U+ECF2`).
+  static const IconData copilotDot = IconData(
+    0xecf2,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `copilot-dot-compact` (`U+ECF3`).
+  static const IconData copilotDotCompact = IconData(
+    0xecf3,
     fontFamily: codiconFontFamily,
     fontPackage: codiconFontPackage,
   );
@@ -5668,6 +5773,118 @@ abstract final class Codicon {
     fontPackage: codiconFontPackage,
   );
 
+  /// `fish1-happy` (`U+ECD4`).
+  static const IconData fish1Happy = IconData(
+    0xecd4,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `fish1-neutral` (`U+ECD5`).
+  static const IconData fish1Neutral = IconData(
+    0xecd5,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `fish1-sad` (`U+ECD6`).
+  static const IconData fish1Sad = IconData(
+    0xecd6,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `fish1-very-sad` (`U+ECD7`).
+  static const IconData fish1VerySad = IconData(
+    0xecd7,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `fish2-happy` (`U+ECD8`).
+  static const IconData fish2Happy = IconData(
+    0xecd8,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `fish2-neutral` (`U+ECD9`).
+  static const IconData fish2Neutral = IconData(
+    0xecd9,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `fish2-sad` (`U+ECDA`).
+  static const IconData fish2Sad = IconData(
+    0xecda,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `fish2-very-sad` (`U+ECDB`).
+  static const IconData fish2VerySad = IconData(
+    0xecdb,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `fish3-happy` (`U+ECDC`).
+  static const IconData fish3Happy = IconData(
+    0xecdc,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `fish3-neutral` (`U+ECDD`).
+  static const IconData fish3Neutral = IconData(
+    0xecdd,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `fish3-sad` (`U+ECDE`).
+  static const IconData fish3Sad = IconData(
+    0xecde,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `fish3-very-sad` (`U+ECDF`).
+  static const IconData fish3VerySad = IconData(
+    0xecdf,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `fish4-happy` (`U+ECE0`).
+  static const IconData fish4Happy = IconData(
+    0xece0,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `fish4-neutral` (`U+ECE1`).
+  static const IconData fish4Neutral = IconData(
+    0xece1,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `fish4-sad` (`U+ECE2`).
+  static const IconData fish4Sad = IconData(
+    0xece2,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `fish4-very-sad` (`U+ECE3`).
+  static const IconData fish4VerySad = IconData(
+    0xece3,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
   /// `flag` (`U+EC3F`).
   static const IconData flag = IconData(
     0xec3f,
@@ -5860,6 +6077,13 @@ abstract final class Codicon {
   /// `git-branch-changes` (`U+EC6C`).
   static const IconData gitBranchChanges = IconData(
     0xec6c,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `git-branch-checkout` (`U+ECFB`).
+  static const IconData gitBranchCheckout = IconData(
+    0xecfb,
     fontFamily: codiconFontFamily,
     fontPackage: codiconFontPackage,
   );
@@ -6116,6 +6340,13 @@ abstract final class Codicon {
     fontPackage: codiconFontPackage,
   );
 
+  /// `google-gemini` (`U+ECD1`).
+  static const IconData googleGemini = IconData(
+    0xecd1,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
   /// `grabber` (`U+EB02`).
   static const IconData grabber = IconData(
     0xeb02,
@@ -6154,6 +6385,13 @@ abstract final class Codicon {
   /// `gripper` (`U+EB04`).
   static const IconData gripper = IconData(
     0xeb04,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `gripper-corner` (`U+ECF6`).
+  static const IconData gripperCorner = IconData(
+    0xecf6,
     fontFamily: codiconFontFamily,
     fontPackage: codiconFontPackage,
   );
@@ -6368,6 +6606,13 @@ abstract final class Codicon {
     fontPackage: codiconFontPackage,
   );
 
+  /// `kimi` (`U+ECD2`).
+  static const IconData kimi = IconData(
+    0xecd2,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
   /// `law` (`U+EB12`).
   static const IconData law = IconData(
     0xeb12,
@@ -6420,6 +6665,20 @@ abstract final class Codicon {
   /// `layout-centered` (`U+EBF7`).
   static const IconData layoutCentered = IconData(
     0xebf7,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `layout-density-compact` (`U+ECF4`).
+  static const IconData layoutDensityCompact = IconData(
+    0xecf4,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `layout-density-default` (`U+ECF5`).
+  static const IconData layoutDensityDefault = IconData(
+    0xecf5,
     fontFamily: codiconFontFamily,
     fontPackage: codiconFontPackage,
   );
@@ -6858,9 +7117,37 @@ abstract final class Codicon {
     fontPackage: codiconFontPackage,
   );
 
+  /// `metered-connection` (`U+ECF7`).
+  static const IconData meteredConnection = IconData(
+    0xecf7,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
   /// `mic` (`U+EC12`).
   static const IconData mic = IconData(
     0xec12,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `mic-compact` (`U+ECEA`).
+  static const IconData micCompact = IconData(
+    0xecea,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `mic-download` (`U+ECCD`).
+  static const IconData micDownload = IconData(
+    0xeccd,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `mic-download-compact` (`U+ECCE`).
+  static const IconData micDownloadCompact = IconData(
+    0xecce,
     fontFamily: codiconFontFamily,
     fontPackage: codiconFontPackage,
   );
@@ -6872,9 +7159,30 @@ abstract final class Codicon {
     fontPackage: codiconFontPackage,
   );
 
+  /// `mic-off` (`U+ECF0`).
+  static const IconData micOff = IconData(
+    0xecf0,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `mic-off-compact` (`U+ECF1`).
+  static const IconData micOffCompact = IconData(
+    0xecf1,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
   /// `microscope` (`U+EA79`). Alias of `beaker`.
   static const IconData microscope = IconData(
     0xea79,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `microsoft` (`U+ECD3`).
+  static const IconData microsoft = IconData(
+    0xecd3,
     fontFamily: codiconFontFamily,
     fontPackage: codiconFontPackage,
   );
@@ -7166,6 +7474,34 @@ abstract final class Codicon {
   /// `person-outline` (`U+EA67`). Alias of `person`.
   static const IconData personOutline = IconData(
     0xea67,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `person-voice` (`U+ECE4`).
+  static const IconData personVoice = IconData(
+    0xece4,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `person-voice-compact` (`U+ECE5`).
+  static const IconData personVoiceCompact = IconData(
+    0xece5,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `person-voice-filled` (`U+ECE6`).
+  static const IconData personVoiceFilled = IconData(
+    0xece6,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `person-voice-filled-compact` (`U+ECE7`).
+  static const IconData personVoiceFilledCompact = IconData(
+    0xece7,
     fontFamily: codiconFontFamily,
     fontPackage: codiconFontPackage,
   );
@@ -7572,6 +7908,13 @@ abstract final class Codicon {
   /// `report` (`U+EB42`).
   static const IconData report = IconData(
     0xeb42,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `report-question` (`U+ECF8`).
+  static const IconData reportQuestion = IconData(
+    0xecf8,
     fontFamily: codiconFontFamily,
     fontPackage: codiconFontPackage,
   );
@@ -8718,6 +9061,13 @@ abstract final class Codicon {
     fontPackage: codiconFontPackage,
   );
 
+  /// `trophy` (`U+ECF9`).
+  static const IconData trophy = IconData(
+    0xecf9,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
   /// `twitter` (`U+EB72`).
   static const IconData twitter = IconData(
     0xeb72,
@@ -8900,6 +9250,20 @@ abstract final class Codicon {
     fontPackage: codiconFontPackage,
   );
 
+  /// `voice-mode-download` (`U+ECCF`).
+  static const IconData voiceModeDownload = IconData(
+    0xeccf,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `voice-mode-download-compact` (`U+ECD0`).
+  static const IconData voiceModeDownloadCompact = IconData(
+    0xecd0,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
   /// `vr` (`U+EC18`).
   static const IconData vr = IconData(
     0xec18,
@@ -9071,6 +9435,13 @@ abstract final class Codicon {
   /// `x` (`U+EA76`). Alias of `close`.
   static const IconData x = IconData(
     0xea76,
+    fontFamily: codiconFontFamily,
+    fontPackage: codiconFontPackage,
+  );
+
+  /// `xai` (`U+ECEC`).
+  static const IconData xai = IconData(
+    0xecec,
     fontFamily: codiconFontFamily,
     fontPackage: codiconFontPackage,
   );
