@@ -1031,6 +1031,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   @visibleForTesting
   Range? get hoverAnchorRangeForTest => _hoverAnchorRange;
 
+  /// The unicode decorations currently published, for tests.
+  @visibleForTesting
+  List<UnicodeHighlight> get unicodeHighlightsForTest =>
+      List<UnicodeHighlight>.unmodifiable(_unicodeHighlights);
+
 
   /// The participant rows for the current hover anchor, for tests.
   @visibleForTesting
@@ -2331,12 +2336,12 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     final Position position = _controller.primarySelection.getPosition();
     // `ShowHoverAction` -> `controller.showContentHover(range, ...)`: the
     // keyboard path collapses the *caret* into a `HoverRangeAnchor` range.
-    final Range anchor = Range(
-      position.lineNumber,
-      position.column,
-      position.lineNumber,
-      position.column,
-    );
+    //
+    // `_hoverAnchorRangeAtPosition` also widens the anchor over a zero-width
+    // character that shares this caret offset, which is what makes the caret
+    // right after an invisible character answer its decoration
+    // (`isValidForHoverAnchor` wants the anchor inside the highlight).
+    final Range anchor = _hoverAnchorRangeAtPosition(position);
     // `ShowHoverAction` needs no provider: `ContentHoverComputer.computeSync`
     // runs the synchronous participants (the unicode one answers when the
     // caret touches a highlight), so the command only bails out when neither a
@@ -14737,13 +14742,6 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       (item.detail?.isNotEmpty ?? false) ||
       (item.documentation?.isNotEmpty ?? false);
 
-  /// The raw pointer sample (view-local) of the current hover, if any.
-  Offset? _hoverSample;
-
-  void _onHoverSample(Offset? localPosition) {
-    _hoverSample = localPosition;
-  }
-
   void _onHoverPosition(Position? position) {
     _hoverTimer?.cancel();
     _hoverHideTimer?.cancel();
@@ -14828,8 +14826,6 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   /// selection) only matches highlights whose range it fully contains —
   /// `UnicodeHighlighterHover.isValidForHoverAnchor`.
   Range _hoverAnchorRangeAtPosition(Position position) {
-    final Range? sampleTieBreak = _zeroWidthAnchorAtSample(position);
-    if (sampleTieBreak != null) return sampleTieBreak;
     final int lineCount = _controller.model.getLineCount();
     if (position.lineNumber < 1 || position.lineNumber > lineCount) {
       return Range(
@@ -14852,49 +14848,27 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     // A run at the very end of a line stops at the line break: upstream never
     // yields a range spanning lines here (`Range` would also normalise an
     // `endColumn` past the line length away).
+    int startColumn = position.column;
+    // Two model columns can share one caret offset when the character before
+    // this one is zero-width (a DOM caret offset does the same). Upstream's
+    // mouse target keeps the pointer x and reports the character under it; the
+    // port widens the single-character anchor over both candidates, which is
+    // what `isValidForHoverAnchor` sees as "the anchor inside the decoration"
+    // for either of them.
+    if (position.column > 1) {
+      final _RowGeometry? geometry = _rowGeometryAt(position.lineNumber);
+      if (geometry != null &&
+          geometry.caretXForColumn(position.column) ==
+              geometry.caretXForColumn(position.column - 1)) {
+        startColumn = position.column - 1;
+      }
+    }
     return Range(
       position.lineNumber,
-      position.column,
+      startColumn,
       position.lineNumber,
       math.min(position.column + length, maxColumn),
     );
-  }
-
-  /// The single-character hover anchor under the raw pointer sample, or null
-  /// when the sample does not disambiguate two model columns sharing one caret
-  /// offset (no sample yet, or the character geometry is unknown).
-  ///
-  /// A zero-width character has no advance, so the caret offsets of its column
-  /// and the following one coincide; `_modelPositionAt` returns the *later*
-  /// column for a pointer over the zero-width character, exactly like a DOM
-  /// caret offset does. Upstream's `MouseTarget` additionally keeps the
-  /// pointer's x and reports the character the pointer is visually on, so the
-  /// port re-derives it here from the rendered row: the sample belongs to the
-  /// character whose cell contains it.
-  Range? _zeroWidthAnchorAtSample(Position position) {
-    final Offset? sample = _hoverSample;
-    if (sample == null) return null;
-    final _RowGeometry? geometry = _rowGeometryAt(position.lineNumber);
-    if (geometry == null) return null;
-    final double pointerX = sample.dx + _scroll.scrollLeft;
-    // Cells around the resolved column: the caret offsets are non-decreasing,
-    // so the character whose cell contains the pointer is the last one whose
-    // left caret edge is at or before it.
-    for (int column = position.column - 2; column <= position.column; column++) {
-      if (column < 1) continue;
-      final double left = geometry.caretXForColumn(column);
-      final double right = geometry.caretXForColumn(column + 1);
-      if (right <= left) continue; // zero-width cell: no pointer can be in it
-      if (pointerX >= left && pointerX < right) {
-        return Range(
-          position.lineNumber,
-          column,
-          position.lineNumber,
-          column + geometry.characterLength(column),
-        );
-      }
-    }
-    return null;
   }
 
   /// The shaped geometry of the rendered row for [lineNumber] (null when the
@@ -18708,7 +18682,6 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                                               ? _zoomBy
                                               : null,
                                           onHoverPosition: _onHoverPosition,
-                                          onHoverSample: _onHoverSample,
                                           onLinkActivated:
                                               widget.documentLinkService ==
                                                       null &&

@@ -194,6 +194,8 @@ Future<TestGesture> mouse(WidgetTester tester) async {
 }
 
 void main() {
+  iconButtonTests();
+
   testWidgets('renders without Material widgets', (tester) async {
     await tester.pumpWidget(
       host(SemiButton('按钮', onPressed: () {}, icon: const SizedBox())),
@@ -1159,6 +1161,98 @@ void main() {
     expect(tester.takeException(), isNull);
     // The fixed upstream heights stay authoritative.
     expect(buttonHeight(tester), 32);
+  });
+}
+
+void iconButtonTests() {
+  testWidgets('SemiIconButton is a public icon-only button (BUTTON-01)', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      host(SemiIconButton(icon: const Iconish(), onPressed: () {})),
+    );
+    // It is its own public type, and it renders through SemiButton.
+    expect(find.byType(SemiIconButton), findsOneWidget);
+    expect(find.byType(SemiButton), findsOneWidget);
+    // Icon-only box: pinned square width/height (no label text).
+    final t = resolve();
+    final size = tester.getSize(find.byType(SemiButton));
+    expect(size.width, t.widthButtonIconOnlyDefault);
+    expect(size.height, t.heightButtonIconOnlyDefault);
+  });
+
+  testWidgets('SemiIconButton forwards label, position and size', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      host(
+        SemiIconButton(
+          icon: const Iconish(),
+          child: 'Label',
+          iconPosition: SemiButtonIconPosition.right,
+          size: SemiButtonSize.large,
+          onPressed: () {},
+        ),
+      ),
+    );
+    expect(find.text('Label'), findsOneWidget);
+    // A label makes it a normal (non icon-only) box at the large height.
+    expect(tester.getSize(find.byType(SemiButton)).height, resolve().heightButtonLarge);
+  });
+
+  testWidgets('SemiIconButton loading shows the spinner in the icon slot', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      host(SemiIconButton(icon: const Iconish(), loading: true, onPressed: () {})),
+    );
+    // Upstream routes `loading && !disabled` through the IconButton spinner.
+    expect(svgSpinner(tester), findsOneWidget);
+  });
+
+  testWidgets('SemiIconButton disabled wins over loading', (tester) async {
+    await tester.pumpWidget(
+      host(
+        SemiIconButton(
+          icon: const Iconish(),
+          loading: true,
+          disabled: true,
+          onPressed: () {},
+        ),
+      ),
+    );
+    // `loading && !disabled` is false when disabled: no spinner, icon stays.
+    expect(svgSpinner(tester), findsNothing);
+  });
+
+  testWidgets('SemiIconButton noHorizontalPadding zeroes the end padding', (
+    tester,
+  ) async {
+    double startPad(WidgetTester tester) {
+      final c = tester.widget<AnimatedContainer>(
+        find.descendant(
+          of: find.byType(SemiButton),
+          matching: find.byType(AnimatedContainer),
+        ).first,
+      );
+      return (c.padding! as EdgeInsetsDirectional).start!;
+    }
+
+    await tester.pumpWidget(
+      host(SemiIconButton(icon: const Iconish(), onPressed: () {})),
+    );
+    final withPad = startPad(tester);
+    await tester.pumpWidget(
+      host(
+        SemiIconButton(
+          icon: const Iconish(),
+          noHorizontalPadding: SemiButtonNoPadding.both,
+          onPressed: () {},
+        ),
+      ),
+    );
+    expect(withPad, greaterThan(0));
+    expect(startPad(tester), 0);
   });
 }
 

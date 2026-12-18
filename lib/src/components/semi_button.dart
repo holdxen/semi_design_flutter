@@ -168,6 +168,125 @@ class SemiButton extends StatefulWidget {
   State<SemiButton> createState() => _SemiButtonState();
 }
 
+/// A Semi Design icon button (upstream `IconButton`/
+/// `packages/semi-ui/iconButton/index.tsx`, exported from the package root as
+/// `IconButton`).
+///
+/// Upstream `IconButton` is a thin wrapper that renders `<Button>` with an
+/// icon slot plus icon-specific props; the actual icon/spinner/no-padding
+/// rendering lives in [SemiButton]'s icon path. This port keeps that same
+/// relationship: [SemiIconButton] is a public, independently-typed component
+/// that forwards to [SemiButton] while exposing the icon-centric surface
+/// (`icon`, `iconPosition`, `iconSize`, `loading`, `noHorizontalPadding`,
+/// `contentClassName`). This closes BUTTON-01 / BUTTON-SUB-01: there is now a
+/// dedicated `SemiIconButton` type instead of only folding the props into
+/// [SemiButton].
+///
+/// Port notes (see docs/semi_button.md):
+/// * `contentClassName`/`className`/`style`/`prefixCls` have no Flutter
+///   equivalent; the widget tree plays the role of the DOM class hooks.
+/// * `iconStyle` has no direct counterpart; icon sizing/color flow through
+///   [SemiIconTheme] inside [SemiButton].
+/// * `htmlType`/`circle`/`onMouseDown` remain unported (see BUTTON-04).
+class SemiIconButton extends StatelessWidget {
+  const SemiIconButton({
+    super.key,
+    this.icon,
+    this.child,
+    this.type,
+    this.variant,
+    this.size,
+    this.loading = false,
+    this.disabled,
+    this.block = false,
+    this.iconPosition = SemiButtonIconPosition.left,
+    this.iconSize,
+    this.noHorizontalPadding = SemiButtonNoPadding.none,
+    this.colorful,
+    this.onPressed,
+    this.onHoverChange,
+    this.autofocus = false,
+    this.semanticsLabel,
+  }) : assert(
+         child == null || child is String || child is Widget,
+         'child must be a String, a Widget or null',
+       );
+
+  /// Icon slot widget (upstream `icon`). Required for the icon-only look but
+  /// optional: an icon button with a label is also valid upstream.
+  final Widget? icon;
+
+  /// Label content (upstream `children`); null/empty renders the icon-only
+  /// box (`with-icon-only`).
+  final Object? child;
+
+  /// Button tier (upstream `type`).
+  final SemiButtonType? type;
+
+  /// Visual theme (upstream `theme`).
+  final SemiButtonVariant? variant;
+
+  /// Size tier (upstream `size`).
+  final SemiButtonSize? size;
+
+  /// Loading state: the spinner replaces the icon slot (upstream
+  /// `loading && !disabled`).
+  final bool loading;
+
+  /// Disabled state.
+  final bool? disabled;
+
+  /// Full-width button.
+  final bool block;
+
+  /// Icon side (upstream `iconPosition`, default `left`).
+  final SemiButtonIconPosition iconPosition;
+
+  /// Icon slot size override (upstream `iconSize`).
+  final SemiIconSize? iconSize;
+
+  /// Zeroes the horizontal button padding on the given edges (upstream
+  /// `noHorizontalPadding`).
+  final SemiButtonNoPadding noHorizontalPadding;
+
+  /// Colorful AI variant (upstream `colorful`).
+  final bool? colorful;
+
+  /// Activation callback (upstream `onClick`).
+  final VoidCallback? onPressed;
+
+  /// Mouse hover reports (upstream `onMouseEnter`/`onMouseLeave`).
+  final ValueChanged<bool>? onHoverChange;
+
+  /// Request focus on mount.
+  final bool autofocus;
+
+  /// Accessible label (upstream `aria-label`).
+  final String? semanticsLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    return SemiButton(
+      child,
+      type: type,
+      variant: variant,
+      size: size,
+      loading: loading,
+      disabled: disabled,
+      block: block,
+      icon: icon,
+      iconPosition: iconPosition,
+      iconSize: iconSize,
+      noHorizontalPadding: noHorizontalPadding,
+      colorful: colorful,
+      onPressed: onPressed,
+      onHoverChange: onHoverChange,
+      autofocus: autofocus,
+      semanticsLabel: semanticsLabel,
+    );
+  }
+}
+
 /// A group of buttons (upstream `ButtonGroup`/`buttonGroup.tsx`).
 ///
 /// Merge order (upstream `cloneElement(item, { disabled, size, type,

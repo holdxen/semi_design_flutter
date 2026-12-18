@@ -153,7 +153,6 @@ class MonacoEditorView extends StatefulWidget {
     this.whitespaceColor,
     this.onZoomChange,
     this.onHoverPosition,
-    this.onHoverSample,
     this.onPreviewKeyEvent,
     this.onMoveFocus,
     this.onLinkActivated,
@@ -378,13 +377,6 @@ class MonacoEditorView extends StatefulWidget {
   /// Reports the model position under a mouse hover, or null on exit.
   final ValueChanged<Position?>? onHoverPosition;
 
-  /// The raw pointer sample that produced [onHoverPosition], in the view's local
-  /// coordinates (null while the pointer is outside the editor).
-  ///
-  /// Upstream derives the hover anchor from the whole `MouseTarget` (its range
-  /// plus the pointer position); the port passes the position and this local
-  /// sample so the editor can resolve the anchor range the same way.
-  final ValueChanged<Offset?>? onHoverSample;
 
   /// Optional first-chance key handler (for host widgets like the suggest
   /// popup). Returning handled prevents editor commands from running.
@@ -3487,12 +3479,10 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
             widget.onHoverInlayHint?.call(
               _inlayHintLocationAt(event.localPosition),
             );
-            widget.onHoverSample?.call(event.localPosition);
             widget.onHoverPosition?.call(_modelPositionAt(event.localPosition));
           },
           onExit: (_) {
             widget.onHoverInlayHint?.call(null);
-            widget.onHoverSample?.call(null);
             widget.onHoverPosition?.call(null);
           },
           child: content,
