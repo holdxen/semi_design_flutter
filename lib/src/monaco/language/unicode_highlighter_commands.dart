@@ -351,19 +351,13 @@ class UnicodeHighlighterHoverParticipant {
       if (decoration.range.startLineNumber != anchor.startLineNumber) {
         continue;
       }
-      // `isValidForHoverAnchor` (`HoverAnchorType.Range`): "the hover anchor
-      // range intersects the decoration" — upstream `Range.intersectRanges`
-      // (`unicodeHighlighter.ts` `_validForHoverAnchor`), i.e. the anchor's
-      // single character must fall inside the highlighted run. The port's
-      // anchor carries exactly one character (see
-      // `SemiCodeEditor._hoverAnchorRangeAtPosition`), so intersecting means
-      // the decoration covers it; requiring *containment of the decoration*
-      // instead (an earlier port reading) made a one-character anchor match
-      // only highlights of that same width.
-      final bool intersects =
-          decoration.range.startColumn < anchor.endColumn &&
-          decoration.range.endColumn > anchor.startColumn;
-      if (!intersects) {
+      // `UnicodeHover.isValidForHoverAnchor` (`unicodeHighlighter.ts:404-410`)
+      // verbatim: only a Range anchor *inside* the decoration answers, and a
+      // collapsed anchor (`start == end`, the caret insertion point after the
+      // character) counts as inside when it sits on the decoration's trailing
+      // edge — `this.range.endColumn >= anchor.range.endColumn`.
+      if (decoration.range.startColumn > anchor.startColumn ||
+          decoration.range.endColumn < anchor.endColumn) {
         continue;
       }
       final String text = unicodeHighlightHoverText(

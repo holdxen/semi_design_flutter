@@ -1207,7 +1207,10 @@ void iconButtonTests() {
       host(SemiIconButton(icon: const Iconish(), loading: true, onPressed: () {})),
     );
     // Upstream routes `loading && !disabled` through the IconButton spinner.
-    expect(svgSpinner(tester), findsOneWidget);
+    expect(
+      find.byWidgetPredicate((w) => w is SemiIcon && w.svgSource == semiSpinSvg),
+      findsOneWidget,
+    );
   });
 
   testWidgets('SemiIconButton disabled wins over loading', (tester) async {
@@ -1222,7 +1225,10 @@ void iconButtonTests() {
       ),
     );
     // `loading && !disabled` is false when disabled: no spinner, icon stays.
-    expect(svgSpinner(tester), findsNothing);
+    expect(
+      find.byWidgetPredicate((w) => w is SemiIcon && w.svgSource == semiSpinSvg),
+      findsNothing,
+    );
   });
 
   testWidgets('SemiIconButton noHorizontalPadding zeroes the end padding', (
@@ -1235,7 +1241,7 @@ void iconButtonTests() {
           matching: find.byType(AnimatedContainer),
         ).first,
       );
-      return (c.padding! as EdgeInsetsDirectional).start!;
+      return (c.padding! as EdgeInsetsDirectional).start;
     }
 
     await tester.pumpWidget(

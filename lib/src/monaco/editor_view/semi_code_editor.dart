@@ -125,7 +125,6 @@ import 'goto_error_widget.dart';
 import 'inlay_hints_layer.dart';
 import 'editor_inlay_hint.dart';
 import 'editor_scrollbar.dart' show EditorRulerMarker;
-import 'editor_line.dart';
 import 'editor_line_metrics.dart';
 import 'monaco_content_widget.dart';
 import 'monaco_builtin_themes.dart' show MonacoTheme, MonacoThemes;
@@ -14848,51 +14847,14 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     // A run at the very end of a line stops at the line break: upstream never
     // yields a range spanning lines here (`Range` would also normalise an
     // `endColumn` past the line length away).
-    int startColumn = position.column;
-    // Two model columns can share one caret offset when the character before
-    // this one is zero-width (a DOM caret offset does the same). Upstream's
-    // mouse target keeps the pointer x and reports the character under it; the
-    // port widens the single-character anchor over both candidates, which is
-    // what `isValidForHoverAnchor` sees as "the anchor inside the decoration"
-    // for either of them.
-    if (position.column > 1) {
-      final _RowGeometry? geometry = _rowGeometryAt(position.lineNumber);
-      if (geometry != null &&
-          geometry.caretXForColumn(position.column) ==
-              geometry.caretXForColumn(position.column - 1)) {
-        startColumn = position.column - 1;
-      }
-    }
     return Range(
       position.lineNumber,
-      startColumn,
+      position.column,
       position.lineNumber,
       math.min(position.column + length, maxColumn),
     );
   }
 
-  /// The shaped geometry of the rendered row for [lineNumber] (null when the
-  /// line is not currently rendered, e.g. scrolled away or folded).
-  _RowGeometry? _rowGeometryAt(int lineNumber) {
-    RenderEditorLine? match;
-    String? text;
-    void visit(Element element) {
-      if (match != null) return;
-      final RenderObject? renderObject = element.renderObject;
-      final Widget widget = element.widget;
-      if (renderObject is RenderEditorLine &&
-          widget is EditorLineWidget &&
-          widget.line.lineNumber == lineNumber) {
-        match = renderObject;
-        text = widget.line.text;
-        return;
-      }
-      element.visitChildren(visit);
-    }
-
-    (context as Element).visitChildElements(visit);
-    return match == null ? null : _RowGeometry(match!, text ?? '');
-  }
 
   /// The UTF-16 length of the code point at [position] (1, or 2 for an astral
   /// character), or 1 when the position is past the end of its line.
@@ -14924,10 +14886,31 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     if (_effectiveUnicodeOptions().isDisabled) {
       return const <UnicodeHighlightHoverEntry>[];
     }
-    return UnicodeHighlighterHoverParticipant.computeSync(
-      anchor: anchorRange,
-      lineDecorations: _unicodeHighlights,
-    );
+    final List<UnicodeHighlightHoverEntry> direct =
+        UnicodeHighlighterHoverParticipant.computeSync(
+          anchor: anchorRange,
+          lineDecorations: _unicodeHighlights,
+        );
+    if (direct.isNotEmpty) return direct;
+    // Two model columns can share one caret offset when the character before
+    // this one is zero-width (the pointer over it resolves to the next column).
+    // Upstream's mouse target keeps the pointer x and reports the pointed-at
+    // character; the port only has the column, so the character *ending* at
+    // this column is the second candidate.
+    if (anchorRange.startLineNumber == anchorRange.endLineNumber &&
+        anchorRange.startColumn == anchorRange.endColumn - 1 &&
+        anchorRange.startColumn > 1) {
+      return UnicodeHighlighterHoverParticipant.computeSync(
+        anchor: Range(
+          anchorRange.startLineNumber,
+          anchorRange.startColumn - 1,
+          anchorRange.endLineNumber,
+          anchorRange.endColumn - 1,
+        ),
+        lineDecorations: _unicodeHighlights,
+      );
+    }
+    return const <UnicodeHighlightHoverEntry>[];
   }
 
   /// Part of the provider-less path: the participants that compute
@@ -19381,27 +19364,5 @@ String completionKindGlyph(CompletionItemKind kind) {
       return '!';
     case CompletionItemKind.text:
       return 'T';
-  }
-}
-
-/// Caret geometry of one rendered row, used to break ties where two model
-/// columns share a caret offset (zero-width characters).
-class _RowGeometry {
-  _RowGeometry(this._row, this._text);
-
-  final RenderEditorLine _row;
-  final String _text;
-
-  double caretXForColumn(int column) => _row.localOffsetOfColumn(column);
-
-  /// The UTF-16 length of the character at [column] (2 for an astral one).
-  int characterLength(int column) {
-    final String text = _text;
-    final int index = column - 1;
-    if (index < 0 || index >= text.length) return 1;
-    final int code = text.codeUnitAt(index);
-    final bool astral =
-        code >= 0xD800 && code <= 0xDBFF && index + 1 < text.length;
-    return astral ? 2 : 1;
   }
 }

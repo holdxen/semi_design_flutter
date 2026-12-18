@@ -56,6 +56,21 @@ SemiButtonGroup(
 
 合并优先级（上游 `cloneElement(item, { disabled, size, type, ...item.props, ...rest })`）：子 props 显式 `disabled`/`type`/`size` > 组级；组级 `variant`/`colorful` > 子级。Flutter 侧以可空字段表达"未显式"（null = 未给），经 `SemiButtonScope`（InheritedWidget）注入。
 
+`SemiIconButton`（上游 `IconButton`/`iconButton/index.tsx`，根 index 公开导出）：
+
+上游 `IconButton` 是包装 `<Button>` 的独立公开组件，携带图标专属 props。移植为**独立公开类型** `SemiIconButton`（不再只把相关 props 折进 `SemiButton`），内部委托 `SemiButton`，复用其 icon 槽 / spinner 选型 / `noHorizontalPadding` 渲染路径。字段：`icon`、`child`（标签，null/空为 iconOnly）、`type`、`variant`、`size`、`loading`、`disabled`、`block`、`iconPosition`、`iconSize`、`noHorizontalPadding`、`colorful`、`onPressed`、`onHoverChange`、`autofocus`、`semanticsLabel`。语义与 `SemiButton` 同名参数一致。
+
+```dart
+SemiIconButton(icon: const SemiIcon(SemiIcons.save), onPressed: _save)
+SemiIconButton(
+  icon: const SemiIcon(SemiIcons.plus),
+  type: SemiButtonType.tertiary,
+  variant: SemiButtonVariant.borderless,
+  noHorizontalPadding: SemiButtonNoPadding.both,
+  onPressed: _add,
+)
+```
+
 不移植：`htmlType`（button/reset/submit，HTML 原生语义）、`circle`（上游无 scss 规则、事实 no-op）、`className`/`style`/`contentClassName`/`iconStyle`、`onMouseDown`（无 DOM 事件对象）。`SplitButtonGroup` 已移植为 `SemiSplitButtonGroup`（见下文与差异清单）。
 
 ## 渲染语义
