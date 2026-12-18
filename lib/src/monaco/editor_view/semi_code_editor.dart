@@ -126,7 +126,7 @@ import 'editor_inlay_hint.dart';
 import 'editor_scrollbar.dart' show EditorRulerMarker;
 import 'editor_line_metrics.dart';
 import 'monaco_content_widget.dart';
-import 'monaco_builtin_themes.dart' show MonacoThemes;
+import 'monaco_builtin_themes.dart' show MonacoTheme, MonacoThemes;
 import 'monaco_markdown.dart';
 import 'monaco_overlay_widget.dart';
 import 'editor_minimap.dart';
@@ -137,6 +137,7 @@ import 'lib_text_metrics.dart';
 import 'line_heights.dart';
 import 'monaco_editor_view.dart';
 import 'drop_into_editor.dart';
+import 'drag_and_drop.dart';
 import 'post_edit_widget.dart';
 import 'semi_code_view.dart' show SemiCodeTheme;
 import 'syntax_highlighter.dart';
@@ -2630,6 +2631,25 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     'editorWidget.background',
     fallback: _theme.colors.background,
   );
+
+  /// `dnd.css` keys the `.dnd-target` border off the theme base: black on light
+  /// themes, `#AEAFAD` on dark ones, white on `hc-black` (see
+  /// [dragAndDropTargetBorderColor]).
+  ///
+  /// A host-supplied [SemiCodeTheme] carries a chrome palette but not the base
+  /// theme, so that case falls back to the palette's polarity.
+  Color get _dragAndDropTargetColor {
+    if (widget.theme == null) {
+      final MonacoTheme theme = MonacoThemes.currentTheme;
+      return dragAndDropTargetBorderColor(
+        isDark: theme.isDark,
+        isHighContrast: theme.isHighContrast,
+      );
+    }
+    return dragAndDropTargetBorderColor(
+      isDark: _theme.colors.background.computeLuminance() < 0.5,
+    );
+  }
 
   Color get _menuBackground =>
       _theme.color('menu.background', fallback: _widgetBackground);
@@ -17063,6 +17083,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                                                 metrics: _metrics,
                                                 textStyle: _textStyle,
                                                 colors: _theme.colors,
+                                                dragAndDropTargetColor:
+                                                    _dragAndDropTargetColor,
                                                 scrollState: _scroll,
                                                 showCurrentLine:
                                                     options.renderLineHighlight ==

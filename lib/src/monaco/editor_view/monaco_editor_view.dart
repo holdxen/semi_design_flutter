@@ -77,6 +77,7 @@ import 'editor_scrollbar.dart';
 import 'bracket_pair_colorizer.dart';
 import 'display_text.dart';
 import 'drop_into_editor.dart';
+import 'drag_and_drop.dart';
 import 'line_heights.dart';
 import 'long_lines_helper.dart';
 import 'middle_scroll.dart';
@@ -137,6 +138,7 @@ class MonacoEditorView extends StatefulWidget {
     this.autofocus = false,
     this.showCaretWhenUnfocused = false,
     this.mouseStyle = EditorMouseStyle.text,
+    this.dragAndDropTargetColor = const Color(0xFF000000),
     this.highlighter,
     this.viewModel,
     this.lineHeights,
@@ -269,6 +271,13 @@ class MonacoEditorView extends StatefulWidget {
   /// 1:1: `mouseStyle` defaults to `'text'`, which is the I-beam a text field
   /// uses — the same affordance a browser gives a `contenteditable` region.
   final EditorMouseStyle mouseStyle;
+
+  /// Colour of the drag-and-drop target border (upstream CSS class `dnd-target`).
+  ///
+  /// Upstream keys it off the theme base (`dnd.css`): `vs` / `hc-light` black,
+  /// `vs-dark` `#AEAFAD`, `hc-black` white — see
+  /// [dragAndDropTargetBorderColor].
+  final Color dragAndDropTargetColor;
 
   /// Optional syntax source; rows render in [textStyle] without one.
   final SyntaxHighlighter? highlighter;
@@ -912,9 +921,28 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
   /// mouse tracker runs before the drag recogniser, unlike the global route).
   bool _dropPointerFresh = false;
 
+  /// The drop position shown while a selection is being dragged, i.e. the port
+  /// of upstream's `.dnd-target` decoration (`DragAndDropController.showAt`).
+  ///
+  /// Null while the pointer is over the dragged selection itself, where
+  /// `_onEditorMouseDrag` calls `_removeDecoration`.
+  Position? _dragAndDropTargetPosition;
+
+  /// `mouseStyle` override for the drag in flight: `copy` while the trigger
+  /// modifier is held, `default` otherwise (`dnd.ts` `_onEditorMouseDrag`),
+  /// restored to the widget's style on drop/cancel.
+  EditorMouseStyle? _dragMouseStyle;
+
+  /// The registry entry that lets another editor drop a selection dragged out
+  /// of this one (port extension; upstream cancels that drag).
+  late final TextDropSurface _dropSurface = TextDropSurface(
+    tryDrop: _tryDropTextFromOtherEditor,
+  );
+
   @override
   void initState() {
     super.initState();
+    TextDropRegistry.register(_dropSurface);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_onGlobalPointerEvent);
     _scroll.addListener(_onScrollChanged);
     widget.viewZoneController?.addListener(_onViewZonesChanged);
@@ -1149,6 +1177,7 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     _ownedDropController?.dispose();
     _ownedDropController = null;
     _scroll.removeListener(_onScrollChanged);
+    TextDropRegistry.unregister(_dropSurface);
     _ownedScroll?.dispose();
     _ownedFocus?.dispose();
     super.dispose();
@@ -1498,6 +1527,21 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     return _modelPositionAt(local);
   }
 
+  /// Whether [localPosition] is inside this view's painted box.
+  ///
+  /// A pan keeps delivering positions after the pointer leaves the widget, and
+  /// `_modelPositionAt` clamps such positions onto the last row, so outside
+  /// points have to be recognised explicitly (upstream `mouseHandler` treats
+  /// them as `OUTSIDE_EDITOR`: the drag turns into auto-scrolling, not a drop).
+  bool _localInView(Offset localPosition) {
+    final RenderObject? renderObject = context.findRenderObject();
+    if (renderObject is! RenderBox || !renderObject.hasSize) return true;
+    return localPosition.dx >= 0 &&
+        localPosition.dy >= 0 &&
+        localPosition.dx <= renderObject.size.width &&
+        localPosition.dy <= renderObject.size.height;
+  }
+
   void _setDropIndicator(Position? position) {
     if (_dropIndicatorPosition == position) return;
     if (!mounted) return;
@@ -1508,6 +1552,38 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     if (_dropIndicatorPosition == null) return;
     _dropIndicatorPosition = null;
     if (mounted) setState(() {});
+  }
+
+  /// Shows or removes the drag-and-drop target (upstream `.dnd-target`).
+  ///
+  /// 1:1-ish `DragAndDropController.showAt`/`_removeDecoration`: upstream adds a
+  /// zero-length decoration at the target position; the port paints an overlay
+  /// in view coordinates instead (same reason as [_buildDropIndicator]), so
+  /// only the indicator state changes here.
+  void _setDragAndDropTarget(Position? position) {
+    if (_dragAndDropTargetPosition == position) return;
+    if (!mounted) return;
+    setState(() => _dragAndDropTargetPosition = position);
+  }
+
+  /// 1:1: `DragAndDropController._onEditorMouseDrag`'s decoration update.
+  ///
+  /// The decoration follows the pointer except while the pointer is inside the
+  /// dragged selection, where upstream removes it (dropping there is a no-op
+  /// unless the trigger modifier duplicates the text beside the selection).
+  void _updateDragAndDropTarget(Offset localPosition) {
+    if (!_localInView(localPosition)) {
+      _setDragAndDropTarget(null);
+      return;
+    }
+    final Position? target = _modelPositionAt(localPosition);
+    final Range? source = _textDragSource;
+    if (target == null ||
+        (source != null && _positionInRange(source, target))) {
+      _setDragAndDropTarget(null);
+      return;
+    }
+    _setDragAndDropTarget(target);
   }
 
   /// Tracks pressed-pointer movement globally so the drop point is the real
@@ -1766,6 +1842,44 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         child: ColoredBox(
           key: const ValueKey<String>('drop-target-indicator'),
           color: color,
+        ),
+      ),
+    );
+  }
+
+  /// `.dnd-target`: the 2px dotted vertical border painted at the position a
+  /// dragged selection would drop at.
+  ///
+  /// Same view-coordinate mapping as [_buildDropIndicator]; the style comes
+  /// from [DragAndDropTargetPainter] because upstream's decoration is the CSS
+  /// class `dnd-target` (`dnd.css`), not a caret.
+  Widget _buildDragAndDropTarget(ViewLayout layout) {
+    final Position modelPosition = _dragAndDropTargetPosition!;
+    final Position viewPosition =
+        widget.viewModel?.modelToViewPosition(modelPosition) ?? modelPosition;
+    final int line = viewPosition.lineNumber.clamp(
+      1,
+      math.max(1, layout.viewLineCount),
+    );
+    final double top = layout.lineTop(line) - _scroll.scrollTop;
+    final double height = layout.lineHeightFor(line);
+    final double viewportWidth = _lastViewportWidth > 0
+        ? _lastViewportWidth
+        : widget.metrics.charWidth;
+    final double rawLeft =
+        _columnOffsetFor(line, viewPosition.column) - _scroll.scrollLeft;
+    final double left = rawLeft.clamp(0.0, math.max(0.0, viewportWidth - 2));
+    return Positioned(
+      left: math.max(0.0, left - 1),
+      top: top,
+      width: 2,
+      height: height,
+      child: IgnorePointer(
+        child: CustomPaint(
+          key: const ValueKey<String>('dnd-target-indicator'),
+          painter: DragAndDropTargetPainter(
+            color: widget.dragAndDropTargetColor,
+          ),
         ),
       ),
     );
@@ -2103,6 +2217,22 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         pressed.contains(LogicalKeyboardKey.shiftRight);
   }
 
+  /// 1:1: `dnd.ts` `hasTriggerModifier` — Alt copies on macOS, Ctrl elsewhere.
+  bool _dragAndDropTriggerPressed() {
+    if (defaultTargetPlatform == TargetPlatform.macOS) return _altPressed();
+    final Set<LogicalKeyboardKey> pressed =
+        HardwareKeyboard.instance.logicalKeysPressed;
+    return pressed.contains(LogicalKeyboardKey.controlLeft) ||
+        pressed.contains(LogicalKeyboardKey.controlRight);
+  }
+
+  /// 1:1: `dnd.ts` `_onEditorMouseDrag`'s `mouseStyle` update: `'copy'` while
+  /// the trigger modifier is held, `'default'` (the plain arrow) otherwise.
+  EditorMouseStyle _dragMouseStyleForModifiers() =>
+      _dragAndDropTriggerPressed()
+      ? EditorMouseStyle.copy
+      : EditorMouseStyle.pointer;
+
   bool _positionInRange(Range range, Position position) {
     final int offset = widget.document.getOffsetAt(
       position.lineNumber,
@@ -2334,16 +2464,64 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     controller.setSelections(next);
   }
 
-  void _dropDraggedText(Offset localPosition) {
+  /// Applies a selection dragged out of *another* editor at [globalPosition].
+  ///
+  /// 1:1-ish `DragAndDropCommand.getEditOperations` with `copy`: the target
+  /// only inserts the dragged text and selects it (`computeCursorState`). A
+  /// move's deletion of the source is the source editor's own undo step
+  /// (`_dropDraggedText`). Upstream has no cross-editor drag — its
+  /// `contrib/dnd` is per editor and a drop outside is discarded — so that
+  /// split is a documented port deviation.
+  bool _tryDropTextFromOtherEditor(
+    TextDragPayload payload,
+    Offset globalPosition,
+  ) {
+    final MonacoEditorController? controller = widget.controller;
+    if (controller == null || controller.readOnly) return false;
+    if (identical(controller, payload.controller)) return false;
+    final RenderObject? renderObject = context.findRenderObject();
+    if (renderObject is! RenderBox ||
+        !renderObject.hasSize ||
+        !renderObject.attached) {
+      return false;
+    }
+    final Offset local = renderObject.globalToLocal(globalPosition);
+    if (local.dx < 0 ||
+        local.dy < 0 ||
+        local.dx > renderObject.size.width ||
+        local.dy > renderObject.size.height) {
+      return false;
+    }
+    final Position? target = _modelPositionAt(local);
+    if (target == null) return false;
+    final String value = widget.document.getValue();
+    final int insert = widget.document
+        .getOffsetAt(target.lineNumber, target.column)
+        .clamp(0, value.length);
+    final String next =
+        value.substring(0, insert) + payload.text + value.substring(insert);
+    controller.applyTextInput(
+      next,
+      selectionAnchorOffset: insert,
+      selectionExtentOffset: insert + payload.text.length,
+      closeUndoGroup: true,
+    );
+    return true;
+  }
+
+  void _dropDraggedText(Offset localPosition, {Offset? globalPosition}) {
     final MonacoEditorController? controller = widget.controller;
     final Range? source = _textDragSource;
     _isDraggingText = false;
     _pendingTextDrag = false;
     _textDragSource = null;
     _pressPosition = null;
+    // The drop ends the drag affordance: `_onEditorMouseDrop` clears the
+    // decoration and restores `mouseStyle: 'text'`.
+    _dragAndDropTargetPosition = null;
+    _dragMouseStyle = null;
+    if (mounted) setState(() {});
     if (controller == null || source == null) return;
-    final Position? target = _modelPositionAt(localPosition);
-    if (target == null) return;
     final String value = widget.document.getValue();
     final int start = widget.document.getOffsetAt(
       source.startLineNumber,
@@ -2355,32 +2533,66 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     );
     if (end <= start) return;
     final String selected = value.substring(start, end);
-    int targetOffset = widget.document.getOffsetAt(
+    final bool copy = _dragAndDropTriggerPressed();
+    // Port extension: a pointer-up outside this editor offers the selection to
+    // another registered editor. Upstream `contrib/dnd` is per-editor and
+    // cancels the drag there; with two editors the port splits the edit by
+    // editor instead (target inserts, then a move deletes here), so each
+    // editor records its own undo step.
+    if (!_localInView(localPosition)) {
+      if (globalPosition == null) return;
+      final bool dropped = TextDropRegistry.dropAt(
+        globalPosition,
+        TextDragPayload(controller: controller, range: source, text: selected),
+      );
+      if (!dropped) return;
+      if (copy) return;
+      final String without = value.substring(0, start) + value.substring(end);
+      final int caret = start.clamp(0, without.length);
+      controller.applyTextInput(
+        without,
+        selectionAnchorOffset: caret,
+        selectionExtentOffset: caret,
+        closeUndoGroup: true,
+      );
+      return;
+    }
+    final Position? target = _modelPositionAt(localPosition);
+    if (target == null) return;
+    final int targetOffset = widget.document.getOffsetAt(
       target.lineNumber,
       target.column,
     );
-    final bool copy = _ctrlOrMetaPressed();
+    // 1:1: `dnd.ts` `_onEditorMouseDrop` only executes `DragAndDropCommand`
+    // when the target is outside the dragged selection, or — with the trigger
+    // modifier — directly beside it ("we allow users to paste content beside
+    // the selection"). A plain drop inside the selection is a no-op.
+    final bool inside = targetOffset >= start && targetOffset <= end;
+    final bool besideSelection = targetOffset == start || targetOffset == end;
+    if (inside && !(copy && besideSelection)) return;
+    final String without = value.substring(0, start) + value.substring(end);
+    int insert;
     String next;
-    int caret;
     if (copy) {
-      final int insert = targetOffset.clamp(0, value.length);
+      // `DragAndDropCommand.getEditOperations` with `copy`: insert at the
+      // target and keep the source selection in place.
+      insert = targetOffset.clamp(0, value.length);
       next = value.substring(0, insert) + selected + value.substring(insert);
-      caret = insert + selected.length;
     } else {
-      if (targetOffset >= start && targetOffset <= end) targetOffset = end;
-      final String without = value.substring(0, start) + value.substring(end);
-      int insert = targetOffset <= start
-          ? targetOffset
-          : targetOffset - selected.length;
-      insert = insert.clamp(0, without.length);
-      next =
-          without.substring(0, insert) + selected + without.substring(insert);
-      caret = insert + selected.length;
+      // Move: delete the selection, then insert at the target. Positions after
+      // the deletion shift left by the selection length.
+      insert = (targetOffset <= start
+              ? targetOffset
+              : targetOffset - selected.length)
+          .clamp(0, without.length);
+      next = without.substring(0, insert) + selected + without.substring(insert);
     }
+    // `computeCursorState` (`targetSelection`): the new selection spans the
+    // inserted text, so a drop leaves the moved/copied block selected.
     controller.applyTextInput(
       next,
-      selectionAnchorOffset: caret,
-      selectionExtentOffset: caret,
+      selectionAnchorOffset: insert,
+      selectionExtentOffset: insert + selected.length,
       closeUndoGroup: true,
     );
   }
@@ -2987,6 +3199,11 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
               if (_pendingTextDrag) {
                 _pendingTextDrag = false;
                 _isDraggingText = true;
+                // `_onEditorMouseDrag`: show the target and switch the cursor
+                // as soon as the pointer leaves the selection.
+                _updateDragAndDropTarget(details.localPosition);
+                _dragMouseStyle = _dragMouseStyleForModifiers();
+                if (mounted) setState(() {});
                 return;
               }
               if (widget.focusable) _focus.requestFocus();
@@ -3021,7 +3238,10 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                 return;
               }
               if (_isDraggingText) {
-                _dropDraggedText(details.localPosition);
+                _dropDraggedText(
+                  details.localPosition,
+                  globalPosition: details.globalPosition,
+                );
                 return;
               }
               if (_isColumnDragging) {
@@ -3044,6 +3264,11 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                 _pendingTextDrag = false;
                 _textDragSource = null;
                 _pressPosition = null;
+                // `_onEditorMouseDropCanceled`: drop the target decoration and
+                // restore the text cursor.
+                _dragAndDropTargetPosition = null;
+                _dragMouseStyle = null;
+                if (mounted) setState(() {});
                 return;
               }
               if (_isColumnDragging) {
@@ -3064,6 +3289,14 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                 return;
               }
               if (_isDraggingText) {
+                // `_onEditorMouseDrag`: follow the pointer with the target
+                // decoration and keep the cursor in sync with the modifier.
+                _updateDragAndDropTarget(details.localPosition);
+                final EditorMouseStyle style = _dragMouseStyleForModifiers();
+                if (style != _dragMouseStyle) {
+                  _dragMouseStyle = style;
+                  if (mounted) setState(() {});
+                }
                 return;
               }
               if (_isColumnDragging) {
@@ -3181,6 +3414,10 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                   // text and caret, like upstream's `dnd-target` decoration.
                   if (_dropIndicatorPosition != null)
                     _buildDropIndicator(layout),
+                  // `.dnd-target`: the 2px dotted border upstream paints at the
+                  // position a dragged selection would drop at.
+                  if (_dragAndDropTargetPosition != null)
+                    _buildDragAndDropTarget(layout),
                   // 1:1: `scroll-editor-on-middle-click-dot` — marks the press
                   // point while a middle-button scroll session is active.
                   if (_middleScrollSession != null)
@@ -3216,7 +3453,9 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         final Widget pointed = MouseRegion(
           cursor: _middleScrollSession != null
               ? SystemMouseCursors.allScroll
-              : _cursorFor(widget.mouseStyle),
+              // `dnd.ts` swaps `mouseStyle` for `copy`/`default` during the
+              // drag itself, so the drag override wins while it is set.
+              : _cursorFor(_dragMouseStyle ?? widget.mouseStyle),
           // Mouse tracker callbacks run before the drag gesture recogniser for
           // the same move event, so they give the drop path the *current*
           // pointer position (the global pointer route only runs after the

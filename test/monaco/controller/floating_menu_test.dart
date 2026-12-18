@@ -10,6 +10,7 @@
 // and these tests pin the context-key visibility, primary-action and
 // single-button rules.
 import 'package:flutter_test/flutter_test.dart';
+import 'package:semi_design_flutter/src/monaco/codicon/codicon.dart';
 import 'package:semi_design_flutter/src/monaco/commands/context_key_service.dart';
 import 'package:semi_design_flutter/src/monaco/controller/floating_menu.dart';
 
@@ -228,6 +229,137 @@ void main() {
         _context(),
       );
       expect(() => resolved.actions.add(_action('b')), throwsUnsupportedError);
+    });
+  });
+
+  // Upstream `MenuEntryActionViewItem` renders the menu item icon, and
+  // `MenuItemAction` derives its class from it
+  // (`this.class = icon && ThemeIcon.asClassName(icon)`); the icon is a
+  // `ThemeIcon` whose `id` is a codicon name. `FloatingMenuAction.codicon`
+  // models that reference as a name or a code point; these tests pin the
+  // pass-through and the unknown-name policy.
+  group('FloatingMenuAction codicon', () {
+    test('null by default: the action is text-only', () {
+      const FloatingMenuAction action = FloatingMenuAction(
+        id: 'a',
+        label: 'Alpha',
+      );
+      expect(action.codicon, isNull);
+      expect(action.codiconName, isNull);
+      expect(action.codiconCodePoint, isNull);
+      expect(action.codiconIcon, isNull);
+      expect(action.hasUnresolvedCodicon, isFalse);
+    });
+
+    test('a codicon name resolves through Codicon.byName', () {
+      const FloatingMenuAction action = FloatingMenuAction(
+        id: 'a',
+        label: 'Alpha',
+        codicon: 'symbol-method',
+      );
+      expect(action.codiconName, 'symbol-method');
+      expect(action.codiconCodePoint, isNull);
+      expect(action.codiconIcon, Codicon.byName('symbol-method'));
+      expect(action.codiconIcon, isNotNull);
+      expect(action.hasUnresolvedCodicon, isFalse);
+    });
+
+    test('a codicon code point resolves through Codicon.byCodepoint', () {
+      final int codePoint = Codicon.codepointOf('symbol-method')!;
+      final FloatingMenuAction action = FloatingMenuAction(
+        id: 'a',
+        label: 'Alpha',
+        codicon: codePoint,
+      );
+      expect(action.codiconName, isNull);
+      expect(action.codiconCodePoint, codePoint);
+      expect(action.codiconIcon, Codicon.byCodepoint(codePoint));
+      expect(action.codiconIcon, Codicon.byName('symbol-method'));
+      expect(action.hasUnresolvedCodicon, isFalse);
+    });
+
+    test('surrounding whitespace and blank names are normalised', () {
+      const FloatingMenuAction padded = FloatingMenuAction(
+        id: 'a',
+        label: 'Alpha',
+        codicon: '  symbol-method  ',
+      );
+      expect(padded.codiconName, 'symbol-method');
+      expect(padded.codiconIcon, Codicon.byName('symbol-method'));
+
+      const FloatingMenuAction blank = FloatingMenuAction(
+        id: 'b',
+        label: 'Beta',
+        codicon: '   ',
+      );
+      expect(blank.codiconName, isNull);
+      expect(blank.codiconIcon, isNull);
+      expect(blank.hasUnresolvedCodicon, isTrue);
+    });
+
+    test('an unknown name resolves to null and keeps the action', () {
+      const FloatingMenuAction action = FloatingMenuAction(
+        id: 'a',
+        label: 'Alpha',
+        codicon: 'not-a-real-codicon',
+      );
+      expect(action.codiconName, 'not-a-real-codicon');
+      expect(action.codiconIcon, isNull);
+      expect(action.hasUnresolvedCodicon, isTrue);
+
+      final ResolvedFloatingMenu resolved = resolveFloatingMenu(
+        const <FloatingMenuAction>[
+          action,
+          FloatingMenuAction(id: 'b', label: 'Beta'),
+        ],
+        _context(),
+      );
+      // Upstream only loses the icon class, never the action.
+      expect(resolved.actions.map((FloatingMenuAction a) => a.id), <String>[
+        'a',
+        'b',
+      ]);
+      expect(resolved.primaryId, 'a');
+      expect(resolved.codiconFor(action), isNull);
+      expect(resolved.unresolvedCodiconIds, <String>['a']);
+    });
+
+    test('an unknown code point is unresolved', () {
+      // U+E000 is outside the bundled codicon cmap (`U+EA60..U+ECFB`).
+      const FloatingMenuAction action = FloatingMenuAction(
+        id: 'a',
+        label: 'Alpha',
+        codicon: 0xE000,
+      );
+      expect(action.codiconIcon, isNull);
+      expect(action.hasUnresolvedCodicon, isTrue);
+    });
+
+    test('a value that is neither a name nor a code point is unresolved', () {
+      const FloatingMenuAction action = FloatingMenuAction(
+        id: 'a',
+        label: 'Alpha',
+        codicon: 3.5,
+      );
+      expect(action.codiconName, isNull);
+      expect(action.codiconCodePoint, isNull);
+      expect(action.hasUnresolvedCodicon, isTrue);
+    });
+
+    test('resolveFloatingMenu passes a known codicon through', () {
+      const FloatingMenuAction action = FloatingMenuAction(
+        id: 'a',
+        label: 'Alpha',
+        codicon: 'chat-sparkle',
+      );
+      final ResolvedFloatingMenu resolved = resolveFloatingMenu(
+        <FloatingMenuAction>[action],
+        _context(),
+      );
+      expect(resolved.actions.single, same(action));
+      expect(resolved.actions.single.codicon, 'chat-sparkle');
+      expect(resolved.codiconFor(action), Codicon.byName('chat-sparkle'));
+      expect(resolved.unresolvedCodiconIds, isEmpty);
     });
   });
 }

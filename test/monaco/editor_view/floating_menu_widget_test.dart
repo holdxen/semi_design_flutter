@@ -13,6 +13,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:semi_design_flutter/src/monaco/codicon/codicon.dart';
 import 'package:semi_design_flutter/src/monaco/controller/editor_options.dart';
 import 'package:semi_design_flutter/src/monaco/controller/floating_menu.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
@@ -245,6 +246,64 @@ void main() {
       expect(editor.controller.canUndo, isTrue);
     },
   );
+
+  // Upstream registers no icon for the editor actions this port wires as
+  // defaults: `FormatDocumentAction` (`formatActions.ts`) and `InspectTokens`
+  // (`inspectTokens.ts`) define no `menuOpts.icon`, and `GotoLineAction` (id
+  // `editor.action.quickCommand`, `standaloneCommandsQuickAccess.ts`) has none
+  // either (`IEditorActionContextMenuOptions` cannot carry an icon at all).
+  // The `MenuId.EditorContent` items that do have icons upstream are different
+  // workbench actions, so the port must not invent icons for its defaults:
+  // their `FloatingMenuAction.codicon` stays null and the button is text-only.
+  _testLinux('default actions have no codicon: upstream registers none', (
+    WidgetTester tester,
+  ) async {
+    await _pumpEditor(tester, withFormatter: true);
+    for (final String id in <String>[
+      'editor.action.formatDocument',
+      'editor.action.inspectTokens',
+      'editor.action.quickCommand',
+    ]) {
+      expect(find.byKey(_actionKey(id)), findsOneWidget, reason: id);
+      expect(
+        find.descendant(
+          of: find.byKey(_actionKey(id)),
+          matching: find.byType(CodiconIcon),
+        ),
+        findsNothing,
+        reason: 'no upstream codicon exists for $id',
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(_actionKey(id)),
+          matching: find.byType(Text),
+        ),
+        findsOneWidget,
+        reason: 'the text label is the only button content today',
+      );
+    }
+  });
+
+  _testLinux('a host-configured codicon keeps the action available', (
+    WidgetTester tester,
+  ) async {
+    // The icon reference is part of the pure action model; the widget half
+    // still renders the label only, so the action must stay usable either way.
+    await _pumpEditor(
+      tester,
+      floatingMenu: const FloatingMenuConfig(
+        actions: <FloatingMenuAction>[
+          FloatingMenuAction(
+            id: 'test.icon',
+            label: 'Icon',
+            codicon: 'chat-sparkle',
+          ),
+        ],
+      ),
+    );
+    expect(find.byKey(_singleKey), findsOneWidget);
+    expect(_actionLabel(tester, 'test.icon'), 'Icon');
+  });
 
   _testLinux('read-only hides writable actions and promotes the next primary', (
     WidgetTester tester,
