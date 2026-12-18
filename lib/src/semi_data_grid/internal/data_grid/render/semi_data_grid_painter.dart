@@ -859,13 +859,12 @@ class SemiDataGridPainter extends CustomPainter {
           }
 
           // The title runs from the layout's `textBounds.x` to the right
-          // padding, minus the menu button when one is reserved.
-          final available = math.max(
-            1.0,
-            (drawX + c.width - theme.cellHorizontalPadding) -
-                layout.textBounds.x -
-                (c.hasMenu ? theme.headerIconSize : 0),
-          );
+          // padding, minus the menu button when one is reserved. This can go
+          // negative on a very narrow column; see the clip below.
+          final available =
+              (drawX + c.width - theme.cellHorizontalPadding) -
+              layout.textBounds.x -
+              (c.hasMenu ? theme.headerIconSize : 0);
 
           // `shouldDrawMenu` (`data-grid-render.header.ts:462`) plus the
           // gradient that keeps the title from running under the button
@@ -906,21 +905,60 @@ class SemiDataGridPainter extends CustomPainter {
                 )
               : theme.headerTextStyle.copyWith(color: fill);
 
+          // `ctx.fillText(c.title, drawX, ...)` (`data-grid-render.header.ts
+          // :396`): upstream draws the title at its natural width and lets the
+          // canvas clip it at the column edge, so a narrow column shows the
+          // leading glyphs instead of nothing.
+          //
+          // Flutter's `TextPainter` has no implicit clip, so three things are
+          // needed here to reproduce that:
+          //   1. `maxWidth` must never collapse to a useless value. Clamping it
+          //      to 1px (the old behaviour) cannot fit even the `…`, which
+          //      made `TextPainter` paint nothing on any column narrower than
+          //      its padding.
+          //   2. An ellipsis is only requested when the box can hold a glyph
+          //      plus the `…`; below that the layout stays unconstrained.
+          //   3. The result is clipped to the column so it cannot bleed into
+          //      the next one.
+          final leadingChar = c.title.isEmpty
+              ? ''
+              : String.fromCharCode(c.title.runes.first);
+          final ellipsisMin =
+              a.metrics.width('…', style) +
+              (leadingChar.isEmpty ? 0.0 : a.metrics.width(leadingChar, style));
+          final useEllipsis = available >= ellipsisMin;
           final painter = a.metrics.painter(
             c.title,
             style,
-            maxWidth: available,
-            ellipsis: true,
+            maxWidth: useEllipsis ? available : double.infinity,
+            ellipsis: useEllipsis,
           );
+          final headerClip = Rect.fromLTRB(
+            drawX,
+            headerTop,
+            drawX + c.width,
+            totalHeaderHeight,
+          );
+          // `layout.textBounds.x` is the absolute x of the text origin (column
+          // left edge + `cellHorizontalPadding`). On a column narrower than
+          // that padding the origin would sit past `headerClip`'s right edge
+          // and nothing would survive the clip, so start at the column's left
+          // edge instead.
+          final textX = layout.textBounds.x > drawX + c.width
+              ? drawX
+              : layout.textBounds.x;
+          canvas.save();
+          canvas.clipRect(headerClip, doAntiAlias: false);
           painter.paint(
             canvas,
             Offset(
-              layout.textBounds.x,
+              textX,
               headerTop +
                   (totalHeaderHeight - headerTop) / 2 -
                   painter.height / 2,
             ),
           );
+          canvas.restore();
 
           // The indicator icon after the title
           // (`data-grid-render.header.ts:527-555`), hidden when the menu
