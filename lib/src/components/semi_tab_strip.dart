@@ -288,6 +288,15 @@ class _SemiTabStripState extends State<SemiTabStrip> {
     widget.onTabClick?.call(tab.itemKey);
   }
 
+  /// 「更多」下拉行的点击。上游 `renderMoreDropdown` 组 menu 时**不传**
+  /// `disabled`（TabBar.tsx:398-404），`Dropdown.Item` 只在 `disabled` 为真时
+  /// 才屏蔽 `onClick`（dropdownItem.tsx:100-105）——因此下拉里的禁用页签
+  /// 行照常可点、照常选中（上游 quirk）。这里同样不按 `disabled` 拦截。
+  void _handleMoreRowTap(SemiTabStripData tab) {
+    _select(tab.itemKey);
+    widget.onTabClick?.call(tab.itemKey);
+  }
+
   void _handleClose(SemiTabStripData tab) {
     if (tab.disabled) return;
     widget.onTabClose?.call(tab.itemKey);
@@ -666,39 +675,29 @@ class _SemiTabStripState extends State<SemiTabStrip> {
             type: widget.type,
             text: strings.tabsMore,
           );
-    // tabs.scss:235 `overflow-y: auto` + :32 `max-height: 300px`。
-    final menu = ConstrainedBox(
-      constraints: BoxConstraints(maxHeight: t.heightTabsOverflowList),
-      child: SizedBox(
-        width: 160,
-        child: applySemiScrollWrap(
-          widget.scrollWrap,
-          SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final tab in rest)
-                  _MoreRow(
-                    tab: tab,
-                    active: tab.itemKey == _activeKey,
-                    t: t,
-                    global: global,
-                    onTap: () => _handleTap(tab),
-                  ),
-              ],
-            ),
-          ),
-          null,
-        ),
-      ),
-    );
+    // 上游 `renderMoreDropdown`（TabBar.tsx:393-409）用 `menu` 而非自绘 `render`：
+    // 行 = `Dropdown.Item`（`.semi-dropdown-item`），面板 = `SemiMenuSurface`
+    // （`ul.semi-dropdown-menu`，上下 padding 4、内容自适应宽、行 max-width 280）。
+    // 由此拿到上游行/面板样式：行高 36（padding 8 + 行高 20）、左右 padding
+    // 12/16、圆角 0、选中只加粗 600（文字仍 text-0）、行首 12px tick 且非选中
+    // 行用透明 tick 占位、无 300 封顶/滚动；并顺带获得 `role=menu/menuitem` 与
+    // 方向键/首字母导航。上游组 menu 时**不传** `disabled`（TabBar.tsx:398-404），
+    // 行看起来正常、点击照常选中——这里同样不传，保持等价。
     return SemiDropdown(
       trigger: SemiTooltipTrigger.hover,
       position: SemiTooltipPosition.bottomLeft,
       showTick: true,
       clickToHide: true,
-      content: menu,
+      scrollWrap: widget.scrollWrap,
+      menu: <SemiDropdownNode>[
+        for (final tab in rest)
+          SemiDropdownItemData(
+            name: tab.tab is Widget ? tab.tab! as Widget : tab.tab?.toString(),
+            icon: tab.icon,
+            active: tab.itemKey == _activeKey,
+            onTap: () => _handleMoreRowTap(tab),
+          ),
+      ],
       child: trigger,
     );
   }
@@ -1586,94 +1585,6 @@ class _MoreTrigger extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _MoreRow extends StatefulWidget {
-  const _MoreRow({
-    required this.tab,
-    required this.active,
-    required this.t,
-    required this.global,
-    required this.onTap,
-  });
-
-  final SemiTabStripData tab;
-  final bool active;
-  final SemiResolvedTabsThemeData t;
-  final SemiThemeData global;
-  final VoidCallback onTap;
-
-  @override
-  State<_MoreRow> createState() => _MoreRowState();
-}
-
-class _MoreRowState extends State<_MoreRow> {
-  bool _hovered = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = widget.global.colors;
-    final tab = widget.tab;
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: widget.onTap,
-        child: Container(
-          height: 32,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          decoration: BoxDecoration(
-            color: _hovered ? colors.colorFill0 : null,
-            borderRadius: const BorderRadius.all(Radius.circular(3)),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (tab.icon != null)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 8),
-                  child: IconTheme.merge(
-                    data: IconThemeData(
-                      size: 14,
-                      color: widget.active
-                          ? colors.colorPrimary
-                          : colors.colorText2,
-                    ),
-                    child: tab.icon!,
-                  ),
-                ),
-              Expanded(
-                child: DefaultTextStyle.merge(
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: widget.active
-                        ? FontWeight.w600
-                        : FontWeight.w400,
-                    color: tab.disabled
-                        ? colors.colorDisabledText
-                        : widget.active
-                        ? colors.colorPrimary
-                        : colors.colorText0,
-                  ),
-                  child: tab.tab is Widget
-                      ? tab.tab! as Widget
-                      : Text(tab.tab?.toString() ?? ''),
-                ),
-              ),
-              if (widget.active)
-                SemiIcon(
-                  SemiIcons.tick,
-                  customSize: 16,
-                  color: colors.colorPrimary,
-                ),
-            ],
-          ),
-        ),
       ),
     );
   }

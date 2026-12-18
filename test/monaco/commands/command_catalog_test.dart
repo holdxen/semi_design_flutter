@@ -123,6 +123,10 @@ void main() {
         MonacoViewCommands.goToLocations,
         MonacoViewCommands.peekLocations,
         MonacoViewCommands.findReferences,
+        // `goToCommands.ts:743` `GenericGoToLocationAction`: upstream builds it
+        // with the `Location[]` it must navigate to, so it needs a command
+        // argument as well.
+        MonacoViewCommands.goToLocation,
       });
     });
   });
@@ -334,52 +338,57 @@ void main() {
       });
     });
 
-    test('standalone color picker commands are gated by picker context keys', () {
-      // `standaloneColorPickerActions.ts` preconditions:
-      // `standaloneColorPickerVisible == true` for hide,
-      // `standaloneColorPickerFocused == true` for insert.
-      final Set<String> ids = <String>{
-        MonacoViewCommands.showOrFocusStandaloneColorPicker,
-        MonacoViewCommands.hideColorPicker,
-        MonacoViewCommands.insertColorWithStandaloneColorPicker,
-      };
-      List<String> visible(Map<String, Object?> keys) =>
-          MonacoCommandCatalog.availableCommands(
-            MonacoCommandCatalog.builtIn.descriptors,
-            availableIds: ids,
-            context: ContextKeyService(keys),
-          ).map((MonacoCommandMetadata d) => d.id).toList();
-
-      final List<String> closed = visible(<String, Object?>{});
-      expect(closed, <String>[MonacoViewCommands.showOrFocusStandaloneColorPicker]);
-
-      final List<String> openUnfocused = visible(<String, Object?>{
-        'standaloneColorPickerVisible': true,
-        'standaloneColorPickerFocused': false,
-      });
-      expect(
-        openUnfocused,
-        containsAll(<String>[
+    test(
+      'standalone color picker commands are gated by picker context keys',
+      () {
+        // `standaloneColorPickerActions.ts` preconditions:
+        // `standaloneColorPickerVisible == true` for hide,
+        // `standaloneColorPickerFocused == true` for insert.
+        final Set<String> ids = <String>{
           MonacoViewCommands.showOrFocusStandaloneColorPicker,
           MonacoViewCommands.hideColorPicker,
-        ]),
-      );
-      expect(
-        openUnfocused.contains(
           MonacoViewCommands.insertColorWithStandaloneColorPicker,
-        ),
-        isFalse,
-      );
+        };
+        List<String> visible(Map<String, Object?> keys) =>
+            MonacoCommandCatalog.availableCommands(
+              MonacoCommandCatalog.builtIn.descriptors,
+              availableIds: ids,
+              context: ContextKeyService(keys),
+            ).map((MonacoCommandMetadata d) => d.id).toList();
 
-      final List<String> focused = visible(<String, Object?>{
-        'standaloneColorPickerVisible': true,
-        'standaloneColorPickerFocused': true,
-      });
-      expect(
-        focused,
-        contains(MonacoViewCommands.insertColorWithStandaloneColorPicker),
-      );
-    });
+        final List<String> closed = visible(<String, Object?>{});
+        expect(closed, <String>[
+          MonacoViewCommands.showOrFocusStandaloneColorPicker,
+        ]);
+
+        final List<String> openUnfocused = visible(<String, Object?>{
+          'standaloneColorPickerVisible': true,
+          'standaloneColorPickerFocused': false,
+        });
+        expect(
+          openUnfocused,
+          containsAll(<String>[
+            MonacoViewCommands.showOrFocusStandaloneColorPicker,
+            MonacoViewCommands.hideColorPicker,
+          ]),
+        );
+        expect(
+          openUnfocused.contains(
+            MonacoViewCommands.insertColorWithStandaloneColorPicker,
+          ),
+          isFalse,
+        );
+
+        final List<String> focused = visible(<String, Object?>{
+          'standaloneColorPickerVisible': true,
+          'standaloneColorPickerFocused': true,
+        });
+        expect(
+          focused,
+          contains(MonacoViewCommands.insertColorWithStandaloneColorPicker),
+        );
+      },
+    );
 
     test('malformed when expressions make a command unavailable', () {
       const MonacoCommandMetadata broken = MonacoCommandMetadata(
@@ -440,7 +449,10 @@ void main() {
       // Provider` additionally appends TF-IDF "similar commands" for filters
       // of >= 3 characters, so the list may contain more rows than the direct
       // matches; the first row is the direct one.
-      expect(idsFor('TRANSFORM TO UPPERCASE').first, 'editor.action.transformToUppercase');
+      expect(
+        idsFor('TRANSFORM TO UPPERCASE').first,
+        'editor.action.transformToUppercase',
+      );
       expect(idsFor('cmdpalette'), isEmpty);
       expect(
         idsFor('Command Palette'),
@@ -467,11 +479,8 @@ void main() {
     });
 
     test('direct matches require every whitespace-separated term', () {
-      final List<MonacoCommandQuickPick> entries =
-          MonacoCommandCatalog.builtIn.quickAccessEntries(
-            'transform uppercase',
-            candidates: candidates,
-          );
+      final List<MonacoCommandQuickPick> entries = MonacoCommandCatalog.builtIn
+          .quickAccessEntries('transform uppercase', candidates: candidates);
       final List<String> direct = <String>[
         for (final MonacoCommandQuickPick pick in entries)
           if (pick.descriptor != null && pick.tfIdfScore == null)
@@ -481,8 +490,8 @@ void main() {
 
       // One extra word breaks the direct match; upstream then falls back to
       // the TF-IDF "similar commands" tier (>= 3 characters).
-      final List<MonacoCommandQuickPick> extra =
-          MonacoCommandCatalog.builtIn.quickAccessEntries(
+      final List<MonacoCommandQuickPick> extra = MonacoCommandCatalog.builtIn
+          .quickAccessEntries(
             'transform uppercase zzz',
             candidates: candidates,
           );

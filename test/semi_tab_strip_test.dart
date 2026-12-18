@@ -3,6 +3,7 @@
 // Focus: (1) the bar renders and selects like SemiTabs; (2) it manages NO
 // content/pane (no SemiTabData.content field, no pane widgets in the tree);
 // (3) bar-only features (extra/middle/more/collapsible/keyboard/RTL) still work.
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -278,6 +279,99 @@ void main() {
       expect(find.text('One'), findsOneWidget);
       expect(find.text('Two'), findsOneWidget);
       expect(find.text('Three'), findsOneWidget);
+    });
+
+    testWidgets('more dropdown uses Dropdown.Item rows (upstream parity)', (
+      tester,
+    ) async {
+      // 上游 renderMoreDropdown 用 `menu`（Dropdown.Item）：行高 36、圆角 0、
+      // 选中只加粗 600（文字仍 text-0）、行首 tick 且非选中行透明占位。
+      final changes = <String>[];
+      await pumpHost(
+        tester,
+        SemiTabStrip(
+          tabList: const [
+            SemiTabStripData(itemKey: '1', tab: 'One'),
+            SemiTabStripData(itemKey: '2', tab: 'Two'),
+            SemiTabStripData(itemKey: '3', tab: 'Three'),
+            SemiTabStripData(itemKey: '4', tab: 'Four'),
+          ],
+          more: 2,
+          defaultActiveKey: '3',
+          onChange: changes.add,
+        ),
+      );
+      final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await gesture.addPointer(location: Offset.zero);
+      addTearDown(gesture.removePointer);
+      await gesture.moveTo(tester.getCenter(find.text('更多')));
+      await tester.pump(const Duration(milliseconds: 120));
+      await tester.pump(const Duration(milliseconds: 500));
+
+      // 行容器：SemiMenuRow 的 AnimatedContainer（圆角 0）。
+      final row = tester.widget<AnimatedContainer>(
+        find
+            .ancestor(
+              of: find.text('Three'),
+              matching: find.byType(AnimatedContainer),
+            )
+            .first,
+      );
+      expect((row.decoration! as BoxDecoration).borderRadius, BorderRadius.zero);
+      // 行高 36（padding 8 + 行高 20）。
+      final rowRect = tester.getRect(
+        find
+            .ancestor(
+              of: find.text('Three'),
+              matching: find.byType(AnimatedContainer),
+            )
+            .first,
+      );
+      expect(rowRect.height, 36);
+
+      // 选中行加粗 600、文字 text-0（非 primary）；非选中行不加粗。
+      final activeStyle = DefaultTextStyle.of(
+        find.text('Three').evaluate().first,
+      ).style;
+      final idleStyle = DefaultTextStyle.of(
+        find.text('Four').evaluate().first,
+      ).style;
+      expect(activeStyle.fontWeight, FontWeight.w600);
+      expect(idleStyle.fontWeight, isNot(FontWeight.w600));
+      expect(activeStyle.color, idleStyle.color);
+
+      // 点击非选中行切换。
+      await tester.tap(find.text('Four'));
+      await tester.pump();
+      expect(changes, ['4']);
+    });
+
+    testWidgets('more dropdown disabled tab row is still clickable (quirk)', (
+      tester,
+    ) async {
+      // 上游组 menu 时不传 disabled，禁用页签行照常可点、照常选中。
+      final changes = <String>[];
+      await pumpHost(
+        tester,
+        SemiTabStrip(
+          tabList: const [
+            SemiTabStripData(itemKey: '1', tab: 'One'),
+            SemiTabStripData(itemKey: '2', tab: 'Two'),
+            SemiTabStripData(itemKey: '3', tab: 'Three', disabled: true),
+          ],
+          more: 1,
+          onChange: changes.add,
+        ),
+      );
+      final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await gesture.addPointer(location: Offset.zero);
+      addTearDown(gesture.removePointer);
+      await gesture.moveTo(tester.getCenter(find.text('更多')));
+      await tester.pump(const Duration(milliseconds: 120));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(find.text('Three'));
+      await tester.pump();
+      expect(changes, ['3']);
     });
 
     testWidgets('collapsible bar hides the desktop scrollbar', (tester) async {
