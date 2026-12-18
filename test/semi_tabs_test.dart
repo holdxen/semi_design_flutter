@@ -1878,6 +1878,64 @@ void main() {
       expect(find.text('Tab 3'), findsOneWidget);
     });
 
+    testWidgets('more dropdown uses Dropdown.Item rows (upstream parity)', (
+      tester,
+    ) async {
+      // 上游 renderMoreDropdown 用 `menu`（Dropdown.Item）：圆角 0、选中只加粗
+      // 600（文字仍 text-0）、行首 tick 且非选中行透明占位。
+      final changes = <String>[];
+      await pumpHost(
+        tester,
+        SemiTabs(
+          tabList: const [
+            SemiTabData(itemKey: '1', tab: 'Tab 1', content: Text('pane1')),
+            SemiTabData(itemKey: '2', tab: 'Tab 2', content: Text('pane2')),
+            SemiTabData(itemKey: '3', tab: 'Tab 3', content: Text('pane3')),
+            SemiTabData(itemKey: '4', tab: 'Tab 4', content: Text('pane4')),
+          ],
+          more: 2,
+          defaultActiveKey: '3',
+          tabPaneMotion: false,
+          onChange: changes.add,
+        ),
+      );
+      final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await gesture.addPointer(location: Offset.zero);
+      addTearDown(gesture.removePointer);
+      await gesture.moveTo(tester.getCenter(find.text('更多')));
+      await tester.pump(const Duration(milliseconds: 120));
+      await tester.pump(const Duration(milliseconds: 500));
+
+      final row = tester.widget<AnimatedContainer>(
+        find
+            .ancestor(
+              of: find.text('Tab 3'),
+              matching: find.byType(AnimatedContainer),
+            )
+            .first,
+      );
+      expect((row.decoration! as BoxDecoration).borderRadius, BorderRadius.zero);
+
+      final activeStyle = DefaultTextStyle.of(
+        find.text('Tab 3').evaluate().first,
+      ).style;
+      final idleStyle = DefaultTextStyle.of(
+        find.text('Tab 4').evaluate().first,
+      ).style;
+      expect(activeStyle.fontWeight, FontWeight.w600);
+      expect(idleStyle.fontWeight, isNot(FontWeight.w600));
+      expect(activeStyle.color, idleStyle.color);
+
+      final rowTap = tester.widget<GestureDetector>(
+        find
+            .ancestor(of: find.text('Tab 4'), matching: find.byType(GestureDetector))
+            .first,
+      );
+      rowTap.onTap!();
+      await tester.pump();
+      expect(changes, ['4']);
+    });
+
     testWidgets('collapsible scrolls the bar with the end arrow', (
       tester,
     ) async {

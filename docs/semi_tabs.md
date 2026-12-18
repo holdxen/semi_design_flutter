@@ -32,7 +32,7 @@ tabList `List<SemiTabData>`。activeKey `String?`（非 null 即受控：点击/
 
 ### 溢出
 
-`collapsible` → 横条放入横向滚动容器（滚动条隐藏），两端箭头（chevron，RTL 翻转；间距 4、内边距 8、边框宽 0、禁用色、圆角 3——`.semi-button` 基座 `$radius-button`）按滚动位置启用，点击滚动 80px。`more: n` → 只渲染前 `length - n` 项，尾部「更多」触发器（text-2 色 + chevron-down 16px，图标外边距 8/8/0/0，形态同页签 padding——slash 形态无 padding，上游无 `-slash` 修饰类）hover 弹出 SemiDropdown，列表最大高 300（可滚动），行高 32、padding 8/12、hover fill-0、选中 primary + 加粗 + tick；点击行切换。`more: 0` 按上游真值语义不折叠（不渲染触发器）。`collapsible` 与 `more` 同时给时 collapsible 优先（TabBar.tsx render）。
+`collapsible` → 横条放入横向滚动容器（滚动条隐藏），两端箭头（chevron，RTL 翻转；间距 4、内边距 8、边框宽 0、禁用色、圆角 3——`.semi-button` 基座 `$radius-button`）按滚动位置启用，点击滚动 80px。`more: n` → 只渲染前 `length - n` 项，尾部「更多」触发器（text-2 色 + chevron-down 16px，图标外边距 8/8/0/0，形态同页签 padding——slash 形态无 padding，上游无 `-slash` 修饰类）hover 弹出 SemiDropdown。下拉走上游 `renderMoreDropdown` 的 `menu`（`Dropdown.Item` / `SemiMenuSurface`）而非自绘 `render`：无 300 封顶/滚动、面板内容自适应宽（行 `max-width: 280`）、`ul.semi-dropdown-menu` 上下 padding 4；行左右 padding 12/16、圆角 0、hover fill-0、选中只加粗 600（文字仍 text-0）、行首 12px tick 且非选中行用透明 tick 占位；点击行切换（★上游组 menu 时不传 `disabled`，下拉里的禁用页签行照常可点、照常选中——quirk 照抄）。`more: 0` 按上游真值语义不折叠（不渲染触发器）。`collapsible` 与 `more` 同时给时 collapsible 优先（TabBar.tsx render）。
 
 ### 内容
 
@@ -100,7 +100,7 @@ pane 文本色 text-0；内容区 padding 上下 5 / 左右 0（左向改为左�
 | `$color-tabs_tab_slash_line: var(--semi-color-text-2)` | `colorTabsTabSlashLine` | `theme.colors.colorText2` |
 | `$font-tabs_tab-fontWeight: $font-weight-regular` | `fontTabsTabFontWeight` | `theme.typography.fontWeightRegular` |
 | `$font-tabs_tab_active-fontWeight: $font-weight-bold` | `fontTabsTabActiveFontWeight` | `theme.typography.fontWeightBold` |
-| `$height-tabs_overflow_list: 300px` | `heightTabsOverflowList` | `300` |
+| `$height-tabs_overflow_list: 300px` | `heightTabsOverflowList` | `300`（**上游仅用于折叠箭头下拉 `.semi-tabs-bar-dropdown`；more 下拉类名 `semi-tabs-bar-more-dropdown-*` 零 CSS 规则，故 more 列表不封顶。移植端折叠箭头是纯滚动按钮、无下拉，本字段留档未消费**） |
 | `$width-tabs_bar_line-border: $border-thickness-control` | `widthTabsBarLineBorder` | `1` |
 | `$width-tabs_bar_line_tab-border: 2px` | `widthTabsBarLineTabBorder` | `2` |
 | `$width-tabs_bar_card-border: $border-thickness-control` | `widthTabsBarCardBorder` | `1` |

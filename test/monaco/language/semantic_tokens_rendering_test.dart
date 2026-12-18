@@ -34,10 +34,10 @@ const SemanticTokensLegend _legend = SemanticTokensLegend(
 
 /// A provider whose behaviour the test controls.
 class _Provider implements SemanticTokensProvider {
-  _Provider({this.response, this.legend = _legend});
+  _Provider({this.response});
 
   @override
-  final SemanticTokensLegend legend;
+  SemanticTokensLegend get legend => _legend;
   Future<SemanticTokens?> Function(Document model)? response;
   int calls = 0;
 
@@ -56,14 +56,10 @@ class _Provider implements SemanticTokensProvider {
 /// A delta-capable provider (upstream's `lastResultId` handshake).
 class _DeltaProvider
     implements SemanticTokensProvider, SemanticTokensDeltaProvider {
-  _DeltaProvider({
-    required this.first,
-    required this.second,
-    this.legend = _legend,
-  });
+  _DeltaProvider({required this.first, required this.second});
 
   @override
-  final SemanticTokensLegend legend;
+  SemanticTokensLegend get legend => _legend;
   final SemanticTokens first;
   final SemanticTokensEdits second;
   int calls = 0;

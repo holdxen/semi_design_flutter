@@ -678,11 +678,13 @@ class _SemiTabStripState extends State<SemiTabStrip> {
     // 上游 `renderMoreDropdown`（TabBar.tsx:393-409）用 `menu` 而非自绘 `render`：
     // 行 = `Dropdown.Item`（`.semi-dropdown-item`），面板 = `SemiMenuSurface`
     // （`ul.semi-dropdown-menu`，上下 padding 4、内容自适应宽、行 max-width 280）。
-    // 由此拿到上游行/面板样式：行高 36（padding 8 + 行高 20）、左右 padding
-    // 12/16、圆角 0、选中只加粗 600（文字仍 text-0）、行首 12px tick 且非选中
-    // 行用透明 tick 占位、无 300 封顶/滚动；并顺带获得 `role=menu/menuitem` 与
-    // 方向键/首字母导航。上游组 menu 时**不传** `disabled`（TabBar.tsx:398-404），
-    // 行看起来正常、点击照常选中——这里同样不传，保持等价。
+    // 由此拿到上游行/面板样式：左右 padding 12/16、圆角 0、选中只加粗 600
+    // （文字仍 text-0）、行首 12px tick 且非选中行用透明 tick 占位、无 300
+    // 封顶/滚动；并顺带获得方向键/首字母导航。（行高：上游 padding 8+8 + CSS
+    // 行高 20 = 36；移植端 SemiText 不设 TextStyle.height，行盒按字体自然
+    // 度量约 24——与其余 SemiDropdown 一致，非本处特有。）上游组 menu 时
+    // **不传** `disabled`（TabBar.tsx:398-404），行看起来正常、点击照常选中
+    // ——这里同样不传，保持等价。
     return SemiDropdown(
       trigger: SemiTooltipTrigger.hover,
       position: SemiTooltipPosition.bottomLeft,

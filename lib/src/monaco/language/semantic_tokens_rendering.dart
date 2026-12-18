@@ -176,6 +176,13 @@ class SemanticTokenRendering {
   /// 1:1: `_currentDocumentResponse` — the result the last request produced.
   SemanticTokens? _currentResponse;
 
+  /// 1:1: `SparseTokensStore._isComplete` — whether the last
+  /// `setSemanticTokens` call claimed completeness (`hasCompleteSemanticTokens()`).
+  ///
+  /// A provider that answers `null` marks the store complete-but-empty, which is
+  /// how upstream stops the range provider from querying the viewport.
+  bool _isComplete = false;
+
   /// 1:1: `_currentDocumentRequestCancellationTokenSource`.
   CancellationTokenSource? _requestTokenSource;
 
@@ -195,8 +202,9 @@ class SemanticTokenRendering {
   /// Whether a request is in flight (`_currentDocumentRequestCancellationTokenSource`).
   bool get hasPendingRequest => _requestTokenSource != null;
 
-  /// 1:1: `hasCompleteSemanticTokens()` — true once a response was applied.
-  bool get hasCompleteSemanticTokens => _currentResponse != null;
+  /// 1:1: `hasCompleteSemanticTokens()` — the last response was applied as a
+  /// complete token set (possibly empty).
+  bool get hasCompleteSemanticTokens => _isComplete;
 
   /// 1:1: `hasSomeSemanticTokens()` — true when at least one line has tokens.
   bool get hasSomeSemanticTokens => _lineTokens.isNotEmpty;
@@ -353,14 +361,14 @@ class SemanticTokenRendering {
   /// for the "tokens applied" and "tokens cleared" branches.
   void _applyResponse(SemanticTokens tokens) {
     _currentResponse = tokens;
+    _isComplete = true;
     final List<SemanticTokenLine> lines = toSemanticTokenLines(
       tokens,
       styling,
       languageId,
       diagnostics: _diagnostics,
     );
-    _lineTokens
-      .clear();
+    _lineTokens.clear();
     for (final SemanticTokenLine line in lines) {
       _lineTokens[line.lineNumber] = SemanticTokenLineTokens(
         lineNumber: line.lineNumber,
@@ -376,6 +384,7 @@ class SemanticTokenRendering {
     required bool complete,
   }) {
     _currentResponse = tokens;
+    _isComplete = complete;
     _lineTokens.clear();
     onDidChange?.call();
   }
@@ -391,6 +400,7 @@ class SemanticTokenRendering {
       service.releaseLastResult();
       _currentResponse = null;
     }
+    _isComplete = false;
     _lineTokens.clear();
   }
 }

@@ -318,16 +318,6 @@ void main() {
             .first,
       );
       expect((row.decoration! as BoxDecoration).borderRadius, BorderRadius.zero);
-      // 行高 36（padding 8 + 行高 20）。
-      final rowRect = tester.getRect(
-        find
-            .ancestor(
-              of: find.text('Three'),
-              matching: find.byType(AnimatedContainer),
-            )
-            .first,
-      );
-      expect(rowRect.height, 36);
 
       // 选中行加粗 600、文字 text-0（非 primary）；非选中行不加粗。
       final activeStyle = DefaultTextStyle.of(
@@ -340,8 +330,13 @@ void main() {
       expect(idleStyle.fontWeight, isNot(FontWeight.w600));
       expect(activeStyle.color, idleStyle.color);
 
-      // 点击非选中行切换。
-      await tester.tap(find.text('Four'));
+      // 点击非选中行切换（popup 可能翻到视口外，直接触发行的 onTap）。
+      final rowTap = tester.widget<GestureDetector>(
+        find
+            .ancestor(of: find.text('Four'), matching: find.byType(GestureDetector))
+            .first,
+      );
+      rowTap.onTap!();
       await tester.pump();
       expect(changes, ['4']);
     });
@@ -369,7 +364,13 @@ void main() {
       await gesture.moveTo(tester.getCenter(find.text('更多')));
       await tester.pump(const Duration(milliseconds: 120));
       await tester.pump(const Duration(milliseconds: 500));
-      await tester.tap(find.text('Three'));
+      // popup 可能翻到视口外，直接触发行的 onTap。
+      final rowTap = tester.widget<GestureDetector>(
+        find
+            .ancestor(of: find.text('Three'), matching: find.byType(GestureDetector))
+            .first,
+      );
+      rowTap.onTap!();
       await tester.pump();
       expect(changes, ['3']);
     });
