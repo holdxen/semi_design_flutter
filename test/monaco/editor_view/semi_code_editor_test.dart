@@ -7,7 +7,6 @@ import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show SemanticsHandle, SemanticsNode;
 import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/controller/editor_options.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
@@ -61,6 +60,22 @@ Widget _host(Widget child) => Directionality(
     child: Align(
       alignment: Alignment.topLeft,
       child: SizedBox(width: 500, height: 240, child: child),
+    ),
+  ),
+);
+
+/// Host with a `MaterialApp` ancestor for the overlays that need an `Overlay`
+/// (the references peek's head renders an `IconButton` with a tooltip, and
+/// `Tooltip` requires an `Overlay` ancestor).
+Widget _materialHost(Widget child) => MaterialApp(
+  home: Directionality(
+    textDirection: TextDirection.ltr,
+    child: MediaQuery(
+      data: const MediaQueryData(),
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(width: 500, height: 240, child: child),
+      ),
     ),
   ),
 );
@@ -2481,7 +2496,7 @@ void main() {
     addTearDown(controller.dispose);
     addTearDown(focus.dispose);
     await tester.pumpWidget(
-      _host(
+      _materialHost(
         SemiCodeEditor(
           controller: controller,
           focusNode: focus,
@@ -2527,7 +2542,7 @@ void main() {
     addTearDown(controller.dispose);
     addTearDown(focus.dispose);
     await tester.pumpWidget(
-      _host(
+      _materialHost(
         SemiCodeEditor(
           controller: controller,
           focusNode: focus,

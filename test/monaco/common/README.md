@@ -7,7 +7,7 @@
 建立「上游测试 → Flutter 对照测试」的**逐文件证据**：只读取 `lib/`，写范围仅本目录。
 文件名格式 `<upstream_name>_upstream_test.dart`，文件头注明上游路径 + commit。
 
-<!-- common-totals: files=21 ported=199 skipped=41 outOfScope=48 dartTests=245 dartSkips=40 -->
+<!-- common-totals: files=23 ported=221 skipped=61 outOfScope=71 dartTests=287 dartSkips=60 -->
 
 上述标记由 `common_upstream_drift_test.dart` 校验（文件数、上游用例移植/跳过/超范围数、
 Dart `test(...)` 数与 `skip:` 数必须与映射表和磁盘一致）。
@@ -54,13 +54,15 @@ Dart `test(...)` 数与 `skip:` 数必须与映射表和磁盘一致）。
 | `common/languages/defaultDocumentColorsComputer.test.ts` | `default_document_colors_upstream_test.dart` | 13 / 0 | `language/default_document_colors.dart`、`language/color.dart` | 13 个上游 test 全部移植。上游 `TestDocumentModel` 的三成员 duck-type（`getValue`/`positionAt`/`findMatches`）即 lib 的 `DocumentColorComputerTarget`，测试按上游原样重建。上游 `RGBA.red/green/blue` 是 `[0,1]` 分数、lib `MonacoColor` 暴露 8-bit 通道，故以 `channel(f)=(f*255).round()` 换算（1→255、0→0），断言数字仍来自上游字面量 |
 | `common/services/findSectionHeaders.test.ts` | `find_section_headers_upstream_test.dart` | 20 / 0 | `editor_view/section_headers.dart`、`textbuffer/range.dart` | 20 个上游 test 全部移植。上游 `ISectionHeaderFinderTarget` 即 lib `SectionHeaderFinderTarget`（测试按上游重建 `TestSectionHeaderFinderTarget`）；上游 `foldingRules: { markers: { start } }` 对应 lib `foldingMarkers: SectionHeaderFoldingMarkers`；上游 `{...options, blockCommentStartToken}` 对象展开在 Dart 按字段重建同一 options。`section headers must be in comments when specified` 上游只断言 `shouldBeInComments` 标志，逐条照抄 |
 | `common/model/editableTextModelAuto.test.ts` | `editable_text_model_auto_upstream_test.dart` | 4 / 0 | `editor_view/text_model.dart`、`textbuffer/model_types.dart`、`textbuffer/range.dart` | `auto1..auto4` 全部移植：编辑列表与期望行数组为上游字面量，断言复刻上游共享 helper `testApplyEditsWithSyncedModels` 的三步（应用→expected、应用反向→original、反向的反向→原编辑）。上游额外驱动的 `MirrorTextModel` 镜像模型在 lib 无对应类，故镜像同步断言不移植（不属于上游 `assert` 字面量） |
+| `common/services/editorWebWorker.test.ts` | `editor_web_worker_upstream_test.dart` | 4 / 0（另 23 超范围） | `editor_view/text_model.dart`、`textbuffer/document.dart`、`textbuffer/piece_tree_text_buffer.dart` | 27 例中 4 个 `ICommonModel#*` 移植（offsetAt / positionAt / validatePosition #15882 / getValueInRange #17424）。上游经 `worker.addModel(lines)` 建模型，Dart 用 `Document.create` + `TextModel.wrap` 承接同一 piece-tree buffer；`Number.MAX_VALUE`→`1<<40`、`Number.MIN_VALUE`→`0`（`IPosition` 为整数）。23 例驱动 `$computeStringDiff`/`$computeMoreMinimalEdits`/`$computeDiff`/`$textualSuggest`/diff-computer fallback，本仓无对应可观测 API |
+| `common/viewLayout/lineHeights.test.ts` | `line_heights_upstream_test.dart` | 18 / 20 | `editor_view/line_heights.dart`、`editor_view/view_model.dart`、`textbuffer/range.dart` | 38 例中 18 个移植：默认/自定义行高、累积高度、重叠 last-wins/max、改 id、复杂组合、auto-commit-on-read。观测面映射：上游 `insertOrChangeCustomLineHeight(px)` → Dart `EditorLineHeightDecoration.multiplier = px/defaultLineHeight`；`heightForLineNumber(n)`→`heightForViewLine(n)`、`getAccumulatedLineHeightsIncludingLineNumber(n)`→`offsetForViewLine(n+1)`；`CustomLineHeightData[]` 构造 → `apply(decorations, viewModel)`。20 个 `onLinesInserted`/`onLinesDeleted` 用例 skip（Dart 管理器按 ViewModel 投影重解析、无行表移位 API，见缺口 15） |
 
-合计：**21 个上游测试文件、196 个上游用例断言移植为可执行测试、44 个上游用例不移植**
-（其中 43 个在 Dart 里以 `skip:` 测试显式保留，1 个 `CursorColumns.toStatusbarColumn`
-整条省略），另有 48 个上游用例因 harness 未移植或已被别处认领而不在本批范围。
+合计：**23 个上游测试文件、221 个上游用例断言移植为可执行测试、61 个上游用例不移植**
+（其中 60 个在 Dart 里以 `skip:` 测试显式保留，1 个 `CursorColumns.toStatusbarColumn`
+整条省略），另有 71 个上游用例因 harness 未移植或已被别处认领而不在本批范围。
 
-本目录共 **252 个 Dart `test`**：**209 个执行、43 个 skip**
-（其中 245 个上游派生测试：202 执行 + 43 skip；另 7 个为防漂移测试）。
+本目录共 **294 个 Dart `test`**：**234 个执行、60 个 skip**
+（其中 287 个上游派生测试：227 执行 + 60 skip；另 7 个为防漂移测试）。
 
 注意：`common/model/model.test.ts` 与已由 `test/monaco/textbuffer/upstream_text_model_test.dart`
 覆盖的 `common/model/textModel.test.ts` 是**两个不同的上游文件**（前者测编辑/行分隔/word
@@ -236,10 +238,28 @@ vscode-textmate `theme.ts` 的 1:1 移植：颜色必须 `#rrggbb`、defaults �
     //   m2.applyEdits([... m2.validateRange(Range(1, 2, 1, 2)) ...]) → 'a📚some'
     ```
 
+15. **`LineHeightsManager` 无行表移位 API（`lineHeights.test.ts` 20 个用例 skip）**：
+    上游 `LineHeightsManager` 维护有序 `CustomLine[]` 行表，支持 `onLinesInserted` /
+    `onLinesDeleted` 在文档结构变化时平移行号与前缀和。本仓
+    `lib/src/monaco/editor_view/line_heights.dart` 的 `LineHeightsManager` 改为
+    「按 `ViewModel` 投影重解析」：`apply`/`add`/`remove` 接收 `ViewModel` 后把
+    model 行装饰解析成 view 行，不暴露 `onLinesInserted`/`onLinesDeleted`，也没有
+    待提交变更队列（读取时总是即时解析）。因此依赖行表移位或 pending 队列的 20 个
+    上游用例（deleting/inserting lines 系列 + interleaved callers 系列）无法构造等价
+    输入，全部 `skip:` 并保留上游预期字面量；其余 18 个纯高度/累积查询用例逐条通过。
+    最小复现（本仓不存在该 API）：
+
+    ```dart
+    // 上游：
+    //   manager.onLinesDeleted(5, 7); // 行 10..12 的自定义高度平移到 7..9
+    // 本仓 LineHeightsManager 无 onLinesDeleted；等价效果需重建 ViewModel 后
+    // 重新 apply 同一批 decorations（由 ViewModel 投影负责行号映射）。
+    ```
+
 ## 验证
 
 ```
-flutter test test/monaco/common        # 252 tests: 209 passed, 43 skipped, 0 failed
+flutter test test/monaco/common        # 294 tests: 234 passed, 60 skipped, 0 failed
 dart analyze test/monaco/common        # 0 error / 0 warning
 ```
 
@@ -247,9 +267,9 @@ dart analyze test/monaco/common        # 0 error / 0 warning
 
 **是否具备升级证据：具备「逐文件上游派生对照」的雏形，但不足以转 VERIFIED。**
 
-- 已完成：21 个上游文件、196 个上游用例断言逐条来自上游；corpus/commit 一致性、文件存在性、
+- 已完成：23 个上游文件、221 个上游用例断言逐条来自上游；corpus/commit 一致性、文件存在性、
   上游 suite 声明、目录内无孤儿派生文件、README 统计一致性均由防漂移测试守护。
-- 不足：CORE-21 corpus 有 **309 个 DIRECT** 文件，本批累计覆盖 21 个（约 6.8%）；
+- 不足：CORE-21 corpus 有 **309 个 DIRECT** 文件，本批累计覆盖 23 个（约 7.4%）；
   `open_issues` 要求的 72 个 common 纯逻辑文件仍有大部分没有等价 lib 实现或未移植；
   33 个 browser/DOM NEEDS_HARNESS 与 114 快照仍无 harness。
 - 反向证据：本批累计发现 4 处 lib 偏差/缺口（`brackets` 不派生 auto-closing pairs、
@@ -270,6 +290,11 @@ dart analyze test/monaco/common        # 0 error / 0 warning
   第五批第二轮补 `editableTextModel.test.ts` 的 `applyEdits` suite 39 例（36 通过 + 3 skip），
   **发现 1 处新的 lib 偏差**（缺口 14）：`TextModel.applyEdits` 未调用上游
   `_validateEditOperations`/`validateRange`，落在代理对中间的 range 不会被前移/扩展。
+  第六批（`editorWebWorker` 4 例、`lineHeights` 18 例，共 22 例）**未发现新的 lib 偏差**：
+  `editorWebWorker` 的 4 条 `ICommonModel` offset↔position/validatePosition/getValueInRange
+  断言逐条通过；`lineHeights` 的 18 条高度/累积查询断言逐条通过。仅记录 1 处「观测面」
+  缺口（缺口 15：`LineHeightsManager` 无 `onLinesInserted`/`onLinesDeleted` 行表移位 API，
+  20 例 skip）。
 - 建议状态：**PARTIAL**（保留 `UNVERIFIED` 也可，但不能升 VERIFIED）；建议优先补
   `brackets→autoClosingPairs` 派生与 scoped line tokens（可一次解开 7 个上游用例），
   再继续扩移植面。
@@ -278,7 +303,7 @@ dart analyze test/monaco/common        # 0 error / 0 warning
 
 ```json
 "status": "PARTIAL",
-"status_basis": "上游 common/core、common/model、common/modes、common/services、common/languages 的 21 个 DIRECT 上游测试文件已逐文件移植为 196 个上游派生用例（test/monaco/common/，209 passing / 43 documented skips）；防漂移测试校验 corpus/commit/文件存在/上游 suite/统计一致性。仍缺 288 个 DIRECT 文件与 NEEDS_HARNESS harness；已记录 4 处 lib 行为缺口/偏差（brackets 不派生 autoClosingPairs、显式空 surroundingPairs 回退、越界 offset 夹取、applyEdits 不校验代理对 range），故不高于 PARTIAL。",
+"status_basis": "上游 common/core、common/model、common/modes、common/services、common/languages、common/viewLayout 的 23 个 DIRECT 上游测试文件已逐文件移植为 221 个上游派生用例（test/monaco/common/，227 passing / 60 documented skips）；防漂移测试校验 corpus/commit/文件存在/上游 suite/统计一致性。仍缺 286 个 DIRECT 文件与 NEEDS_HARNESS harness；已记录 4 处 lib 行为缺口/偏差（brackets 不派生 autoClosingPairs、显式空 surroundingPairs 回退、越界 offset 夹取、applyEdits 不校验代理对 range），故不高于 PARTIAL。",
 "tests": {
   "existing": [],
   "upstream_derived": [
@@ -303,11 +328,13 @@ dart analyze test/monaco/common        # 0 error / 0 warning
     "test/monaco/common/default_document_colors_upstream_test.dart",
     "test/monaco/common/find_section_headers_upstream_test.dart",
     "test/monaco/common/editable_text_model_auto_upstream_test.dart",
+    "test/monaco/common/editor_web_worker_upstream_test.dart",
+    "test/monaco/common/line_heights_upstream_test.dart",
     "test/monaco/common/common_upstream_drift_test.dart",
     "test/monaco/audit_core/core21_test_corpus_test.dart",
     "test/monaco/audit_core/audit_core_summary_test.dart"
   ],
-  "result": "PARTIAL_EVIDENCE: 21 upstream test files ported to 196 upstream-derived cases in test/monaco/common (209 passing / 43 documented skips); the previously found lib deviation (_getInverseEditRanges) was fixed in wave20; drift guard checks corpus/commit/file existence/upstream suites/README totals"
+  "result": "PARTIAL_EVIDENCE: 23 upstream test files ported to 221 upstream-derived cases in test/monaco/common (227 passing / 60 documented skips); the previously found lib deviation (_getInverseEditRanges) was fixed in wave20; drift guard checks corpus/commit/file existence/upstream suites/README totals"
 },
 "evidence": [
   "test/monaco/common/UPSTREAM_MAPPING.json",

@@ -83,6 +83,31 @@ abstract final class MonacoQuickAccessCommands {
   ];
 }
 
+/// Command ids from `contrib/clipboard/browser/clipboard.ts`.
+///
+/// The three platform clipboard commands are upstream `MultiCommand`s
+/// registered only when the platform supports the corresponding browser
+/// command; the Dart controller registers them when a clipboard adapter is
+/// injected. `copyWithSyntaxHighlighting` is
+/// `ExecCommandCopyWithSyntaxHighlightingAction` (label "Copy with Syntax
+/// Highlighting", no precondition and no default keybinding: upstream passes
+/// `primary: 0`).
+abstract final class MonacoClipboardCommands {
+  static const String copy = 'editor.action.clipboardCopyAction';
+  static const String cut = 'editor.action.clipboardCutAction';
+  static const String paste = 'editor.action.clipboardPasteAction';
+  static const String copyWithSyntaxHighlighting =
+      'editor.action.clipboardCopyWithSyntaxHighlightingAction';
+
+  /// Every clipboard command id, in upstream registration order.
+  static const List<String> allIds = <String>[
+    copy,
+    cut,
+    paste,
+    copyWithSyntaxHighlighting,
+  ];
+}
+
 /// Command ids for the view-level actions registered by a mounted
 /// `SemiCodeEditor` (fold/unfold, navigation pickers, context menu, rename,
 /// goto line, hover, suggest, sticky scroll).
@@ -104,8 +129,7 @@ abstract final class MonacoViewCommands {
   static const String unfoldAll = 'editor.unfoldAll';
   static const String foldAllBlockComments = 'editor.foldAllBlockComments';
   static const String foldAllMarkerRegions = 'editor.foldAllMarkerRegions';
-  static const String unfoldAllMarkerRegions =
-      'editor.unfoldAllMarkerRegions';
+  static const String unfoldAllMarkerRegions = 'editor.unfoldAllMarkerRegions';
   static const String foldAllExcept = 'editor.foldAllExcept';
   static const String unfoldAllExcept = 'editor.unfoldAllExcept';
   static const String toggleImportFold = 'editor.toggleImportFold';
@@ -215,8 +239,7 @@ abstract final class MonacoViewCommands {
   static const String gotoOffset = 'editor.action.gotoOffset';
   static const String showHover = 'editor.action.showHover';
   static const String triggerSuggest = 'editor.action.triggerSuggest';
-  static const String toggleStickyScroll =
-      'editor.action.toggleStickyScroll';
+  static const String toggleStickyScroll = 'editor.action.toggleStickyScroll';
 
   // `contrib/find/browser/findModel.ts` (FindCommandIds).
   static const String find = 'actions.find';
@@ -515,10 +538,7 @@ class MonacoCommandCatalog {
           descriptor,
           labelHighlights: terms.isEmpty
               ? const <MonacoCommandMatch>[]
-              : commandHighlightRanges(
-                  terms,
-                  descriptor.title.toLowerCase(),
-                ),
+              : commandHighlightRanges(terms, descriptor.title.toLowerCase()),
         ),
       );
       matchedIds.add(descriptor.id);
@@ -528,8 +548,7 @@ class MonacoCommandCatalog {
     // Upstream TF-IDF tier: only for filters of at least 3 characters and only
     // for commands that did not match directly. `TFIDF_THRESHOLD = 0.5`,
     // `TFIDF_MAX_RESULTS = 5`.
-    final List<MonacoCommandQuickPick> similar =
-        <MonacoCommandQuickPick>[];
+    final List<MonacoCommandQuickPick> similar = <MonacoCommandQuickPick>[];
     if (trimmed.length >= 3) {
       final TfIdfCalculator calculator = TfIdfCalculator()
         ..updateDocuments(<TfIdfDocument>[
@@ -552,10 +571,7 @@ class MonacoCommandCatalog {
             .firstOrNull;
         if (descriptor == null) continue;
         similar.add(
-          MonacoCommandQuickPick.command(
-            descriptor,
-            tfIdfScore: score.score,
-          ),
+          MonacoCommandQuickPick.command(descriptor, tfIdfScore: score.score),
         );
         labelToId.putIfAbsent(descriptor.title, () => descriptor.id);
         added++;
@@ -573,8 +589,7 @@ class MonacoCommandCatalog {
     for (final MonacoCommandQuickPick pick in picks) {
       final MonacoCommandMetadata? descriptor = pick.descriptor;
       if (descriptor == null) continue;
-      labelCounts[descriptor.title] =
-          (labelCounts[descriptor.title] ?? 0) + 1;
+      labelCounts[descriptor.title] = (labelCounts[descriptor.title] ?? 0) + 1;
     }
     for (int i = 0; i < picks.length; i++) {
       final MonacoCommandMetadata? descriptor = picks[i].descriptor;
@@ -624,7 +639,7 @@ class MonacoCommandCatalog {
   }
 
   /// Upstream `getTfIdfChunk`: label plus alias/description when different.
-   String _tfIdfChunk(MonacoCommandMetadata descriptor) {
+  String _tfIdfChunk(MonacoCommandMetadata descriptor) {
     final StringBuffer chunk = StringBuffer(descriptor.title);
     final String aliases = descriptor.aliases
         .where((String alias) => alias != descriptor.title)
@@ -675,10 +690,7 @@ class MonacoCommandCatalog {
     return _compareTitles(aDescriptor, bDescriptor);
   }
 
-  int _compareTitles(
-    MonacoCommandMetadata a,
-    MonacoCommandMetadata b,
-  ) {
+  int _compareTitles(MonacoCommandMetadata a, MonacoCommandMetadata b) {
     final int byLabel = a.title.toLowerCase().compareTo(b.title.toLowerCase());
     if (byLabel != 0) return byLabel;
     return a.id.compareTo(b.id);
@@ -1046,7 +1058,11 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
       'editor.action.fontZoomReset',
       '重置编辑器字体',
       _edit,
-      aliases: <String>['Reset Editor Font Size', 'Font Zoom Reset', 'Zoom Reset'],
+      aliases: <String>[
+        'Reset Editor Font Size',
+        'Font Zoom Reset',
+        'Zoom Reset',
+      ],
     ),
     _d(
       'editor.action.selectToBracket',
@@ -1840,24 +1856,45 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
 
     // --- Clipboard -------------------------------------------------------
     _d(
-      'editor.action.clipboardCopyAction',
+      MonacoClipboardCommands.copy,
       '复制',
       _clipboard,
       aliases: <String>['Copy', 'Clipboard Copy'],
     ),
     _d(
-      'editor.action.clipboardCutAction',
+      MonacoClipboardCommands.cut,
       '剪切',
       _clipboard,
       when: _writable,
       aliases: <String>['Cut', 'Clipboard Cut'],
     ),
     _d(
-      'editor.action.clipboardPasteAction',
+      MonacoClipboardCommands.paste,
       '粘贴',
       _clipboard,
       when: _writable,
       aliases: <String>['Paste', 'Clipboard Paste'],
+    ),
+    // `contrib/clipboard/browser/clipboard.ts`:
+    //   id: 'editor.action.clipboardCopyWithSyntaxHighlightingAction'
+    //   label: "Copy with Syntax Highlighting"
+    //   precondition: undefined, kbOpts { kbExpr: textInputFocus, primary: 0 }
+    // so it stays available on read-only models and has no default keybinding.
+    // The handler lives on the controller (`MonacoClipboardCommands.copyWith
+    // SyntaxHighlighting`) and degrades to a plain-text copy when the hosting
+    // view installed no [MonacoRichTextCopyStyle].
+    _d(
+      MonacoClipboardCommands.copyWithSyntaxHighlighting,
+      '复制（带语法高亮）',
+      _clipboard,
+      aliases: <String>[
+        'Copy with Syntax Highlighting',
+        'Copy as HTML',
+        'Syntax Highlighting Copy',
+        'HTML 复制',
+        '带语法高亮复制',
+        '语法高亮复制',
+      ],
     ),
 
     // --- Formatting (registered only with a formatting service) ----------
@@ -1949,12 +1986,7 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
       MonacoQuickAccessCommands.openLink,
       '打开链接',
       _nav,
-      aliases: <String>[
-        'Open Link',
-        'Open link',
-        'Follow Link',
-        '打开链接',
-      ],
+      aliases: <String>['Open Link', 'Open link', 'Follow Link', '打开链接'],
     ),
     // `contrib/parameterHints/browser/parameterHints.ts`:
     //   * editor.action.triggerParameterHints — CtrlCmd+Shift+Space,
@@ -2174,7 +2206,11 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
       when: 'foldingEnabled',
       aliases: <String>['Remove Manual Folding Ranges', '移除手动折叠'],
     ),
-    for (int level = 1; level <= MonacoViewCommands.foldLevelIds.length; level++)
+    for (
+      int level = 1;
+      level <= MonacoViewCommands.foldLevelIds.length;
+      level++
+    )
       _d(
         MonacoViewCommands.foldLevelIds[level - 1],
         '折叠层级 $level',
@@ -2239,12 +2275,7 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
       '查看定义',
       _nav,
       when: 'editorHasDefinitionProvider',
-      aliases: <String>[
-        'Peek Definition',
-        'Peek',
-        '查看定义',
-        '预览定义',
-      ],
+      aliases: <String>['Peek Definition', 'Peek', '查看定义', '预览定义'],
     ),
     _d(
       MonacoViewCommands.goToReferences,
@@ -2266,12 +2297,7 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
       '查看引用',
       _nav,
       when: 'editorHasReferenceProvider',
-      aliases: <String>[
-        'Peek References',
-        'Peek',
-        '查看引用',
-        '预览引用',
-      ],
+      aliases: <String>['Peek References', 'Peek', '查看引用', '预览引用'],
     ),
     // `contrib/gotoSymbol/browser/goToCommands.ts` generic location commands.
     // `editor.action.goToLocations` and `editor.action.peekLocations` are
@@ -2331,11 +2357,7 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
       '转到下一个引用',
       _nav,
       when: 'referenceSearchVisible',
-      aliases: <String>[
-        'Go to Next Reference',
-        'Next Reference',
-        '下一个引用',
-      ],
+      aliases: <String>['Go to Next Reference', 'Next Reference', '下一个引用'],
     ),
     _d(
       MonacoViewCommands.goToPreviousReference,

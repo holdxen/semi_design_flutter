@@ -8400,7 +8400,15 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   /// Opens the reference at [location] in this editor (or hands a foreign URI
   /// to the host, exactly like `_acceptLocation`).
   void _acceptReferenceLocation(ReferenceLocation location) {
-    _acceptLocation(MonacoLocation(range: location.selectionRange, uri: location.uri));
+    // `navigation.dart` normalises a missing `MonacoLocation.uri` to `''`
+    // (`_referenceLocations`), so an empty uri means "in this document" and
+    // maps back to `_acceptLocation`'s `uri: null` (select + reveal) path.
+    _acceptLocation(
+      MonacoLocation(
+        range: location.selectionRange,
+        uri: location.uri.isEmpty ? null : location.uri,
+      ),
+    );
   }
 
   /// `editor.gotoLocation.multiple` (`editorOptions.ts`
@@ -13922,6 +13930,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       onPreviewReference: (OneReference reference) {
         controller.setAnchor(reference.range);
       },
+      // `referencesWidget.ts` `_onNewModel` ends with `focusOnReferenceTree()`,
+      // and `peekWidgetDefaultFocus` defaults to `'tree'` (`editorOptions.ts`
+      // `EditorStringEnumOption`), so the peek owns the keyboard while it is
+      // open: Enter reveals, F4 / Shift+F4 walk and Escape closes.
+      autofocus: true,
     );
   }
 

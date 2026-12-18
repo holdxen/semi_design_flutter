@@ -268,6 +268,31 @@ abstract interface class MonacoEditorController {
   /// Effective `insertSpaces` (detected when `detectIndentation` is enabled).
   bool get insertSpaces;
 
+  /// Theme/font/colour context for
+  /// `editor.action.clipboardCopyWithSyntaxHighlightingAction`
+  /// (`contrib/clipboard/browser/clipboard.ts`).
+  ///
+  /// Upstream `getRichTextToCopy` (`viewModelImpl.ts`) reads the model
+  /// tokenization, the theme's token colour map and `EditorOption.fontInfo`; the
+  /// pure-Dart controller owns none of them, so the hosting view installs this
+  /// object. A headless controller (or a view without a highlighter) leaves it
+  /// null, and the command degrades to a plain-text copy — the same outcome as
+  /// upstream's `getRichTextToCopy` returning null when it has no colour map.
+  MonacoRichTextCopyStyle? get richTextCopyStyle;
+  set richTextCopyStyle(MonacoRichTextCopyStyle? value);
+
+  /// The `text/html` flavour produced by the most recent clipboard write
+  /// (`editor.action.clipboardCopyAction` with
+  /// `editor.copyWithSyntaxHighlighting`, and
+  /// `editor.action.clipboardCopyWithSyntaxHighlightingAction`), or null when
+  /// the last write carried plain text only.
+  ///
+  /// Hosts whose platform clipboard cannot take `text/html` (Flutter's
+  /// `Clipboard.setData`) can read this value and forward it themselves; an
+  /// injected [MonacoHtmlClipboard] receives it directly through
+  /// `writeHtml`.
+  String? get lastCopiedHtml;
+
   /// Primary cursor (the first selection).
   Selection get primarySelection;
 
@@ -898,12 +923,14 @@ class _MonacoEditorController implements MonacoEditorController {
   /// a half-finished state between buffer mutation and cursor restore.
   bool _suspendModelSync = false;
   bool _userCommandActive = false;
+
   /// Model decoration changes observed while a content edit is in flight.
   /// They are folded into the content notification instead of producing a
   /// second event, mirroring upstream where `onDidChangeModelContent` and
   /// `onDidChangeModelDecorations` fire for the same edit as separate events
   /// but the Dart port publishes one aggregated [MonacoEditorChange].
   bool _pendingDecorationChange = false;
+
   /// Document version last observed by the content listener; lets
   /// [_handleModelDecorationsChanged] distinguish a content edit (deferred)
   /// from a pure decoration change (emitted immediately).
@@ -931,6 +958,12 @@ class _MonacoEditorController implements MonacoEditorController {
   String? _lastClipboardText;
   bool _lastClipboardFromEmptySelection = false;
   List<String>? _lastClipboardMulticursorText;
+
+  /// `text/html` flavour of the last clipboard write (see [lastCopiedHtml]).
+  String? _lastCopiedHtml;
+
+  /// Theme/font/colour context for copy-with-syntax-highlighting.
+  MonacoRichTextCopyStyle? _richTextCopyStyle;
   final List<List<Selection>> _smartSelectStack = <List<Selection>>[];
   List<Selection>? _smartSelectCurrent;
   bool _disposed = false;
@@ -964,12 +997,24 @@ class _MonacoEditorController implements MonacoEditorController {
       _languageConfigurations.get(_languageId);
 
   @override
-  LanguageTokenizationRegistry? get tokenizationRegistry => _tokenizationRegistry;
+  LanguageTokenizationRegistry? get tokenizationRegistry =>
+      _tokenizationRegistry;
 
   @override
   set tokenizationRegistry(LanguageTokenizationRegistry? value) {
     _tokenizationRegistry = value;
   }
+
+  @override
+  MonacoRichTextCopyStyle? get richTextCopyStyle => _richTextCopyStyle;
+
+  @override
+  set richTextCopyStyle(MonacoRichTextCopyStyle? value) {
+    _richTextCopyStyle = value;
+  }
+
+  @override
+  String? get lastCopiedHtml => _lastCopiedHtml;
 
   @override
   set languageId(String value) {
@@ -1043,8 +1088,9 @@ class _MonacoEditorController implements MonacoEditorController {
   /// Upstream `aria.alert`: notifies accessibility listeners. The editor view
   /// forwards these to `SemanticsService.announce`.
   void _announce(String message) {
-    for (final void Function(String) listener
-        in List<void Function(String)>.of(_announcementListeners)) {
+    for (final void Function(String) listener in List<void Function(String)>.of(
+      _announcementListeners,
+    )) {
       listener(message);
     }
   }
@@ -1108,16 +1154,16 @@ class _MonacoEditorController implements MonacoEditorController {
   void _notifyAttemptReadOnlyEdit() {
     if (!_options.readOnly || _disposed) return;
     final String? configured = _options.readOnlyMessage;
-    final String message =
-        configured != null && configured.isNotEmpty
-            ? configured
-            : kReadOnlyEditorDefaultMessage;
+    final String message = configured != null && configured.isNotEmpty
+        ? configured
+        : kReadOnlyEditorDefaultMessage;
     _messageController.showMessage(
       message,
       _cursors.primarySelection.getPosition(),
     );
-    for (final void Function() listener
-        in List<void Function()>.of(_attemptReadOnlyEditListeners)) {
+    for (final void Function() listener in List<void Function()>.of(
+      _attemptReadOnlyEditListeners,
+    )) {
       listener();
     }
   }
@@ -2925,14 +2971,10 @@ class _MonacoEditorController implements MonacoEditorController {
     // check so direct `executeCommand` calls cannot bypass it).
     // `cancelLinkedEditingInput` only runs while the session is visible (the
     // context key guards its Escape binding) and is safe on read-only models.
-    _register(
-      'editor.action.linkedEditing',
-      (Object? _) {
-        if (!hasRenameProvider) return;
-        unawaited(_linkedEditing.start());
-      },
-      allowReadOnly: false,
-    );
+    _register('editor.action.linkedEditing', (Object? _) {
+      if (!hasRenameProvider) return;
+      unawaited(_linkedEditing.start());
+    }, allowReadOnly: false);
     _register(
       'cancelLinkedEditingInput',
       (Object? _) => _linkedEditing.cancel(),
@@ -3042,14 +3084,14 @@ class _MonacoEditorController implements MonacoEditorController {
     // on read-only models.
     _register(
       'editor.action.fontZoomIn',
-      (Object? _) => EditorZoom.instance
-          .setZoomLevel(EditorZoom.instance.zoomLevel + 1),
+      (Object? _) =>
+          EditorZoom.instance.setZoomLevel(EditorZoom.instance.zoomLevel + 1),
       allowReadOnly: true,
     );
     _register(
       'editor.action.fontZoomOut',
-      (Object? _) => EditorZoom.instance
-          .setZoomLevel(EditorZoom.instance.zoomLevel - 1),
+      (Object? _) =>
+          EditorZoom.instance.setZoomLevel(EditorZoom.instance.zoomLevel - 1),
       allowReadOnly: true,
     );
     _register(
@@ -3062,9 +3104,8 @@ class _MonacoEditorController implements MonacoEditorController {
     // edits the model, so it carries the writable precondition.
     _register(
       'editor.action.selectToBracket',
-      (Object? argument) => _selectToBracket(
-        selectBrackets: _selectBracketsArgument(argument),
-      ),
+      (Object? argument) =>
+          _selectToBracket(selectBrackets: _selectBracketsArgument(argument)),
       allowReadOnly: true,
     );
     _register(
@@ -3377,22 +3418,14 @@ class _MonacoEditorController implements MonacoEditorController {
     // `editor.action.focusNextCursor` / `editor.action.focusPreviousCursor`:
     // rotate the cursor states so the next/previous cursor becomes primary.
     // Upstream returns early on a read-only cursor configuration.
-    _register(
-      'editor.action.focusNextCursor',
-      (Object? _) {
-        if (readOnly) return;
-        _focusCursor(next: true);
-      },
-      allowReadOnly: true,
-    );
-    _register(
-      'editor.action.focusPreviousCursor',
-      (Object? _) {
-        if (readOnly) return;
-        _focusCursor(next: false);
-      },
-      allowReadOnly: true,
-    );
+    _register('editor.action.focusNextCursor', (Object? _) {
+      if (readOnly) return;
+      _focusCursor(next: true);
+    }, allowReadOnly: true);
+    _register('editor.action.focusPreviousCursor', (Object? _) {
+      if (readOnly) return;
+      _focusCursor(next: false);
+    }, allowReadOnly: true);
     _register('cursorUndo', (Object? _) => _cursorUndo(), allowReadOnly: true);
     _register('cursorRedo', (Object? _) => _cursorRedo(), allowReadOnly: true);
     // `contrib/message/browser/messageController.ts`: `leaveEditorMessage`
@@ -3477,6 +3510,19 @@ class _MonacoEditorController implements MonacoEditorController {
         'editor.action.clipboardPasteAction',
         (Object? _) => _paste(),
         allowReadOnly: false,
+      );
+      // `contrib/clipboard/browser/clipboard.ts`
+      // `ExecCommandCopyWithSyntaxHighlightingAction`: no precondition upstream
+      // (`precondition: undefined`), so it also runs on a read-only model
+      // (copying never edits). The action forces
+      // `CopyOptions.forceCopyWithSyntaxHighlighting` and then performs the
+      // regular copy, which writes both the plain-text and `text/html`
+      // flavours; it returns early when the selection is empty and
+      // `emptySelectionClipboard` is off.
+      _register(
+        MonacoClipboardCommands.copyWithSyntaxHighlighting,
+        (Object? _) => _copy(forceSyntaxHighlighting: true),
+        allowReadOnly: true,
       );
     }
   }
@@ -3666,16 +3712,34 @@ class _MonacoEditorController implements MonacoEditorController {
     String text, {
     bool fromEmptySelection = false,
     List<String>? multicursorText,
+    String? html,
   }) {
     _lastClipboardText = text;
     _lastClipboardFromEmptySelection = fromEmptySelection;
     _lastClipboardMulticursorText = multicursorText;
+    _lastCopiedHtml = html;
     final MonacoClipboard? clipboard = _clipboard;
     if (clipboard == null) return;
+    // Upstream `ClipboardEventUtils.setTextData` sets `Mimes.text` and, when it
+    // has one, `text/html` (+ `vscode-editor-data`) in the same clipboard
+    // write. Only a clipboard that advertises the HTML flavour takes both;
+    // otherwise the plain text is written and the HTML stays observable on
+    // [lastCopiedHtml] (documented deviation: Flutter's Clipboard has no
+    // `text/html` flavour).
+    if (html != null && clipboard is MonacoHtmlClipboard) {
+      unawaited(clipboard.writeHtml(text, html).catchError((Object _) {}));
+      return;
+    }
     unawaited(clipboard.writeText(text).catchError((Object _) {}));
   }
 
-  void _copy() {
+  /// `editor.action.clipboardCopyAction` / `_cut` / the
+  /// copy-with-syntax-highlighting action.
+  ///
+  /// [forceSyntaxHighlighting] mirrors upstream's
+  /// `CopyOptions.forceCopyWithSyntaxHighlighting`; it is set only by
+  /// `editor.action.clipboardCopyWithSyntaxHighlightingAction`.
+  void _copy({bool forceSyntaxHighlighting = false}) {
     final ({int start, int end}) primary = _selectionOffsets(
       _cursors.primarySelection,
     );
@@ -3688,6 +3752,85 @@ class _MonacoEditorController implements MonacoEditorController {
       payload.text,
       fromEmptySelection: payload.fromEmptySelection,
       multicursorText: payload.multicursorText,
+      html: _richTextToCopyHtml(payload.text, force: forceSyntaxHighlighting),
+    );
+  }
+
+  /// `getRichTextToCopy` (`viewModelImpl.ts:1058`) plus the `getDataToCopy`
+  /// gate from `browser/controller/editContext/clipboardUtils.ts`.
+  ///
+  /// Returns the `<div style="...">` HTML for [copiedText], or null when the
+  /// copy should carry plain text only:
+  ///   * no installed [richTextCopyStyle] (headless controller / no theme) —
+  ///     upstream returns null when it has no colour map;
+  ///   * a plaintext model — upstream returns null for
+  ///     `PLAINTEXT_LANGUAGE_ID`;
+  ///   * more than one selection — upstream `getRichTextToCopy` has "no
+  ///     multiple selection support at this time";
+  ///   * the regular copy path with `editor.copyWithSyntaxHighlighting` off or
+  ///     with `sourceText.length >= 65536` (the forced action has no such
+  ///     limit).
+  String? _richTextToCopyHtml(String copiedText, {required bool force}) {
+    final MonacoRichTextCopyStyle? style = _richTextCopyStyle;
+    if (style == null) return null;
+    if (_languageId == monacoPlainTextLanguageId) return null;
+    if (_cursors.selections.length != 1) return null;
+    if (!force) {
+      // `EditorOption.copyWithSyntaxHighlighting` defaults to true; it is read
+      // through the option map because `MonacoEditorOptions` exposes no typed
+      // field for it yet.
+      if (_options.optionValue('copyWithSyntaxHighlighting') == false) {
+        return null;
+      }
+      if (copiedText.length >= 65536) return null;
+    }
+
+    int startLineNumber = _cursors.primarySelection.startLineNumber;
+    int startColumn = _cursors.primarySelection.startColumn;
+    int endLineNumber = _cursors.primarySelection.endLineNumber;
+    int endColumn = _cursors.primarySelection.endColumn;
+    if (startLineNumber == endLineNumber && startColumn == endColumn) {
+      if (!_options.emptySelectionClipboard) return null;
+      // Upstream expands an empty range to the whole line (without its EOL).
+      startColumn = 1; // `getLineMinColumn` is always 1 upstream.
+      endColumn = _document.getLineMaxColumn(endLineNumber);
+    }
+
+    final LanguageTokenizationRegistry? registry = _tokenizationRegistry;
+    final List<MonacoClipboardToken> Function(int lineNumber, String text)?
+    tokensForLine = style.tokensForLine;
+    if (tokensForLine == null && registry == null) {
+      // No tokenizer and no view-supplied runs: upstream has no colour map to
+      // render either, so fall back to plain text (recorded deviation).
+      return null;
+    }
+    final TokenizedDocument? tokenized = tokensForLine == null
+        ? registry!.tokenize(_document.getValue(), languageId: _languageId)
+        : null;
+    if (tokensForLine == null && tokenized == null) return null;
+
+    return monacoClipboardRichTextToHtml(
+      startLineNumber: startLineNumber,
+      startColumn: startColumn,
+      endLineNumber: endLineNumber,
+      endColumn: endColumn,
+      lineContent: _document.getLineContent,
+      tokensForLine: (int lineNumber, String lineText) {
+        if (tokensForLine != null) return tokensForLine(lineNumber, lineText);
+        final TokenizedLine line = tokenized!.lines[lineNumber - 1];
+        return monacoClipboardTokenRunsFromTokenization(
+          tokens: line.tokens,
+          foreground: style.defaultForeground,
+        );
+      },
+      defaultForeground: style.defaultForeground,
+      defaultBackground: style.defaultBackground,
+      fontFamily: style.fontFamily,
+      fontWeight: style.fontWeight,
+      fontSize: style.fontSize,
+      lineHeight: style.lineHeight,
+      tabSize: style.tabSize,
+      useNbsp: style.useNbsp,
     );
   }
 
@@ -4281,6 +4424,7 @@ class _MonacoEditorController implements MonacoEditorController {
     void onEditorChange(MonacoEditorChange change) {
       if (change.content || change.selection) cts.cancel();
     }
+
     addListener(onEditorChange);
     final List<MonacoTextEdit>? edits = await service.provideFormatting(
       controller: this,
@@ -4308,9 +4452,7 @@ class _MonacoEditorController implements MonacoEditorController {
     final DocumentRangeFormattingService? service = _rangeFormattingService;
     if (service == null) return;
     final int version = _document.getVersionId();
-    final List<Selection> selections = List<Selection>.of(
-      _cursors.selections,
-    );
+    final List<Selection> selections = List<Selection>.of(_cursors.selections);
     // `FormatSelectionAction`: an empty selection formats its whole line.
     final List<Range> ranges = <Range>[
       for (final Selection selection in selections)
@@ -4328,6 +4470,7 @@ class _MonacoEditorController implements MonacoEditorController {
     void onEditorChange(MonacoEditorChange change) {
       if (change.content || change.selection) cts.cancel();
     }
+
     addListener(onEditorChange);
     final List<MonacoTextEdit>? edits = await service.provideFormatting(
       controller: this,
@@ -4660,8 +4803,8 @@ class _MonacoEditorController implements MonacoEditorController {
   }
 
   /// `BracketMatchingController.jumpToBracket` (`bracketMatching.ts`):
-      /// match the bracket next to the cursor; with no match fall back to the
-      /// enclosing brackets and then to the next bracket in the text.
+  /// match the bracket next to the cursor; with no match fall back to the
+  /// enclosing brackets and then to the next bracket in the text.
   void _jumpToBracket() {
     final List<Selection> before = _cursors.selections;
     final List<Selection> next = <Selection>[];
@@ -4717,7 +4860,7 @@ class _MonacoEditorController implements MonacoEditorController {
   }
 
   /// Reads the `selectBrackets` argument of Select to Bracket
-    /// (upstream metadata: `{ args: [{ selectBrackets: boolean }] }`).
+  /// (upstream metadata: `{ args: [{ selectBrackets: boolean }] }`).
   bool _selectBracketsArgument(Object? argument) {
     if (argument is bool) return argument;
     if (argument is Map) {
@@ -4728,12 +4871,12 @@ class _MonacoEditorController implements MonacoEditorController {
   }
 
   /// `BracketMatchingController.selectToBracket` (`bracketMatching.ts`).
-    ///
-    /// Selects the pair of brackets around the cursor (or the enclosing /
-    /// next pair when the cursor is not next to one). With `selectBrackets`
-    /// false the selection covers only the text inside the brackets; when the
-    /// cursor sits on the closing bracket the selection is reversed, matching
-    /// upstream.
+  ///
+  /// Selects the pair of brackets around the cursor (or the enclosing /
+  /// next pair when the cursor is not next to one). With `selectBrackets`
+  /// false the selection covers only the text inside the brackets; when the
+  /// cursor sits on the closing bracket the selection is reversed, matching
+  /// upstream.
   void _selectToBracket({bool selectBrackets = true}) {
     final List<Selection> before = _cursors.selections;
     final List<Selection> next = <Selection>[];
@@ -4744,8 +4887,10 @@ class _MonacoEditorController implements MonacoEditorController {
         caret.lineNumber,
         caret.column,
       );
-      ({Position open, Position close})? pair =
-          findMatchingBrackets(_document, caret);
+      ({Position open, Position close})? pair = findMatchingBrackets(
+        _document,
+        caret,
+      );
       if (pair == null) {
         pair = findEnclosingBrackets(_document, caret);
         if (pair == null) {
@@ -4798,8 +4943,8 @@ class _MonacoEditorController implements MonacoEditorController {
   }
 
   /// `BracketMatchingController.removeBrackets` (`bracketMatching.ts`):
-    /// deletes the matched (or enclosing) bracket pair for every cursor in its
-    /// own undo step.
+  /// deletes the matched (or enclosing) bracket pair for every cursor in its
+  /// own undo step.
   void _removeBrackets() {
     final List<MonacoTextEdit> edits = <MonacoTextEdit>[];
     final Set<String> seen = <String>{};
@@ -4807,7 +4952,7 @@ class _MonacoEditorController implements MonacoEditorController {
       final Position position = selection.getPosition();
       final ({Position open, Position close})? pair =
           findMatchingBrackets(_document, position) ??
-              findEnclosingBrackets(_document, position);
+          findEnclosingBrackets(_document, position);
       if (pair == null) continue;
       for (final Position bracket in <Position>[pair.open, pair.close]) {
         final Range range = Range(
@@ -5813,12 +5958,7 @@ class _MonacoEditorController implements MonacoEditorController {
           ? lastSelection.getEndPosition()
           : lastSelection.getStartPosition();
       final FindMatch? match = forward
-          ? TextModelSearch.findNextMatch(
-              _document,
-              params,
-              searchStart,
-              false,
-            )
+          ? TextModelSearch.findNextMatch(_document, params, searchStart, false)
           : TextModelSearch.findPreviousMatch(
               _document,
               params,
@@ -5936,10 +6076,10 @@ class _MonacoEditorController implements MonacoEditorController {
         return cmp != 0 ? cmp : a.compareTo(b);
       });
     final List<({int anchor, int extent})> resultingOffsets =
-        List<({int anchor, int extent})>.filled(
-      selections.length,
-      (anchor: 0, extent: 0),
-    );
+        List<({int anchor, int extent})>.filled(selections.length, (
+          anchor: 0,
+          extent: 0,
+        ));
     final List<_EditPlan> plans = <_EditPlan>[];
     int delta = 0;
     for (int oi = 0; oi < order.length; oi++) {
@@ -6281,10 +6421,7 @@ class _MonacoEditorController implements MonacoEditorController {
       final int start;
       final int end;
       if (range != null) {
-        start = _document.getOffsetAt(
-          range.startLineNumber,
-          range.startColumn,
-        );
+        start = _document.getOffsetAt(range.startLineNumber, range.startColumn);
         end = _document.getOffsetAt(range.endLineNumber, range.endColumn);
       } else {
         // Upstream `DeleteWordLeftCommand` returns `Range(1,1,1,1)` at the
@@ -6423,9 +6560,8 @@ class _MonacoEditorController implements MonacoEditorController {
 
   void _joinSelectedLines() {
     final int lineCount = _document.getLineCount();
-    final List<Selection> selections = List<Selection>.of(
-      _cursors.selections,
-    )..sort(_compareSelectionStarts);
+    final List<Selection> selections = List<Selection>.of(_cursors.selections)
+      ..sort(_compareSelectionStarts);
     if (selections.isEmpty) return;
     Selection primaryCursor = _cursors.primarySelection;
     final List<Selection> reducedSelections = <Selection>[];
@@ -6481,7 +6617,7 @@ class _MonacoEditorController implements MonacoEditorController {
       int endColumn;
       final int selectionEndPositionOffset =
           _document.getLineLength(selection.endLineNumber) -
-              selection.endColumn;
+          selection.endColumn;
       if (selectionEmpty ||
           selection.startLineNumber == selection.endLineNumber) {
         final Position position = selection.getStartPosition();
@@ -6501,8 +6637,8 @@ class _MonacoEditorController implements MonacoEditorController {
       int columnDeltaOffset = 0;
       for (int i = startLineNumber + 1; i <= endLineNumber; i++) {
         final String lineText = _document.getLineContent(i);
-        final int firstNonWhitespaceIdx =
-            _document.getLineFirstNonWhitespaceColumn(i);
+        final int firstNonWhitespaceIdx = _document
+            .getLineFirstNonWhitespaceColumn(i);
         if (firstNonWhitespaceIdx >= 1) {
           bool insertSpace = true;
           if (trimmedLinesContent.isEmpty) insertSpace = false;
@@ -6540,8 +6676,7 @@ class _MonacoEditorController implements MonacoEditorController {
           ),
         );
         if (selectionEmpty) {
-          final int column =
-              trimmedLinesContent.length - columnDeltaOffset + 1;
+          final int column = trimmedLinesContent.length - columnDeltaOffset + 1;
           resultSelection = Selection(
             startLineNumber - lineOffset,
             column,
@@ -6621,13 +6756,9 @@ class _MonacoEditorController implements MonacoEditorController {
     // selection first: if any selection is not sortable, or its lines are
     // already in the requested order, the whole action is a no-op.
     final List<
-      ({
-        Selection selection,
-        int startLine,
-        int endLine,
-        List<String> after,
-      })
-    > data =
+      ({Selection selection, int startLine, int endLine, List<String> after})
+    >
+    data =
         <
           ({
             Selection selection,
@@ -6645,9 +6776,7 @@ class _MonacoEditorController implements MonacoEditorController {
         endLine,
       );
       final List<String> sorted = _stableSortLines(before, collator.compare);
-      final List<String> after = ascending
-          ? sorted
-          : sorted.reversed.toList();
+      final List<String> after = ascending ? sorted : sorted.reversed.toList();
       bool differs = false;
       for (int i = 0; i < before.length; i++) {
         if (before[i] != after[i]) {
@@ -6668,8 +6797,13 @@ class _MonacoEditorController implements MonacoEditorController {
     final List<_EditPlan> plans = <_EditPlan>[];
     final List<LinesOperationOp> logicalOps = <LinesOperationOp>[];
     for (int i = 0; i < data.length; i++) {
-      final ({Selection selection, int startLine, int endLine, List<String> after})
-          entry = data[i];
+      final ({
+        Selection selection,
+        int startLine,
+        int endLine,
+        List<String> after,
+      })
+      entry = data[i];
       final int start = _document.getOffsetAt(entry.startLine, 1);
       final int end = _document.getOffsetAt(
         entry.endLine,
@@ -6691,9 +6825,9 @@ class _MonacoEditorController implements MonacoEditorController {
 
     final List<({_EditPlan plan, int index})> orderedEdits =
         <({_EditPlan plan, int index})>[
-      for (int i = 0; i < plans.length; i++)
-        if (!losers.contains(i)) (plan: plans[i], index: i),
-    ];
+          for (int i = 0; i < plans.length; i++)
+            if (!losers.contains(i)) (plan: plans[i], index: i),
+        ];
     orderedEdits.sort((
       ({_EditPlan plan, int index}) a,
       ({_EditPlan plan, int index}) b,
@@ -6726,9 +6860,11 @@ class _MonacoEditorController implements MonacoEditorController {
             selection.endLineNumber,
             selection.endColumn,
           ),
-          empty: selection.startLineNumber == selection.endLineNumber &&
+          empty:
+              selection.startLineNumber == selection.endLineNumber &&
               selection.startColumn == selection.endColumn,
-          atLineMaxColumn: selection.startColumn ==
+          atLineMaxColumn:
+              selection.startColumn ==
               _document.getLineMaxColumn(selection.startLineNumber),
         ),
       );
@@ -6777,9 +6913,12 @@ class _MonacoEditorController implements MonacoEditorController {
   ) {
     final List<({int index, String value})> indexed =
         <({int index, String value})>[
-      for (int i = 0; i < lines.length; i++) (index: i, value: lines[i]),
-    ];
-    indexed.sort((({int index, String value}) a, ({int index, String value}) b) {
+          for (int i = 0; i < lines.length; i++) (index: i, value: lines[i]),
+        ];
+    indexed.sort((
+      ({int index, String value}) a,
+      ({int index, String value}) b,
+    ) {
       final int result = compare(a.value, b.value);
       if (result != 0) return result;
       return a.index.compareTo(b.index);
@@ -6808,7 +6947,11 @@ class _MonacoEditorController implements MonacoEditorController {
     for (final Selection selection in selections) {
       final List<String> uniqueLines = <String>[];
       final Set<String> uniqueLineSet = <String>{};
-      for (int i = selection.startLineNumber; i <= selection.endLineNumber; i++) {
+      for (
+        int i = selection.startLineNumber;
+        i <= selection.endLineNumber;
+        i++
+      ) {
         final String line = _document.getLineContent(i);
         if (uniqueLineSet.add(line)) uniqueLines.add(line);
       }
@@ -6835,7 +6978,7 @@ class _MonacoEditorController implements MonacoEditorController {
       );
       linesDeleted +=
           (selection.endLineNumber - selection.startLineNumber + 1) -
-              uniqueLines.length;
+          uniqueLines.length;
     }
     final List<_EditPlan> sortedPlans = List<_EditPlan>.of(plans)
       ..sort((_EditPlan a, _EditPlan b) => a.start.compareTo(b.start));
@@ -6886,9 +7029,11 @@ class _MonacoEditorController implements MonacoEditorController {
         continue;
       }
       final List<String> lines = <String>[
-        for (int line = endLineNumber;
-            line >= selection.startLineNumber;
-            line--)
+        for (
+          int line = endLineNumber;
+          line >= selection.startLineNumber;
+          line--
+        )
           _document.getLineContent(line),
       ];
       plans.add(
@@ -7119,9 +7264,9 @@ class _MonacoEditorController implements MonacoEditorController {
     ];
     return words.map((String word) {
       if (word.isEmpty) return word;
-      final String normalizedWord =
-          word[0].toUpperCase() + word.substring(1);
-      final bool isAllCaps = normalizedWord.length > 1 &&
+      final String normalizedWord = word[0].toUpperCase() + word.substring(1);
+      final bool isAllCaps =
+          normalizedWord.length > 1 &&
           _pascalUpperCaseWordMatcher.hasMatch(normalizedWord);
       if (isAllCaps) {
         return normalizedWord[0] + normalizedWord.substring(1).toLowerCase();
@@ -7257,9 +7402,10 @@ class _MonacoEditorController implements MonacoEditorController {
           for (int i = 0; i < selections.length; i++)
             (index: i, selection: selections[i]),
         ]..sort(
-          (({int index, Selection selection}) a,
-                  ({int index, Selection selection}) b) =>
-              _compareSelectionStarts(a.selection, b.selection),
+          (
+            ({int index, Selection selection}) a,
+            ({int index, Selection selection}) b,
+          ) => _compareSelectionStarts(a.selection, b.selection),
         );
     // `AbstractCopyLinesAction`: remove selections that would copy the same
     // line. The first selection (or the lower index) wins; `prev` is only
@@ -7303,8 +7449,7 @@ class _MonacoEditorController implements MonacoEditorController {
       if (ignore[entry.index]) continue;
       final Selection selection = entry.selection;
       int endLine = selection.endLineNumber;
-      if (selection.startLineNumber < endLine &&
-          selection.endColumn == 1) {
+      if (selection.startLineNumber < endLine && selection.endColumn == 1) {
         endLine--;
       }
       final List<String> sourceLines = _lineContents(
@@ -7313,10 +7458,7 @@ class _MonacoEditorController implements MonacoEditorController {
       );
       final String sourceText = sourceLines.join(eol);
       final int insertAt = up
-          ? _document.getOffsetAt(
-              endLine,
-              _document.getLineMaxColumn(endLine),
-            )
+          ? _document.getOffsetAt(endLine, _document.getLineMaxColumn(endLine))
           : _document.getOffsetAt(selection.startLineNumber, 1);
       inserts.add((
         index: entry.index,
@@ -7335,14 +7477,16 @@ class _MonacoEditorController implements MonacoEditorController {
           int sourceLineCount,
           bool sourceEmpty,
           String text,
-        }) a,
+        })
+        a,
         ({
           int index,
           int insertOffset,
           int sourceLineCount,
           bool sourceEmpty,
           String text,
-        }) b,
+        })
+        b,
       ) => a.insertOffset.compareTo(b.insertOffset),
     );
 
@@ -7373,21 +7517,28 @@ class _MonacoEditorController implements MonacoEditorController {
       if (adjusted) {
         final int baseEndLine = endLine - 1;
         final int mappedStartLine = startLine + shiftForLine(startLine);
-        final int mappedBaseEndLine =
-            baseEndLine + shiftForLine(baseEndLine);
+        final int mappedBaseEndLine = baseEndLine + shiftForLine(baseEndLine);
         if (up) {
           // CopyLinesCommand sets `_endLineNumberDelta = 1`, so the tracked
           // end is expanded one line down to column 1.
           final int expandedEndLine = mappedBaseEndLine + 1;
           if (reversed) {
             resulting.add(
-              Selection(expandedEndLine, 1, mappedStartLine,
-                  selection.selectionStartColumn),
+              Selection(
+                expandedEndLine,
+                1,
+                mappedStartLine,
+                selection.selectionStartColumn,
+              ),
             );
           } else {
             resulting.add(
-              Selection(mappedStartLine, selection.selectionStartColumn,
-                  expandedEndLine, 1),
+              Selection(
+                mappedStartLine,
+                selection.selectionStartColumn,
+                expandedEndLine,
+                1,
+              ),
             );
           }
         } else {
@@ -7417,10 +7568,10 @@ class _MonacoEditorController implements MonacoEditorController {
       } else {
         final int mappedAnchorLine =
             selection.selectionStartLineNumber +
-                shiftForLine(selection.selectionStartLineNumber);
+            shiftForLine(selection.selectionStartLineNumber);
         final int mappedActiveLine =
             selection.positionLineNumber +
-                shiftForLine(selection.positionLineNumber);
+            shiftForLine(selection.positionLineNumber);
         final int anchorColumn = (!up && ownEmpty)
             ? 1
             : selection.selectionStartColumn;
@@ -7490,9 +7641,11 @@ class _MonacoEditorController implements MonacoEditorController {
           (!up && original.endLineNumber == lineCount)) {
         plan.skipped = true;
         plan.reversed = original.isReversed();
-        plan.empty = original.startLineNumber == original.endLineNumber &&
+        plan.empty =
+            original.startLineNumber == original.endLineNumber &&
             original.startColumn == original.endColumn;
-        plan.atLineMaxColumn = original.startColumn ==
+        plan.atLineMaxColumn =
+            original.startColumn ==
             _document.getLineMaxColumn(original.startLineNumber);
         plan.trackedStartOffset = _document.getOffsetAt(
           original.startLineNumber,
@@ -7558,7 +7711,8 @@ class _MonacoEditorController implements MonacoEditorController {
         }
         s = Selection(otherLineNumber, 1, otherLineNumber, 1);
         plan.reversed = s.isReversed();
-        plan.empty = s.startLineNumber == s.endLineNumber &&
+        plan.empty =
+            s.startLineNumber == s.endLineNumber &&
             s.startColumn == s.endColumn;
         plan.atLineMaxColumn =
             s.startColumn == _document.getLineMaxColumn(s.startLineNumber);
@@ -7589,13 +7743,13 @@ class _MonacoEditorController implements MonacoEditorController {
             endLine: s.endLineNumber,
           );
         }
-        final ({List<String> lines, bool shrink}) adjusted =
-            indentSupport.adjustBlock(
-          startLine: s.startLineNumber,
-          endLine: s.endLineNumber,
-          endColumn: s.endColumn,
-          offset: blockOffset,
-        );
+        final ({List<String> lines, bool shrink}) adjusted = indentSupport
+            .adjustBlock(
+              startLine: s.startLineNumber,
+              endLine: s.endLineNumber,
+              endColumn: s.endColumn,
+              offset: blockOffset,
+            );
         plan.shrink = adjusted.shrink;
 
         // Delete the line above the selection.
@@ -7637,20 +7791,20 @@ class _MonacoEditorController implements MonacoEditorController {
         if (indentSupport.enabled) {
           final ({String insertingText, int blockOffset}) adjustedMoving =
               indentSupport.moveDown(
-            startLine: s.startLineNumber,
-            endLine: s.endLineNumber,
-            movingLineText: movingLineText,
-          );
+                startLine: s.startLineNumber,
+                endLine: s.endLineNumber,
+                movingLineText: movingLineText,
+              );
           insertingText = adjustedMoving.insertingText;
           blockOffset = adjustedMoving.blockOffset;
         }
-        final ({List<String> lines, bool shrink}) adjusted =
-            indentSupport.adjustBlock(
-          startLine: s.startLineNumber,
-          endLine: s.endLineNumber,
-          endColumn: s.endColumn,
-          offset: blockOffset,
-        );
+        final ({List<String> lines, bool shrink}) adjusted = indentSupport
+            .adjustBlock(
+              startLine: s.startLineNumber,
+              endLine: s.endLineNumber,
+              endColumn: s.endColumn,
+              offset: blockOffset,
+            );
         plan.shrink = adjusted.shrink;
 
         // Delete the newline between the block and the moving line plus the
@@ -7687,8 +7841,8 @@ class _MonacoEditorController implements MonacoEditorController {
       }
       hasAnyOperation = true;
       plan.reversed = s.isReversed();
-      plan.empty = s.startLineNumber == s.endLineNumber &&
-          s.startColumn == s.endColumn;
+      plan.empty =
+          s.startLineNumber == s.endLineNumber && s.startColumn == s.endColumn;
       plan.atLineMaxColumn =
           s.startColumn == _document.getLineMaxColumn(s.startLineNumber);
       plan.trackedStartOffset = _document.getOffsetAt(
@@ -7993,12 +8147,8 @@ class _MonacoEditorController implements MonacoEditorController {
     final int rangeEnd = _document.getOffsetAt(endLineNumber, endColumn);
     final List<_CursorEditOp> result = <_CursorEditOp>[];
     if (rangeStart != rangeEnd) {
-      result.add(
-        _CursorEditOp(rangeStart - startToken.length, rangeStart, ''),
-      );
-      result.add(
-        _CursorEditOp(rangeEnd, rangeEnd + endToken.length, ''),
-      );
+      result.add(_CursorEditOp(rangeStart - startToken.length, rangeStart, ''));
+      result.add(_CursorEditOp(rangeEnd, rangeEnd + endToken.length, ''));
     } else {
       result.add(
         _CursorEditOp(
@@ -8029,16 +8179,10 @@ class _MonacoEditorController implements MonacoEditorController {
         ),
       );
       result.add(
-        _CursorEditOp(
-          rangeEnd,
-          rangeEnd,
-          (insertSpace ? ' ' : '') + endToken,
-        ),
+        _CursorEditOp(rangeEnd, rangeEnd, (insertSpace ? ' ' : '') + endToken),
       );
     } else {
-      result.add(
-        _CursorEditOp(rangeStart, rangeEnd, '$startToken  $endToken'),
-      );
+      result.add(_CursorEditOp(rangeStart, rangeEnd, '$startToken  $endToken'));
     }
     return result;
   }
@@ -8258,9 +8402,7 @@ class _MonacoEditorController implements MonacoEditorController {
     if (lineFallback) {
       final List<_CursorEditOp> addOps;
       if (s.getRange().isEmptyRange()) {
-        final String lineContent = _document.getLineContent(
-          s.startLineNumber,
-        );
+        final String lineContent = _document.getLineContent(s.startLineNumber);
         int firstNonWhitespace = _firstNonWhitespaceIndex(lineContent);
         if (firstNonWhitespace == -1) {
           firstNonWhitespace = lineContent.length;
@@ -8313,10 +8455,7 @@ class _MonacoEditorController implements MonacoEditorController {
       s.startLineNumber,
       s.startColumn,
     );
-    final int rangeEnd = _document.getOffsetAt(
-      s.endLineNumber,
-      s.endColumn,
-    );
+    final int rangeEnd = _document.getOffsetAt(s.endLineNumber, s.endColumn);
     final List<_CursorEditOp> addOps = _createAddBlockCommentOperations(
       rangeStart,
       rangeEnd,
@@ -8339,7 +8478,11 @@ class _MonacoEditorController implements MonacoEditorController {
         _commentOptions();
     final List<_CommentCursorPlan> plans = <_CommentCursorPlan>[
       for (int i = 0; i < before.length; i++)
-        _CommentCursorPlan(index: i, selection: before[i], useBlockCursorState: true),
+        _CommentCursorPlan(
+          index: i,
+          selection: before[i],
+          useBlockCursorState: true,
+        ),
     ];
     for (final _CommentCursorPlan plan in plans) {
       _buildBlockCommentPlan(
@@ -8442,7 +8585,10 @@ class _MonacoEditorController implements MonacoEditorController {
   /// rewrites line 1 (its indentation is the base for the walk); with an empty
   /// edit list nothing happens and no undo stop is pushed.
   void _reindentLines() {
-    final List<ReindentEdit> edits = _reindentEditsFor(1, _document.getLineCount());
+    final List<ReindentEdit> edits = _reindentEditsFor(
+      1,
+      _document.getLineCount(),
+    );
     if (edits.isEmpty) return;
     _applyReindentEdits(edits);
   }
@@ -8906,9 +9052,7 @@ class _MonacoEditorController implements MonacoEditorController {
     for (int i = 0; i < lines.length; i++) {
       final _LineCommentLineData lineData = lines[i];
       if (lineData.ignore) continue;
-      final String lineContent = _document.getLineContent(
-        startLineNumber + i,
-      );
+      final String lineContent = _document.getLineContent(startLineNumber + i);
       int currentVisibleColumn = 0;
       int j = 0;
       final int lenJ = lineData.commentStrOffset;
@@ -8928,9 +9072,7 @@ class _MonacoEditorController implements MonacoEditorController {
     for (int i = 0; i < lines.length; i++) {
       final _LineCommentLineData lineData = lines[i];
       if (lineData.ignore) continue;
-      final String lineContent = _document.getLineContent(
-        startLineNumber + i,
-      );
+      final String lineContent = _document.getLineContent(startLineNumber + i);
       int currentVisibleColumn = 0;
       int j = 0;
       final int lenJ = lineData.commentStrOffset;
@@ -9043,11 +9185,7 @@ class _MonacoEditorController implements MonacoEditorController {
       lineData.ignore = false;
       lineData.commentStrOffset = firstNonWhitespace;
       if (shouldRemoveComments &&
-          !_haystackHasNeedleAtOffset(
-            lineContent,
-            token,
-            firstNonWhitespace,
-          )) {
+          !_haystackHasNeedleAtOffset(lineContent, token, firstNonWhitespace)) {
         if (type == _CommentLineType.toggle) {
           // Every line so far has been a line comment, but this one is not.
           shouldRemoveComments = false;
@@ -9096,11 +9234,7 @@ class _MonacoEditorController implements MonacoEditorController {
       return;
     }
 
-    _normalizeLineCommentInsertionPoints(
-      lines,
-      startLineNumber,
-      tabSize,
-    );
+    _normalizeLineCommentInsertionPoints(lines, startLineNumber, tabSize);
     final String afterComment = insertSpace ? ' ' : '';
     final Position cursor = s.getPosition();
     for (int i = 0; i < lines.length; i++) {
@@ -9130,9 +9264,7 @@ class _MonacoEditorController implements MonacoEditorController {
     if (before.isEmpty) return;
     final _CommentLineType type = toggle
         ? _CommentLineType.toggle
-        : (addOnly
-              ? _CommentLineType.forceAdd
-              : _CommentLineType.forceRemove);
+        : (addOnly ? _CommentLineType.forceAdd : _CommentLineType.forceRemove);
     final ({bool insertSpace, bool ignoreEmptyLines}) options =
         _commentOptions();
     final CommentRule? rule = _commentRule();
@@ -9171,8 +9303,7 @@ class _MonacoEditorController implements MonacoEditorController {
 
     for (final _CommentCursorPlan plan in plans) {
       if (plan.ignoreFirstLine &&
-          plan.selection.startLineNumber ==
-              plan.selection.endLineNumber) {
+          plan.selection.startLineNumber == plan.selection.endLineNumber) {
         // Upstream inserts a newline in place of the newline (a no-op); the
         // selection stays where it was.
         continue;
@@ -9308,9 +9439,7 @@ class _MonacoEditorController implements MonacoEditorController {
         continue;
       }
       if (plan.useBlockCursorState) {
-        result.add(
-          _blockCommentCursorState(plan, operations, before[index]),
-        );
+        result.add(_blockCommentCursorState(plan, operations, before[index]));
       } else {
         result.add(_lineCommentCursorState(plan, operations, before[index]));
       }
@@ -9488,9 +9617,7 @@ class _MonacoEditorController implements MonacoEditorController {
       );
     }
     final String? usedEndToken = plan.usedEndToken;
-    final int deltaColumn = usedEndToken != null
-        ? -usedEndToken.length - 1
-        : 0;
+    final int deltaColumn = usedEndToken != null ? -usedEndToken.length - 1 : 0;
     final int documentLength = _document.getValue().length;
     int offset = inverseRanges.first.end + deltaColumn;
     if (offset < 0) offset = 0;
@@ -9649,8 +9776,9 @@ class _MonacoEditorController implements MonacoEditorController {
   /// operations by range end descending, then repeatedly resolve the first
   /// overlap by dropping every operation of the higher-indexed cursor
   /// involved. Returns the surviving operations and the losing cursor set.
-  ({List<_IndexedEditOp> remaining, Set<int> losers})
-  _resolveOperationOverlaps(List<_IndexedEditOp> all) {
+  ({List<_IndexedEditOp> remaining, Set<int> losers}) _resolveOperationOverlaps(
+    List<_IndexedEditOp> all,
+  ) {
     final List<_IndexedEditOp> remaining = List<_IndexedEditOp>.of(all)
       ..sort((_IndexedEditOp a, _IndexedEditOp b) {
         final int byEnd = b.end.compareTo(a.end);
@@ -9831,7 +9959,8 @@ class _MonacoEditorController implements MonacoEditorController {
       _document.pushEditOperations(before, operations, (
         List<IValidEditOperation> inverse,
       ) {
-        List<Selection> selections = resultingSelections ??
+        List<Selection> selections =
+            resultingSelections ??
             <Selection>[
               if (resultingOffsets != null)
                 for (final ({int anchor, int extent}) offsets
@@ -10229,11 +10358,7 @@ enum _CommentLineType { toggle, forceAdd, forceRemove }
 /// viewport scroll offset captured at the time, like upstream
 /// `CursorUndoRedoController`'s `StackElement`.
 class _CursorHistoryEntry {
-  const _CursorHistoryEntry(
-    this.selections,
-    this.scrollTop,
-    this.scrollLeft,
-  );
+  const _CursorHistoryEntry(this.selections, this.scrollTop, this.scrollLeft);
 
   final List<Selection> selections;
   final double scrollTop;

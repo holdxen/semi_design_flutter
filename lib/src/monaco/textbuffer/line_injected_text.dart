@@ -205,6 +205,260 @@ class LineInjectedText {
       'order $order, "${options.content}")';
 }
 
+/// 1:1: `export enum InjectedTextCursorStops` (`common/model.ts`).
+///
+/// Upstream keeps the numeric values (`Both = 0`, `Right = 1`, `Left = 2`,
+/// `None = 3`); the port stores the value in
+/// `ModelDecorationInjectedTextOptions.cursorStops` (typed `Object?` there), so
+/// this enum is the typed way to fill that field.
+abstract final class InjectedTextCursorStops {
+  /// The cursor may stop on both edges of the injected text (the default when
+  /// `cursorStops` is unset).
+  static const int both = 0;
+
+  /// The cursor may stop only on the right edge.
+  static const int right = 1;
+
+  /// The cursor may stop only on the left edge.
+  static const int left = 2;
+
+  /// The cursor never stops on the injected text.
+  static const int none = 3;
+}
+
+/// 1:1: `hasRightCursorStop(cursorStop)` (`modelLineProjectionData.ts`).
+///
+/// An unset (`null`/`undefined`) `cursorStops` behaves like
+/// [InjectedTextCursorStops.both], i.e. both edges are cursor stops.
+bool hasRightCursorStop(Object? cursorStop) {
+  if (cursorStop == null) return true;
+  return cursorStop == InjectedTextCursorStops.right ||
+      cursorStop == InjectedTextCursorStops.both;
+}
+
+/// 1:1: `hasLeftCursorStop(cursorStop)` (`modelLineProjectionData.ts`).
+bool hasLeftCursorStop(Object? cursorStop) {
+  if (cursorStop == null) return true;
+  return cursorStop == InjectedTextCursorStops.left ||
+      cursorStop == InjectedTextCursorStops.both;
+}
+
+/// Upstream `PositionAffinity` (`common/model.ts`) restricted to what the
+/// injected-text projection distinguishes.
+///
+/// The view layer's own `PositionAffinity` (`editor_view/view_zones.dart`) only
+/// models the two wrap-boundary choices, so it cannot express upstream's
+/// `None` / `*OfInjectedText` cases; this enum is the projection-local one.
+enum InjectedTextPositionAffinity {
+  /// Upstream `PositionAffinity.None` — respect the right cursor stops when an
+  /// offset sits exactly after injected text.
+  none,
+
+  /// Upstream `PositionAffinity.Left`.
+  left,
+
+  /// Upstream `PositionAffinity.Right`.
+  right,
+
+  /// Upstream `PositionAffinity.LeftOfInjectedText`.
+  leftOfInjectedText,
+
+  /// Upstream `PositionAffinity.RightOfInjectedText`.
+  rightOfInjectedText,
+}
+
+/// 1:1: the `{ injectedTextIndex, offsetInInputWithInjections, length }` value
+/// `ModelLineProjectionData.getInjectedTextAtOffset` returns.
+class InjectedTextAtOffset {
+  const InjectedTextAtOffset({
+    required this.injectedTextIndex,
+    required this.offsetInInputWithInjections,
+    required this.length,
+  });
+
+  final int injectedTextIndex;
+
+  /// Offset of the injected run inside the *input with injections* string.
+  final int offsetInInputWithInjections;
+
+  /// Rendered length of the run (0 for a width-only injection).
+  final int length;
+
+  @override
+  String toString() => 'InjectedTextAtOffset($injectedTextIndex, '
+      '$offsetInInputWithInjections..${offsetInInputWithInjections + length})';
+}
+
+/// 1:1: the injected-text half of `ModelLineProjectionData`
+/// (`common/modelLineProjectionData.ts`), restricted to one unwrapped model
+/// line: `breakOffsets = [renderedLineLength]` and
+/// `wrappedTextIndentLength = 0`.
+///
+/// Only the offset/position conversions that injected text changes are ported.
+/// They are what makes an inlay hint affect the column mapping and the caret
+/// movement: the rendered line is longer than the model line, an offset that
+/// falls inside injected text maps back to the injection's model offset, and
+/// `cursorStops` decides whether the caret may sit on the right edge.
+class InjectedTextProjection {
+  InjectedTextProjection(this.injectedTexts)
+      : assert(
+          injectedTexts.isEmpty ||
+              _isSortedByColumn(injectedTexts),
+          'injectedTexts must be sorted by column (LineInjectedText order)',
+        );
+
+  /// The line's injected runs, sorted by column — exactly what
+  /// [LineInjectedText.fromDecorations] (and therefore
+  /// `TextModel.getLineInjectedText`) returns.
+  final List<LineInjectedText> injectedTexts;
+
+  static bool _isSortedByColumn(List<LineInjectedText> texts) {
+    for (int i = 1; i < texts.length; i++) {
+      if (texts[i].column < texts[i - 1].column) return false;
+    }
+    return true;
+  }
+
+  /// Total rendered length of the injected runs.
+  int get injectedLength {
+    int total = 0;
+    for (final LineInjectedText text in injectedTexts) {
+      total += text.options.content.length;
+    }
+    return total;
+  }
+
+  /// Length of the rendered line (`length(input) + injectedLength`).
+  int renderedLength(int lineLength) => lineLength + injectedLength;
+
+  /// 1:1: `translateToOutputPosition(inputOffset, affinity)` for a single
+  /// output line. Returns the *rendered* offset of a model offset.
+  ///
+  /// With the default affinity an offset that sits exactly on an injection
+  /// stays before the injected text; `Right` / `RightOfInjectedText` move it
+  /// past the injection.
+  int translateToOutputOffset(
+    int inputOffset, {
+    InjectedTextPositionAffinity affinity = InjectedTextPositionAffinity.none,
+  }) {
+    int result = inputOffset;
+    for (final LineInjectedText text in injectedTexts) {
+      final int injectionOffset = text.column - 1;
+      if (inputOffset < injectionOffset) break;
+      if (affinity != InjectedTextPositionAffinity.right &&
+          affinity != InjectedTextPositionAffinity.rightOfInjectedText &&
+          inputOffset == injectionOffset) {
+        break;
+      }
+      result += text.options.content.length;
+    }
+    return result;
+  }
+
+  /// 1:1: `translateToInputOffset(outputLineIndex, outputOffset)` for a single
+  /// output line. An offset inside injected text collapses to the injection's
+  /// model offset.
+  int translateToInputOffset(int outputOffset) {
+    int result = outputOffset;
+    for (final LineInjectedText text in injectedTexts) {
+      final int injectionOffset = text.column - 1;
+      if (result <= injectionOffset) break;
+      final int length = text.options.content.length;
+      if (result < injectionOffset + length) {
+        result = injectionOffset;
+      } else {
+        result -= length;
+      }
+    }
+    return result;
+  }
+
+  /// 1:1: `getInjectedTextAtOffset(offsetInInputWithInjections)`.
+  InjectedTextAtOffset? getInjectedTextAtOffset(int outputOffset) {
+    int totalInjectedTextLengthBefore = 0;
+    for (int i = 0; i < injectedTexts.length; i++) {
+      final LineInjectedText text = injectedTexts[i];
+      final int length = text.options.content.length;
+      final int start = (text.column - 1) + totalInjectedTextLengthBefore;
+      final int end = start + length;
+      if (start > outputOffset) break;
+      if (outputOffset <= end) {
+        return InjectedTextAtOffset(
+          injectedTextIndex: i,
+          offsetInInputWithInjections: start,
+          length: length,
+        );
+      }
+      totalInjectedTextLengthBefore += length;
+    }
+    return null;
+  }
+
+  /// 1:1: `normalizeOutputPosition(outputLineIndex, outputOffset, affinity)`
+  /// restricted to its injected-text half
+  /// (`normalizeOffsetInInputWithInjectionsAroundInjections`).
+  ///
+  /// This is the caret-movement rule: an offset inside injected text moves to
+  /// the left edge, unless the run allows a right cursor stop and the caret
+  /// sits on its right edge.
+  int normalizeOutputOffset(
+    int outputOffset, {
+    InjectedTextPositionAffinity affinity = InjectedTextPositionAffinity.none,
+  }) {
+    final InjectedTextAtOffset? injected = getInjectedTextAtOffset(outputOffset);
+    if (injected == null) return outputOffset;
+    final int index = injected.injectedTextIndex;
+    final Object? cursorStops = injectedTexts[index].options.cursorStops;
+    switch (affinity) {
+      case InjectedTextPositionAffinity.none:
+        if (outputOffset ==
+                injected.offsetInInputWithInjections + injected.length &&
+            hasRightCursorStop(cursorStops)) {
+          return outputOffset;
+        }
+        int result = injected.offsetInInputWithInjections;
+        if (hasLeftCursorStop(cursorStops)) return result;
+        int previous = index - 1;
+        while (previous >= 0 &&
+            injectedTexts[previous].column ==
+                injectedTexts[index].column) {
+          final Object? previousStops =
+              injectedTexts[previous].options.cursorStops;
+          if (hasRightCursorStop(previousStops)) break;
+          result -= injectedTexts[previous].options.content.length;
+          if (hasLeftCursorStop(previousStops)) break;
+          previous--;
+        }
+        return result;
+      case InjectedTextPositionAffinity.right:
+      case InjectedTextPositionAffinity.rightOfInjectedText:
+        int result = injected.offsetInInputWithInjections + injected.length;
+        int next = index;
+        while (next + 1 < injectedTexts.length &&
+            injectedTexts[next + 1].column == injectedTexts[next].column) {
+          result += injectedTexts[next + 1].options.content.length;
+          next++;
+        }
+        return result;
+      case InjectedTextPositionAffinity.left:
+      case InjectedTextPositionAffinity.leftOfInjectedText:
+        int result = injected.offsetInInputWithInjections;
+        int previous = index;
+        while (previous - 1 >= 0 &&
+            injectedTexts[previous - 1].column ==
+                injectedTexts[previous].column) {
+          result -= injectedTexts[previous - 1].options.content.length;
+          previous--;
+        }
+        return result;
+    }
+  }
+
+  @override
+  String toString() =>
+      'InjectedTextProjection(${injectedTexts.map((LineInjectedText t) => '${t.column}:${t.options.content}').join(', ')})';
+}
+
 /// JavaScript `String.prototype.substring` semantics (swap when `start > end`),
 /// so [LineInjectedText.applyInjectedText] also behaves like upstream for an
 /// unsorted injection list.

@@ -1,0 +1,381 @@
+// Semantic-token rendering state: provider result -> per-line styled spans.
+//
+// 1:1 reference: VS Code `bfbf12b35b9`
+//  * `src/vs/editor/contrib/semanticTokens/browser/documentSemanticTokens.ts`
+//    (`ModelSemanticColoring`) — the request lifecycle:
+//      - debounced re-request after a content change (`REQUEST_MIN_DELAY` 300ms /
+//        `REQUEST_MAX_DELAY` 2000ms upstream; the port takes the delay as a
+//        parameter and defaults to the 300ms minimum, see the note below);
+//      - at most one in-flight request; content changes during a request are
+//        collected and trigger a reschedule when it finishes;
+//      - a response whose model version moved on is applied to the *previous*
+//        token set only after the pending edits are replayed over it
+//        (`area.applyEdit`), then re-requested;
+//      - `setSemanticTokens(null, isComplete: true)` clears them when the
+//        provider goes away;
+//      - theme change clears the tokens and refetches with the new styling;
+//      - provider `onDidChange` refetches;
+//  * `src/vs/editor/contrib/semanticTokens/browser/viewportSemanticTokens.ts`
+//    (`ViewportSemanticTokensContribution`) — range providers fill the visible
+//    viewport when no document provider produced complete tokens; a result whose
+//    `getVersionId()` moved on is dropped.
+//
+// The port keeps upstream's structure but not its services: there is no
+// `IModelService`/`IThemeService`, so the owner passes the model, the language id,
+// the styling (theme-derived) and a "is semantic colouring enabled" flag.
+//
+// Deliberate deviations, stated once:
+//  * no background tokenization: the port has no worker, so a request runs on the
+//    Dart event loop and the *result* is applied synchronously.
+//  * the debounce delay is a constructor parameter instead of
+//    `ILanguageFeatureDebounceService`'s measured value.
+//  * `resolveDocumentSemanticTokens` does not exist in VS Code
+//    `bfbf12b35b9`/Monaco 0.57 (`DocumentSemanticTokensProvider` only has
+//    `provideDocumentSemanticTokens` + `releaseDocumentSemanticTokens`), so the
+//    port implements exactly the three-method contract, not a resolve step.
+import 'dart:async';
+
+import '../editor_view/syntax_highlighter.dart' show SyntaxSpan;
+import '../editor_view/text_model.dart' show TextModel;
+import '../textbuffer/document.dart';
+import 'semantic_token_merge.dart';
+import 'semantic_token_styling.dart';
+import 'language_features.dart' show CancellationTokenSource;
+import 'semantic_tokens.dart';
+
+/// 1:1: `ModelSemanticColoring.REQUEST_MIN_DELAY` (300ms).
+const Duration kSemanticTokensRequestMinDelay = Duration(milliseconds: 300);
+
+/// 1:1: `ModelSemanticColoring.REQUEST_MAX_DELAY` (2000ms).
+const Duration kSemanticTokensRequestMaxDelay = Duration(milliseconds: 2000);
+
+/// 1:1: `ViewportSemanticTokensContribution`'s scheduler delay (100ms).
+const Duration kSemanticTokensViewportDelay = Duration(milliseconds: 100);
+
+/// 1:1: `RunOnceScheduler` — a one-shot delayed callback that can be rescheduled
+/// and cancelled.
+///
+/// Upstream's `ModelSemanticColoring` owns one of these
+/// (`_fetchDocumentSemanticTokens`) and debounces content changes through it. The
+/// port keeps the seam explicit so a host can supply a fake scheduler (tests)
+/// instead of real timers.
+abstract interface class SemanticTokensScheduler {
+  /// 1:1: `isScheduled()`.
+  bool get isScheduled;
+
+  /// 1:1: `schedule(delay)`: replaces any pending run.
+  void schedule(Duration delay);
+
+  /// 1:1: `cancel()`.
+  void cancel();
+}
+
+/// The default [SemanticTokensScheduler], backed by a `dart:async` [Timer].
+class TimerSemanticTokensScheduler implements SemanticTokensScheduler {
+  TimerSemanticTokensScheduler(this._callback) : _delay = kSemanticTokensRequestMinDelay;
+
+  final void Function() _callback;
+  Timer? _timer;
+  Duration _delay;
+
+  @override
+  bool get isScheduled => _timer != null;
+
+  /// The delay the pending run was scheduled with (tests).
+  Duration get delay => _delay;
+
+  @override
+  void schedule(Duration delay) {
+    _timer?.cancel();
+    _delay = delay;
+    _timer = Timer(delay, () {
+      _timer = null;
+      _callback();
+    });
+  }
+
+  @override
+  void cancel() {
+    _timer?.cancel();
+    _timer = null;
+  }
+}
+
+/// The semantic tokens of one model line, ready to be merged over the grammar
+/// spans.
+class SemanticTokenLineTokens {
+  const SemanticTokenLineTokens({required this.lineNumber, required this.spans});
+
+  /// 1-based line number.
+  final int lineNumber;
+  final List<SemanticTokenLineSpan> spans;
+
+  @override
+  String toString() => 'SemanticTokenLineTokens($lineNumber, $spans)';
+}
+
+/// 1:1: `ModelSemanticColoring` — per-model semantic-token state.
+///
+/// The owner (an editor view, or a test) calls [requestTokens] to (re)query and
+/// reads [lineTokensFor] while painting. [handleContentChanged] mirrors
+/// `onDidChangeContent`'s "schedule a refetch", [handleThemeChange] mirrors the
+/// theme listener and [handleProviderDidChange] mirrors the provider's
+/// `onDidChange` event.
+class SemanticTokenRendering {
+  SemanticTokenRendering({
+    required this.service,
+    required this.model,
+    required this.languageId,
+    required this.styling,
+    this.requestDelay = kSemanticTokensRequestMinDelay,
+    this.isEnabled = true,
+    this.onDidChange,
+    SemanticTokensScheduler Function(void Function() callback)?
+    schedulerFactory,
+  }) : _schedulerFactory = schedulerFactory {
+    _scheduler = (_schedulerFactory ?? TimerSemanticTokensScheduler.new)(
+      () => requestTokens(),
+    );
+  }
+
+  /// The provider service (`getDocumentSemanticTokens`).
+  final SemanticTokensService service;
+
+  /// The model the tokens belong to.
+  final TextModel model;
+
+  /// The model's language id, used for provider selection and styling.
+  final String languageId;
+
+  /// The theme-derived styling (`SemanticTokensProviderStyling`).
+  final SemanticTokenStyling styling;
+
+  /// 1:1: the debounce delay (`_debounceInformation.get(model)`).
+  final Duration requestDelay;
+
+  /// 1:1: `isSemanticColoringEnabled(model, themeService, configurationService)`.
+  ///
+  /// When false, no request is issued and any existing tokens are cleared
+  /// (`_tokenizeViewportNow`'s "clear when disabled" branch).
+  final bool isEnabled;
+
+  /// Called when the tokens changed so the owner can repaint
+  /// (`setSemanticTokens`'s `onDidChangeTokens`).
+  final void Function()? onDidChange;
+
+  /// 1:1: `_currentDocumentResponse` — the result the last request produced.
+  SemanticTokens? _currentResponse;
+
+  /// 1:1: `_currentDocumentRequestCancellationTokenSource`.
+  CancellationTokenSource? _requestTokenSource;
+
+  /// 1:1: `_providersChangedDuringRequest`.
+  bool _providersChangedDuringRequest = false;
+
+  /// 1:1: `pendingChanges` — content events that arrived mid-request.
+  final List<DocumentContentChangedEvent> _pendingChanges =
+      <DocumentContentChangedEvent>[];
+
+  /// 1:1: `_fetchDocumentSemanticTokens` (`RunOnceScheduler`).
+  late final SemanticTokensScheduler _scheduler;
+  final SemanticTokensScheduler Function(void Function() callback)?
+  _schedulerFactory;
+
+  /// Whether a debounced fetch is pending (`_fetchDocumentSemanticTokens.isScheduled()`).
+  bool get isScheduled => _scheduler.isScheduled;
+
+  /// Whether a request is in flight (`_currentDocumentRequestCancellationTokenSource`).
+  bool get hasPendingRequest => _requestTokenSource != null;
+
+  /// 1:1: `hasCompleteSemanticTokens()` — true once a response was applied.
+  bool get hasCompleteSemanticTokens => _currentResponse != null;
+
+  /// 1:1: `hasSomeSemanticTokens()` — true when at least one line has tokens.
+  bool get hasSomeSemanticTokens => _lineTokens.isNotEmpty;
+
+  /// The response the last successful request produced (tests/diagnostics).
+  SemanticTokens? get currentResponse => _currentResponse;
+
+  /// Diagnostics collected while turning raw data into line tokens.
+  SemanticTokenDiagnostics get diagnostics => _diagnostics;
+  final SemanticTokenDiagnostics _diagnostics = SemanticTokenDiagnostics();
+
+  /// Per-line tokens, 1-based (`SparseTokensStore._pieces`).
+  Map<int, SemanticTokenLineTokens> get lineTokens => _lineTokens;
+  final Map<int, SemanticTokenLineTokens> _lineTokens =
+      <int, SemanticTokenLineTokens>{};
+
+  /// 1:1: `getLineTokens(lineNumber)`'s semantic half — the tokens for one
+  /// 1-based line, or an empty list.
+  List<SemanticTokenLineSpan> lineTokensFor(int lineNumber) =>
+      _lineTokens[lineNumber]?.spans ?? const <SemanticTokenLineSpan>[];
+
+  /// Merges this model line's semantic tokens over [grammarSpans].
+  ///
+  /// 1:1: `tokenizationTextModelPart.getLineTokens` — the one call site that
+  /// combines grammar and semantic tokens. Returns [grammarSpans] unchanged when
+  /// this line has no semantic tokens.
+  List<SyntaxSpan> mergeIntoLine(
+    int lineNumber,
+    String lineText,
+    List<SyntaxSpan> grammarSpans,
+  ) {
+    final List<SemanticTokenLineSpan> semantic = lineTokensFor(lineNumber);
+    if (semantic.isEmpty) return grammarSpans;
+    return mergeSemanticTokens(grammarSpans, semantic, lineText);
+  }
+
+  /// 1:1: `_fetchDocumentSemanticTokens.schedule(delay)`.
+  void schedule([Duration? delay]) {
+    _scheduler.schedule(delay ?? requestDelay);
+  }
+
+  /// 1:1: `onDidChangeContent` -> "schedule if not already scheduled".
+  void handleContentChanged(DocumentContentChangedEvent event) {
+    if (_requestTokenSource != null) {
+      // `pendingChanges.push(e)`: replay the edits over the response when it
+      // lands, then refetch.
+      _pendingChanges.add(event);
+      return;
+    }
+    if (!_scheduler.isScheduled) schedule();
+  }
+
+  /// 1:1: `handleThemeChange` — drop the tokens (the colours are stale) and
+  /// refetch with the new styling.
+  void handleThemeChange() {
+    _setDocumentSemanticTokens(null, complete: false);
+    schedule();
+  }
+
+  /// 1:1: `handleProviderDidChange`.
+  void handleProviderDidChange() {
+    if (_requestTokenSource != null) {
+      // "there is already a request running" -> refetch when it finishes.
+      _providersChangedDuringRequest = true;
+      return;
+    }
+    schedule(Duration.zero);
+  }
+
+  /// 1:1: `_fetchDocumentSemanticTokensNow`.
+  Future<void> requestTokens() async {
+    if (_requestTokenSource != null) {
+      // "there is already a request running, let it finish..."
+      return;
+    }
+    if (!isEnabled) {
+      // `_tokenizeViewportNow`: disabled -> clear whatever is there.
+      if (_currentResponse != null) _setDocumentSemanticTokens(null, complete: false);
+      return;
+    }
+    if (!service.registry.hasProvidersFor(languageId)) {
+      // "there is no provider" -> clear the tokens.
+      if (_currentResponse != null) {
+        _setDocumentSemanticTokens(null, complete: false);
+      }
+      return;
+    }
+
+    final CancellationTokenSource tokenSource = CancellationTokenSource();
+    _requestTokenSource = tokenSource;
+    _providersChangedDuringRequest = false;
+    _pendingChanges.clear();
+
+    final SemanticTokensService effectiveService = service;
+    final int requestVersion = model.getVersionId();
+    SemanticTokens? tokens;
+    Object? error;
+    try {
+      tokens = await effectiveService.provideTokensForModel(
+        model: model.document,
+        languageId: languageId,
+        token: tokenSource.token,
+      );
+    } catch (caught) {
+      // 1:1: "Semantic tokens eats up all errors and considers errors to mean
+      // that the result is temporarily not available".
+      error = caught;
+    }
+    _requestTokenSource = null;
+    if (tokenSource.isCancelled) return;
+
+    final List<DocumentContentChangedEvent> pendingChanges =
+        List<DocumentContentChangedEvent>.of(_pendingChanges);
+    _pendingChanges.clear();
+
+    if (error != null) {
+      // A failed request keeps the previous tokens (they are still the best
+      // guess) and only reschedules when something changed meanwhile.
+      if (pendingChanges.isNotEmpty || _providersChangedDuringRequest) {
+        schedule();
+      }
+      return;
+    }
+    if (tokens == null) {
+      _setDocumentSemanticTokens(null, complete: true);
+      if (pendingChanges.isNotEmpty || _providersChangedDuringRequest) {
+        schedule();
+      }
+      return;
+    }
+
+    // 1:1: "More changes occurred while the request was running" — the raw data
+    // belongs to the *old* text, so applying it as-is would misplace tokens. The
+    // port drops the response and refetches instead of porting
+    // `SparseMultilineTokens.applyEdit` (the port has no token areas to shift);
+    // the observable outcome — tokens that match the current text — is the same,
+    // and it is what upstream ends up with after the reschedule.
+    if (pendingChanges.isNotEmpty || model.getVersionId() != requestVersion) {
+      schedule();
+      return;
+    }
+
+    _applyResponse(tokens);
+  }
+
+  /// 1:1: `_setDocumentSemanticTokens(provider, tokens, styling, pendingChanges)`
+  /// for the "tokens applied" and "tokens cleared" branches.
+  void _applyResponse(SemanticTokens tokens) {
+    _currentResponse = tokens;
+    final List<SemanticTokenLine> lines = toSemanticTokenLines(
+      tokens,
+      styling,
+      languageId,
+      diagnostics: _diagnostics,
+    );
+    _lineTokens
+      .clear();
+    for (final SemanticTokenLine line in lines) {
+      _lineTokens[line.lineNumber] = SemanticTokenLineTokens(
+        lineNumber: line.lineNumber,
+        spans: line.spans,
+      );
+    }
+    onDidChange?.call();
+  }
+
+  /// 1:1: `setSemanticTokens(null, isComplete)`.
+  void _setDocumentSemanticTokens(
+    SemanticTokens? tokens, {
+    required bool complete,
+  }) {
+    _currentResponse = tokens;
+    _lineTokens.clear();
+    onDidChange?.call();
+  }
+
+  /// Releases the last response's `resultId`
+  /// (`SemanticTokenResponse.dispose` -> `releaseDocumentSemanticTokens`).
+  void dispose() {
+    _scheduler.cancel();
+    _requestTokenSource?.cancel();
+    _requestTokenSource = null;
+    _pendingChanges.clear();
+    if (_currentResponse != null) {
+      service.releaseLastResult();
+      _currentResponse = null;
+    }
+    _lineTokens.clear();
+  }
+}

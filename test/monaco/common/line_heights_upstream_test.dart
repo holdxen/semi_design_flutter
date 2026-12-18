@@ -27,7 +27,7 @@
 // Ported: 18 of the 38 upstream `test(...)` cases. The 20 skipped cases all
 // drive `onLinesInserted` / `onLinesDeleted`, which the Dart manager does not
 // expose (it re-resolves against a `ViewModel` projection instead of shifting a
-// line table); they are kept as explicit `skip:` tests so the mapping stays
+// line table); they are kept as explicit skipped tests so the mapping stays
 // falsifiable.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/line_heights.dart';

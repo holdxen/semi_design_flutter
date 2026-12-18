@@ -30,7 +30,8 @@
 //    instead of an `IThemeService`; the lookup order is unchanged.
 
 import '../textmate/encoded_token_attributes.dart' show FontStyle;
-import 'semantic_tokens.dart' show SemanticTokens, SemanticTokensLegend;
+import 'semantic_tokens.dart'
+    show SemanticTokens, SemanticTokensLegend, encodeSemanticTokens;
 
 /// 1:1: `MetadataConsts`' semantic bits and offsets
 /// (`encodedTokenAttributes.ts:80-97`).
@@ -122,6 +123,7 @@ abstract final class SemanticTokenMetadata {
       // layer only cares that the bits are present and consistent.
       metadata |= useForeground;
     }
+    if (style.background != null) metadata |= useBackground;
     return metadata == 0 ? noStyling : metadata;
   }
 }
@@ -131,6 +133,7 @@ abstract final class SemanticTokenMetadata {
 class SemanticTokenStyle {
   const SemanticTokenStyle({
     this.foreground,
+    this.background,
     this.bold,
     this.italic,
     this.underline,
@@ -139,6 +142,14 @@ class SemanticTokenStyle {
 
   /// `0xAARRGGBB`, or null when the rule/theme did not set one.
   final int? foreground;
+
+  /// `0xAARRGGBB`, or null when the rule/theme did not set one.
+  ///
+  /// Upstream's `ITokenStyle` (`themeService.ts:66`) has no `background`, but
+  /// `MetadataConsts.SEMANTIC_USE_BACKGROUND` exists and `addSparseTokens`
+  /// honours it, so the field is kept and stays null unless a rule sets it.
+  final int? background;
+
   final bool? bold;
   final bool? italic;
   final bool? underline;
@@ -148,6 +159,7 @@ class SemanticTokenStyle {
   /// five `undefined` fields).
   bool get isEmpty =>
       foreground == null &&
+      background == null &&
       bold == null &&
       italic == null &&
       underline == null &&
@@ -155,7 +167,8 @@ class SemanticTokenStyle {
 
   @override
   String toString() => 'SemanticTokenStyle(foreground: $foreground, '
-      'bold: $bold, italic: $italic, underline: $underline, '
+      'background: $background, bold: $bold, italic: $italic, '
+      'underline: $underline, '
       'strikethrough: $strikethrough)';
 }
 
@@ -227,7 +240,7 @@ class SemanticTokenSelector {
     String tokenType,
     List<String> tokenModifiers,
     String tokenLanguage, {
-    Map<String, String> superTypes = const <String, String>{},
+    Map<String, String> superTypes = defaultSemanticTokenSuperTypes,
   }) {
     if (type.isEmpty) return -1;
     int score = 0;
@@ -548,6 +561,12 @@ class SemanticTokenStyling {
   /// hashes so a cache hit is semantically identical.
   final Map<String, int> _cache = <String, int>{};
 
+  /// Resolved styles, keyed like [_cache]. Upstream only stores the packed
+  /// metadata because its colour ids live inside it; the port's colours are
+  /// ARGB ints, so the style object is kept alongside for the merge step.
+  final Map<String, SemanticTokenStyle> _styleCache =
+      <String, SemanticTokenStyle>{};
+
   /// 1:1: `getMetadata(tokenTypeIndex, tokenModifierSet, languageId)`.
   int getMetadata(
     int tokenTypeIndex,
@@ -558,11 +577,41 @@ class SemanticTokenStyling {
     final int? cached = _cache[cacheKey];
     if (cached != null) return cached;
 
-    int metadata;
+    final SemanticTokenStyle style = getStyle(
+      tokenTypeIndex,
+      tokenModifierSet,
+      languageId,
+    );
+    final int metadata = style.isEmpty
+        // 1:1: "unknown token type index" and "nothing set" both resolve to
+        // NO_STYLING, cached under the offending key so repeated bad data costs
+        // one lookup.
+        ? SemanticTokenMetadata.noStyling
+        : SemanticTokenMetadata.encode(style);
+    _cache[cacheKey] = metadata;
+    return metadata;
+  }
+
+  /// The resolved style for a legend triple.
+  ///
+  /// An unknown token type index or a legend modifier bit outside the legend
+  /// resolves to an empty style, which [getMetadata] reports as
+  /// [SemanticTokenMetadata.noStyling] — the token then shows the TextMate
+  /// styling unchanged.
+  SemanticTokenStyle getStyle(
+    int tokenTypeIndex,
+    int tokenModifierSet,
+    String languageId,
+  ) {
+    final String cacheKey = '$tokenTypeIndex/$tokenModifierSet/$languageId';
+    final SemanticTokenStyle? cached = _styleCache[cacheKey];
+    if (cached != null) return cached;
+
     final String tokenType = tokenTypeIndex >= 0 &&
             tokenTypeIndex < legend.tokenTypes.length
         ? legend.tokenTypes[tokenTypeIndex]
         : '';
+    SemanticTokenStyle style;
     if (tokenType.isNotEmpty) {
       final List<String> tokenModifiers = <String>[];
       int modifierSet = tokenModifierSet;
@@ -575,7 +624,7 @@ class SemanticTokenStyling {
         modifierSet = modifierSet >> 1;
       }
       // Bits beyond the legend are ignored (upstream only traces them).
-      final SemanticTokenStyle style = resolveSemanticTokenStyle(
+      style = resolveSemanticTokenStyle(
         tokenType: tokenType,
         tokenModifiers: tokenModifiers,
         language: languageId,
@@ -584,18 +633,18 @@ class SemanticTokenStyling {
         defaults: defaults,
         superTypes: superTypes,
       );
-      metadata = SemanticTokenMetadata.encode(style);
     } else {
-      // 1:1: "unknown token type index" -> NO_STYLING, cached under the
-      // offending index so repeated bad data costs one lookup.
-      metadata = SemanticTokenMetadata.noStyling;
+      style = const SemanticTokenStyle();
     }
-    _cache[cacheKey] = metadata;
-    return metadata;
+    _styleCache[cacheKey] = style;
+    return style;
   }
 
   /// Drops the metadata cache (a theme change invalidates every entry).
-  void clearCache() => _cache.clear();
+  void clearCache() {
+    _cache.clear();
+    _styleCache.clear();
+  }
 
   /// Number of cached entries (diagnostics/tests).
   int get cacheSize => _cache.length;
@@ -608,6 +657,7 @@ class SemanticTokenLineSpan {
     required this.startCharacter,
     required this.endCharacter,
     required this.metadata,
+    this.style = const SemanticTokenStyle(),
   });
 
   /// 0-based start offset within the line.
@@ -619,11 +669,16 @@ class SemanticTokenLineSpan {
   /// Packed [SemanticTokenMetadata].
   final int metadata;
 
+  /// The resolved style the metadata was packed from. Upstream recovers the
+  /// colour from the packed bits (a 9-bit colour id); the port keeps the ARGB
+  /// values here because they do not fit the packed layout.
+  final SemanticTokenStyle style;
+
   int get length => endCharacter - startCharacter;
 
   @override
   String toString() =>
-      'SemanticTokenLineSpan($startCharacter..$endCharacter, $metadata)';
+      'SemanticTokenLineSpan($startCharacter..$endCharacter, $metadata, $style)';
 }
 
 /// 1:1: the tokens of one line (`SparseMultilineTokens.getLineTokens`).
@@ -730,7 +785,12 @@ List<SemanticTokenLine> toSemanticTokenLines(
   String languageId, {
   SemanticTokenDiagnostics? diagnostics,
 }) {
-  final List<int> data = tokens.rawData;
+  // Providers that only hand over decoded tokens (the LSP adapter, the built-in
+  // providers) leave `rawData` empty; re-encode them so both shapes go through
+  // the same upstream algorithm.
+  final List<int> data = tokens.rawData.isNotEmpty
+      ? tokens.rawData
+      : encodeSemanticTokens(tokens.data, styling.legend);
   final int tokenCount = data.length ~/ 5;
   final Map<int, List<SemanticTokenLineSpan>> byLine =
       <int, List<SemanticTokenLineSpan>>{};
@@ -742,17 +802,22 @@ List<SemanticTokenLine> toSemanticTokenLines(
 
   for (int tokenIndex = 0; tokenIndex < tokenCount; tokenIndex++) {
     final int srcOffset = 5 * tokenIndex;
-    final int deltaLine = data[srcOffset];
-    final int deltaCharacter = data[srcOffset + 1];
-    final int lineNumber = lastLineNumber + deltaLine;
-    final int startCharacter =
-        deltaLine == 0 ? lastStartCharacter + deltaCharacter : deltaCharacter;
-    final int length = data[srcOffset + 2];
-    final int endCharacter = startCharacter + length;
+    // Upstream reads a `Uint32Array` and casts the sums with `| 0`, i.e. into
+    // int32. Dart's int is 64-bit, so the wrapping has to be applied explicitly,
+    // otherwise a negative length stored as 4294967292 would stay a huge
+    // positive length instead of becoming -4 and being rejected below.
+    final int deltaLine = _uint32(data[srcOffset]);
+    final int deltaCharacter = _uint32(data[srcOffset + 1]);
+    final int lineNumber = _int32(lastLineNumber + deltaLine);
+    final int startCharacter = deltaLine == 0
+        ? _int32(lastStartCharacter + deltaCharacter)
+        : _int32(deltaCharacter);
+    final int length = _int32(_uint32(data[srcOffset + 2]));
+    final int endCharacter = _int32(startCharacter + length);
     final int tokenTypeIndex = data[srcOffset + 3];
     final int tokenModifierSet = data[srcOffset + 4];
 
-    if (endCharacter <= startCharacter) {
+    if (lineNumber < 1 || startCharacter < 0 || endCharacter <= startCharacter) {
       diagnostics?.warnInvalidLengthSemanticTokens(
         lineNumber,
         startCharacter + 1,
@@ -763,17 +828,21 @@ List<SemanticTokenLine> toSemanticTokenLines(
         startCharacter + 1,
       );
     } else {
-      final int metadata = styling.getMetadata(
+      final SemanticTokenStyle style = styling.getStyle(
         tokenTypeIndex,
         tokenModifierSet,
         languageId,
       );
+      final int metadata = style.isEmpty
+          ? SemanticTokenMetadata.noStyling
+          : SemanticTokenMetadata.encode(style);
       if (metadata != SemanticTokenMetadata.noStyling) {
         (byLine[lineNumber] ??= <SemanticTokenLineSpan>[]).add(
           SemanticTokenLineSpan(
             startCharacter: startCharacter,
             endCharacter: endCharacter,
             metadata: metadata,
+            style: style,
           ),
         );
         prevLineNumber = lineNumber;
@@ -790,4 +859,13 @@ List<SemanticTokenLine> toSemanticTokenLines(
     for (final int lineNumber in lineNumbers)
       SemanticTokenLine(lineNumber: lineNumber, spans: byLine[lineNumber]!),
   ];
+}
+
+/// 1:1: a `Uint32Array` read — the raw `data` entries are unsigned 32-bit.
+int _uint32(int value) => value & 0xFFFFFFFF;
+
+/// 1:1: a `| 0` cast — `Uint32Array` arithmetic in upstream wraps to int32.
+int _int32(int value) {
+  final int unsigned = value & 0xFFFFFFFF;
+  return unsigned >= 0x80000000 ? unsigned - 0x100000000 : unsigned;
 }

@@ -318,6 +318,39 @@
       "upstreamCasesPorted": 4,
       "upstreamCasesSkipped": 0,
       "notes": "4 个上游 auto 用例（auto1..auto4）全部移植：编辑列表与期望行数组都是上游字面量，断言复刻上游共享 helper testApplyEditsWithSyncedModels 的三步（应用编辑得到 expected、应用返回的反向编辑还原 original、反向的反向等于原编辑）。上游额外驱动的 MirrorTextModel 镜像模型在 lib 无对应类，故镜像同步断言不移植（不属于上游 assert 字面量）；反向编辑 re-apply 时 Dart 需把 IValidEditOperation 转回 ValidAnnotatedEditOperation（上游直接接受），转换不改 range/text。"
+    },
+    {
+      "upstreamFile": "common/services/editorWebWorker.test.ts",
+      "dartFile": "test/monaco/common/editor_web_worker_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/editor_view/text_model.dart",
+        "lib/src/monaco/textbuffer/document.dart",
+        "lib/src/monaco/textbuffer/piece_tree_text_buffer.dart"
+      ],
+      "upstreamSuites": [
+        "EditorWebWorker"
+      ],
+      "upstreamCasesPorted": 4,
+      "upstreamCasesSkipped": 0,
+      "outOfScopeCases": 23,
+      "notes": "27 个上游 test 中 4 个移植：ICommonModel#offsetAt / #positionAt / #validatePosition (#15882) / #getValueInRange (#17424)。上游经 worker.addModel 建模型，Dart 用 Document.create + TextModel.wrap 承接同一 piece-tree buffer；Number.MAX_VALUE→1<<40、Number.MIN_VALUE→0（IPosition 为整数）。23 个超范围用例驱动 $computeStringDiff/$computeMoreMinimalEdits/$computeDiff/$textualSuggest/diff-computer fallback，本仓无对应可观测 API。"
+    },
+    {
+      "upstreamFile": "common/viewLayout/lineHeights.test.ts",
+      "dartFile": "test/monaco/common/line_heights_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/editor_view/line_heights.dart",
+        "lib/src/monaco/editor_view/view_model.dart",
+        "lib/src/monaco/textbuffer/range.dart"
+      ],
+      "upstreamSuites": [
+        "Editor ViewLayout - LineHeightsManager",
+        "Editor ViewLayout - LineHeightsManager (auto-commit on read)"
+      ],
+      "upstreamCasesPorted": 18,
+      "upstreamCasesSkipped": 20,
+      "outOfScopeCases": 0,
+      "notes": "38 个上游 test 中 18 个移植：默认/自定义行高、累积高度、重叠 last-wins/max、改 id、复杂组合、auto-commit-on-read 的读前提交。观测面映射：上游 insertOrChangeCustomLineHeight 传最终像素高度，Dart EditorLineHeightDecoration.multiplier 为比例（heightPx/defaultLineHeight）；heightForLineNumber(n)→heightForViewLine(n)，getAccumulatedLineHeightsIncludingLineNumber(n)→offsetForViewLine(n+1)；构造 CustomLineHeightData[] 改为 apply(decorations, viewModel)。20 个 onLinesInserted/onLinesDeleted 用例 skip（Dart 管理器按 ViewModel 投影重解析、无行表移位 API，见 README 缺口 15）。"
     }
   ]
 }

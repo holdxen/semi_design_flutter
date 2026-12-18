@@ -1,213 +1,33 @@
-// Semantic-token providers and their feature service.
+// Semantic-token providers and the feature service that drives them.
 //
 // 1:1 reference: VS Code `bfbf12b35b9`
-//  * `src/vs/editor/common/languages.ts` — `SemanticTokensLegend`,
-//    `SemanticTokens` (`resultId?`, `data: Uint32Array`), `SemanticTokensEdit`,
-//    `SemanticTokensEdits`, `DocumentSemanticTokensProvider`
+//  * `src/vs/editor/common/languages.ts` — `DocumentSemanticTokensProvider`
 //    (`getLegend`, `provideDocumentSemanticTokens(model, lastResultId, token)`,
-//    `releaseDocumentSemanticTokens(resultId)`, `onDidChange?`);
-//  * `src/vs/editor/contrib/semanticTokens/common/getSemanticTokens.ts` —
-//    provider group selection and the `isSemanticTokens` / `isSemanticTokensEdits`
-//    discriminator;
+//    `releaseDocumentSemanticTokens(resultId)`, `onDidChange?`). This revision
+//    has **no** `resolveDocumentSemanticTokens` (verified against
+//    `languages.ts:2558` and Monaco 0.57's `editor.api.d.ts:8598`), so the port
+//    implements exactly the three-method contract;
+//  * `src/vs/editor/contrib/semanticTokens/common/getSemanticTokens.ts`
+//    (`getDocumentSemanticTokens`) — highest-priority provider group only, all
+//    providers of that group asked in parallel, "first result with actual
+//    tokens or the first result which threw an error (!!)";
 //  * `src/vs/editor/contrib/semanticTokens/browser/documentSemanticTokens.ts`
-//    (`ModelSemanticColoring._acceptBackgroundTokenization`) — the
-//    delta-application algorithm (`_copy` of the unchanged tails, walking the
-//    edits backwards) and the `resultId` handshake.
+//    (`ModelSemanticColoring`) — the `lastResultId` handshake
+//    (`provider === lastProvider ? lastResultId : null`) and
+//    `releaseDocumentSemanticTokens` on replacement/dispose.
 //
-// The port keeps two shapes side by side:
-//  * [SemanticTokens.data] — the decoded, Flutter-friendly token list the view
-//    layer paints (0-based line/character, resolved type name and modifier
-//    names), which the existing view code consumes;
-//  * [SemanticTokens.rawData] / [SemanticTokens.resultId] — upstream's
-//    delta-encoded `Uint32Array` and `resultId`, needed for delta requests and
-//    `releaseDocumentSemanticTokens`.
-//
-// Documented deviations:
-//  * upstream decodes with `SemanticTokensProviderStyling` (theme-driven token
-//    metadata cache); the port decodes with the plain legend
-//    ([decodeSemanticTokens]) and resolves colours in the view layer.
-//  * `SemanticTokensEdits` are merged into the raw array here
-//    ([applySemanticTokensEdits]) instead of inside the provider driver, because
-//    the port has no worker/`ModelSemanticColoring` split.
+// The data types ([SemanticTokensLegend], [SemanticTokens], the `Edits` types,
+// [decodeSemanticTokens], [encodeSemanticTokens], [applySemanticTokensEdits])
+// live in `semantic_tokens_types.dart` and are re-exported here, so every
+// existing `language/semantic_tokens.dart` import still sees them; this file
+// only adds the provider contracts and the service.
+
 import '../controller/monaco_editor_controller.dart';
 import '../textbuffer/document.dart';
 import 'language_features.dart';
+import 'semantic_tokens_types.dart';
 
-/// 1:1: `SemanticTokensLegend` (`languages.ts:2537`).
-class SemanticTokensLegend {
-  const SemanticTokensLegend({
-    this.tokenTypes = const <String>[],
-    this.tokenModifiers = const <String>[],
-  });
-
-  final List<String> tokenTypes;
-  final List<String> tokenModifiers;
-}
-
-/// One decoded semantic token.
-class SemanticToken {
-  const SemanticToken({
-    required this.line,
-    required this.character,
-    required this.length,
-    required this.tokenType,
-    this.tokenModifiers = const <String>[],
-  });
-
-  /// 0-based line number.
-  final int line;
-
-  /// 0-based character offset within the line.
-  final int character;
-
-  final int length;
-  final String tokenType;
-  final List<String> tokenModifiers;
-}
-
-/// 1:1: `SemanticTokens` (`languages.ts:2542`).
-class SemanticTokens {
-  const SemanticTokens({
-    required this.data,
-    this.resultId,
-    this.rawData = const <int>[],
-  });
-
-  /// Decoded tokens (the shape the port's view layer paints).
-  final List<SemanticToken> data;
-
-  /// Upstream `resultId`: opaque id the provider can use for delta requests.
-  final String? resultId;
-
-  /// Upstream `data`: the flat delta-encoded `Uint32Array` (5 integers per
-  /// token: deltaLine, deltaStart, length, tokenType, tokenModifiers).
-  final List<int> rawData;
-}
-
-/// 1:1: `SemanticTokensEdit` (`languages.ts:2547`).
-class SemanticTokensEdit {
-  const SemanticTokensEdit({
-    required this.start,
-    required this.deleteCount,
-    this.data,
-  });
-
-  final int start;
-  final int deleteCount;
-  final List<int>? data;
-}
-
-/// 1:1: `SemanticTokensEdits` (`languages.ts:2553`).
-class SemanticTokensEdits {
-  const SemanticTokensEdits({required this.edits, this.resultId});
-
-  final List<SemanticTokensEdit> edits;
-  final String? resultId;
-}
-
-/// 1:1: `isSemanticTokens(v)` (`getSemanticTokens.ts:23`).
-bool isSemanticTokens(Object? value) => value is SemanticTokens;
-
-/// 1:1: `isSemanticTokensEdits(v)` (`getSemanticTokens.ts:27`).
-bool isSemanticTokensEdits(Object? value) => value is SemanticTokensEdits;
-
-/// 1:1: `toMultilineTokens2`'s integer decoding (the token-major part of
-/// `documentSemanticTokens.ts`): walks the flat array in 5-integer strides,
-/// accumulating `deltaLine`/`deltaStart`, and resolves the type/modifiers
-/// through the legend. A modifier index outside the legend is dropped (upstream
-/// would have thrown while building the styling, and the legend comes from the
-/// same provider).
-List<SemanticToken> decodeSemanticTokens(
-  List<int> data,
-  SemanticTokensLegend legend,
-) {
-  final List<SemanticToken> result = <SemanticToken>[];
-  int line = 0;
-  int start = 0;
-  for (int i = 0; i + 4 < data.length; i += 5) {
-    final int deltaLine = data[i];
-    final int deltaStart = data[i + 1];
-    final int length = data[i + 2];
-    final int tokenTypeIndex = data[i + 3];
-    final int modifierMask = data[i + 4];
-    line += deltaLine;
-    start = deltaLine == 0 ? start + deltaStart : deltaStart;
-    final String tokenType = tokenTypeIndex >= 0 &&
-            tokenTypeIndex < legend.tokenTypes.length
-        ? legend.tokenTypes[tokenTypeIndex]
-        : '';
-    final List<String> modifiers = <String>[];
-    for (int bit = 0; bit < legend.tokenModifiers.length; bit++) {
-      if ((modifierMask & (1 << bit)) != 0) {
-        modifiers.add(legend.tokenModifiers[bit]);
-      }
-    }
-    result.add(
-      SemanticToken(
-        line: line,
-        character: start,
-        length: length,
-        tokenType: tokenType,
-        tokenModifiers: modifiers,
-      ),
-    );
-  }
-  return result;
-}
-
-/// 1:1: the delta-application loop of
-/// `ModelSemanticColoring._acceptBackgroundTokenization`
-/// (`documentSemanticTokens.ts:353-397`).
-///
-/// Edits are applied **backwards** over the current data: the untouched tail
-/// after each edit is copied first, then the edit's replacement data. Returns
-/// `null` when an edit is invalid (upstream calls `rejectInvalidEdits(true)` and
-/// re-requests the full tokens).
-List<int>? applySemanticTokensEdits(
-  List<int> currentData,
-  SemanticTokensEdits edits,
-) {
-  if (edits.edits.isEmpty) return currentData;
-
-  int deltaLength = 0;
-  for (final SemanticTokensEdit edit in edits.edits) {
-    deltaLength += (edit.data?.length ?? 0) - edit.deleteCount;
-  }
-  final int destinationLength = currentData.length + deltaLength;
-  if (destinationLength < 0) return null;
-
-  final List<int?> destination = List<int?>.filled(destinationLength, null);
-  int sourceLastStart = currentData.length;
-  int destinationLastStart = destinationLength;
-  for (int i = edits.edits.length - 1; i >= 0; i--) {
-    final SemanticTokensEdit edit = edits.edits[i];
-    if (edit.start > currentData.length) return null;
-    final int copyCount = sourceLastStart - (edit.start + edit.deleteCount);
-    if (copyCount > 0) {
-      for (int k = 0; k < copyCount; k++) {
-        destination[destinationLastStart - copyCount + k] =
-            currentData[sourceLastStart - copyCount + k];
-      }
-      destinationLastStart -= copyCount;
-    }
-    final List<int>? inserted = edit.data;
-    if (inserted != null) {
-      for (int k = 0; k < inserted.length; k++) {
-        destination[destinationLastStart - inserted.length + k] = inserted[k];
-      }
-      destinationLastStart -= inserted.length;
-    }
-    sourceLastStart = edit.start;
-  }
-  if (sourceLastStart > 0) {
-    for (int k = 0; k < sourceLastStart; k++) {
-      destination[k] = currentData[k];
-    }
-  }
-  // A malformed edit list can leave holes; upstream's `Uint32Array` would hold
-  // zeros there, so the port fills them the same way.
-  return <int>[for (final int? value in destination) value ?? 0];
-}
+export 'semantic_tokens_types.dart';
 
 /// 1:1: `DocumentSemanticTokensProvider` (`languages.ts:2558`).
 ///
@@ -269,24 +89,50 @@ class SemanticTokensService {
   /// Upstream `DocumentSemanticTokensResult.tokens.resultId`.
   String? get lastResultId => _lastResultId;
 
-  Future<SemanticTokens?> provideTokens({
-    required MonacoEditorController controller,
+  /// The same request against a bare model + language id.
+  ///
+  /// `provideTokens` takes a `MonacoEditorController` because that is what the
+  /// view layer owns; the render-side driver owns a `TextModel` instead, so it
+  /// calls this entry point and both share one code path (upstream has a single
+  /// `model`-based API, so this is the faithful shape).
+  Future<SemanticTokens?> provideTokensForModel({
+    required Document model,
+    required String languageId,
     CancellationToken? token,
   }) async {
     final CancellationToken effectiveToken =
         token ?? (CancellationTokenSource()..token).token;
-    // `getDocumentSemanticTokensProviders`: only the highest group is consulted.
     final List<SemanticTokensProvider> providers =
-        registry.highestPriorityGroupFor(controller.languageId);
+        registry.highestPriorityGroupFor(languageId);
     if (providers.isEmpty) return null;
 
     final List<Future<Object?>> pending = <Future<Object?>>[
       for (final SemanticTokensProvider provider in providers)
-        _provideOrNull(provider, controller.model, effectiveToken),
+        _provideOrNull(provider, model, effectiveToken),
     ];
     final List<Object?> results = await Future.wait(pending);
     if (effectiveToken.isCancelled) return null;
+    return _firstResult(providers, results, effectiveToken);
+  }
 
+  Future<SemanticTokens?> provideTokens({
+    required MonacoEditorController controller,
+    CancellationToken? token,
+  }) =>
+      provideTokensForModel(
+        model: controller.model,
+        languageId: controller.languageId,
+        token: token,
+      );
+
+  /// `getDocumentSemanticTokens`'s post-processing: first tokens win, then the
+  /// first error is rethrown, then the first (empty) result is returned.
+  SemanticTokens? _firstResult(
+    List<SemanticTokensProvider> providers,
+    List<Object?> results,
+    CancellationToken token,
+  ) {
+    if (token.isCancelled) return null;
     // `getDocumentSemanticTokens` (getSemanticTokens.ts:71-88): "Try to return
     // the first result with actual tokens or the first result which threw an
     // error (!!)". The error is only rethrown when no provider in the group
