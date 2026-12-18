@@ -22,8 +22,9 @@
 //   * `browser/widget/diffEditor/features/revertButtonsFeature.ts:38`
 //     (`if (model.movedTextToCompare.read(reader)) { return; }`);
 //   * `browser/widget/diffEditor/components/diffEditorViewZones/diffEditorViewZones.ts`
-//     `alignmentsSyncedMovedText` / the top-padding sync (113-130, 347-370,
-//     425-450) — the port keeps only the decoration half (see deviations below).
+//     `alignmentsSyncedMovedText` (113-130) — the decoration half is covered
+//     here, the top-padding sync and its `afterLineNumber: 0` zones (145-164,
+//     347-370, 425-454) by `diff_compare_alignment_test.dart`.
 //
 // Dart target: `lib/src/monaco/diff/editor/diff_moved_blocks.dart` (the pure
 // state helpers + `DiffMovedBlockCompareHandle`), `diff_editor_view_zones.dart`
@@ -43,10 +44,14 @@
 //    `setActiveMovedTextFromCursor` run would immediately clear the compare
 //    selection it just set. Position and label styling are the same.
 //  * upstream's `alignmentsSyncedMovedText` re-aligns the two panes on the
-//    compared move (view zones + a top padding of `deltaOrigToMod`) and its
-//    scroll sync reads `movedTextToCompare`. The port's panes share one scroll
-//    offset and one alignment projection, so there is nothing to re-align;
-//    only the decoration half of the compare feature is ported.
+//    compared move with view zones plus a top padding of `deltaOrigToMod`, and
+//    cancels the padding's visual cost by shifting its own
+//    `_originalScrollOffset` / `_modifiedScrollOffset` (425-454). The port's
+//    panes share one `EditorScrollState`, so the same per-side padding zone
+//    (`DiffEditorProjection.topPadding`, see `diff_compare_alignment_test.dart`)
+//    already aligns both compared segments at *every* scroll offset and needs no
+//    offset bookkeeping; the inserted padding is additionally capped at
+//    `viewportHeight - lineHeight` (see `compareAlignmentPadding`).
 import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';

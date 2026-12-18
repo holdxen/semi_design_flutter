@@ -230,6 +230,7 @@ class UnifiedDiffRender {
     required this.lineNumbers,
     required this.decorations,
     required this.collapsedBands,
+    required this.inlineDeletedCodeZones,
   });
 
   final List<DiffRow> rows;
@@ -239,6 +240,229 @@ class UnifiedDiffRender {
   final List<int> lineNumbers;
   final List<EditorDecoration> decorations;
   final List<DiffCollapsedBand> collapsedBands;
+
+  /// The inline deleted-code view zones of [rows].
+  ///
+  /// 1:1: `components/diffEditorViewZones/diffEditorViewZones.ts` pushes one
+  /// `modViewZones` entry per change whose original range is non-empty and is
+  /// *not* rendered as true inline text:
+  ///
+  /// ```ts
+  /// if (a.diff && !renderSideBySide
+  ///     && (!useTrueInlineDiffRendering || !allowsTrueInlineDiffRendering(a.diff))) {
+  ///   if (!a.originalRange.isEmpty) {
+  ///     modViewZones.push({
+  ///       afterLineNumber: a.modifiedRange.startLineNumber - 1,
+  ///       domNode: deletedCodeDomNode,          // `renderLines(original lines)`
+  ///       heightInPx: result.heightInLines * modLineHeight,
+  ///       marginDomNode,                        // `.inline-deleted-margin-view-zone`
+  ///     });
+  ///   }
+  /// }
+  /// ```
+  ///
+  /// The port materialises the zone's lines as ordinary display rows (see the
+  /// class docs of [UnifiedDiffRender]); this list keeps the *zone* structure
+  /// (anchor, height, margin line numbers, copy payload) that
+  /// `inlineDiffDeletedCodeMargin.ts` and `copySelection.ts` operate on, so the
+  /// pane can paint the margin from the zone and a real inner-editor inline
+  /// layout can mount it without recomputing the grouping.
+  final List<InlineDeletedCodeZone> inlineDeletedCodeZones;
+
+  /// The inline deleted-code zone whose content row is the 1-based
+  /// [displayLine], if any.
+  ///
+  /// 1:1: `inlineDiffDeletedCodeMargin.ts` resolves the zone (and the copy
+  /// handler's `renderLinesResult`) from the view zone a DOM selection falls
+  /// into; the port resolves it from the display line of the unified render.
+  InlineDeletedCodeZone? inlineDeletedCodeZoneAt(int displayLine) {
+    for (final InlineDeletedCodeZone zone in inlineDeletedCodeZones) {
+      if (zone.containsDisplayRow(displayLine - 1)) return zone;
+    }
+    return null;
+  }
+}
+
+/// One inline deleted-code view zone of the modified (single-column) pane.
+///
+/// 1:1: `components/diffEditorViewZones/diffEditorViewZones.ts` (the view-zone
+/// spec) together with
+/// `components/diffEditorViewZones/inlineDiffDeletedCodeMargin.ts` (the margin:
+/// `−` icons, lightbulb actions, `copySelection.ts` copy handler).
+///
+/// The zone sits *between* modified lines: upstream anchors it after
+/// `modifiedRange.startLineNumber - 1`, so it is rendered immediately above the
+/// first modified line of the change that replaces the deleted content. Its
+/// content lines are the original model's deleted lines, and its margin shows
+/// those **original** line numbers (the inline layout's narrow original strip,
+/// hidden by `inlineViewHideOriginalLineNumbers`).
+class InlineDeletedCodeZone {
+  const InlineDeletedCodeZone({
+    required this.changeIndex,
+    required this.afterModifiedLine,
+    required this.afterDisplayLine,
+    required this.displayRows,
+    required this.originalStartLine,
+    required this.originalLineNumbers,
+    required this.lines,
+  });
+
+  /// Index of the owning change in [DiffModel.changes].
+  final int changeIndex;
+
+  /// 1:1: the upstream `afterLineNumber` of the view zone, in *modified model*
+  /// coordinates: `change.modified.startLineNumber - 1` (`0` = before the first
+  /// modified line).
+  final int afterModifiedLine;
+
+  /// The same anchor in *display* coordinates: the number of display rows above
+  /// the zone (`0` = the zone is the first display row).
+  final int afterDisplayLine;
+
+  /// The zone's display rows (0-based indices into `UnifiedDiffRender.rows`),
+  /// in ascending order.
+  ///
+  /// Upstream renders the zone as one contiguous block above the change's
+  /// modified lines. The port's display document pairs a deleted row with the
+  /// inserted row that replaces it, so a change that deletes more lines than it
+  /// inserts has its deleted rows at the beginning, in the middle and at the
+  /// end of the change's display rows; the zone therefore lists the rows it
+  /// covers instead of assuming one contiguous range.
+  final List<int> displayRows;
+
+  /// First original line number of the deleted content.
+  final int originalStartLine;
+
+  /// The original line numbers of the zone's content lines, in order.
+  ///
+  /// Upstream renders the original line numbers in the inline layout's narrow
+  /// original strip; `hideOriginalLineNumbers` / compact mode hide them.
+  final List<int> originalLineNumbers;
+
+  /// The deleted original line texts, in order (the zone's content).
+  final List<String> lines;
+
+  /// First display row of the zone; the anchor
+  /// (`afterLineNumber`) of the upstream view zone.
+  int get displayRowStart =>
+      displayRows.isEmpty ? afterDisplayLine : displayRows.first;
+
+  /// 1:1: `heightInPx: result.heightInLines * modLineHeight` — the zone's
+  /// height in lines, i.e. the number of rendered deleted lines.
+  int get heightInLines => lines.length;
+
+  /// Whether display row [rowIndex] is one of the zone's content rows.
+  bool containsDisplayRow(int rowIndex) {
+    for (final int row in displayRows) {
+      if (row == rowIndex) return true;
+    }
+    return false;
+  }
+
+  /// 1:1: `components/diffEditorViewZones/copySelection.ts`'s model-position
+  /// remap.
+  ///
+  /// Upstream handles `copy` inside the deleted-code view-zone DOM node:
+  ///
+  /// ```ts
+  /// const startPosition = renderLinesResult.getModelPositionAt(...);
+  /// const adjustedStart = startPosition.delta(diffEntry.original.startLineNumber - 1);
+  /// const range = adjustedEnd.isBefore(adjustedStart)
+  ///   ? Range.fromPositions(adjustedEnd, adjustedStart)
+  ///   : Range.fromPositions(adjustedStart, adjustedEnd);
+  /// const selectedText = originalModel.getValueInRange(range);
+  /// ```
+  ///
+  /// The port's zone lines are ordinary display rows, so a selection has
+  /// display coordinates; [startDisplayLine] / [endDisplayLine] are **1-based**
+  /// display lines of the unified render (the same numbering the pane and the
+  /// decorations use) and the columns are the zone line's own columns (the zone
+  /// renders the original line verbatim, so no column shift applies).
+  ///
+  /// A reversed selection is normalised like upstream's
+  /// `adjustedEnd.isBefore(adjustedStart)` branch; columns are clamped to
+  /// `[1, lineLength + 1]` like `getValueInRange`.
+  String copySelectedText({
+    required int startDisplayLine,
+    required int startColumn,
+    required int endDisplayLine,
+    required int endColumn,
+  }) {
+    int startIndex = _zoneLineIndexOf(startDisplayLine, 'startDisplayLine');
+    int endIndex = _zoneLineIndexOf(endDisplayLine, 'endDisplayLine');
+    int startCol = startColumn;
+    int endCol = endColumn;
+    if (endIndex < startIndex ||
+        (endIndex == startIndex && endCol < startCol)) {
+      final int index = startIndex;
+      startIndex = endIndex;
+      endIndex = index;
+      final int column = startCol;
+      startCol = endCol;
+      endCol = column;
+    }
+
+    final List<String> selected = <String>[];
+    for (int index = startIndex; index <= endIndex; index++) {
+      final String line = lines[index];
+      final int from = index == startIndex
+          ? math.min(math.max(startCol - 1, 0), line.length)
+          : 0;
+      final int to = index == endIndex
+          ? math.min(math.max(endCol - 1, 0), line.length)
+          : line.length;
+      selected.add(line.substring(from, to));
+    }
+    return selected.join('\n');
+  }
+
+  /// The zone line index of the 1-based display line [displayLine].
+  int _zoneLineIndexOf(int displayLine, String name) {
+    final int rowIndex = displayLine - 1;
+    for (int index = 0; index < displayRows.length; index++) {
+      if (displayRows[index] == rowIndex) return index;
+    }
+    throw ArgumentError.value(
+      displayLine,
+      name,
+      'display line $displayLine is not a row of this deleted-code zone '
+      '(${displayRows.map((int row) => row + 1).join(', ')})',
+    );
+  }
+
+  /// The deleted code the zone displays, as `getValueInRange` would return it.
+  String get text => lines.join('\n');
+
+  /// 1:1: `inlineDiffDeletedCodeMargin.ts`'s `diff.clipboard.copyDeletedContent`
+  /// action, `originalTextModel.getValueInRange(_diff.original.toExclusiveRange())`.
+  String copyDeletedContent() => text;
+
+  /// 1:1: `inlineDiffDeletedCodeMargin.ts`'s `diff.clipboard.copyDeletedLineContent`
+  /// action, `getLineContent(_diff.original.startLineNumber + offset)` with an
+  /// empty line copied as the model's EOL sequence.
+  ///
+  /// The port normalises every line ending to `\n`, so an empty line copies
+  /// `'\n'` (upstream would use the model's `EndOfLineSequence`).
+  String copyDeletedLine(int originalLineNumber) {
+    final int offset = originalLineNumber - originalStartLine;
+    if (offset < 0 || offset >= lines.length) {
+      throw ArgumentError.value(
+        originalLineNumber,
+        'originalLineNumber',
+        'not a line of this zone '
+            '($originalStartLine..${originalStartLine + lines.length - 1})',
+      );
+    }
+    final String content = lines[offset];
+    return content.isEmpty ? '\n' : content;
+  }
+
+  @override
+  String toString() =>
+      'InlineDeletedCodeZone(change: $changeIndex, '
+      'after: $afterModifiedLine, rows: $displayRows, original: '
+      '$originalStartLine'
+      '+${lines.length})';
 }
 
 /// The computed diff, before collapse/rendering.
@@ -729,6 +953,11 @@ class DiffModel {
     final List<DiffRow> display = collapsed.rows;
     final List<DiffCollapsedBand> bands = collapsed.bands;
 
+    final List<InlineDeletedCodeZone> zones = _inlineDeletedCodeZones(
+      display,
+      inlineChange,
+    );
+
     final List<String> text = <String>[];
     final List<int> lineNumbers = <int>[];
     final Map<int, int> originalToDisplay = <int, int>{};
@@ -878,7 +1107,69 @@ class DiffModel {
       lineNumbers: lineNumbers,
       decorations: decorations,
       collapsedBands: bands,
+      inlineDeletedCodeZones: zones,
     );
+  }
+
+  /// The inline deleted-code view zones of [display].
+  ///
+  /// 1:1: `diffEditorViewZones.ts` pushes one modified-pane view zone per
+  /// alignment whose diff columns satisfy
+  /// `!useTrueInlineDiffRendering || !allowsTrueInlineDiffRendering(a.diff)`
+  /// *and* whose original range is non-empty (`if (!a.originalRange.isEmpty)`).
+  /// The zone is anchored `afterLineNumber: a.modifiedRange.startLineNumber - 1`
+  /// and its content is `renderLines` over the original model's deleted lines.
+  ///
+  /// The port materialises those lines as deleted display rows, so a zone
+  /// groups the deleted rows of one change; it keeps the anchor, the height in
+  /// lines, the margin's original line numbers and the copy payload.
+  List<InlineDeletedCodeZone> _inlineDeletedCodeZones(
+    List<DiffRow> display,
+    List<bool> inlineChange,
+  ) {
+    final List<InlineDeletedCodeZone> zones = <InlineDeletedCodeZone>[];
+    for (int changeIndex = 0; changeIndex < changes.length; changeIndex++) {
+      final DetailedLineRangeMapping change = changes[changeIndex];
+      // `useTrueInlineDiffRendering && allowsTrueInlineDiffRendering(a.diff)`
+      // renders the deleted text inline instead of as a deleted-code zone.
+      if (inlineChange[changeIndex]) continue;
+      // A pure insertion has no deleted code: upstream skips the zone when
+      // `a.originalRange.isEmpty`.
+      if (change.original.isEmpty) continue;
+      final int start = change.original.startLineNumber;
+      final int endExclusive = change.original.endLineNumberExclusive;
+
+      final List<int> rows = <int>[];
+      final List<int> lineNumbers = <int>[];
+      final List<String> lines = <String>[];
+      for (int row = 0; row < display.length; row++) {
+        final bool inZone =
+            display[row].kind == DiffRowKind.deleted &&
+            display[row].originalLine != null &&
+            display[row].originalLine! >= start &&
+            display[row].originalLine! < endExclusive;
+        if (!inZone) continue;
+        final int originalLine = display[row].originalLine!;
+        if (originalLine > originalSource.length) continue;
+        rows.add(row);
+        lineNumbers.add(originalLine);
+        lines.add(originalSource[originalLine - 1]);
+      }
+      if (rows.isEmpty) continue;
+      zones.add(
+        InlineDeletedCodeZone(
+          changeIndex: changeIndex,
+          // 1:1: `afterLineNumber: a.modifiedRange.startLineNumber - 1`.
+          afterModifiedLine: change.modified.startLineNumber - 1,
+          afterDisplayLine: rows.first,
+          displayRows: rows,
+          originalStartLine: lineNumbers.first,
+          originalLineNumbers: lineNumbers,
+          lines: lines,
+        ),
+      );
+    }
+    return zones;
   }
 
   void _addInline(

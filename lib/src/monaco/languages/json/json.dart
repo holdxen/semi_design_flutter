@@ -39,12 +39,14 @@
 // `test/monaco/languages/json/reference/upstream_json_reference.json`
 // (regenerate with `test/monaco/languages/json/tools/capture_upstream.mjs`).
 //
-// Not in this slice: completion resolve, schema validation diagnostics,
-// remote schema loading, `$ref`/`if`/`then`/`else`/`not` schema matching,
-// tokenization (existing `json_tokenizer.dart`), a real worker/isolate
-// transport (`json_executor.dart` only defines the executor seam), on-type
-// formatting and controller/UI wiring. Completion/hover deviations and
-// extensions are documented in `json_completion.dart` / `json_hover.dart`.
+// Not in this slice: schema validation diagnostics, remote schema loading,
+// `$ref`/`if`/`then`/`else`/`not` schema matching, tokenization (existing
+// `json_tokenizer.dart`), a real worker/isolate transport
+// (`json_executor.dart` only defines the executor seam), on-type formatting
+// and controller/UI wiring. Completion/hover deviations and extensions are
+// documented in `json_completion.dart` / `json_hover.dart`; completion
+// resolve (`doResolve`) is included (identity unless resolve contributions are
+// registered, as in Monaco's configuration).
 
 export 'json_colors.dart';
 export 'json_completion.dart';

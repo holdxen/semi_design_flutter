@@ -81,10 +81,8 @@ class SemanticTokensViewportRendering {
 
   /// Requests the range tokens — upstream
   /// `getDocumentRangeSemanticTokens(provider, model, range, token)`.
-  final Future<SemanticTokens?> Function(
-    Range range,
-    CancellationToken token,
-  )? requestRangeTokens;
+  final Future<SemanticTokens?> Function(Range range, CancellationToken token)?
+  requestRangeTokens;
 
   /// The visible model ranges, including the viewport above/below
   /// (`getVisibleRangesPlusViewportAboveBelow`).
@@ -234,6 +232,12 @@ class SemanticTokensViewportRendering {
   /// 1:1: `setSemanticTokens(null, false)` — explicit clear (used when the
   /// document-wide provider takes over or colouring is switched off).
   void clear() => _clearTokens();
+
+  /// 1:1: `_cancelAll()` as triggered by the model/content/language/provider
+  /// events of `ViewportSemanticTokensContribution` — cancels the requests
+  /// still in flight while keeping the partial tokens already applied, then
+  /// the caller re-arms the scheduler.
+  void cancelOutstandingRequests() => _cancelAll();
 
   /// 1:1: `_cancelAll()`.
   void _cancelAll() {

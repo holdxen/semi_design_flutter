@@ -97,7 +97,7 @@ behaviour is wired.
 | 87 | `links` | implemented | test/monaco/parity/options_registry_test.dart（默认值/值域）； |
 | 88 | `markdownImages` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 89 | `matchBrackets` | implemented | test/monaco/editor_view/bracket_matcher_upstream_test.dart（never/near/always highlight semantics）+ options_behavior_test.dart； |
-| 90 | `minimap` | partial | test/monaco/parity/options_registry_test.dart（默认值/值域）；enabled, width and scroll-window interaction are wired; sectionHeaders 查找与 MinimapPainter 绘制已实现（SemiCodeEditor 尚未传参接线）；character rendering and many minimap sub-options remain incomplete. |
+| 90 | `minimap` | partial | test/monaco/parity/options_registry_test.dart（默认值/值域）；enabled/width/scroll-window 已接线；sectionHeaders 查找（region+mark、markSectionHeaderRegex、注释过滤）与 MinimapPainter 绘制已由 SemiCodeEditor 传参接线（showRegion/showMark/sectionHeaderFontSize/LetterSpacing 选项生效）；仍缺 character rendering、markSectionHeaders 之外的嵌套选项 typed 字段（暂经 extraOptions）、250ms 防抖/worker。 |
 | 91 | `mouseStyle` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 92 | `mouseWheelScrollSensitivity` | implemented | test/monaco/parity/options_registry_test.dart（默认值/值域）； |
 | 93 | `mouseWheelZoom` | implemented | options_behavior_test.dart（SemiCodeView Ctrl+wheel zoom）； |
@@ -146,9 +146,9 @@ behaviour is wired.
 | 136 | `showFoldingControls` | partial | options_behavior_test.dart（folding options）；fold controls render; mouseover/never display semantics remain incomplete. |
 | 137 | `showUnused` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 138 | `showDeprecated` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
-| 139 | `inlayHints` | partial | options_behavior_test.dart（inlayHints.enabled=false）；basic enabled/padding rendering is wired; resolve, label parts, ranges and several options remain incomplete. |
+| 139 | `inlayHints` | partial | options_behavior_test.dart（inlayHints.enabled=false）；enabled/fontSize/fontFamily/padding/maximumLength 全部已接入（maximumLength 默认 43、0=不截断，0/'' 回退编辑器字体）；label parts、惰性 resolve、hover 行（ordinal 0/1/10000/10001）、触发键点击（location 优先 command）与双击 textEdits 均已接入；剩余：location hover 内容（2+i）、offUnlessPressed/onUnlessPressed、CSS padding/字体样式。 |
 | 140 | `snippetSuggestions` | implemented | test/monaco/parity/options_registry_test.dart（默认值/值域）；snippet ordering top/bottom/inline/none hooked into CompletionModel grouping. |
-| 141 | `smartSelect` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
+| 141 | `smartSelect` | implemented | test/monaco/parity/options_registry_test.dart（默认值/值域）； |
 | 142 | `smoothScrolling` | explicit exception | —（显式例外，无需行为测试）；平滑滚动未实现；仅存值。 |
 | 143 | `stopRenderingLineAfter` | implemented | test/monaco/editor_view/long_lines_helper_test.dart；EditorViewport 支持行文本截断渲染并追加 Show more 后缀；点击截断内容区域会把选项置为 -1 并重绘（对应 Upstream longLinesHelper）；Show more 视觉样式仍为普通文本。 |
 | 144 | `suggest` | partial | semi_code_editor_test.dart（completion suggestions / allow list）；core list and acceptance options are wired; filtering/status-bar/type visibility options remain incomplete. |

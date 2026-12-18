@@ -60,6 +60,7 @@ import '../commands/keybinding.dart';
 import '../controller/tab_focus_mode.dart';
 import '../input/flutter_keymap.dart';
 import '../input/tab_key_bridge.dart';
+import '../language/inlay_hint.dart' show RenderedInlayHintLabelPart;
 import 'editor_cursor_style.dart';
 import 'editor_decoration.dart';
 import 'caret_animation.dart';
@@ -152,6 +153,9 @@ class MonacoEditorView extends StatefulWidget {
     this.onPreviewKeyEvent,
     this.onMoveFocus,
     this.onLinkActivated,
+    this.onHoverInlayHint,
+    this.onInlayHintClick,
+    this.onInlayHintDoubleClick,
     this.transformSpans,
     this.inlayHints = const <EditorInlayHint>[],
     this.injectedTextColors,
@@ -373,6 +377,30 @@ class MonacoEditorView extends StatefulWidget {
   /// Called on Ctrl/Cmd+click; return true when a link handled the click.
   final bool Function(Position position)? onLinkActivated;
 
+  /// Reports the inlay-hint label part under a mouse hover, or null on exit.
+  ///
+  /// 1:1: `InlayHintsController._getInlayHintLabelPart` / the
+  /// `ClickLinkGesture.onMouseMoveOrRelevantKeyDown` half of
+  /// `_installLinkGesture`. The record is the model line and the
+  /// **projection-space** offset inside the injected run
+  /// (`InlayHintsInjectionLayer.hitTest`'s `outputOffset`), so the host resolves
+  /// the part through the layer that owns the decorations.
+  final ValueChanged<({int lineNumber, int outputOffset})?>? onHoverInlayHint;
+
+  /// Called on a trigger-modified click on an inlay-hint label part; return
+  /// true when a part handled the click.
+  ///
+  /// 1:1: `ClickLinkGesture.onExecute` → `goToDefinitionWithLocation` /
+  /// `_invokeCommand`. The payload uses the same record as
+  /// [onHoverInlayHint].
+  final bool Function(int lineNumber, int outputOffset)? onInlayHintClick;
+
+  /// Called when a double click lands on an inlay-hint label part; return
+  /// true when a part handled it (the double-click no longer selects a word).
+  ///
+  /// 1:1: `_installDblClickGesture` (`onMouseUp` with `event.detail === 2`).
+  final bool Function(int lineNumber, int outputOffset)? onInlayHintDoubleClick;
+
   /// Reports the middle-drag scroll direction (`n`/`s`/`w`/`e`, combined) while
   /// a middle-button scroll session is active; empty when it ends or while the
   /// pointer is inside the 5px dead zone.
@@ -547,6 +575,82 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
       if (displayColumn <= through) return column;
     }
     return raw.length + 1;
+  }
+
+  /// The model line and projection-space offset of the inlay-hint label part
+  /// under a local pointer position, or null when there is none.
+  ///
+  /// 1:1: `InlayHintsController._getInlayHintLabelPart`: the pointer must be on
+  /// `CONTENT_TEXT` (the first row of a model line, where injections live) and
+  /// inside an injected run whose `attachedData` is a
+  /// [RenderedInlayHintLabelPart]. Padding whitespace runs carry the shared
+  /// sentinel instead and are deliberately not actionable.
+  ///
+  /// The returned offset is in **projection space** — the coordinate
+  /// `ModelLineProjectionData.getInjectedTextAtOffset` /
+  /// `InlayHintsInjectionLayer.hitTest` use, where a width-only padding run
+  /// occupies no offset. The row-space offset from [_displayOffsetAt] expands
+  /// tabs and materialises padding cells, so each run's start is translated
+  /// through the same accumulators the row renderer uses
+  /// (`EditorViewport._applyInjectedRuns`).
+  ({int lineNumber, int outputOffset})? _inlayHintLocationAt(
+    Offset localPosition,
+  ) {
+    final ViewModel? viewModel = widget.viewModel;
+    final int totalRows =
+        viewModel?.viewLineCount ?? widget.document.getLineCount();
+    if (totalRows <= 0) return null;
+    final ViewLayout layout = _currentLayout();
+    final double contentY = localPosition.dy + layout.scrollTop;
+    final int? hitRow = _rowForContentY(layout, contentY, totalRows);
+    if (hitRow == null) return null;
+    final int row = hitRow;
+    final ViewLine? viewLine = viewModel?.getLine(row);
+    // Injections belong to a model line's first row (wrapped continuations
+    // start mid-line), the rule `EditorViewport._injectedRunsForRow` states.
+    if (viewLine != null && viewLine.startColumn != 1) return null;
+    final String rawText =
+        viewLine?.content ?? widget.document.getLineContent(row);
+    final int modelLine = viewLine?.modelLineNumber ?? row;
+    final List<LineInjectedText> runs = _injectedRunsForLine(modelLine);
+    if (runs.isEmpty) return null;
+    final int indent = viewLine?.indent ?? 0;
+    final int hintWidth = _inlayWidthThrough(modelLine, rawText.length + 1);
+    final int displayLength =
+        indent +
+        hintWidth +
+        visualColumnForRawIndex(rawText, rawText.length, widget.tabSize);
+    final double contentX = localPosition.dx + _scroll.scrollLeft;
+    final int displayColumn = _displayOffsetAt(row, contentX, displayLength);
+    // Accumulators: `rowStart` is the rendered offset where the run begins;
+    // `projectionStart` the equivalent input-with-injections offset.
+    int rowStart = 0;
+    int projectionStart = 0;
+    for (final LineInjectedText run in runs) {
+      final int rawIndex = (run.column - 1).clamp(0, rawText.length);
+      final int pos =
+          indent +
+          visualColumnForRawIndex(rawText, rawIndex, widget.tabSize) +
+          rowStart;
+      final int contentLength = run.options.content.length;
+      final int cells = contentLength > 0
+          ? contentLength
+          : _injectedCellsForRun(run);
+      if (cells > 0 && displayColumn >= pos && displayColumn < pos + cells) {
+        final Object? attached = run.options.attachedData;
+        if (attached is! RenderedInlayHintLabelPart) return null;
+        // One offset inside the run: `getInjectedTextAtOffset` treats a run's
+        // right edge (`<= end`) as part of it, so `start` alone would report
+        // the previous run when the two touch.
+        return (
+          lineNumber: modelLine,
+          outputOffset: projectionStart + rawIndex + 1,
+        );
+      }
+      rowStart += cells;
+      projectionStart += contentLength;
+    }
+    return null;
   }
 
   /// 1:1: the model's rendered line for [modelLine]
@@ -2015,6 +2119,28 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         pressed.contains(LogicalKeyboardKey.metaRight);
   }
 
+  /// 1:1: `ClickLinkGesture`'s `hasTriggerModifier` (`clickLinkGesture.ts`
+  /// `createOptions`): with `editor.multiCursorModifier === 'altKey'` the
+  /// trigger is Ctrl/Cmd, otherwise it is Alt.
+  bool _inlayLinkTriggerPressed() =>
+      widget.multiCursorModifier == MonacoMultiCursorModifier.altKey
+      ? _ctrlOrMetaPressed()
+      : _altPressed();
+
+  /// 1:1: `_installDblClickGesture` — a double click on a label part is
+  /// consumed even when the hint has no `textEdits` (`preventDefault` runs as
+  /// soon as the part is found).
+  bool _consumeInlayHintDoubleClick(Offset localPosition) {
+    final bool Function(int lineNumber, int outputOffset)? handler =
+        widget.onInlayHintDoubleClick;
+    if (handler == null) return false;
+    final ({int lineNumber, int outputOffset})? part = _inlayHintLocationAt(
+      localPosition,
+    );
+    if (part == null) return false;
+    return handler(part.lineNumber, part.outputOffset);
+  }
+
   void _updateColumnSelection(Position current) {
     final MonacoEditorController? controller = widget.controller;
     final Position? start = _columnDragStart;
@@ -2115,6 +2241,9 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
       case 3:
         if (target != null) _selectLineAt(target);
       case 2:
+        // 1:1: `_installDblClickGesture` runs before the word selection, so a
+        // double click that lands on a label part never selects the word.
+        if (_consumeInlayHintDoubleClick(localPosition)) return;
         if (target != null) _selectWordAt(target);
       default:
         // A plain click collapses the selection; Shift+click keeps the anchor and
@@ -2680,6 +2809,21 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
             _activePointerKind = event.kind;
             _pressPosition = event.localPosition;
             if (widget.focusable) _focus.requestFocus();
+            // 1:1: `_installLinkGesture().onExecute` — a trigger-modified
+            // click on a label part runs its location / command before any
+            // navigation or selection handling.
+            if (widget.onInlayHintClick != null && _inlayLinkTriggerPressed()) {
+              final ({int lineNumber, int outputOffset})? part =
+                  _inlayHintLocationAt(event.localPosition);
+              if (part != null &&
+                  widget.onInlayHintClick!(
+                    part.lineNumber,
+                    part.outputOffset,
+                  )) {
+                _pendingTouchTap = false;
+                return;
+              }
+            }
             if (widget.onLinkActivated != null && _ctrlOrMetaPressed()) {
               final Position? target = _modelPositionAt(event.localPosition);
               if (target != null && widget.onLinkActivated!(target)) {
@@ -3048,9 +3192,15 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
               _dropPointerId = event.pointer;
               _dropPointerFresh = true;
             }
+            widget.onHoverInlayHint?.call(
+              _inlayHintLocationAt(event.localPosition),
+            );
             widget.onHoverPosition?.call(_modelPositionAt(event.localPosition));
           },
-          onExit: (_) => widget.onHoverPosition?.call(null),
+          onExit: (_) {
+            widget.onHoverInlayHint?.call(null);
+            widget.onHoverPosition?.call(null);
+          },
           child: content,
         );
 

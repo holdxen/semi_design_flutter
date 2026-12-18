@@ -42,10 +42,39 @@
 //   * `anyOf`/`oneOf` are traversed as unions and array-form `items` is
 //     matched by position (see `json_schema.dart`).
 //
-// Not supported in this slice: `defaultSnippets`, completion resolve
-// (`doResolve`), `commitCharacters`/triggerSuggest commands (the package's
-// existing `CompletionItem` has no command surface), `$ref`/remote schemas,
-// `if`/`then`/`else`/`not`/`dependentSchemas`, and completion contributions.
+// `defaultSnippets` (object/array/scalar `body` and `bodyText`), completion
+// resolve (`doResolve`), and the upstream commit-character definitions are
+// ported in this file as well:
+//   * `defaultSnippets` bodies become snippet items whose insert text comes
+//     from upstream `stringifyObject` (`^`-prefixed string values are emitted
+//     verbatim as snippet text); `bodyText` is indented per `arrayDepth`;
+//     labels fall back to the snippet value JSON and `filterText` strips
+//     `$n`/`${n:...}` placeholders. The single-`body` shortcut used when a
+//     property key is inserted (`getInsertTextForProperty`) is ported too.
+//   * `doResolve` walks registered resolve contributions in reverse order
+//     (upstream `JSONCompletion.doResolve`); Monaco's JSON worker registers
+//     none, so the default is the identity function, which is what upstream
+//     does in this configuration. Locally resolvable (`$schema`-registered,
+//     `fileMatch`-registered) schemas already attach documentation during
+//     `complete`, so nothing is deferred.
+//   * upstream defines `propertyCommitCharacters` (`[':']`) and
+//     `valueCommitCharacters` (`[',', '}', ']']`) but 5.3.11 hardcodes
+//     `supportsCommitCharacters = false` at the collector call site, so no
+//     upstream item carries them. The port mirrors that by default
+//     (`commitCharacters` empty); passing `supportsCommitCharacters: true`
+//     reproduces the upstream definitions for clients that want them.
+//
+// `preselect` is part of the item shape so provider bindings can forward it,
+// but upstream's JSON completion never sets it (reference captures prove
+// `false` for every item); `sortText` comes only from schema
+// `suggestSortText` (`properties` and `propertyNames`) and `filterText`
+// from `filterTextForValue`/`filterTextForSnippetValue` as elsewhere.
+//
+// Still not supported in this slice: triggerSuggest commands on the package's
+// existing `CompletionItem` (no command surface), `$ref`/remote schemas,
+// `if`/`then`/`else`/`not`/`dependentSchemas`, and completion *collection*
+// contributions (`collectPropertyCompletions`/`collectValueCompletions`;
+// resolve contributions are supported through [JsonCompletionComputer.resolve]).
 //
 // Pure Dart: no Flutter, no controller, no `Document`.
 
@@ -67,6 +96,12 @@ const Set<String> jsonCompletionTriggerCharacters = <String>{' ', ':', '"'};
 /// `CompletionItemKind` values after the `jsonMode.ts` adapter (`Property`,
 /// `Value`, `Module`).
 enum JsonCompletionItemKind { module, property, value }
+
+/// Upstream commit characters (`jsonCompletion.js`), applied only when the
+/// client asks for them: 5.3.11 defines both sets but hardcodes
+/// `supportsCommitCharacters = false`, so reference captures never see them.
+const List<String> jsonPropertyCommitCharacters = <String>[':'];
+const List<String> jsonValueCommitCharacters = <String>[',', '}', ']'];
 
 /// Label details (upstream `labelDetails`), used for default-value proposals.
 class JsonCompletionLabelDetails {
@@ -92,6 +127,8 @@ class JsonCompletionItem {
     this.documentation,
     this.detail,
     this.labelDetails,
+    this.commitCharacters = const <String>[],
+    this.preselect = false,
     this.triggerSuggest = false,
     this.isRequired = false,
   });
@@ -119,6 +156,15 @@ class JsonCompletionItem {
   final String? detail;
   final JsonCompletionLabelDetails? labelDetails;
 
+  /// Upstream `CompletionItem.commitCharacters`. Empty unless the caller
+  /// enables `supportsCommitCharacters` (upstream 5.3.11 hardcodes the flag
+  /// off, so reference items never carry them).
+  final List<String> commitCharacters;
+
+  /// Upstream `CompletionItem.preselect`. The JSON completion implementation
+  /// never sets it; kept so provider bindings can forward the field.
+  final bool preselect;
+
   /// Upstream sets a `triggerSuggest` command when the inserted property ends
   /// with `$1` + the separator; exposed as a flag because the existing
   /// `CompletionItem` has no command field.
@@ -143,6 +189,8 @@ class JsonCompletionItem {
       documentation: documentation ?? this.documentation,
       detail: detail ?? this.detail,
       labelDetails: labelDetails ?? this.labelDetails,
+      commitCharacters: commitCharacters,
+      preselect: preselect,
       triggerSuggest: triggerSuggest,
       isRequired: isRequired,
     );
@@ -151,6 +199,15 @@ class JsonCompletionItem {
   @override
   String toString() => 'JsonCompletionItem($label, ${kind.name})';
 }
+
+/// A registered completion resolve contribution (upstream
+/// `JSONCompletionContribution.resolveCompletion`).
+///
+/// Returning a non-null item short-circuits upstream `doResolve`; returning
+/// `null` defers to earlier contributions.
+typedef JsonCompletionResolveContribution = JsonCompletionItem? Function(
+  JsonCompletionItem item,
+);
 
 /// Result of a completion request (upstream `CompletionList`).
 class JsonCompletionList {
@@ -172,6 +229,12 @@ class JsonCompletionComputer {
   /// [uri] is used for `fileMatch` schema resolution; a document `$schema`
   /// property works without it. [schemas] are the registered associations (the
   /// language service passes its configured list).
+  ///
+  /// [supportsCommitCharacters] enables the upstream `commitCharacters`
+  /// definitions (property items get `[':']`, value items `[',', '}', ']']`).
+  /// Upstream 5.3.11 hardcodes the corresponding client-capability flag off,
+  /// so the default (`false`) matches the captured upstream results where no
+  /// item carries commit characters.
   static JsonCompletionList complete({
     required String text,
     required Position position,
@@ -179,6 +242,7 @@ class JsonCompletionComputer {
     List<JsonSchemaAssociation> schemas = const <JsonSchemaAssociation>[],
     bool includeValueTemplates = true,
     bool includeColorHexTemplates = true,
+    bool supportsCommitCharacters = false,
   }) {
     final JsonTextDocument document = JsonTextDocument(text);
     final JsonDocument doc = JsonParser.parse(document, languageId: 'json');
@@ -231,7 +295,10 @@ class JsonCompletionComputer {
       uri: uri,
       schemas: schemas,
     );
-    final _Collector collector = _Collector(overwriteRange);
+    final _Collector collector = _Collector(
+      overwriteRange,
+      supportsCommitCharacters: supportsCommitCharacters,
+    );
 
     bool addValue = true;
     JsonNode? currentProperty;
@@ -388,6 +455,30 @@ class JsonCompletionComputer {
       items: List<JsonCompletionItem>.unmodifiable(collector.items),
       isIncomplete: collector.isIncomplete,
     );
+  }
+
+  /// Applies registered resolve contributions to [item], mirroring upstream
+  /// `JSONCompletion.doResolve`: contributions are consulted last-registered
+  /// first and the first non-null result wins; otherwise [item] is returned
+  /// unchanged.
+  ///
+  /// Monaco's JSON worker builds `vscode-json-languageservice` without any
+  /// `contributions` (`jsonWorker.ts`), so in the upstream configuration this
+  /// is the identity function: schema documentation is already attached while
+  /// completions are computed, and remote `$ref` schemas are not loaded (no
+  /// network), so there is nothing to resolve asynchronously. The captured
+  /// reference stores pre/post items for every resolve fixture and they are
+  /// always identical.
+  static JsonCompletionItem resolve(
+    JsonCompletionItem item, {
+    List<JsonCompletionResolveContribution> contributions =
+        const <JsonCompletionResolveContribution>[],
+  }) {
+    for (int i = contributions.length - 1; i >= 0; i--) {
+      final JsonCompletionItem? resolved = contributions[i](item);
+      if (resolved != null) return resolved;
+    }
+    return item;
   }
 
   // -------------------------------------------------------------------------
@@ -975,6 +1066,57 @@ class JsonCompletionComputer {
         hasProposals = true;
       }
     }
+    final Object? defaultSnippets = schema['defaultSnippets'];
+    if (defaultSnippets is List) {
+      for (final Object? entry in defaultSnippets) {
+        final Map<String, Object?>? snippet = mapOfJsonSchema(entry);
+        if (snippet == null) continue;
+        Object? type = schema['type'];
+        Object? value = snippet['body'];
+        String? label = snippet['label'] is String
+            ? snippet['label'] as String
+            : null;
+        String? insertText;
+        String? filterText;
+        if (snippet.containsKey('body')) {
+          // Upstream shadows `type` inside this branch (`let type =
+          // schema.type`) and the `arrayDepth` loop only mutates that shadow,
+          // so the item kind still comes from the schema type (a snippet body
+          // wrapped for an array item stays `module` for object schemas).
+          for (int i = 0; i < arrayDepth; i++) {
+            value = <Object?>[value];
+          }
+          insertText = _getInsertTextForSnippetValue(value, separatorAfter);
+          filterText = _getFilterTextForSnippetValue(value);
+          label ??= _getLabelForSnippetValue(value);
+        } else {
+          final Object? bodyText = snippet['bodyText'];
+          if (bodyText is! String) continue;
+          String prefix = '';
+          String suffix = '';
+          String indent = '';
+          for (int i = 0; i < arrayDepth; i++) {
+            prefix = '$prefix$indent[\n';
+            suffix = '$suffix\n$indent]';
+            indent += '\t';
+            type = 'array';
+          }
+          insertText =
+              '$prefix$indent${bodyText.split('\n').join('\n$indent')}'
+              '$suffix$separatorAfter';
+          label ??= insertText;
+          filterText = insertText.replaceAll('\n', '');
+        }
+        collector.add(
+          label: label,
+          kind: _suggestionKindForSchemaType(type),
+          insertText: insertText,
+          filterText: filterText,
+          documentation: _snippetDocumentation(snippet),
+        );
+        hasProposals = true;
+      }
+    }
     final Object? items = schema['items'];
     if (!hasProposals && items is Map && arrayDepth < 5) {
       final Map<String, Object?>? itemSchema = mapOfJsonSchema(items);
@@ -1269,6 +1411,46 @@ class JsonCompletionComputer {
   static String _labelForValue(Object? value) => jsonStringify(value);
   static String _getFilterTextForValue(Object? value) => jsonStringify(value);
 
+  /// Upstream snippet-placeholder regex
+  /// (`/\$\{\d+:([^}]+)\}|\$\d+/g`).
+  static final RegExp _snippetPlaceholderPattern = RegExp(
+    r'\$\{\d+:([^}]+)\}|\$\d+',
+  );
+
+  /// Upstream `getFilterTextForSnippetValue`: compact JSON with `$n` and
+  /// `${n:default}` snippet placeholders stripped (`$1` disappears, the
+  /// placeholder default is kept).
+  static String _getFilterTextForSnippetValue(Object? value) =>
+      jsonStringify(value).replaceAllMapped(
+        _snippetPlaceholderPattern,
+        (Match match) => match.group(1) ?? '',
+      );
+
+  /// Upstream `getLabelForSnippetValue`: compact JSON with snippet
+  /// placeholders stripped.
+  static String _getLabelForSnippetValue(Object? value) => jsonStringify(value)
+      .replaceAllMapped(
+        _snippetPlaceholderPattern,
+        (Match match) => match.group(1) ?? '',
+      );
+
+  /// Upstream `getInsertTextForSnippetValue`: `stringifyObject` (string values
+  /// beginning with `^` become verbatim snippet text) plus the separator.
+  static String _getInsertTextForSnippetValue(
+    Object? value,
+    String separatorAfter,
+  ) => '${jsonStringifySnippetValue(value)}$separatorAfter';
+
+  /// Upstream `fromMarkup(s.markdownDescription) || s.description` for a
+  /// `defaultSnippets` entry. An empty `description` stays an empty string
+  /// (upstream sends `''` rather than omitting documentation).
+  static String? _snippetDocumentation(Map<String, Object?> snippet) {
+    final Object? markdown = snippet['markdownDescription'];
+    if (markdown is String && markdown.isNotEmpty) return markdown;
+    final Object? description = snippet['description'];
+    return description is String ? description : null;
+  }
+
   static String _getInsertTextForPlainText(String text) {
     final StringBuffer buffer = StringBuffer();
     for (int i = 0; i < text.length; i++) {
@@ -1325,6 +1507,18 @@ class JsonCompletionComputer {
     String? value;
     int nValueProposals = 0;
     if (propertySchema != null) {
+      final Object? defaultSnippets = propertySchema['defaultSnippets'];
+      if (defaultSnippets is List) {
+        if (defaultSnippets.length == 1) {
+          final Map<String, Object?>? snippet = mapOfJsonSchema(
+            defaultSnippets[0],
+          );
+          if (snippet != null && snippet.containsKey('body')) {
+            value = _getInsertTextForSnippetValue(snippet['body'], '');
+          }
+        }
+        nValueProposals += defaultSnippets.length;
+      }
       final Object? enumValues = propertySchema['enum'];
       if (enumValues is List) {
         if (enumValues.length == 1) {
@@ -1559,13 +1753,17 @@ class _ValueContext {
 /// Accumulates completion items with upstream's label de-duplication/shortening
 /// and documentation merging rules.
 class _Collector {
-  _Collector(this.overwriteRange);
+  _Collector(this.overwriteRange, {this.supportsCommitCharacters = false});
 
   final Range overwriteRange;
   final List<JsonCompletionItem> items = <JsonCompletionItem>[];
   final Map<String, JsonCompletionItem?> _proposed =
       <String, JsonCompletionItem?>{};
   bool isIncomplete = false;
+
+  /// Whether added items carry upstream's commit-character definitions.
+  /// Upstream 5.3.11 hardcodes this off at the collector call site.
+  final bool supportsCommitCharacters;
 
   /// When set, labels rejected by this filter are dropped (upstream's
   /// `uniqueItems` collector wrapper).
@@ -1612,6 +1810,11 @@ class _Collector {
         documentation: documentation,
         detail: detail,
         labelDetails: labelDetails,
+        commitCharacters: supportsCommitCharacters
+            ? (kind == JsonCompletionItemKind.property
+                  ? jsonPropertyCommitCharacters
+                  : jsonValueCommitCharacters)
+            : const <String>[],
         triggerSuggest: triggerSuggest,
         isRequired: isRequired,
       );

@@ -125,6 +125,69 @@ String jsonStringify(Object? value) => jsonEncode(normalizeJsonValue(value));
 String jsonPrettyStringify(Object? value) =>
     const JsonEncoder.withIndent('\t').convert(normalizeJsonValue(value));
 
+/// Upstream `stringifyObject` (`utils/json.ts`), used for `defaultSnippets`
+/// bodies: pretty JSON with tab indentation where string *values* beginning
+/// with `^` are emitted verbatim (the caret marks snippet text such as `$1`
+/// placeholders) and every other literal goes through `JSON.stringify`.
+///
+/// Unlike [jsonPrettyStringify] the closing braces are not escaped, because
+/// the output is snippet insert text rather than plain text.
+String jsonStringifySnippetValue(Object? value) {
+  String stringifyLiteral(Object? literal) {
+    if (literal is String && literal.startsWith('^')) {
+      return literal.substring(1);
+    }
+    return jsonStringify(literal);
+  }
+
+  return _stringifySnippetObject(
+    normalizeJsonValue(value),
+    '',
+    stringifyLiteral,
+  );
+}
+
+String _stringifySnippetObject(
+  Object? object,
+  String indent,
+  String Function(Object?) stringifyLiteral,
+) {
+  final String newIndent = '$indent\t';
+  if (object is List) {
+    if (object.isEmpty) return '[]';
+    final StringBuffer buffer = StringBuffer('[\n');
+    for (int i = 0; i < object.length; i++) {
+      buffer.write(newIndent);
+      buffer.write(
+        _stringifySnippetObject(object[i], newIndent, stringifyLiteral),
+      );
+      if (i < object.length - 1) buffer.write(',');
+      buffer.write('\n');
+    }
+    buffer.write('$indent]');
+    return buffer.toString();
+  }
+  if (object is Map) {
+    if (object.isEmpty) return '{}';
+    final StringBuffer buffer = StringBuffer('{\n');
+    final List<Object?> keys = object.keys.toList(growable: false);
+    for (int i = 0; i < keys.length; i++) {
+      final Object? key = keys[i];
+      buffer.write(newIndent);
+      buffer.write(jsonStringify(key is String ? key : '$key'));
+      buffer.write(': ');
+      buffer.write(
+        _stringifySnippetObject(object[key], newIndent, stringifyLiteral),
+      );
+      if (i < keys.length - 1) buffer.write(',');
+      buffer.write('\n');
+    }
+    buffer.write('$indent}');
+    return buffer.toString();
+  }
+  return stringifyLiteral(object);
+}
+
 /// Node type name matching upstream AST/schema type names (`null` for
 /// [JsonNodeType.nullValue]).
 String jsonNodeTypeName(JsonNodeType type) {

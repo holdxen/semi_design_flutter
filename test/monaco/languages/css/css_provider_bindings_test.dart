@@ -353,9 +353,16 @@ void main() {
       expect(chains.single, <Range>[
         Range(2, 3, 2, 8),
         Range(2, 3, 2, 13),
+        // `provideSelectionRanges` inserts the line range without and then
+        // with leading/trailing whitespace whenever a step wraps onto a new
+        // line, and the always-added word provider contributes the document
+        // range (`smartSelect.ts`).
+        Range(2, 3, 2, 14),
+        Range(2, 1, 2, 14),
         Range(1, 4, 3, 1),
         Range(1, 3, 3, 2),
         Range(1, 1, 3, 2),
+        Range(1, 1, 4, 1),
       ]);
       controller.dispose();
     });

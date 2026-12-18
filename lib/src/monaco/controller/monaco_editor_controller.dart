@@ -433,6 +433,20 @@ abstract interface class MonacoEditorController {
   /// covers the provider query and the selection update.
   Future<void> smartSelect({required bool expand});
 
+  /// Internal `_executeSelectionRangeProvider` command
+  /// (`contrib/smartSelect/browser/smartSelect.ts`): returns one
+  /// selection-range chain per entry in [positions], ordered innermost first.
+  ///
+  /// Upstream's command takes `(resource, positions)` and resolves the model
+  /// through `ITextModelService`; the controller already owns the model, so
+  /// only [positions] are needed. The query goes through
+  /// [selectionRangeService] — the same provider chain smart select and the
+  /// language runtime share — with upstream's command options
+  /// (`selectLeadingAndTrailingWhitespace: true`, `selectSubwords: true`).
+  Future<List<List<Range>>> executeSelectionRangeProvider(
+    List<Position> positions,
+  );
+
   // --- Marker navigation (`contrib/gotoError`) -----------------------------
 
   /// Marker service the navigation commands read from.
@@ -3514,6 +3528,25 @@ class _MonacoEditorController implements MonacoEditorController {
       (Object? _) => unawaited(smartSelect(expand: false)),
       allowReadOnly: true,
     );
+    // `smartSelect.ts` `CommandsRegistry.registerCommand(
+    // '_executeSelectionRangeProvider', ...)`: the command is internal
+    // (extension/provider-test bridge) and has no precondition upstream, so
+    // it stays available on a read-only model. Its argument is the positions
+    // array (upstream `[resource, positions]`; the controller owns the model),
+    // validated like upstream's
+    // `assertType(isArrayOf(positions, p => Position.isIPosition(p)))`.
+    // The command handlers are synchronous in this port, so the asynchronous
+    // chain result is exposed through
+    // [executeSelectionRangeProvider] instead of a returned promise.
+    _register(MonacoSmartSelectCommands.executeSelectionRangeProvider, (
+      Object? argument,
+    ) {
+      final List<Position>? positions = _selectionRangeCommandPositions(
+        argument,
+      );
+      if (positions == null) return;
+      unawaited(executeSelectionRangeProvider(positions));
+    }, allowReadOnly: true);
     // `standalone/browser/toggleHighContrast/toggleHighContrast.ts`: a
     // standalone theme action with no precondition, so it stays available on a
     // read-only model. A host keybinding resolves through the command registry
@@ -5672,6 +5705,43 @@ class _MonacoEditorController implements MonacoEditorController {
     }
     _rememberSmartSelectPositions();
     _emit(selection: true, userInitiated: true);
+  }
+
+  @override
+  Future<List<List<Range>>> executeSelectionRangeProvider(
+    List<Position> positions,
+  ) {
+    // Upstream `_executeSelectionRangeProvider` calls
+    // `provideSelectionRanges(registry, model, positions,
+    // {selectLeadingAndTrailingWhitespace: true, selectSubwords: true},
+    // CancellationToken.None)`; those flags are exactly the
+    // `SelectionRangesOptions` defaults.
+    if (_disposed) {
+      return Future<List<List<Range>>>.value(<List<Range>>[
+        for (final Position _ in positions) <Range>[],
+      ]);
+    }
+    return _selectionRangeService.provideSelectionRanges(
+      controller: this,
+      positions: positions,
+      options: const SelectionRangesOptions(),
+    );
+  }
+
+  /// Upstream `_executeSelectionRangeProvider`'s `assertType` argument check
+  /// (`isArrayOf(positions, p => Position.isIPosition(p))`).
+  ///
+  /// Returns null for any other argument; the command handler then ignores the
+  /// invocation instead of throwing, like the controller's other command
+  /// handlers do for arguments they cannot consume.
+  static List<Position>? _selectionRangeCommandPositions(Object? argument) {
+    if (argument is! List<Object?>) return null;
+    final List<Position> positions = <Position>[];
+    for (final Object? value in argument) {
+      if (value is! Position) return null;
+      positions.add(value);
+    }
+    return positions;
   }
 
   /// The `smartSelect` editor option, read through

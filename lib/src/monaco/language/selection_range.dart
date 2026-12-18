@@ -38,10 +38,14 @@ export 'bracket_selection_range.dart' show BracketSelectionRangeProvider;
 export 'word_selection_range.dart' show WordSelectionRangeProvider;
 
 /// 1:1: `SelectionRange` (`languages.ts`) — one entry of a provider's chain.
+///
+/// Upstream types `range` as `IRange`; the port's providers and the LSP/JSON/CSS
+/// converters all build a concrete [Range], so the field keeps that type (it
+/// still satisfies every `IRange` parameter).
 class SelectionRange {
   const SelectionRange({required this.range});
 
-  final IRange range;
+  final Range range;
 }
 
 /// 1:1: `SelectionRangeProvider` (`languages.ts`).
@@ -137,6 +141,12 @@ class SelectionRangeService {
         0,
         BracketSelectionRangeProvider(
           brackets: controller.languageConfiguration?.brackets,
+          // Token-aware scanning (`bracketPairsImpl.findNextBracket`): skip
+          // brackets inside comments/strings/regexes like upstream's line
+          // tokenization. Without a tokenizer for the language the provider
+          // falls back to a structural line scan (see its file header).
+          tokenizationRegistry: controller.tokenizationRegistry,
+          languageId: controller.languageId,
         ),
       );
     }
@@ -168,7 +178,7 @@ class SelectionRangeService {
             for (final SelectionRange selectionRange in providerRanges[i]) {
               // Upstream only keeps ranges that contain the queried position.
               if (Range.containsPosition(selectionRange.range, positions[i])) {
-                allRawRanges[i].add(_lift(selectionRange.range));
+                allRawRanges[i].add(selectionRange.range);
               }
             }
           }
@@ -190,13 +200,6 @@ class SelectionRangeService {
 
   static final CancellationToken _neverCancelled =
       (CancellationTokenSource()..token).token;
-
-  static Range _lift(IRange range) => Range(
-    range.startLineNumber,
-    range.startColumn,
-    range.endLineNumber,
-    range.endColumn,
-  );
 
   /// Sorts the merged provider ranges innermost-first and reduces them to the
   /// containment chain, then (optionally) adds the line/block trivia ranges.

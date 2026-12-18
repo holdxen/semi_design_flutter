@@ -68,8 +68,15 @@ abstract interface class TextualDocumentHighlightProvider
 /// `common/core/wordHelper.ts`): numbers with an optional decimal part, or a
 /// run of characters that are neither whitespace nor one of
 /// [usualWordSeparators].
+/// 1:1: `DEFAULT_WORD_REGEXP` (`wordHelper.ts:50` via `createWordRegExp`,
+/// `USUAL_WORD_SEPARATORS = '\`~!@#$%^&*()-=+[{]}\\|;:\'",.<>/?'`).
+///
+/// The separator set is the upstream one verbatim, so braces (`{`/`}`) split
+/// words exactly like VS Code (an earlier port omitted `{[}]`, which made
+/// `{"a": 1}` treat `1}` as one word for double-click / word highlight /
+/// smart-select).
 const String defaultWordPattern =
-    r'''(-?\d*\.\d\w*)|([^`~!@#$%^&*()\-=+\[\]\\|;:'",.<>/?\s]+)''';
+    r'''(-?\d*\.\d\w*)|([^`~!@#$%^&*()\-=+\[\{\}\]\\|;:'",.<>/?\s]+)''';
 
 /// Mirrors upstream `IWordAtPosition` / `getWordAtPosition`.
 class WordAtPosition {

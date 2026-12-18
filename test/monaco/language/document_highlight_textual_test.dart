@@ -55,6 +55,30 @@ void main() {
       expect(getWordAtPosition(model, const Position(1, 10))?.word, '3.14');
     });
 
+    // 1:1: `DEFAULT_WORD_REGEXP` (`wordHelper.ts:50`) is built from
+    // `USUAL_WORD_SEPARATORS = '`~!@#$%^&*()-=+[{]}\\|;:\'",.<>/?'`, so braces
+    // are separators: `{"a": 1}` must not treat `1}` as one word.
+    test('upstream USUAL_WORD_SEPARATORS make braces word separators', () {
+      final Document model = Document.create('{"a": 1}');
+      addTearDown(model.dispose);
+      // Inside the key string the braces/quotes delimit the word.
+      expect(getWordAtPosition(model, const Position(1, 3))?.word, 'a');
+      // The value's trailing brace is a separator, so the word is just `1`
+      // (`{` `"` `a` `"` `:` ` ` `1` `}` -> `1` sits at column 7).
+      final WordAtPosition? value =
+          getWordAtPosition(model, const Position(1, 7));
+      expect(value?.word, '1');
+      expect(value?.startColumn, 7);
+      expect(value?.endColumn, 8);
+    });
+
+    test('an opening brace starts a new word boundary', () {
+      final Document model = Document.create('a{b');
+      addTearDown(model.dispose);
+      expect(getWordAtPosition(model, const Position(1, 1))?.word, 'a');
+      expect(getWordAtPosition(model, const Position(1, 3))?.word, 'b');
+    });
+
     test('returns null between words and on punctuation only', () {
       final Document model = Document.create('foo  bar\n...');
       addTearDown(model.dispose);

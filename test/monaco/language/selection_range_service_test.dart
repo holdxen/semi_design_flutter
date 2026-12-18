@@ -19,6 +19,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
 import 'package:semi_design_flutter/src/monaco/language/language_features.dart';
 import 'package:semi_design_flutter/src/monaco/language/selection_range.dart';
+import 'package:semi_design_flutter/src/monaco/language/tokenization/tokenization_registry.dart';
+import 'package:semi_design_flutter/src/monaco/languages/script_tokenizer.dart'
+    show TypeScriptTokenizer;
 import 'package:semi_design_flutter/src/monaco/textbuffer/document.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/position.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
@@ -302,5 +305,28 @@ void main() {
         controller.dispose();
       },
     );
+
+    test('the built-in bracket provider scans token-aware', () async {
+      // The controller forwards its tokenizer + language id to the built-in
+      // `BracketSelectionRangeProvider`, so the `${` pair of the TypeScript
+      // language configuration is found (and its range covers two columns).
+      final MonacoEditorController controller = MonacoEditorController(
+        text: r'`${foo}`',
+        languageId: 'typescript',
+      );
+      controller.tokenizationRegistry = LanguageTokenizationRegistry()
+        ..register('typescript', const TypeScriptTokenizer());
+      final List<List<Range>> chains = await controller.selectionRangeService
+          .provideSelectionRanges(
+            controller: controller,
+            positions: const <Position>[Position(1, 6)],
+          );
+      expect(chains.single, <Range>[
+        Range(1, 4, 1, 7), // "foo": word range + ${} inner range (duplicate)
+        Range(1, 2, 1, 8), // "${foo}": ${} outer range
+        Range(1, 1, 1, 9), // document range from the word provider
+      ]);
+      controller.dispose();
+    });
   });
 }

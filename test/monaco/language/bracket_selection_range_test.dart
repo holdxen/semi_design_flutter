@@ -11,6 +11,9 @@ import 'package:semi_design_flutter/src/monaco/language/language_configuration.d
     show CharacterPair;
 import 'package:semi_design_flutter/src/monaco/language/language_features.dart';
 import 'package:semi_design_flutter/src/monaco/language/selection_range.dart';
+import 'package:semi_design_flutter/src/monaco/language/tokenization/tokenization_registry.dart';
+import 'package:semi_design_flutter/src/monaco/languages/script_tokenizer.dart'
+    show TypeScriptTokenizer;
 import 'package:semi_design_flutter/src/monaco/textbuffer/document.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/position.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
@@ -23,6 +26,22 @@ const List<CharacterPair> mockJSBrackets = <CharacterPair>[
 ];
 
 CancellationToken _token() => (CancellationTokenSource()..token).token;
+
+/// The JavaScript/TypeScript bracket configuration from
+/// `extensions/typescript-basics/language-configuration.json`: the template
+/// interpolation pair (`${` / `}`) is listed first, exactly like upstream.
+const List<CharacterPair> scriptBrackets = <CharacterPair>[
+  CharacterPair('\${', '}'),
+  CharacterPair('{', '}'),
+  CharacterPair('[', ']'),
+  CharacterPair('(', ')'),
+];
+
+/// The built-in TypeScript tokenizer (real Monarch-equivalent support, so
+/// template literals, strings, comments and regexes carry standard token types).
+LanguageTokenizationRegistry _scriptTokenization() =>
+    LanguageTokenizationRegistry()
+      ..register('typescript', const TypeScriptTokenizer());
 
 /// Upstream `assertRanges(provider, value, ...expected)`.
 Future<void> _assertRanges(String value, List<String> expected) async {
@@ -39,6 +58,32 @@ Future<void> _assertRanges(String value, List<String> expected) async {
   ];
   expect(actual, expected);
   model.dispose();
+}
+
+/// `_assertRanges` variant that configures the token-aware provider:
+/// [tokenizationRegistry] + [languageId] supply the token stream used to skip
+/// comments/strings/regexes; without them the provider scans structurally.
+Future<List<String>> _rangesFor({
+  required String value,
+  required List<CharacterPair> brackets,
+  LanguageTokenizationRegistry? tokenizationRegistry,
+  String? languageId,
+}) async {
+  final int index = value.indexOf('|');
+  final String text = value.replaceRange(index, index + 1, '');
+  final Document model = Document.create(text);
+  final Position position = model.getPositionAt(index);
+  final List<List<SelectionRange>>? all = await BracketSelectionRangeProvider(
+    brackets: brackets,
+    tokenizationRegistry: tokenizationRegistry,
+    languageId: languageId,
+  ).provideSelectionRanges(model, <Position>[position], _token());
+  final List<String> actual = <String>[
+    for (final SelectionRange range in all![0])
+      Range.lift(range.range)!.toString(),
+  ];
+  model.dispose();
+  return actual;
 }
 
 void main() {
@@ -106,6 +151,121 @@ void main() {
         '[1,1 -> 4,2]',
         '[1,1 -> 4,2]',
       ]);
+    });
+  });
+
+  // Upstream `bracketPairsImpl.findNextBracket` / `findPrevBracket` (the
+  // non-AST path used by `BracketSelectionRangeProvider`): the language's
+  // configured bracket pairs (including multi-character ones like `${`) are
+  // matched by `RichEditBrackets` regexes, and only tokens that are not
+  // comments/strings/regexes are searched (`ignoreBracketsInToken`).
+  group('token-aware bracket scanning', () {
+    test('finds multi-character \${ brackets', () async {
+      // `` `${foo}` ``: the `${` opening covers two columns, so the inner
+      // range starts after both characters (column 4), not after the `{`.
+      expect(
+        await _rangesFor(
+          value: r'`${foo|}`',
+          brackets: scriptBrackets,
+          tokenizationRegistry: _scriptTokenization(),
+          languageId: 'typescript',
+        ),
+        <String>['[1,4 -> 1,7]', '[1,2 -> 1,8]'],
+      );
+    });
+
+    test('balances a multi-character and a single-character pair', () async {
+      // `` `a${f(x)}b` ``: inside the template interpolation both the
+      // `${`...`}` pair and the `(`...`)` call pair are selected.
+      expect(
+        await _rangesFor(
+          value: r'`a${f(|x)}b`',
+          brackets: scriptBrackets,
+          tokenizationRegistry: _scriptTokenization(),
+          languageId: 'typescript',
+        ),
+        <String>[
+          '[1,7 -> 1,8]', // () inside
+          '[1,6 -> 1,9]', // () outside
+          '[1,5 -> 1,9]', // ${} inside
+          '[1,3 -> 1,10]', // ${} outside
+        ],
+      );
+    });
+
+    test('keys a shared closing bracket by the first configured opening', () async {
+      // `LanguageBracketsConfiguration.getOpeningBrackets()[0]` is the opening
+      // in configuration order. With `["${","}"]` listed before `["{","}"]`,
+      // a `}` balances `${` — so a plain `{` ... `}` pair produces no bracket
+      // range (upstream smart select only reaches this provider when the
+      // language has no selection-range provider, e.g. JS outside VS Code).
+      expect(
+        await _rangesFor(
+          value: 'foo { ba|r }',
+          brackets: scriptBrackets,
+          tokenizationRegistry: _scriptTokenization(),
+          languageId: 'typescript',
+        ),
+        <String>[],
+      );
+      // The configured `${` pair itself still balances normally.
+      expect(
+        await _rangesFor(
+          value: r'`${foo|}`',
+          brackets: scriptBrackets,
+          tokenizationRegistry: _scriptTokenization(),
+          languageId: 'typescript',
+        ),
+        <String>['[1,4 -> 1,7]', '[1,2 -> 1,8]'],
+      );
+    });
+
+    test('skips brackets inside string and comment tokens', () async {
+      expect(
+        await _rangesFor(
+          value: 'const s = "(|)";',
+          brackets: scriptBrackets,
+          tokenizationRegistry: _scriptTokenization(),
+          languageId: 'typescript',
+        ),
+        <String>[],
+      );
+      expect(
+        await _rangesFor(
+          value: 'const t = 1; // (|)',
+          brackets: scriptBrackets,
+          tokenizationRegistry: _scriptTokenization(),
+          languageId: 'typescript',
+        ),
+        <String>[],
+      );
+      // Documented fallback: without a tokenizer for the language the scan is
+      // structural, so the same parentheses are found again.
+      expect(
+        await _rangesFor(value: 'const s = "(|)";', brackets: scriptBrackets),
+        <String>['[1,13 -> 1,13]', '[1,12 -> 1,14]'],
+      );
+    });
+
+    test('multi-character pairs also work without a tokenizer', () async {
+      // Structural fallback: every character is searchable, the bracket pair
+      // definitions are still the language configuration's.
+      expect(
+        await _rangesFor(value: r'`${foo|}`', brackets: scriptBrackets),
+        <String>['[1,4 -> 1,7]', '[1,2 -> 1,8]'],
+      );
+    });
+
+    test('matches word brackets case-insensitively', () async {
+      // Upstream `createBracketOrRegExp(..., true)` ignores case; the found
+      // text is lower-cased before the `LanguageBracketsConfiguration` lookup.
+      const List<CharacterPair> wordBrackets = <CharacterPair>[
+        CharacterPair('begin', 'end'),
+      ];
+      expect(
+        await _rangesFor(value: 'BEGIN foo| END', brackets: wordBrackets),
+        <String>['[1,6 -> 1,11]', '[1,1 -> 1,14]'],
+      );
     });
   });
 }

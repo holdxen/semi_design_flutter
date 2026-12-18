@@ -355,6 +355,12 @@ class MonacoLanguageRuntime {
         controller.attachMarkerService(services.markerService);
         binding._installedMarkerService = true;
       }
+      // `smartSelect.ts` queries every `SelectionRangeProvider` registered for
+      // the model; the runtime owns the shared service, so it must also be the
+      // one the controller's expand/shrink uses (otherwise LSP/JSON/CSS
+      // providers never participate and only the built-in word/bracket
+      // fallbacks would run).
+      controller.attachSelectionRangeService(services.selectionRange);
     } catch (_) {
       controller.removeListener(listener);
       binding._listener = null;

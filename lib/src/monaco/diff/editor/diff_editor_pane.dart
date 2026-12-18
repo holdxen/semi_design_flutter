@@ -19,9 +19,12 @@
 // (`diff_true_inline.dart`, `DiffModel.renderUnified`) renders the deleted text
 // inline inside the modified display row and skips the deleted-code row — but
 // keeps the display-document renderer, so the remaining gap is the *real*
-// inner-editor inline layout: the deleted-code view zone content/margin
-// (`inlineDiffDeletedCodeMargin`: deleted line numbers, `−` icons, hover
-// copy/lightbulb menu) and the `copySelection.ts` DOM copy handler (a
+// inner-editor inline layout: mounting the deleted-code view zone as a real
+// `ViewZoneSpec` (`inlineDiffDeletedCodeMargin`'s hover lightbulb and context
+// menu; its deleted line numbers, `−` icons and copy payload already exist as
+// `UnifiedDiffRender.inlineDeletedCodeZones` and are painted by the unified
+// gutter) and the `copySelection.ts` DOM copy handler on the zone node (the
+// model-position remap itself is `InlineDeletedCodeZone.copySelectedText`; a
 // display-document deleted row is ordinary selectable display text, so copying
 // it already yields the original line text). Both layouts share the same
 // `DiffModel` and collapse state.
@@ -343,6 +346,29 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
             color: widget.theme.diagonalFill,
           ),
         ),
+      // `diffEditorViewZones.ts:145-164`: while a moved block is compared
+      // (`movedTextToCompare`), the pane whose compared segment starts higher in
+      // the document gets one `afterLineNumber: 0` zone of `deltaOrigToMod` px
+      // (`_originalTopPadding` / `_modifiedTopPadding`), which pushes its content
+      // down until both compared segments start at the same offset.
+      //
+      // 1:1: upstream pushes `{ afterLineNumber: 0, domNode:
+      // document.createElement('div'), heightInPx: padding,
+      // showInHiddenAreas: true, suppressMouseDown: true }` — a *bare* div
+      // (no `diagonal-fill` class, unlike the alignment spacers above) and only
+      // when the padding is positive.
+      if (projection.topPadding > 0)
+        ViewZoneSpec(
+          id: 'compare-top-padding',
+          afterModelLine: 0,
+          heightInPx: projection.topPadding,
+          showInHiddenAreas: true,
+          // `suppressMouseDown: true`.
+          hitPolicy: ViewZoneHitPolicy.capture,
+          kind: ViewZoneKind.custom,
+          // The bare div: the zone reserves the padding, nothing paints in it.
+          builder: (BuildContext context) => const SizedBox.shrink(),
+        ),
       // The band reserves its placeholder space through the zone; the widget
       // itself is drawn as a pane overlay above the editor (see [_buildBands]):
       // the port's `EditorViewport` does not forward pointer events into zone
@@ -512,7 +538,8 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
               final double scrollTop = widget.scroll.scrollTop;
               final Map<String, DiffMovedBlockZone> byZoneId =
                   <String, DiffMovedBlockZone>{
-                    for (final DiffMovedBlockZone zone in zones) zone.zoneId: zone,
+                    for (final DiffMovedBlockZone zone in zones)
+                      zone.zoneId: zone,
                   };
               return Stack(
                 children: <Widget>[
@@ -538,7 +565,8 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
                               ),
                           textStyle: widget.textStyle,
                           foreground: widget.colors.foreground,
-                          checkedBackground: widget.theme.toggledActionBackground,
+                          checkedBackground:
+                              widget.theme.toggledActionBackground,
                           onPressed: onToggle,
                         ),
                       ),
@@ -610,11 +638,10 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
                     // `contentLeft`: the split gutter (modified pane only), the
                     // glyph margin lane and the line-number gutter all sit left
                     // of the text.
-                    contentLeft: widget.gutterWidth +
+                    contentLeft:
+                        widget.gutterWidth +
                         (widget.glyphMargin ? diffGlyphMarginWidth : 0) +
-                        (widget.showRevertGutterMenu
-                            ? diffGutterMenuWidth
-                            : 0),
+                        (widget.showRevertGutterMenu ? diffGutterMenuWidth : 0),
                     // `contentWidth = remainingWidth - minimapWidth`; the port
                     // has no minimap and the vertical scrollbar is an overlay.
                     contentWidth: constraints.maxWidth,
@@ -1324,9 +1351,7 @@ double _movedBlockCompareActionWidth(TextStyle textStyle) {
   final TextPainter painter = TextPainter(
     text: TextSpan(
       text: movedBlockCompareActionLabel,
-      style: textStyle.copyWith(
-        fontSize: _DiffMovedBlockCaption.fontSize,
-      ),
+      style: textStyle.copyWith(fontSize: _DiffMovedBlockCaption.fontSize),
     ),
     textDirection: TextDirection.ltr,
     maxLines: 1,
@@ -1511,10 +1536,7 @@ class _DiffMovedBlockCaption extends StatelessWidget {
               maxLines: 1,
               softWrap: false,
               overflow: TextOverflow.ellipsis,
-              style: textStyle.copyWith(
-                fontSize: fontSize,
-                color: foreground,
-              ),
+              style: textStyle.copyWith(fontSize: fontSize, color: foreground),
             ),
           ),
         ),

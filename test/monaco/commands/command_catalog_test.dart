@@ -127,6 +127,10 @@ void main() {
         // with the `Location[]` it must navigate to, so it needs a command
         // argument as well.
         MonacoViewCommands.goToLocation,
+        // `smartSelect.ts` `_executeSelectionRangeProvider`: the internal
+        // command behind `vscode.executeSelectionRangeProvider` takes the
+        // positions to query, so it cannot run from the palette either.
+        MonacoSmartSelectCommands.executeSelectionRangeProvider,
       });
     });
   });

@@ -93,7 +93,8 @@ void main() {
     Future<SemanticTokens?> Function(Range, CancellationToken)?
     requestRangeTokens,
     void Function()? onDidChange,
-    SemanticTokensScheduler Function(void Function() callback)? schedulerFactory,
+    SemanticTokensScheduler Function(void Function() callback)?
+    schedulerFactory,
   }) {
     rendering = SemanticTokensViewportRendering(
       model: model,
@@ -166,13 +167,24 @@ void main() {
     test('a result fills the requested lines only', () async {
       final SemanticTokensViewportRendering driver = build(
         visibleRanges: () => <Range>[Range(1, 1, 2, 11)],
-        requestRangeTokens: (Range range, CancellationToken token) async => SemanticTokens(
-          data: <SemanticToken>[
-            SemanticToken(line: 0, character: 0, length: 5, tokenType: 'class'),
-            SemanticToken(line: 1, character: 0, length: 5, tokenType: 'class'),
-          ],
-          rawData: <int>[0, 0, 5, 0, 0, 1, 0, 5, 0, 0],
-        ),
+        requestRangeTokens: (Range range, CancellationToken token) async =>
+            SemanticTokens(
+              data: <SemanticToken>[
+                SemanticToken(
+                  line: 0,
+                  character: 0,
+                  length: 5,
+                  tokenType: 'class',
+                ),
+                SemanticToken(
+                  line: 1,
+                  character: 0,
+                  length: 5,
+                  tokenType: 'class',
+                ),
+              ],
+              rawData: <int>[0, 0, 5, 0, 0, 1, 0, 5, 0, 0],
+            ),
       );
       await driver.refresh();
       expect(driver.lineTokensFor(1).single.endCharacter, 5);
@@ -221,7 +233,8 @@ void main() {
     test('a stale result is dropped when the model version moved on', () async {
       final Completer<SemanticTokens?> gate = Completer<SemanticTokens?>();
       final SemanticTokensViewportRendering driver = build(
-        requestRangeTokens: (Range range, CancellationToken token) => gate.future,
+        requestRangeTokens: (Range range, CancellationToken token) =>
+            gate.future,
       );
       final Future<void> refresh = driver.refresh();
       // Edit while the range request is in flight.
@@ -256,15 +269,17 @@ void main() {
       expect(driver.lineTokensFor(2), isEmpty);
     });
 
-    test('a throwing request is ignored instead of crashing the viewport',
-        () async {
-      final SemanticTokensViewportRendering driver = build(
-        requestRangeTokens: (Range range, CancellationToken token) async =>
-            throw StateError('range provider failed'),
-      );
-      await driver.refresh();
-      expect(driver.hasSomeSemanticTokens, isFalse);
-    });
+    test(
+      'a throwing request is ignored instead of crashing the viewport',
+      () async {
+        final SemanticTokensViewportRendering driver = build(
+          requestRangeTokens: (Range range, CancellationToken token) async =>
+              throw StateError('range provider failed'),
+        );
+        await driver.refresh();
+        expect(driver.hasSomeSemanticTokens, isFalse);
+      },
+    );
   });
 
   group('scheduling and disposal', () {
@@ -316,6 +331,32 @@ void main() {
       gate.complete(_classToken());
       await refresh;
       expect(driver.hasSomeSemanticTokens, isFalse);
+    });
+
+    test('cancelOutstandingRequests keeps the already applied tokens', () async {
+      // `ViewportSemanticTokensContribution`'s content/provider trigger is
+      // `_cancelAll()` (requests only), then re-arm: the partial tokens already
+      // in the store survive until the next response replaces them.
+      final Completer<SemanticTokens?> gate = Completer<SemanticTokens?>();
+      int calls = 0;
+      final SemanticTokensViewportRendering driver = build(
+        requestRangeTokens: (Range range, CancellationToken token) {
+          calls++;
+          return calls == 1
+              ? Future<SemanticTokens?>.value(_classToken(length: 5))
+              : gate.future;
+        },
+      );
+      await driver.refresh();
+      expect(driver.lineTokensFor(1).single.endCharacter, 5);
+
+      final Future<void> pending = driver.refresh();
+      driver.cancelOutstandingRequests();
+      gate.complete(_classToken(length: 9));
+      await pending;
+
+      // The cancelled response was dropped, not applied.
+      expect(driver.lineTokensFor(1).single.endCharacter, 5);
     });
   });
 }

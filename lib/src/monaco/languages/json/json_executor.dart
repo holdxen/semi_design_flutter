@@ -300,6 +300,7 @@ final class JsonCompletionRequest
     this.uri,
     this.includeValueTemplates = true,
     this.includeColorHexTemplates = true,
+    this.supportsCommitCharacters = false,
   }) : super(method: JsonLanguageMethod.completion);
 
   factory JsonCompletionRequest.fromDocument(
@@ -309,6 +310,7 @@ final class JsonCompletionRequest
     String? uri,
     bool includeValueTemplates = true,
     bool includeColorHexTemplates = true,
+    bool supportsCommitCharacters = false,
   }) {
     return JsonCompletionRequest(
       languageId: languageId,
@@ -318,6 +320,7 @@ final class JsonCompletionRequest
       uri: uri,
       includeValueTemplates: includeValueTemplates,
       includeColorHexTemplates: includeColorHexTemplates,
+      supportsCommitCharacters: supportsCommitCharacters,
     );
   }
 
@@ -333,6 +336,10 @@ final class JsonCompletionRequest
 
   /// Extension switch: color hex value templates.
   final bool includeColorHexTemplates;
+
+  /// Enables upstream's commit-character definitions (off by default because
+  /// 5.3.11 hardcodes the corresponding capability flag off).
+  final bool supportsCommitCharacters;
 }
 
 /// Hover result (`JSONWorker.doHover`), `null` when there is no hover.
@@ -437,6 +444,7 @@ class SynchronousJsonLanguageExecutor implements JsonLanguageExecutor {
         uri: r.uri,
         includeValueTemplates: r.includeValueTemplates,
         includeColorHexTemplates: r.includeColorHexTemplates,
+        supportsCommitCharacters: r.supportsCommitCharacters,
       ),
       JsonHoverRequest r => service.hover(r.text, r.position, uri: r.uri),
     };

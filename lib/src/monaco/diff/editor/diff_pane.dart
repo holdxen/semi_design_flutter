@@ -15,20 +15,25 @@
 // order instead of drawing one band spanning both panes at the diff-editor level.
 //
 // Inline deleted code: the inline display document materialises the
-// deleted-code rows as ordinary text rows, so
+// deleted-code rows as ordinary text rows, and
+// `UnifiedDiffRender.inlineDeletedCodeZones` keeps the upstream
+// `diffEditorViewZones.ts` zone structure (anchor
+// `afterLineNumber: modifiedRange.startLineNumber - 1`, height in lines,
+// margin's original line numbers, copy payload), so
 //   * `components/diffEditorViewZones/inlineDiffDeletedCodeMargin.ts`'s margin
-//     equivalent is the unified gutter, which numbers those rows with the
-//     **original** line number and paints the `−` indicator
-//     (`UnifiedDiffRender.lineNumbers`), and
-//     `hideOriginalLineNumbers` zeroes those numbers like the upstream option;
-//   * `components/diffEditorViewZones/copySelection.ts`'s DOM copy handler only
-//     exists upstream because the deleted code lives in a view-zone DOM node
-//     instead of the model; here the deleted row is ordinary text of the
-//     display document carrying the original line, so no copy handler has to
-//     remap DOM positions. The inline pane is a `MonacoEditorView` without a
-//     controller, though, so its clipboard command is not wired today: `copy`
-//     on the deleted rows is only available with a host-side controller, which
-//     is the same gap as the real-inner-editor inline migration.
+//     equivalent is the unified gutter **resolved through the zone**
+//     (`DiffPane.inlineDeletedCodeZones` → `DiffGutterPainter`): it numbers the
+//     zone's rows with the **original** line number and paints the `−`
+//     indicator, and `hideOriginalLineNumbers` zeroes those numbers like the
+//     upstream `inlineViewHideOriginalLineNumbers`;
+//   * the margin's copy actions and `copySelection.ts`'s model-position remap
+//     live on the zone (`copyDeletedContent` / `copyDeletedLine` /
+//     `copySelectedText`, and `UnifiedDiffRender.inlineDeletedCodeZoneAt` to
+//     resolve the zone from a display line). The inline pane is a
+//     `MonacoEditorView` without a controller, so its clipboard command is not
+//     wired today: `copy` on the deleted rows is only available with a
+//     host-side controller, which is the same gap as the real-inner-editor
+//     inline migration (where the zone's DOM node holds the selection).
 
 import 'dart:math' as math;
 
@@ -78,6 +83,7 @@ class DiffPane extends StatefulWidget {
     this.onCollapse,
     this.onRevealByLines,
     this.unified = false,
+    this.inlineDeletedCodeZones = const <InlineDeletedCodeZone>[],
     this.sideLabel,
     required this.theme,
     required this.showLineNumbers,
@@ -133,6 +139,19 @@ class DiffPane extends StatefulWidget {
   /// Inline / unified pane: markers come from the row kind (deleted/inserted)
   /// instead of which side the pane represents.
   final bool unified;
+
+  /// The inline deleted-code view zones of this pane
+  /// (`UnifiedDiffRender.inlineDeletedCodeZones`), empty for a side-by-side
+  /// pane.
+  ///
+  /// 1:1: `components/diffEditorViewZones/inlineDiffDeletedCodeMargin.ts`
+  /// paints the zone's margin (`−` icons, `inline-deleted-margin-view-zone`
+  /// background, original line numbers). The pane's unified gutter is that
+  /// margin: the painter resolves each display row through its zone, so the
+  /// zone — not the row kind — owns the margin geometry and the deleted line
+  /// numbers (which `hideOriginalLineNumbers` / compact mode zero out, the
+  /// upstream `inlineViewHideOriginalLineNumbers`).
+  final List<InlineDeletedCodeZone> inlineDeletedCodeZones;
 
   /// Key suffix for tests ('original' / 'modified' / 'unified'); defaults from
   /// [isOriginal].
@@ -256,6 +275,8 @@ class _DiffPaneState extends State<DiffPane> {
                               lineNumbers: pane.lineNumbers,
                               isOriginal: pane.isOriginal,
                               unified: pane.unified,
+                              inlineDeletedCodeZones:
+                                  pane.inlineDeletedCodeZones,
                               renderIndicators: pane.renderIndicators,
                               theme: pane.theme,
                               textStyle: pane.textStyle,
@@ -914,6 +935,7 @@ class DiffGutterPainter extends CustomPainter {
     required this.lineNumbers,
     required this.isOriginal,
     this.unified = false,
+    this.inlineDeletedCodeZones = const <InlineDeletedCodeZone>[],
     this.renderIndicators = true,
     required this.theme,
     required this.textStyle,
@@ -929,6 +951,10 @@ class DiffGutterPainter extends CustomPainter {
   /// Inline / unified pane: markers come from the row kind (deleted/inserted)
   /// instead of which side the pane represents.
   final bool unified;
+
+  /// The inline deleted-code view zones of the unified pane, used to resolve
+  /// each row's margin (see [DiffPane.inlineDeletedCodeZones]).
+  final List<InlineDeletedCodeZone> inlineDeletedCodeZones;
 
   /// Upstream `diffEditor.renderIndicators`: when `false`, the `+` / `−`
   /// markers are not painted (line backgrounds remain).
@@ -949,6 +975,14 @@ class DiffGutterPainter extends CustomPainter {
           totalLines: rows.length,
         );
 
+    // Row → zone, so the margin of a deleted-code row is resolved through the
+    // view zone that owns it (`inlineDiffDeletedCodeMargin.ts`).
+    final Map<int, InlineDeletedCodeZone> zonesByRow =
+        <int, InlineDeletedCodeZone>{
+          for (final InlineDeletedCodeZone zone in inlineDeletedCodeZones)
+            for (final int rowIndex in zone.displayRows) rowIndex: zone,
+        };
+
     final TextStyle numberStyle = textStyle.copyWith(
       color: textStyle.color?.withValues(alpha: 0.55),
       fontSize: metrics.fontSize,
@@ -963,8 +997,9 @@ class DiffGutterPainter extends CustomPainter {
       final DiffRow diffRow = rows[row - 1];
       if (diffRow.kind == DiffRowKind.collapsed) continue;
 
+      final InlineDeletedCodeZone? zone = zonesByRow[row - 1];
       final bool removed = unified
-          ? diffRow.kind == DiffRowKind.deleted
+          ? diffRow.kind == DiffRowKind.deleted || zone != null
           : isOriginal &&
                 (diffRow.kind == DiffRowKind.deleted ||
                     diffRow.kind == DiffRowKind.modified);
@@ -1026,6 +1061,7 @@ class DiffGutterPainter extends CustomPainter {
       oldDelegate.scrollTop != scrollTop ||
       !identical(oldDelegate.rows, rows) ||
       !identical(oldDelegate.lineNumbers, lineNumbers) ||
+      !identical(oldDelegate.inlineDeletedCodeZones, inlineDeletedCodeZones) ||
       oldDelegate.unified != unified ||
       oldDelegate.renderIndicators != renderIndicators ||
       oldDelegate.theme != theme ||

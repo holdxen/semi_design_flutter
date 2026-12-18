@@ -148,7 +148,15 @@ class LspCodeLensProvider implements CodeLensProvider, CodeLensResolveProvider {
 
 /// [InlayHintProvider] backed by `textDocument/inlayHint`, plus
 /// `inlayHint/resolve` ([resolveInlayHint]).
-class LspInlayHintProvider implements InlayHintProvider {
+///
+/// [InlayHintChangeProvider] is the port's capability interface for upstream's
+/// optional `InlayHintsProvider.onDidChangeInlayHints`; this class forwards the
+/// server's `workspace/inlayHint/refresh` stream through it, so
+/// `InlayHintService.listenForChanges` (and therefore the editor's debounced
+/// re-provide pass) reacts to server-initiated refreshes without the host
+/// having to subscribe itself.
+class LspInlayHintProvider
+    implements InlayHintProvider, InlayHintChangeProvider {
   LspInlayHintProvider(this._features);
 
   final LspLanguageFeatures _features;
@@ -157,6 +165,10 @@ class LspInlayHintProvider implements InlayHintProvider {
   bool get supportsResolve => _features.supportsInlayHintResolve;
 
   /// Server-requested refresh (`workspace/inlayHint/refresh`).
+  ///
+  /// 1:1: `InlayHintsProvider.onDidChangeInlayHints?: Event<void>` — the LSP
+  /// `LspLanguageFeatures.onDidChangeInlayHints` broadcast, unmodified.
+  @override
   Stream<void> get onDidChangeInlayHints => _features.onDidChangeInlayHints;
 
   /// Rich hints (with `tooltip`, `textEdits`, `data`, padding flags), or

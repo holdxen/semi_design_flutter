@@ -25,6 +25,15 @@
 //   * `command` is captured verbatim (upstream uses it for triggerSuggest).
 //   * `insertTextFormat` is `snippet` when upstream sent InsertTextFormat.Snippet.
 //   * Hover contents are normalized the same way as completion documentation.
+//
+// Residual completion sections (`defaultSnippets`, `resolve`,
+// `commitCharacters`) are captured into a separate versioned reference file
+// (`../reference/upstream_json_completion_residual_reference.json`) so the
+// established `.../v1` reference stays byte-identical. The commit-character
+// section also records the upstream source definitions that are present in
+// `jsonCompletion.js` but unreachable (the module hardcodes
+// `supportsCommitCharacters = false`), because the package never emits
+// `commitCharacters` in its completion results.
 
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -45,6 +54,12 @@ const outFile = path.join(
   '..',
   'reference',
   'upstream_json_completion_hover_reference.json',
+);
+const residualOutFile = path.join(
+  here,
+  '..',
+  'reference',
+  'upstream_json_completion_residual_reference.json',
 );
 
 const J = (...lines) => lines.join('\n');
@@ -974,6 +989,452 @@ const hoverFixtures = [
 ];
 
 // ---------------------------------------------------------------------------
+// Residual completion fixtures (`defaultSnippets`, resolve,
+// commitCharacters).
+// ---------------------------------------------------------------------------
+
+// A schema exercising every upstream `defaultSnippets` shape:
+//   * root `defaultSnippets` (object body, no label, scalar body, array body,
+//     bodyText);
+//   * property `defaultSnippets` with object/array/scalar bodies, `^`-prefixed
+//     caret strings, `bodyText`, label/description/markdownDescription, empty
+//     description, duplicate labels and `$1`/`${1:x}` placeholders;
+//   * array `items` `defaultSnippets` (the `arrayDepth` wrapping path);
+//   * properties without `defaultSnippets`, a snippet without `body`, and a
+//     snippet mixed with `default`/`examples`.
+const snippetSchema = {
+  type: 'object',
+  title: 'Snippet demo',
+  description: 'Default snippets demo',
+  defaultSnippets: [
+    {
+      label: 'Scaffold',
+      description: 'Full scaffold',
+      body: { name: 'demo', meta: { version: 1 } },
+    },
+    { body: { noLabel: true } },
+    { label: 'Scalar body', body: 42 },
+    { label: 'Root array body', body: [1, 2] },
+    { label: 'Root body text', bodyText: 'line1\nline2' },
+  ],
+  properties: {
+    hero: {
+      type: 'object',
+      description: 'Hero object',
+      defaultSnippets: [
+        {
+          label: 'Empty hero',
+          description: 'A hero with defaults',
+          body: { name: 'Batman', age: 30 },
+        },
+        { label: 'Hero with powers', body: { name: 'Spiderman', powers: ['web', 'climb'] } },
+      ],
+    },
+    unnamed: {
+      type: 'object',
+      defaultSnippets: [{ body: { name: 'Nameless' } }],
+    },
+    single: {
+      type: 'object',
+      defaultSnippets: [{ body: { a: 1, b: 'two' } }],
+    },
+    caret: {
+      type: 'object',
+      defaultSnippets: [
+        { label: 'Caret object', body: { '^key': '^value', list: ['^item', 2] } },
+      ],
+    },
+    caretString: {
+      type: 'string',
+      defaultSnippets: [{ label: 'Caret string', body: '^hello' }],
+    },
+    caretStringNoLabel: { type: 'string', defaultSnippets: [{ body: '^aaa' }] },
+    lists: {
+      type: 'array',
+      defaultSnippets: [
+        { label: 'List of two', body: [1, 2] },
+        { label: 'Nested list', body: [[1], [2]] },
+      ],
+    },
+    bodyText: {
+      type: 'object',
+      defaultSnippets: [{ label: 'Body text', bodyText: '{\n\t"a": 1\n}' }],
+    },
+    withDesc: {
+      type: 'string',
+      description: 'property description',
+      markdownDescription: '**property markdown**',
+      defaultSnippets: [{ label: 'Snippet label', description: 'snippet desc', body: 'x' }],
+    },
+    withMarkdown: {
+      type: 'object',
+      defaultSnippets: [{ label: 'Markdown', markdownDescription: '**bold** snippet', body: { m: 1 } }],
+    },
+    emptyDescription: {
+      type: 'object',
+      defaultSnippets: [{ label: 'Empty description', description: '', body: { e: 1 } }],
+    },
+    duplicateLabels: {
+      type: 'object',
+      defaultSnippets: [
+        { label: 'Dup', body: { first: 1 } },
+        { label: 'Dup', description: 'later documentation', body: { second: 2 } },
+      ],
+    },
+    placeholders: {
+      type: 'object',
+      defaultSnippets: [{ label: 'Placeholder', body: { a: '$1', b: '${1:x}' } }],
+    },
+    emptyBody: {
+      type: 'object',
+      defaultSnippets: [{ label: 'Empty body', body: {} }],
+    },
+    zeroBody: { type: 'number', defaultSnippets: [{ label: 'Zero', body: 0 }] },
+    falseBody: { type: 'boolean', defaultSnippets: [{ label: 'False', body: false }] },
+    nullBody: { type: 'object', defaultSnippets: [{ label: 'Null body', body: null }] },
+    noSnippets: { type: 'string', description: 'No snippets here' },
+    missingBody: { type: 'string', defaultSnippets: [{ label: 'No body' }] },
+    choice: {
+      type: 'string',
+      description: 'Pick one',
+      enum: ['one', 'two'],
+      enumDescriptions: ['First choice', 'Second choice'],
+    },
+    arrItems: {
+      type: 'array',
+      items: {
+        type: 'object',
+        defaultSnippets: [
+          { label: 'Wrapped', body: { id: 1 } },
+          { label: 'Wrapped caret', body: { id: '^2' } },
+        ],
+      },
+    },
+    arrItemsBodyText: {
+      type: 'array',
+      items: {
+        type: 'object',
+        defaultSnippets: [{ label: 'Wrapped text', bodyText: '{\n  "id": 1\n}' }],
+      },
+    },
+    arrItemsMulti: {
+      type: 'array',
+      items: {
+        type: 'object',
+        defaultSnippets: [
+          { label: 'A', body: { a: 1 } },
+          { label: 'B', body: { b: 2 } },
+        ],
+      },
+    },
+    mixed: {
+      type: 'object',
+      default: { preset: true },
+      examples: [{ ex: 1 }],
+      defaultSnippets: [{ label: 'Mixed snippet', body: { mixed: true } }],
+    },
+    sorted: {
+      type: 'string',
+      description: 'Has suggestSortText',
+      suggestSortText: '0_sorted',
+      defaultSnippets: [{ label: 'Sorted snippet', body: 'sorted' }],
+    },
+  },
+  required: ['hero'],
+};
+
+const snippetAssoc = [
+  {
+    uri: 'http://example.com/snippet-schema.json',
+    fileMatch: ['*.json'],
+    schema: snippetSchema,
+  },
+];
+
+// Completion fixtures whose expected values exercise `defaultSnippets`.
+const defaultSnippetFixtures = [
+  // ---- root schema `defaultSnippets` (value proposals, arrayDepth 0) ------
+  {
+    name: 'default_snippets_root_empty_document',
+    raw: '|',
+    schemas: snippetAssoc,
+  },
+  // ---- property `defaultSnippets` in value position ----------------------
+  {
+    name: 'default_snippets_value_object_bodies',
+    raw: '{"hero": |}',
+    schemas: snippetAssoc,
+  },
+  {
+    name: 'default_snippets_value_object_no_label',
+    raw: '{"unnamed": |}',
+    schemas: snippetAssoc,
+  },
+  {
+    name: 'default_snippets_value_single_body',
+    raw: '{"single": |}',
+    schemas: snippetAssoc,
+  },
+  {
+    name: 'default_snippets_value_caret_body',
+    raw: '{"caret": |}',
+    schemas: snippetAssoc,
+  },
+  {
+    name: 'default_snippets_value_caret_string',
+    raw: '{"caretString": "|"}',
+    schemas: snippetAssoc,
+  },
+  {
+    name: 'default_snippets_value_caret_string_no_label',
+    raw: '{"caretStringNoLabel": "|"}',
+    schemas: snippetAssoc,
+  },
+  {
+    name: 'default_snippets_value_array_bodies',
+    raw: '{"lists": |}',
+    schemas: snippetAssoc,
+  },
+  {
+    name: 'default_snippets_value_body_text',
+    raw: '{"bodyText": |}',
+    schemas: snippetAssoc,
+  },
+  {
+    name: 'default_snippets_value_description_precedence',
+    raw: '{"withDesc": "|"}',
+    schemas: snippetAssoc,
+  },
+  {
+    name: 'default_snippets_value_markdown_description',
+    raw: '{"withMarkdown": |}',
+    schemas: snippetAssoc,
+  },
+  {
+    name: 'default_snippets_value_empty_description',
+    raw: '{"emptyDescription": |}',
+    schemas: snippetAssoc,
+  },
+  {
+    name: 'default_snippets_value_duplicate_labels',
+    raw: '{"duplicateLabels": |}',
+    schemas: snippetAssoc,
+  },
+  {
+    name: 'default_snippets_value_placeholders',
+    raw: '{"placeholders": |}',
+    schemas: snippetAssoc,
+  },
+  {
+    name: 'default_snippets_value_empty_body',
+    raw: '{"emptyBody": |}',
+    schemas: snippetAssoc,
+  },
+  {
+    name: 'default_snippets_value_scalar_bodies',
+    raw: '{"zeroBody": |}',
+    schemas: snippetAssoc,
+  },
+  {
+    name: 'default_snippets_value_false_body',
+    raw: '{"falseBody": |}',
+    schemas: snippetAssoc,
+  },
+  {
+    name: 'default_snippets_value_null_body',
+    raw: '{"nullBody": |}',
+    schemas: snippetAssoc,
+  },
+  {
+    name: 'default_snippets_value_mixed_default_examples_snippets',
+    raw: '{"mixed": |}',
+    schemas: snippetAssoc,
+  },
+  // ---- boundaries --------------------------------------------------------
+  {
+    name: 'default_snippets_absent_no_value_proposals',
+    raw: '{"noSnippets": "|"}',
+    schemas: snippetAssoc,
+  },
+  {
+    name: 'default_snippets_missing_body_is_skipped',
+    raw: '{"missingBody": |}',
+    schemas: snippetAssoc,
+  },
+  // ---- arrayDepth wrapping (snippets live on `items`) --------------------
+  {
+    name: 'default_snippets_items_wrap_object_body',
+    raw: '{"arrItems": |}',
+    schemas: snippetAssoc,
+  },
+  {
+    name: 'default_snippets_items_wrap_body_text',
+    raw: '{"arrItemsBodyText": |}',
+    schemas: snippetAssoc,
+  },
+  {
+    name: 'default_snippets_items_multiple',
+    raw: '{"arrItemsMulti": |}',
+    schemas: snippetAssoc,
+  },
+  {
+    name: 'default_snippets_items_element_position',
+    raw: '{"arrItems": [|]}',
+    schemas: snippetAssoc,
+  },
+  // ---- key insertion (`getInsertTextForProperty` defaultSnippets rules) --
+  {
+    name: 'default_snippets_key_single_body_inlined',
+    raw: '{"|',
+    schemas: snippetAssoc,
+  },
+  // ---- sortText / filterText on snippet items ----------------------------
+  {
+    name: 'default_snippets_suggest_sort_text',
+    raw: '{"sorted": "|"}',
+    schemas: snippetAssoc,
+  },
+];
+
+// Fixtures completed and then resolved via upstream `doResolve`. Upstream's
+// `JSONCompletion.doResolve` walks the registered completion contributions in
+// reverse order; Monaco's JSON worker registers none (`jsonWorker.ts` builds
+// the service without `contributions`), so the resolved item is the very same
+// object and no documentation is added.
+const resolveFixtures = [
+  {
+    name: 'resolve_property_with_documentation',
+    raw: '{"hero": |}',
+    schemas: snippetAssoc,
+  },
+  {
+    name: 'resolve_snippet_without_documentation',
+    raw: '{"unnamed": |}',
+    schemas: snippetAssoc,
+  },
+  {
+    name: 'resolve_enum_value',
+    raw: '{"choice": "|"}',
+    schemas: snippetAssoc,
+  },
+  {
+    name: 'resolve_default_and_snippet_values',
+    raw: '{"mixed": |}',
+    schemas: snippetAssoc,
+  },
+  {
+    name: 'resolve_schema_less_key',
+    raw: '{"na|"',
+  },
+  {
+    name: 'resolve_contribution_adds_documentation',
+    raw: '{"unnamed": |}',
+    schemas: snippetAssoc,
+    contributions: 'addDocumentation',
+  },
+  {
+    name: 'resolve_contribution_defers_when_it_returns_nothing',
+    raw: '{"hero": |}',
+    schemas: snippetAssoc,
+    contributions: 'defer',
+  },
+];
+
+// Completion contributions used by the resolve fixtures. Upstream
+// `JSONCompletion.doResolve` asks each contribution's `resolveCompletion(item)`
+// for a resolver Thenable; returning a Promise short-circuits, returning
+// undefined defers to the earlier contributions (and finally to the original
+// item). Monaco passes no contributions, so these only exercise the documented
+// extension point.
+// The completion collector calls `collectPropertyCompletions`/
+// `collectValueCompletions` on every registered contribution, so the fixtures
+// implement both (returning nothing) besides `resolveCompletion`.
+const noopCompletionContribution = {
+  collectPropertyCompletions: () => undefined,
+  collectValueCompletions: () => undefined,
+};
+const resolveContributions = {
+  addDocumentation: [
+    {
+      ...noopCompletionContribution,
+      resolveCompletion: (item) =>
+        Promise.resolve({ ...item, documentation: 'Resolved documentation' }),
+    },
+  ],
+  defer: [
+    {
+      ...noopCompletionContribution,
+      resolveCompletion: () => undefined,
+    },
+  ],
+};
+
+// The upstream package defines commit characters but never applies them:
+// `jsonCompletion.js` hardcodes `supportsCommitCharacters = false` at the
+// collector call site. These observations prove the completion results never
+// carry `commitCharacters`, even when the client advertises
+// `commitCharactersSupport`. `sourceDefinitions` records the constants that
+// exist in the installed package (dead code in 5.3.11).
+const commitCharacterFixtures = [
+  {
+    name: 'commit_characters_latest_property',
+    raw: '{"|',
+    schemas: snippetAssoc,
+    capabilities: 'latest',
+  },
+  {
+    name: 'commit_characters_latest_value',
+    raw: '{"hero": |}',
+    schemas: snippetAssoc,
+    capabilities: 'latest',
+  },
+  {
+    name: 'commit_characters_support_property',
+    raw: '{"|',
+    schemas: snippetAssoc,
+    capabilities: 'commitCharactersSupport',
+  },
+  {
+    name: 'commit_characters_support_value',
+    raw: '{"hero": |}',
+    schemas: snippetAssoc,
+    capabilities: 'commitCharactersSupport',
+  },
+];
+
+// Completion result serializer for the residual sections: unlike the v1
+// reference it records `preselect` and keeps `commitCharacters` explicit.
+function residualItemToJson(item) {
+  return {
+    label: item.label,
+    kind: completionKindName(item.kind),
+    insertTextFormat: item.insertTextFormat === 2 ? 'snippet' : 'plain',
+    insertText: item.insertText ?? null,
+    filterText: item.filterText ?? null,
+    sortText: item.sortText ?? null,
+    preselect: item.preselect ?? false,
+    detail: item.detail ?? null,
+    labelDetails: item.labelDetails
+      ? {
+          description: item.labelDetails.description ?? null,
+          detail: item.labelDetails.detail ?? null,
+        }
+      : null,
+    documentation: normalizeMarkup(item.documentation),
+    textEdit: item.textEdit
+      ? {
+          range: rangeFromLsp(item.textEdit.range),
+          newText: item.textEdit.newText,
+        }
+      : null,
+    command: item.command
+      ? { title: item.command.title, command: item.command.command }
+      : null,
+    commitCharacters: item.commitCharacters ?? null,
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Capture.
 // ---------------------------------------------------------------------------
 async function captureCompletion() {
@@ -1050,6 +1511,207 @@ async function captureHover() {
   return out;
 }
 
+function createService(clientCapabilities, contributions = undefined) {
+  return ls.getLanguageService({ clientCapabilities, contributions });
+}
+
+function configureService(service, schemas) {
+  service.configure({
+    validate: true,
+    allowComments: true,
+    comments: 'error',
+    trailingCommas: 'error',
+    schemas,
+  });
+}
+
+async function captureDefaultSnippets() {
+  const out = [];
+  for (const fixture of defaultSnippetFixtures) {
+    const { text, position } = cursorFixture(fixture.raw);
+    const schemas = fixture.schemas ?? [];
+    const uri = fixture.uri ?? 'file:///test.json';
+    const languageId = fixture.languageId ?? 'json';
+    const service = createService(ls.ClientCapabilities.LATEST);
+    configureService(service, schemas);
+    const doc = TextDocument.create(uri, languageId, 1, text);
+    const jsonDoc = service.parseJSONDocument(doc);
+    const result = await service.doComplete(doc, lspPosition(position), jsonDoc);
+    out.push({
+      name: fixture.name,
+      text,
+      position,
+      uri,
+      languageId,
+      schemas,
+      result: {
+        isIncomplete: result.isIncomplete,
+        items: result.items.map(residualItemToJson),
+      },
+    });
+  }
+  return out;
+}
+
+async function captureResolve() {
+  const out = [];
+  for (const fixture of resolveFixtures) {
+    const { text, position } = cursorFixture(fixture.raw);
+    const schemas = fixture.schemas ?? [];
+    const uri = fixture.uri ?? 'file:///test.json';
+    const languageId = fixture.languageId ?? 'json';
+    const contributions = fixture.contributions
+      ? resolveContributions[fixture.contributions]
+      : undefined;
+    if (fixture.contributions && !contributions) {
+      throw new Error(`unknown resolve contribution: ${fixture.contributions}`);
+    }
+    const service = createService(ls.ClientCapabilities.LATEST, contributions);
+    configureService(service, schemas);
+    const doc = TextDocument.create(uri, languageId, 1, text);
+    const jsonDoc = service.parseJSONDocument(doc);
+    const result = await service.doComplete(doc, lspPosition(position), jsonDoc);
+    const items = [];
+    for (const item of result.items) {
+      const resolved = await service.doResolve(item);
+      items.push({
+        item: residualItemToJson(item),
+        resolved: residualItemToJson(resolved),
+        changed: JSON.stringify(resolved) !== JSON.stringify(item),
+      });
+    }
+    out.push({
+      name: fixture.name,
+      text,
+      position,
+      uri,
+      languageId,
+      schemas,
+      contributions: fixture.contributions ?? null,
+      items,
+    });
+  }
+  return out;
+}
+
+// The explicit capability object mirrors the shape read by
+// `doesSupportsCommitCharacters` (`textDocument.completion.completionItem
+// .commitCharactersSupport`); `documentationFormat`/`labelDetailsSupport`
+// keep the other completion features at the LATEST behavior.
+function commitCharacterCapabilities(name) {
+  if (name === 'latest') return ls.ClientCapabilities.LATEST;
+  if (name === 'commitCharactersSupport') {
+    return {
+      textDocument: {
+        completion: {
+          completionItem: {
+            documentationFormat: ['markdown', 'plaintext'],
+            commitCharactersSupport: true,
+            labelDetailsSupport: true,
+          },
+        },
+      },
+    };
+  }
+  throw new Error(`unknown capability fixture: ${name}`);
+}
+
+async function captureCommitCharacters() {
+  const out = [];
+  for (const fixture of commitCharacterFixtures) {
+    const { text, position } = cursorFixture(fixture.raw);
+    const schemas = fixture.schemas ?? [];
+    const uri = fixture.uri ?? 'file:///test.json';
+    const languageId = fixture.languageId ?? 'json';
+    const service = createService(
+      commitCharacterCapabilities(fixture.capabilities),
+    );
+    configureService(service, schemas);
+    const doc = TextDocument.create(uri, languageId, 1, text);
+    const jsonDoc = service.parseJSONDocument(doc);
+    const result = await service.doComplete(doc, lspPosition(position), jsonDoc);
+    out.push({
+      name: fixture.name,
+      clientCapabilities: fixture.capabilities,
+      text,
+      position,
+      uri,
+      languageId,
+      schemas,
+      items: result.items.map(residualItemToJson),
+    });
+  }
+  return out;
+}
+
+// Cuts through the installed package to record the commit-character constants
+// and the hardcoded flag that keeps them from being applied. This is source
+// evidence from the real upstream package, not behavior invented by the port.
+function readCommitCharacterSource() {
+  const file = path.join(
+    checkout,
+    'node_modules/vscode-json-languageservice/lib/esm/services/jsonCompletion.js',
+  );
+  const source = fs.readFileSync(file, 'utf8');
+  const lines = source.split('\n');
+  const findLine = (needle) => {
+    const index = lines.findIndex((line) => line.includes(needle));
+    if (index < 0) {
+      throw new Error(`upstream source no longer contains "${needle}"`);
+    }
+    return { line: index + 1, text: lines[index].trim() };
+  };
+  const valueLine = findLine('const valueCommitCharacters');
+  const propertyLine = findLine('const propertyCommitCharacters');
+  const flagLine = findLine('const supportsCommitCharacters');
+  const parseArray = (entry) => {
+    const start = entry.text.indexOf('[');
+    const end = entry.text.lastIndexOf(']');
+    if (start < 0 || end < start) {
+      throw new Error(`cannot parse commit characters: ${entry.text}`);
+    }
+    const inner = entry.text.slice(start + 1, end);
+    const values = [];
+    const literal = /(['"])(.*?)\1/g;
+    let match;
+    while ((match = literal.exec(inner)) !== null) {
+      values.push(match[2]);
+    }
+    if (values.length === 0 && inner.trim().length > 0) {
+      throw new Error(`unexpected commit character literal list: ${entry.text}`);
+    }
+    return values;
+  };
+  return {
+    sourceFile:
+      'node_modules/vscode-json-languageservice/lib/esm/services/jsonCompletion.js',
+    sourceVersion: require('vscode-json-languageservice/package.json').version,
+    definitions: {
+      value: parseArray(valueLine),
+      property: parseArray(propertyLine),
+    },
+    definitionLines: {
+      value: valueLine,
+      property: propertyLine,
+    },
+    application: {
+      emitted: false,
+      reason:
+        'the completion collector hardcodes `const supportsCommitCharacters = false` ' +
+        '(disabled upstream pending a new API), so no completion item ever receives ' +
+        '`commitCharacters` in 5.3.11',
+      flagLine,
+      assignmentLines: lines
+        .map((text, index) => ({ line: index + 1, text: text.trim() }))
+        .filter((entry) => entry.text.includes('suggestion.commitCharacters')),
+      clientCapabilitySurface:
+        'doesSupportsCommitCharacters reads ' +
+        'textDocument.completion.completionItem.commitCharactersSupport, but its body ' +
+        'assigns `this.labelDetailsSupport` (upstream bug) and the call site ignores it',
+    },
+  };
+}
+
 async function main() {
   const completion = await captureCompletion();
   const hover = await captureHover();
@@ -1087,6 +1749,52 @@ async function main() {
   console.log(
     `wrote ${outFile}: ${completion.length} completion cases (${items} items), ` +
       `${hover.length} hover cases`,
+  );
+
+  const defaultSnippets = await captureDefaultSnippets();
+  const resolve = await captureResolve();
+  const commitCharacters = await captureCommitCharacters();
+  const residualReference = {
+    meta: {
+      schema: 'monaco-json-completion-residual-reference/v1',
+      capturedWith:
+        'vscode-json-languageservice@5.3.11 + jsonc-parser (from monaco-editor node_modules)',
+      monacoCheckout:
+        'MONACO_CHECKOUT env var, or ~/Documents/Code/Html/monaco-editor (local default)',
+      monacoCommit: '85549d05',
+      jsoncParserVersion: require('jsonc-parser/package.json').version,
+      jsonLanguageServiceVersion: require('vscode-json-languageservice/package.json')
+        .version,
+      coordinates:
+        '1-based lines and columns; positions are [line, column]; ranges are [startLine, startColumn, endLine, endColumn]',
+      captureScript:
+        'test/monaco/languages/json/tools/capture_completion_hover.mjs',
+      notes: [
+        'Upstream is called with ClientCapabilities.LATEST unless a fixture names another capability object.',
+        'defaultSnippets capture covers root schemas, property values, array items (arrayDepth wrapping), bodyText, caret (`^`) values, documentation precedence, duplicate labels and boundaries; items are captured after upstream attaches the replacement textEdit.',
+        'resolve capture stores the item produced by doComplete and the item after doResolve; Monaco registers no completion contributions, so without a fixture-declared contribution doResolve is the identity function and adds no documentation. Two fixtures register a test contribution to exercise the documented extension point: one resolves documentation, one returns nothing (deferring).',
+        'commitCharacters capture stores the completion items plus the upstream source definitions; 5.3.11 hardcodes supportsCommitCharacters = false, so the arrays are dead code and results never carry commitCharacters.',
+        'preselect is captured explicitly; the upstream JSON completion implementation never sets it.',
+        'Documentation is normalized to {kind, value}; plain strings become {kind: "plaintext", value}.',
+      ],
+    },
+    defaultSnippets,
+    resolve,
+    commitCharacters: {
+      observations: commitCharacters,
+      source: readCommitCharacterSource(),
+    },
+  };
+  fs.mkdirSync(path.dirname(residualOutFile), { recursive: true });
+  fs.writeFileSync(residualOutFile, JSON.stringify(residualReference, null, 2) + '\n');
+  const residualItems = defaultSnippets.reduce(
+    (n, c) => n + c.result.items.length,
+    0,
+  );
+  console.log(
+    `wrote ${residualOutFile}: ${defaultSnippets.length} defaultSnippets cases ` +
+      `(${residualItems} items), ${resolve.length} resolve cases, ` +
+      `${commitCharacters.length} commitCharacters cases`,
   );
 }
 

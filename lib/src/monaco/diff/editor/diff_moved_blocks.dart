@@ -32,6 +32,10 @@
 //    would also move the caret, and the caret move would immediately clear the
 //    compare selection through the `setActiveMovedTextFromCursor` exclusion
 //    below. See [toggledMovedTextToCompare] and [shouldExitCompareMove].
+//  * upstream's compare alignment padding cannot be as large as upstream allows
+//    (it lets it span the whole document and compensates with its own per-editor
+//    scroll offsets); the port's panes share one `EditorScrollState` and the
+//    inserted padding is capped at one viewport (`compareAlignmentPadding`).
 //  * upstream paints the moved range with a `blockClassName` block decoration
 //    (`BlockDecorations`); the port's decoration layer has no block primitive, so
 //    `MovedBlockDecoration` exposes the same geometry (`rect`) and outline colour
@@ -681,6 +685,137 @@ MovedText? syncedMovedTextToCompare({
   }
   return null;
 }
+
+/// Height of the alignment padding the compared block gets at the top of one
+/// pane (`diffEditorViewZones.ts` `_originalTopPadding` / `_modifiedTopPadding`).
+///
+/// 1:1: the top-offset sync (`diffEditorViewZones.ts:425-454`):
+///
+/// ```ts
+/// this._register(autorun(reader => {
+///   /** @description update editor top offsets */
+///   const m = this._diffModel.read(reader)?.movedTextToCompare.read(reader);
+///
+///   let deltaOrigToMod = 0;
+///   if (m) {
+///     const trueTopOriginal = this._editors.original.getTopForLineNumber(m.lineRangeMapping.original.startLineNumber, true) - this._originalTopPadding.read(undefined);
+///     const trueTopModified = this._editors.modified.getTopForLineNumber(m.lineRangeMapping.modified.startLineNumber, true) - this._modifiedTopPadding.read(undefined);
+///     deltaOrigToMod = trueTopModified - trueTopOriginal;
+///   }
+///
+///   if (deltaOrigToMod > 0) {
+///     this._modifiedTopPadding.set(0, undefined);
+///     this._originalTopPadding.set(deltaOrigToMod, undefined);
+///   } else if (deltaOrigToMod < 0) {
+///     this._modifiedTopPadding.set(-deltaOrigToMod, undefined);
+///     this._originalTopPadding.set(0, undefined);
+///   } else { /* both 0 */ }
+/// }));
+/// ```
+///
+/// and the two placeholder zones those observables feed
+/// (`diffEditorViewZones.ts:145-164`):
+///
+/// ```ts
+/// if (modifiedTopPaddingVal > 0) {
+///   modViewZones.push({ afterLineNumber: 0, domNode: document.createElement('div'),
+///                       heightInPx: modifiedTopPaddingVal, showInHiddenAreas: true,
+///                       suppressMouseDown: true });
+/// }
+/// if (originalTopPaddingVal > 0) {
+///   origViewZones.push({ afterLineNumber: 0, domNode: document.createElement('div'),
+///                       heightInPx: originalTopPaddingVal, showInHiddenAreas: true,
+///                       suppressMouseDown: true });
+/// }
+/// ```
+///
+/// The pane whose compared range starts *higher* in the document gets the
+/// difference as padding, so both compared segments begin at the **same**
+/// document offset (and therefore at the same viewport offset for any shared
+/// scroll position). Only one side is ever padded, and only by the exact
+/// difference `trueTopModified - trueTopOriginal`.
+///
+/// [originalLineTop] / [modifiedLineTop] are the panes'
+/// `getTopForLineNumber(line, true)` — the document-space line top including
+/// every view zone above the line (`diffLineTopIncludingZones` in
+/// `diff_editor_view_zones.dart`) — measured **without** the padding. Upstream
+/// subtracts its own current padding from both readings, which turns
+/// `deltaOrigToMod` into a fixed point of the padding-free geometry instead of
+/// letting the padding react to itself; taking unpadded tops here is the same
+/// computation.
+///
+/// Returns `(0, 0)` when [compare] is `null` (nothing is compared) or when both
+/// segments already start at the same offset (upstream's `else` branch).
+///
+/// Documented deviation — the [viewportHeight] clamp. Upstream lets the padding
+/// grow to the full document distance between the two segments and cancels its
+/// visual cost by shifting its **own** scroll offsets
+/// (`diffEditorViewZones.ts:449-453`, `_originalScrollOffset` /
+/// `_modifiedScrollOffset`), which only exist because its two inner editors
+/// scroll independently. The port's panes share one `EditorScrollState`, so the
+/// alignment holds at every shared scroll position without any offset
+/// bookkeeping, but the padding itself stays on screen: it is capped at
+/// `viewportHeight - lineHeight`, i.e. at most one row's worth of the viewport is
+/// turned into padding and the padded pane never becomes empty space above its
+/// content.
+///
+/// The cap is inert — exact upstream value — whenever `viewportHeight <= 0`
+/// (viewport not measured yet) or the two segments are less than one viewport
+/// apart, which is the case the feature is designed for: the compared block has
+/// to be visible for its `Compare` action to have been clicked.
+({double originalTopPadding, double modifiedTopPadding})
+compareAlignmentPadding({
+  required MovedText? compare,
+  required double Function(int lineNumber) originalLineTop,
+  required double Function(int lineNumber) modifiedLineTop,
+  required double lineHeight,
+  required double viewportHeight,
+}) {
+  const ({double originalTopPadding, double modifiedTopPadding}) none = (
+    originalTopPadding: 0,
+    modifiedTopPadding: 0,
+  );
+  if (compare == null) return none;
+
+  final int originalStart = compare.lineRangeMapping.original.startLineNumber;
+  final int modifiedStart = compare.lineRangeMapping.modified.startLineNumber;
+  final double delta =
+      modifiedLineTop(modifiedStart) - originalLineTop(originalStart);
+  if (delta == 0) return none;
+
+  // One row of the viewport stays text even in the capped case (see the
+  // deviation note above); an unmeasured viewport (`<= 0`) applies no cap.
+  final double cap = viewportHeight > 0
+      ? math.max(0, viewportHeight - lineHeight)
+      : double.infinity;
+  final double padding = math.min(delta.abs(), cap);
+  // `deltaOrigToMod > 0` pads the original pane, `< 0` the modified one.
+  return delta > 0
+      ? (originalTopPadding: padding, modifiedTopPadding: 0)
+      : (originalTopPadding: 0, modifiedTopPadding: padding);
+}
+
+/// Document offset at which the compared block starts on one side, *after* the
+/// alignment padding — the value the two panes must agree on
+/// (`diffEditorViewZones.ts:396`: `origExtraHeight + origOffset - origScrollTop =
+/// modExtraHeight + modOffset - modScrollTop`).
+///
+/// Exposed so the alignment invariant itself is testable: with
+/// [compareAlignmentPadding] applied, the original and modified reading are
+/// equal for any shared scroll position (a constant per-side shift never breaks
+/// a scroll-invariant equality).
+double compareAlignmentStart({
+  required MovedText compare,
+  required bool originalSide,
+  required double Function(int lineNumber) originalLineTop,
+  required double Function(int lineNumber) modifiedLineTop,
+  required double originalTopPadding,
+  required double modifiedTopPadding,
+}) => originalSide
+    ? originalLineTop(compare.lineRangeMapping.original.startLineNumber) +
+          originalTopPadding
+    : modifiedLineTop(compare.lineRangeMapping.modified.startLineNumber) +
+          modifiedTopPadding;
 
 /// Bridge between a mounted `SemiDiffEditor` and the headless
 /// `MonacoDiffEditor` facade for the compare selection

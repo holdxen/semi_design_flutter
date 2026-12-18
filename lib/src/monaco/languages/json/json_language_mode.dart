@@ -77,6 +77,7 @@ class JsonLanguageModeConfig {
     this.foldingRangeLimit,
     this.includeValueTemplates = true,
     this.includeColorHexTemplates = true,
+    this.supportsCommitCharacters = false,
     this.uri,
     this.uriResolver,
     this.languageIdResolver,
@@ -94,6 +95,7 @@ class JsonLanguageModeConfig {
     this.foldingRangeLimit,
     this.includeValueTemplates = true,
     this.includeColorHexTemplates = true,
+    this.supportsCommitCharacters = false,
     this.uri,
     this.uriResolver,
     this.languageIdResolver,
@@ -132,6 +134,11 @@ class JsonLanguageModeConfig {
   /// Extension switch for color hex completion templates (`#RRGGBB`,
   /// `#RRGGBBAA`); see `json_completion.dart`.
   final bool includeColorHexTemplates;
+
+  /// Enables upstream's commit-character definitions on completion items;
+  /// off by default because 5.3.11 hardcodes the corresponding capability
+  /// flag off (see `json_completion.dart`).
+  final bool supportsCommitCharacters;
 
   /// Fixed document URI for colors (`fileMatch` schema resolution); `$schema`
   /// works without one.
@@ -324,6 +331,7 @@ class JsonLanguageMode {
       uriResolver: config.uriResolver,
       includeValueTemplates: config.includeValueTemplates,
       includeColorHexTemplates: config.includeColorHexTemplates,
+      supportsCommitCharacters: config.supportsCommitCharacters,
       executor: executor,
       policy: config.policy,
     );
@@ -676,8 +684,8 @@ class JsonLanguageMode {
   /// Completion list at [position] (upstream `JSONWorker.doComplete`).
   ///
   /// [uri] overrides the configured URI for `fileMatch` schema resolution;
-  /// [includeValueTemplates]/[includeColorHexTemplates] override the config
-  /// extension switches for this call.
+  /// [includeValueTemplates]/[includeColorHexTemplates]/
+  /// [supportsCommitCharacters] override the config switches for this call.
   Future<JsonCompletionList> complete(
     Document model,
     Position position, {
@@ -685,6 +693,7 @@ class JsonLanguageMode {
     String? uri,
     bool? includeValueTemplates,
     bool? includeColorHexTemplates,
+    bool? supportsCommitCharacters,
   }) {
     final String? resolvedUri =
         uri ?? config.uriResolver?.call(model) ?? config.uri;
@@ -697,8 +706,22 @@ class JsonLanguageMode {
           includeValueTemplates ?? config.includeValueTemplates,
       includeColorHexTemplates:
           includeColorHexTemplates ?? config.includeColorHexTemplates,
+      supportsCommitCharacters:
+          supportsCommitCharacters ?? config.supportsCommitCharacters,
     );
     return _runDocument(request, model, token: token);
+  }
+
+  /// Resolves a completion item (upstream `JSONWorker.doResolve`).
+  ///
+  /// With no [contributions] this returns [item] unchanged, matching upstream
+  /// when no completion contributions are registered (Monaco registers none).
+  JsonCompletionItem resolveCompletionItem(
+    JsonCompletionItem item, {
+    List<JsonCompletionResolveContribution> contributions =
+        const <JsonCompletionResolveContribution>[],
+  }) {
+    return service.resolveCompletionItem(item, contributions: contributions);
   }
 
   /// Hover information at [position] (upstream `JSONWorker.doHover`);

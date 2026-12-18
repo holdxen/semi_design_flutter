@@ -337,6 +337,9 @@ void main() {
       expect(selection.single, <Range>[
         Range(1, 6, 1, 10),
         Range(1, 1, 1, 10),
+        // `provideSelectionRanges` adds the line range without leading/trailing
+        // whitespace before the document range (`smartSelect.ts`).
+        Range(1, 1, 1, 14),
         Range(1, 1, 3, 2),
       ]);
 

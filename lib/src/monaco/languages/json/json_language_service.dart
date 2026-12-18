@@ -13,12 +13,16 @@
 //   document colors   -> `documentColors`
 //   color presentation-> `colorPresentations`
 //   completion        -> `complete`
+//   completion resolve -> `resolveCompletionItem`
 //   hover             -> `hover`
 //
 // Not in this slice (see the file header of each module and the WP8 design):
-// completion resolve (`doResolve`), schema validation diagnostics, schema
-// `$ref`/remote loading, and worker/isolate transport. Tokenization already
-// lives in `lib/src/monaco/languages/json_tokenizer.dart`.
+// schema validation diagnostics, schema `$ref`/remote loading, and
+// worker/isolate transport. Tokenization already lives in
+// `lib/src/monaco/languages/json_tokenizer.dart`. Completion resolve
+// (`doResolve`) is the identity unless a resolve contribution is supplied,
+// matching what upstream does when no contributions are registered (Monaco's
+// JSON worker registers none); see `json_completion.dart`.
 //
 // The service takes plain `String` text and returns pure-Dart value objects
 // (existing `Range`/`Position`/`MarkerData`/`LanguageConfiguration` plus the
@@ -41,10 +45,13 @@
 //     flags, and AST/schema detail lines in hover. `complete`'s
 //     `includeValueTemplates`/`includeColorHexTemplates` disable the value
 //     template extensions for strict upstream parity.
+//   * `defaultSnippets`, `doResolve`, `preselect` and the upstream commit
+//     character definitions are ported (`complete`'s
+//     `supportsCommitCharacters` enables the ones 5.3.11 defines but never
+//     emits).
 //   * Schema resolution is local-only: `$schema` ids and `fileMatch` globs
 //     against a URI (no remote loading, `$ref`, or relative `$schema`
-//     resolution); `anyOf`/`oneOf` are unioned and `defaultSnippets` is not
-//     supported (see `json_schema.dart`).
+//     resolution); `anyOf`/`oneOf` are unioned (see `json_schema.dart`).
 
 import '../../language/marker_service.dart';
 import '../../textbuffer/position.dart';
@@ -272,12 +279,17 @@ class JsonLanguageService {
   /// without it. [includeValueTemplates] and [includeColorHexTemplates] are
   /// documented JSON-core extensions over upstream (see
   /// `json_completion.dart`); pass `false` for strict upstream parity.
+  ///
+  /// [supportsCommitCharacters] enables the upstream commit-character
+  /// definitions; it is off by default because upstream 5.3.11 hardcodes the
+  /// corresponding flag off and never emits them.
   JsonCompletionList complete(
     String text,
     Position position, {
     String? uri,
     bool includeValueTemplates = true,
     bool includeColorHexTemplates = true,
+    bool supportsCommitCharacters = false,
   }) {
     return JsonCompletionComputer.complete(
       text: text,
@@ -286,7 +298,23 @@ class JsonLanguageService {
       schemas: schemas,
       includeValueTemplates: includeValueTemplates,
       includeColorHexTemplates: includeColorHexTemplates,
+      supportsCommitCharacters: supportsCommitCharacters,
     );
+  }
+
+  /// Resolves a completion item (upstream `doResolve`).
+  ///
+  /// With no [contributions] this returns [item] unchanged, which is what
+  /// upstream does in Monaco's configuration (the JSON worker registers no
+  /// completion contributions); locally resolvable schema documentation is
+  /// already attached by [complete]. Contributions are consulted
+  /// last-registered first, matching `JSONCompletion.doResolve`.
+  JsonCompletionItem resolveCompletionItem(
+    JsonCompletionItem item, {
+    List<JsonCompletionResolveContribution> contributions =
+        const <JsonCompletionResolveContribution>[],
+  }) {
+    return JsonCompletionComputer.resolve(item, contributions: contributions);
   }
 
   /// Hover information at [position] (upstream `doHover`), extended with AST

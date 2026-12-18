@@ -41,6 +41,12 @@
 //     carrying the `MovedBlockOverlayWidget` caption, plus one
 //     `blockClassName: 'movedOriginal'/'movedModified'` block decoration per side
 //     (see [DiffMovedBlockZone] and [MovedBlockDecoration]).
+//   * **compare alignment padding** — while a moved block is selected for
+//     comparison (`movedTextToCompare`), the pane whose compared segment starts
+//     higher gets one `afterLineNumber: 0` zone of `deltaOrigToMod` px
+//     (`diffEditorViewZones.ts:145-164` + `:425-454`), so both compared segments
+//     start at the same document offset (see [DiffEditorProjection.topPadding]
+//     and `compareAlignmentPadding` in `diff_moved_blocks.dart`).
 //
 // This file is the port's equivalent: it turns a [DiffModel] plus the collapse /
 // reveal state into the per-pane data an editor-backed `DiffEditorPane` needs:
@@ -209,6 +215,7 @@ class DiffEditorProjection {
     this.movedBlockZones = const <DiffMovedBlockZone>[],
     this.movedBlockDecorations = const <MovedBlockDecoration>[],
     this.movedTextToCompare,
+    this.topPadding = 0,
   });
 
   /// Alignment zones (`diagonal-fill` escape space) for the shorter side.
@@ -258,6 +265,36 @@ class DiffEditorProjection {
   /// move.
   final MovedText? movedTextToCompare;
 
+  /// Compare alignment padding of this pane in px
+  /// (`diffEditorViewZones.ts` `_originalTopPadding` / `_modifiedTopPadding`).
+  ///
+  /// Non-zero only while a moved block is compared, and then only on the pane
+  /// whose compared segment starts higher in the document; the value comes from
+  /// `compareAlignmentPadding` (`diff_moved_blocks.dart`). The pane materialises
+  /// it as an `afterLineNumber: 0` view zone (`showInHiddenAreas: true`,
+  /// `suppressMouseDown: true`, empty content — upstream appends a bare
+  /// `document.createElement('div')`, not a `diagonal-fill` placeholder), and
+  /// [diffLineTopIncludingZones] counts it for every line ≥ 1, exactly like
+  /// upstream's `getTopForLineNumber(line, true)`.
+  final double topPadding;
+
+  /// A copy with a different [topPadding]; every other field is shared.
+  ///
+  /// Used by [buildDiffEditorSideProjections], which measures the padding-free
+  /// line tops first and then stamps the computed padding onto the projections.
+  DiffEditorProjection copyWith({double? topPadding}) => DiffEditorProjection(
+    spacers: spacers,
+    bands: bands,
+    hiddenRanges: hiddenRanges,
+    decorations: decorations,
+    signLines: signLines,
+    movedBlocks: movedBlocks,
+    movedBlockZones: movedBlockZones,
+    movedBlockDecorations: movedBlockDecorations,
+    movedTextToCompare: movedTextToCompare,
+    topPadding: topPadding ?? this.topPadding,
+  );
+
   @override
   String toString() =>
       'DiffEditorProjection(spacers: ${spacers.length}, '
@@ -265,13 +302,21 @@ class DiffEditorProjection {
       'decorations: ${decorations.length}, signs: ${signLines.length}, '
       'moved: ${movedBlockZones.length}, '
       'movedBlocks: ${movedBlockDecorations.length}, '
-      'compare: ${movedTextToCompare != null})';
+      'compare: ${movedTextToCompare != null}, topPadding: $topPadding)';
 }
 
 /// Builds the side-by-side projections for both panes.
 ///
 /// 1:1 reference: `diffEditorViewZones.ts` (`viewZones` derived) for the spacers
 /// and `hideUnchangedRegionsFeature.ts` for the hidden ranges + band zones.
+///
+/// [alignComparedMove] / [viewportHeight] drive the compare alignment padding
+/// (`diffEditorViewZones.ts:425-454`): the padding is computed only when the
+/// caller allows it — upstream derives `showMoves = experimental.showMoves &&
+/// renderSideBySide` and a compare selection can only be created through a moved
+/// block's `Compare` action, which exists only while moves are shown — and
+/// [viewportHeight] (the shared panes' measured viewport, `0` when unmeasured)
+/// caps it (see the deviation note on `compareAlignmentPadding`).
 ({DiffEditorProjection original, DiffEditorProjection modified})
 buildDiffEditorSideProjections({
   required DiffModel model,
@@ -287,6 +332,8 @@ buildDiffEditorSideProjections({
   bool showEmptyDecorations = true,
   List<MovedBlockPlaceholder> movedBlocks = const <MovedBlockPlaceholder>[],
   MovedText? movedTextToCompare,
+  bool alignComparedMove = true,
+  double viewportHeight = 0,
 }) {
   final List<DiffSpacerZone> originalSpacers = <DiffSpacerZone>[];
   final List<DiffSpacerZone> modifiedSpacers = <DiffSpacerZone>[];
@@ -595,57 +642,87 @@ buildDiffEditorSideProjections({
     }
   }
 
-  return (
-    original: DiffEditorProjection(
-      spacers: originalSpacers,
-      bands: originalBands,
-      hiddenRanges: hiddenOriginal,
-      decorations: originalDecorations,
-      signLines: originalSigns,
-      movedBlocks: <MovedBlockPlaceholder>[
-        for (final MovedBlockPlaceholder placeholder in movedBlocks)
-          placeholder,
-      ],
-      movedBlockZones: <DiffMovedBlockZone>[
-        for (int index = 0; index < movedBlocks.length; index++)
-          DiffMovedBlockZone(
-            index: index,
-            afterModelLine: movedBlocks[index].afterModelLineFor(
-              isOriginal: true,
-            ),
-            placeholder: movedBlocks[index],
+  final DiffEditorProjection originalProjection = DiffEditorProjection(
+    spacers: originalSpacers,
+    bands: originalBands,
+    hiddenRanges: hiddenOriginal,
+    decorations: originalDecorations,
+    signLines: originalSigns,
+    movedBlocks: <MovedBlockPlaceholder>[
+      for (final MovedBlockPlaceholder placeholder in movedBlocks) placeholder,
+    ],
+    movedBlockZones: <DiffMovedBlockZone>[
+      for (int index = 0; index < movedBlocks.length; index++)
+        DiffMovedBlockZone(
+          index: index,
+          afterModelLine: movedBlocks[index].afterModelLineFor(
             isOriginal: true,
           ),
-      ],
-      movedBlockDecorations: <MovedBlockDecoration>[
-        for (final MovedBlockPlaceholder placeholder in movedBlocks)
-          MovedBlockDecoration(move: placeholder.move, isOriginal: true),
-      ],
-      movedTextToCompare: movedTextToCompare,
-    ),
-    modified: DiffEditorProjection(
-      spacers: modifiedSpacers,
-      bands: modifiedBands,
-      hiddenRanges: hiddenModified,
-      decorations: modifiedDecorations,
-      signLines: modifiedSigns,
-      movedBlocks: movedBlocks,
-      movedBlockZones: <DiffMovedBlockZone>[
-        for (int index = 0; index < movedBlocks.length; index++)
-          DiffMovedBlockZone(
-            index: index,
-            afterModelLine: movedBlocks[index].afterModelLineFor(
-              isOriginal: false,
-            ),
-            placeholder: movedBlocks[index],
+          placeholder: movedBlocks[index],
+          isOriginal: true,
+        ),
+    ],
+    movedBlockDecorations: <MovedBlockDecoration>[
+      for (final MovedBlockPlaceholder placeholder in movedBlocks)
+        MovedBlockDecoration(move: placeholder.move, isOriginal: true),
+    ],
+    movedTextToCompare: movedTextToCompare,
+  );
+  final DiffEditorProjection modifiedProjection = DiffEditorProjection(
+    spacers: modifiedSpacers,
+    bands: modifiedBands,
+    hiddenRanges: hiddenModified,
+    decorations: modifiedDecorations,
+    signLines: modifiedSigns,
+    movedBlocks: movedBlocks,
+    movedBlockZones: <DiffMovedBlockZone>[
+      for (int index = 0; index < movedBlocks.length; index++)
+        DiffMovedBlockZone(
+          index: index,
+          afterModelLine: movedBlocks[index].afterModelLineFor(
             isOriginal: false,
           ),
-      ],
-      movedBlockDecorations: <MovedBlockDecoration>[
-        for (final MovedBlockPlaceholder placeholder in movedBlocks)
-          MovedBlockDecoration(move: placeholder.move, isOriginal: false),
-      ],
-      movedTextToCompare: movedTextToCompare,
+          placeholder: movedBlocks[index],
+          isOriginal: false,
+        ),
+    ],
+    movedBlockDecorations: <MovedBlockDecoration>[
+      for (final MovedBlockPlaceholder placeholder in movedBlocks)
+        MovedBlockDecoration(move: placeholder.move, isOriginal: false),
+    ],
+    movedTextToCompare: movedTextToCompare,
+  );
+
+  // --- Compare alignment padding (`diffEditorViewZones.ts:425-454`) ----------
+  // Two passes: the padding-free tops of the compared segments decide the
+  // padding (`compareAlignmentPadding`), then the padding is stamped onto the
+  // projections, whose line tops (and therefore the moved-block connectors) then
+  // include it. This is upstream's `- _originalTopPadding` / `- _modifiedTopPadding`
+  // subtraction: the delta is measured on the padding-free geometry, so it is a
+  // fixed point instead of reacting to the padding it emits.
+  final MovedText? compared = alignComparedMove ? movedTextToCompare : null;
+  final ({double originalTopPadding, double modifiedTopPadding}) padding =
+      compareAlignmentPadding(
+        compare: compared,
+        originalLineTop: (int lineNumber) => diffLineTopIncludingZones(
+          originalProjection,
+          lineNumber,
+          lineHeight: lineHeight,
+        ),
+        modifiedLineTop: (int lineNumber) => diffLineTopIncludingZones(
+          modifiedProjection,
+          lineNumber,
+          lineHeight: lineHeight,
+        ),
+        lineHeight: lineHeight,
+        viewportHeight: viewportHeight,
+      );
+  return (
+    original: originalProjection.copyWith(
+      topPadding: padding.originalTopPadding,
+    ),
+    modified: modifiedProjection.copyWith(
+      topPadding: padding.modifiedTopPadding,
     ),
   );
 }
@@ -680,7 +757,7 @@ double diffLineTopIncludingZones(
   int line, {
   required double lineHeight,
 }) {
-  if (line <= 1) return 0;
+  if (line <= 0) return 0;
   // Visible rows above `line`: every model line above it minus the hidden ones.
   int visibleRows = line - 1;
   for (final LineRange hidden in projection.hiddenRanges) {
@@ -689,7 +766,10 @@ double diffLineTopIncludingZones(
       math.min(hidden.endLineNumberExclusive, line) - hidden.startLineNumber,
     );
   }
-  double top = visibleRows * lineHeight;
+  // The compare alignment padding is a zone anchored `afterLineNumber: 0`, so it
+  // sits above line 1 and is part of every line's top (`getTopForLineNumber(line,
+  // includeViewZones: true)`).
+  double top = projection.topPadding + visibleRows * lineHeight;
   // A zone declared `afterModelLine: N` occupies height between line N and
   // line N + 1, so it counts for every line strictly after N (upstream's
   // `includeViewZones` adds all zones at or above the queried line).

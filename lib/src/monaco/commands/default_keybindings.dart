@@ -511,6 +511,10 @@ List<KeybindingRule> defaultMonacoKeybindings({
       'editor.action.smartSelect.shrink',
     );
   }
+  // `_executeSelectionRangeProvider` (`smartSelect.ts`
+  // `CommandsRegistry.registerCommand`, the `vscode.executeSelectionRangeProvider`
+  // bridge) is internal and takes the positions argument; upstream gives it no
+  // keybinding, so no rule is added here.
 
   // Command palette: F1, mirroring upstream `GotoLineAction` in
   // `standaloneCommandsQuickAccess.ts` (id `editor.action.quickCommand`).

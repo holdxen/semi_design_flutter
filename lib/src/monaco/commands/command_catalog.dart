@@ -108,6 +108,20 @@ abstract final class MonacoClipboardCommands {
   ];
 }
 
+/// Internal command ids from `contrib/smartSelect/browser/smartSelect.ts`.
+abstract final class MonacoSmartSelectCommands {
+  /// `CommandsRegistry.registerCommand('_executeSelectionRangeProvider', ...)`:
+  /// the extension-facing bridge for `vscode.executeSelectionRangeProvider`
+  /// (`vs/workbench/api/common/extHostApiCommands.ts`). It takes the positions
+  /// to query and returns the selection-range chains.
+  ///
+  /// Like upstream it is an internal command: it has no palette entry (a
+  /// palette row cannot supply the positions argument) and no default
+  /// keybinding.
+  static const String executeSelectionRangeProvider =
+      '_executeSelectionRangeProvider';
+}
+
 /// Command ids for the view-level actions registered by a mounted
 /// `SemiCodeEditor` (fold/unfold, navigation pickers, context menu, rename,
 /// goto line, hover, suggest, sticky scroll).
@@ -1354,6 +1368,16 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
       '缩小智能选区',
       _selection,
       aliases: <String>['Shrink Selection', 'Smart Select Shrink'],
+    ),
+    _d(
+      MonacoSmartSelectCommands.executeSelectionRangeProvider,
+      '执行选区范围提供程序',
+      _selection,
+      aliases: <String>['Execute Selection Range Provider'],
+      // `smartSelect.ts` internal `CommandsRegistry` command: it needs the
+      // positions to query, so a palette row cannot run it; upstream registers
+      // no menu item for it either.
+      showInQuickAccess: false,
     ),
 
     // --- Multi-cursor ----------------------------------------------------

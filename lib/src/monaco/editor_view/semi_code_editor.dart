@@ -67,12 +67,16 @@ import '../language/color.dart';
 import '../language/completion.dart';
 import '../language/document_highlight.dart';
 import '../language/document_link.dart';
+import '../language/document_range_semantic_tokens.dart';
 import '../language/document_symbol.dart';
 import '../language/formatting.dart' show MonacoTextEdit;
 import '../language/folding_range.dart';
 import '../language/hover.dart';
 import '../language/fuzzy_match.dart';
 import '../language/inlay_hint.dart';
+import '../language/inlay_hint_hover.dart' show InlayHintsHover;
+import '../language/inlay_hint_locations.dart'
+    show InlayHintPartAction, InlayHintPartActivation;
 import '../language/inline_completion.dart';
 import '../language/linked_editing.dart';
 import '../language/marker_service.dart';
@@ -86,6 +90,7 @@ import '../language/workspace_symbol.dart';
 import '../language/semantic_tokens.dart';
 import '../language/semantic_tokens_config.dart';
 import '../language/semantic_tokens_rendering.dart';
+import '../language/semantic_tokens_viewport_rendering.dart';
 import '../language/semantic_token_styling.dart';
 import '../language/signature_help.dart';
 import '../language/snippet.dart';
@@ -122,6 +127,7 @@ import 'monaco_markdown.dart';
 import 'monaco_overlay_widget.dart';
 import 'editor_minimap.dart';
 import 'editor_scroll_state.dart';
+import 'section_headers.dart';
 import 'font_family.dart';
 import 'lib_text_metrics.dart';
 import 'line_heights.dart';
@@ -493,6 +499,7 @@ class SemiCodeEditor extends StatefulWidget {
     this.foldingRangeService,
     this.onCodeLensCommand,
     this.semanticTokensService,
+    this.rangeSemanticTokensService,
     this.documentHighlightService,
     this.linkedEditingRangeService,
     this.unicodeHighlighter,
@@ -742,6 +749,17 @@ class SemiCodeEditor extends StatefulWidget {
   /// Optional semantic-token service; tokens are drawn as coloured underlines (M10).
   final SemanticTokensService? semanticTokensService;
 
+  /// Optional document-range semantic-token service
+  /// (`contrib/semanticTokens/browser/viewportSemanticTokens.ts` —
+  /// `ViewportSemanticTokensContribution`).
+  ///
+  /// While the document-wide provider has not produced complete tokens and a
+  /// range provider matches the language, the editor requests the tokens of the
+  /// visible ranges (100ms debounced) and merges them per line; a completed
+  /// document-wide token set suppresses those requests and clears what the
+  /// range pass had applied (`hasCompleteSemanticTokens()` upstream).
+  final DocumentRangeSemanticTokensService? rangeSemanticTokensService;
+
   /// Optional occurrence-highlight service used by the word highlighter
   /// (`contrib/wordHighlighter`). When set it replaces the controller's
   /// default service; when omitted the controller's own
@@ -834,6 +852,20 @@ class SemiCodeEditor extends StatefulWidget {
   State<SemiCodeEditor> createState() => _SemiCodeEditorState();
 }
 
+/// Cache key for the minimap section headers: the model version + identity, the
+/// language (+ its configuration identity) and the `editor.minimap` options
+/// that change the result.
+typedef _MinimapSectionHeaderKey = ({
+  int version,
+  Document model,
+  String languageId,
+  bool findRegion,
+  bool findMark,
+  String regex,
+  int languageConfiguration,
+  int folds,
+});
+
 class _SemiCodeEditorState extends State<SemiCodeEditor>
     with WidgetsBindingObserver {
   Monaco get _monaco => widget.monaco ?? Monaco.instance;
@@ -893,6 +925,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   Timer? _hoverHideTimer;
   Timer? _hoverLoadingTimer;
   Position? _hoverPosition;
+
+  /// The position the last completed hover operation answered for, so an
+  /// inlay-hint hover part is only merged once the delay (`editor.hover.delay`)
+  /// elapsed — upstream's hover participant runs inside the hover operation.
+  Position? _hoverAnswerPosition;
   MonacoHover? _hover;
   bool _hoverLoading = false;
   bool _hoverPointerOver = false;
@@ -1028,6 +1065,19 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   String? _inlayChangeLanguage;
   InlayHintsFragments? _inlayFragments;
   InlayHintsInjectionLayer? _inlayLayer;
+
+  /// The last seen `editor.inlayHints` group, for the configuration-change
+  /// trigger (`InlayHintsController`'s `onDidChangeConfiguration` →
+  /// `scheduler.schedule()` when `EditorOption.inlayHints` changed).
+  MonacoInlayHintsOptions? _lastInlayHints;
+
+  /// 1:1: `InlayHintsController._activeInlayHintPart` — the label part under
+  /// the pointer, which drives the hover contents and the link gesture.
+  InlayHintInjectedTextHit? _inlayHoveredHit;
+
+  /// Cancels the lazily started `InlayHintItem.resolve` of the hovered part
+  /// (`_installLinkGesture`'s `sessionStore` cancellation token).
+  CancellationTokenSource? _inlayHoverResolveToken;
   Timer? _colorTimer;
   List<MonacoColorInformation> _documentColors =
       const <MonacoColorInformation>[];
@@ -1071,6 +1121,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   // `MessageController` bounds for the mouse-move dismissal: the anchor line
   // is learned when the message is shown, the first move fixes the bottom.
   ({int startLine, int endLine})? _messageMouseBounds;
+
   /// 1:1: `ModelSemanticColoring` — the document semantic-token driver.
   ///
   /// Holds the request lifecycle (debounce, single in-flight request,
@@ -1078,6 +1129,19 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   /// re-implemented inline here with a 150ms timer; `SemanticTokenRendering`
   /// owns it now so the widget only forwards events.
   SemanticTokenRendering? _semanticRendering;
+
+  /// 1:1: `ViewportSemanticTokensContribution` — the document-range token
+  /// driver, created only when [SemiCodeEditor.rangeSemanticTokensService] is
+  /// supplied (the port has no services registry to pull it from).
+  SemanticTokensViewportRendering? _semanticViewportRendering;
+
+  /// `_rangeProvidersChangeListeners` upstream: the `onDidChange`
+  /// subscriptions of the range providers selected for the language.
+  final List<MonacoDisposable> _rangeProviderChangeListeners =
+      <MonacoDisposable>[];
+
+  /// `getDocumentRangeSemanticTokensProviderRegistry().onDidChange(...)`.
+  MonacoDisposable? _rangeSemanticRegistrySubscription;
 
   // `contrib/unicodeHighlighter`: view-owned highlighter when the host did not
   // supply one, plus the last scan's decorations.
@@ -1123,6 +1187,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   bool _hadFocus = false;
   bool _mediaQueryHighContrast = false;
   List<FoldingRegion> _foldingRegions = const <FoldingRegion>[];
+
+  /// Last computed minimap section headers and the state they were derived
+  /// from (`contrib/sectionHeaders` `SectionHeaderDetector`).
+  _MinimapSectionHeaderKey? _minimapSectionHeaderCacheKey;
+  List<SectionHeader> _minimapSectionHeaderCache = const <SectionHeader>[];
 
   /// Whether [_foldingRegions] comes from [SemiCodeEditor.foldingRangeService]
   /// providers (upstream `SyntaxRangeProvider`) instead of a host-supplied
@@ -2585,6 +2654,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _focus.addListener(_onFocusChanged);
     _scroll.addListener(_onScrollForHover);
     _scroll.addListener(_onScrollForCodeLens);
+    _scroll.addListener(_onScrollForSemanticTokens);
     HardwareKeyboard.instance.addHandler(_onHardwareKeyForLinkHover);
     _attachCursorHistoryScroll();
     _hadFocus = _focus.hasFocus;
@@ -2607,6 +2677,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _syncMergedZones();
     _mergedViewZones.addListener(_onViewZonesChanged);
     _lastCodeLensEnabled = _options.codeLens;
+    _lastInlayHints = _options.inlayHints;
     _lastColorDecorators = _options.colorDecorators;
     _lastColorDecoratorsLimit = _options.colorDecoratorsLimit;
     _lastDefaultColorDecorators = _options.defaultColorDecorators;
@@ -3003,7 +3074,16 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         ? (oldWidget.options ?? MonacoEditorOptions())
         : oldWidget.controller!.options;
     if (previous != _options || oldWidget.theme != _theme) {
-      _semanticRendering?.handleThemeChange();
+      if (oldWidget.theme != _theme) {
+        // `onDidColorThemeChange`: the styling rules are derived from the
+        // theme, so both semantic drivers are rebuilt with the new rules
+        // (upstream `handleSettingOrThemeChange(true)`).
+        _syncSemanticRendering();
+      } else {
+        // A plain option change only drops the tokens and refetches
+        // (`handleThemeChange` → `setSemanticTokens(null, false)` + schedule).
+        _semanticRendering?.handleThemeChange();
+      }
       _measureMetrics();
       _syncBracketColorizer();
       _applyWrap();
@@ -3293,6 +3373,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _hoverLoadingTimer?.cancel();
     _scroll.removeListener(_onScrollForHover);
     _scroll.removeListener(_onScrollForCodeLens);
+    _scroll.removeListener(_onScrollForSemanticTokens);
     HardwareKeyboard.instance.removeHandler(_onHardwareKeyForLinkHover);
     _suggestTimer?.cancel();
     _suggestScrollController.dispose();
@@ -3307,6 +3388,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _snippetSession?.dispose();
     _semanticRendering?.dispose();
     _semanticRendering = null;
+    _semanticViewportRendering?.dispose();
+    _semanticViewportRendering = null;
+    _clearRangeProviderChangeListeners();
+    _rangeSemanticRegistrySubscription?.call();
+    _rangeSemanticRegistrySubscription = null;
     // `ReferencesController.dispose`: drop the peek session, its model and the
     // listener (`_referenceSearchVisible.reset()` in upstream terms). Safe to
     // run before the build-locked contributor cleanup below because the peek is
@@ -3893,6 +3979,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
 
   void _onGlobalThemeChanged() {
     if (widget.theme != null || !mounted) return;
+    // The global theme's `semanticTokenColors` feed the semantic styling
+    // rules, so the drivers are rebuilt with the new theme
+    // (`onDidColorThemeChange` in `DocumentSemanticTokensFeature` /
+    // `ViewportSemanticTokensContribution`).
+    _syncSemanticRendering();
     _measureMetrics();
     setState(() {});
   }
@@ -4013,6 +4104,14 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       // Upstream `ParameterHintsModel.onEditorConfigurationChange`: disabling
       // `editor.parameterHints.enabled` cancels the active/pending hints.
       if (!_options.parameterHints.enabled) _hideSignatureHelp();
+      // `InlayHintsController`'s `onDidChangeConfiguration`:
+      // `e.hasChanged(EditorOption.inlayHints)` re-runs the provide pass, so
+      // `maximumLength` / `padding` / `fontSize` / `fontFamily` changes
+      // re-decorate without waiting for a content change.
+      if (_lastInlayHints != _options.inlayHints) {
+        _lastInlayHints = _options.inlayHints;
+        _scheduleInlayHints();
+      }
       if (_lastCodeLensEnabled != _options.codeLens) {
         _lastCodeLensEnabled = _options.codeLens;
         _scheduleCodeLenses();
@@ -4148,6 +4247,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       _closeReferencesPeek();
       _clearCodeLenses();
       _scheduleCodeLenses();
+      // `onDidChangeModelLanguage` re-selects the document and range token
+      // providers for the new language (`bindRangeProvidersChangeListeners` +
+      // `_cancelAll()` + `scheduleTokenizeViewport()` upstream).
+      _syncSemanticRendering();
       // `onDidChangeModelLanguageConfiguration` -> `onFoldingStrategyChanged`.
       if (_foldingFromProviders) _scheduleFoldingRanges();
     }
@@ -4521,8 +4624,17 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     // 1:1: `RenderedContentHoverParts._createEditorDecorations`
     // (`contentHoverRendered.ts`): while the content hover is visible, every
     // hover-part range is covered by one `hoverHighlight` decoration whose
-    // background is `editor.hoverHighlightBackground`.
-    final Range? hoverHighlight = _hover?.highlightRange;
+    // background is `editor.hoverHighlightBackground`. The inlay-hint hover
+    // participant contributes its anchor range too (`Range.plusRange`).
+    Range? hoverHighlight = _hover?.highlightRange;
+    if (_inlayHoverVisible) {
+      final Range? inlayAnchor = _inlayHoveredHit?.item.anchor.range;
+      if (inlayAnchor != null) {
+        hoverHighlight = hoverHighlight == null
+            ? inlayAnchor
+            : hoverHighlight.plus(inlayAnchor);
+      }
+    }
     // `editor.hoverHighlightBackground` is registered as `null` for the
     // high-contrast light theme, so a resolved theme color map that omits the
     // key means "no highlight"; legacy hand-built palettes have no color map
@@ -10504,41 +10616,153 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   void _syncSemanticRendering() {
     _semanticRendering?.dispose();
     _semanticRendering = null;
+    final TextModel model = _viewModel.model;
     final SemanticTokensService? service = widget.semanticTokensService;
-    final TextModel? model = _viewModel.model;
-    if (service == null || model == null) return;
-    if (!service.registry.hasProvidersFor(_controller.languageId)) return;
-    // `ColorThemeData` -> `SemanticTokensProviderStyling`: every theme entry
-    // becomes a `type.modifier[:language]` rule (selector scoring lives in the
-    // styling layer).
-    final List<SemanticTokenStyleRule> rules = <SemanticTokenStyleRule>[
-      for (final MapEntry<String, int> entry
-          in _theme.semanticTokenColors.entries)
-        SemanticTokenStyleRule.fromColorEntry(entry.key, entry.value),
-    ];
-    _semanticRendering = SemanticTokenRendering(
-      service: service,
+    if (service != null &&
+        service.registry.hasProvidersFor(_controller.languageId)) {
+      _semanticRendering = SemanticTokenRendering(
+        service: service,
+        model: model,
+        languageId: _controller.languageId,
+        styling: SemanticTokenStyling(
+          legend: _semanticLegendFor(service),
+          rules: _semanticTokenStyleRules(),
+        ),
+        isEnabled: _semanticColoringEnabled,
+        onDidChange: () {
+          if (!mounted) return;
+          // 1:1: `SparseTokensStore.setSemanticTokens(tokens, isComplete)`
+          // replaces the store, so a complete document-wide set also drops the
+          // partial range tokens applied by the viewport pass.
+          if (_semanticRendering?.hasCompleteSemanticTokens ?? false) {
+            _semanticViewportRendering?.clear();
+          }
+          setState(() {});
+        },
+      );
+      // `ModelSemanticColoring`'s constructor ends with
+      // `_fetchDocumentSemanticTokens.schedule(0)`: the first fetch is
+      // immediate, while content/theme changes use the debounced delay.
+      _semanticRendering!.schedule(Duration.zero);
+    }
+    // `ViewportSemanticTokensContribution` can only start after the
+    // document-wide driver exists, because its first gate reads
+    // `hasCompleteSemanticTokens()` from it.
+    _syncViewportSemanticRendering();
+  }
+
+  /// 1:1: `ViewportSemanticTokensContribution`'s constructor — attaches the
+  /// range-token driver to the current model + language + theme + provider set.
+  ///
+  /// Called whenever the model, language, theme or provider registry changes;
+  /// the per-scroll/content events only re-arm its scheduler.
+  void _syncViewportSemanticRendering() {
+    _semanticViewportRendering?.dispose();
+    _semanticViewportRendering = null;
+    _clearRangeProviderChangeListeners();
+    _rangeSemanticRegistrySubscription?.call();
+    _rangeSemanticRegistrySubscription = null;
+    final DocumentRangeSemanticTokensService? service =
+        widget.rangeSemanticTokensService;
+    if (service == null) return;
+    // Upstream binds the registry listener once and re-binds the per-provider
+    // listeners from it; the listener stays installed while no provider
+    // matches, so a later registration starts the driver.
+    _rangeSemanticRegistrySubscription = service.registry.onDidChange(() {
+      if (mounted) _syncSemanticRendering();
+    });
+    final TextModel model = _viewModel.model;
+    final SemanticTokensLegend? legend = service.legendFor(
+      controller: _controller,
+    );
+    if (legend == null) return;
+    _semanticViewportRendering = SemanticTokensViewportRendering(
       model: model,
       languageId: _controller.languageId,
       styling: SemanticTokenStyling(
-        legend: _semanticLegendFor(service),
-        rules: rules,
+        legend: legend,
+        rules: _semanticTokenStyleRules(),
       ),
+      requestRangeTokens: (Range range, CancellationToken token) {
+        return service.provideTokensForModel(
+          model: model.document,
+          languageId: _controller.languageId,
+          range: range,
+          token: token,
+        );
+      },
+      // 1:1: `getVisibleRangesPlusViewportAboveBelow()`; the port's
+      // [visibleRanges] layout already expands the viewport by the one-row
+      // overscan.
+      visibleRanges: () => visibleRanges,
       isEnabled: _semanticColoringEnabled,
+      hasProvider: () => service.hasProvidersFor(_controller.languageId),
+      hasCompleteSemanticTokens: () =>
+          _semanticRendering?.hasCompleteSemanticTokens ?? false,
       onDidChange: () {
         if (mounted) setState(() {});
       },
     );
-    // `ModelSemanticColoring`'s constructor ends with
-    // `_fetchDocumentSemanticTokens.schedule(0)`: the first fetch is immediate,
-    // while content/theme changes use the debounced delay.
-    _semanticRendering!.schedule(Duration.zero);
+    _subscribeRangeSemanticProviderChanges(service);
+    // Upstream's constructor ends with `scheduleTokenizeViewport()`.
+    _semanticViewportRendering!.schedule();
   }
+
+  /// Mirrors upstream `bindRangeProvidersChangeListeners`: each range provider
+  /// in the highest-priority group that exposes `onDidChange` cancels the
+  /// outstanding requests and re-arms the viewport scheduler.
+  void _subscribeRangeSemanticProviderChanges(
+    DocumentRangeSemanticTokensService service,
+  ) {
+    _clearRangeProviderChangeListeners();
+    for (final DocumentRangeSemanticTokensProvider provider
+        in service.registry.topPriorityProvidersFor(_controller.languageId)) {
+      final Object candidate = provider;
+      if (candidate is! DocumentRangeSemanticTokensChangeNotifier) continue;
+      final subscribe = candidate.onDidChange;
+      if (subscribe == null) continue;
+      _rangeProviderChangeListeners.add(
+        subscribe(() {
+          if (!mounted) return;
+          // 1:1: `_cancelAll(); scheduleTokenizeViewport();`.
+          _semanticViewportRendering?.cancelOutstandingRequests();
+          _scheduleViewportSemanticTokens();
+        }),
+      );
+    }
+  }
+
+  void _clearRangeProviderChangeListeners() {
+    for (final MonacoDisposable dispose in _rangeProviderChangeListeners) {
+      dispose();
+    }
+    _rangeProviderChangeListeners.clear();
+  }
+
+  /// 1:1: `scheduleTokenizeViewport()` — the 100ms `RunOnceScheduler` that
+  /// every scroll/content/model/theme/provider event re-arms.
+  void _scheduleViewportSemanticTokens() {
+    _semanticViewportRendering?.schedule();
+  }
+
+  /// 1:1: `onDidScrollChange` -> `scheduleTokenizeViewport()`.
+  void _onScrollForSemanticTokens() => _scheduleViewportSemanticTokens();
+
+  /// `ColorThemeData` -> `SemanticTokensProviderStyling`: every theme entry
+  /// becomes a `type.modifier[:language]` rule (selector scoring lives in the
+  /// styling layer). Shared by the document-wide and the range driver; each
+  /// driver keeps its own instance because the metadata cache is legend-bound.
+  List<SemanticTokenStyleRule> _semanticTokenStyleRules() =>
+      <SemanticTokenStyleRule>[
+        for (final MapEntry<String, int> entry
+            in _theme.semanticTokenColors.entries)
+          SemanticTokenStyleRule.fromColorEntry(entry.key, entry.value),
+      ];
 
   /// The legend of the provider that will answer (`getLegend()` upstream).
   SemanticTokensLegend _semanticLegendFor(SemanticTokensService service) {
-    final List<SemanticTokensProvider> providers =
-        service.registry.highestPriorityGroupFor(_controller.languageId);
+    final List<SemanticTokensProvider> providers = service.registry
+        .highestPriorityGroupFor(_controller.languageId);
     return providers.isEmpty
         ? const SemanticTokensLegend()
         : providers.first.legend;
@@ -10564,19 +10788,33 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   void _scheduleSemanticTokens() {
     // `onDidChangeContent` -> `_fetchDocumentSemanticTokens.schedule(...)`.
     _semanticRendering?.schedule();
+    // `onDidChangeModelContent` in `ViewportSemanticTokensContribution`:
+    // `_cancelAll(); scheduleTokenizeViewport();`.
+    _semanticViewportRendering?.cancelOutstandingRequests();
+    _scheduleViewportSemanticTokens();
   }
 
-
+  /// 1:1: `tokenizationTextModelPart.getLineTokens`'s composition — the
+  /// document-wide semantic tokens are merged over the grammar spans first,
+  /// then the partial range tokens of the viewport pass
+  /// (`SparseTokensStore.addSparseTokens`). A complete document-wide set has
+  /// already cleared the partials (see [_syncSemanticRendering]'s
+  /// `onDidChange`), so the range merge is skipped while it is active.
   List<SyntaxSpan> _transformSpans(
     int modelLine,
     String text,
     List<SyntaxSpan> baseSpans,
   ) {
-    final List<SyntaxSpan> merged =
+    final List<SyntaxSpan> withDocument =
         _semanticRendering?.mergeIntoLine(modelLine, text, baseSpans) ??
         baseSpans;
-    if (modelLine <= 2) {}
-    return merged;
+    final SemanticTokensViewportRendering? viewport =
+        _semanticViewportRendering;
+    if (viewport == null) return withDocument;
+    if (_semanticRendering?.hasCompleteSemanticTokens ?? false) {
+      return withDocument;
+    }
+    return viewport.mergeIntoLine(modelLine, text, withDocument);
   }
 
   void _scheduleCodeLenses() {
@@ -11532,7 +11770,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     layer.update(
       fragments.items,
       layout: _inlayLayoutInfo(),
-      maximumLength: _inlayHintMaximumLength,
+      maximumLength: _options.inlayHints.maximumLength,
     );
     setState(() {
       _inlayHints = <MonacoInlayHint>[
@@ -11541,12 +11779,14 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     });
   }
 
-  /// `editor.inlayHints.maximumLength`: upstream's default is 43; the port's
-  /// option subset (`MonacoInlayHintsOptions`) does not expose it yet.
-  static const int _inlayHintMaximumLength = 43;
-
   /// 1:1: `InlayHintsController._getLayoutInfo()` with the editor's own font.
+  ///
+  /// `editor.inlayHints.fontSize` (`0` falls back to `editor.fontSize`, as do
+  /// values below `5` or above the editor font) and
+  /// `editor.inlayHints.fontFamily` (`''` falls back to `editor.fontFamily`).
   InlayHintLayoutInfo _inlayLayoutInfo() => InlayHintLayoutInfo.resolve(
+    fontSize: _options.inlayHints.fontSize,
+    fontFamily: _options.inlayHints.fontFamily,
     padding: _options.inlayHints.padding,
     editorFontSize: _options.fontSize.round(),
     editorFontFamily: _options.fontFamily ?? '',
@@ -11561,9 +11801,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   /// `onDidChangeModelLanguage -> _onModelChange`).
   ///
   /// The LSP binding's `LspInlayHintProvider` (`lsp_extended_providers.dart`)
-  /// does not implement [InlayHintChangeProvider] yet, so LSP-provided hints
-  /// still refresh through the debounce; that is the recorded gap, not a second
-  /// trigger path.
+  /// implements [InlayHintChangeProvider] over the server's
+  /// `workspace/inlayHint/refresh` stream, so LSP-provided hints refresh on
+  /// server-requested changes as well as on the 150ms debounce.
   void _syncInlayChangeSubscription(InlayHintService service) {
     final String languageId = _controller.languageId;
     if (_inlayChangeSubscription != null &&
@@ -11577,6 +11817,148 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       languageId: languageId,
       listener: _scheduleInlayHints,
     );
+  }
+
+  /// `_getInlayHintLabelPart` resolved through the layer that owns the
+  /// decorations: the hit test reads the model's injected runs, so the part is
+  /// the one actually rendered under the pointer.
+  InlayHintInjectedTextHit? _inlayHitAt(int lineNumber, int outputOffset) {
+    if (!_options.inlayHints.enabled) return null;
+    return _inlayLayer?.hitTest(
+      lineNumber: lineNumber,
+      outputOffset: outputOffset,
+    );
+  }
+
+  /// 1:1: `_installLinkGesture().onMouseMoveOrRelevantKeyDown` — tracks the
+  /// label part under the pointer and lazily resolves the hint item
+  /// (`labelPart.item.resolve(cts.token)`), so its `tooltip` / `label` /
+  /// `textEdits` are available when the hover renders.
+  void _onHoverInlayHint(({int lineNumber, int outputOffset})? location) {
+    InlayHintInjectedTextHit? hit;
+    if (location != null && _hoverShouldShow()) {
+      hit = _inlayHitAt(location.lineNumber, location.outputOffset);
+      if (hit?.part == null) hit = null;
+    }
+    final InlayHintInjectedTextHit? previous = _inlayHoveredHit;
+    final bool changed =
+        (previous == null) != (hit == null) ||
+        (hit != null &&
+            (previous == null ||
+                !identical(previous.item, hit.item) ||
+                previous.part?.index != hit.part?.index));
+    if (hit == null) {
+      _inlayHoverResolveToken?.cancel();
+      _inlayHoverResolveToken = null;
+      if (previous != null) setState(() => _inlayHoveredHit = null);
+      return;
+    }
+    if (changed) {
+      _inlayHoverResolveToken?.cancel();
+      final CancellationTokenSource token = _inlayHoverResolveToken =
+          CancellationTokenSource();
+      setState(() => _inlayHoveredHit = hit);
+      unawaited(() async {
+        await hit!.item.resolve(token.token);
+        if (!mounted || !identical(_inlayHoveredHit, hit)) return;
+        if (token.isCancelled) return;
+        // The resolved `tooltip` / `textEdits` change the hover contents
+        // (`InlayHintsHover.computeParts`); the running request is untouched.
+        setState(() {});
+      }());
+    }
+  }
+
+  /// 1:1: `InlayHintsHover.computeAsync` for the part under the pointer.
+  ///
+  /// The part's `location` hovers (ordinals `2 + i`) need the model resolver
+  /// and the target document's hover providers, which the port does not have;
+  /// `inlay_hint_hover.dart` records that as its hook, so no location hovers
+  /// are passed. Parts are sorted by `ordinal`, which is what the hover widget
+  /// upstream (`markdownHoverParticipant`) does before rendering them.
+  List<MonacoHoverPart> _inlayHoverParts() {
+    final RenderedInlayHintLabelPart? part = _inlayHoveredHit?.part;
+    if (part == null) return const <MonacoHoverPart>[];
+    final List<MonacoHoverPart> parts =
+        InlayHintsHover.computeParts(
+          part: part,
+          multiCursorModifier: _options.multiCursorModifier,
+          isMacintosh:
+              currentMonacoOperatingSystem() == MonacoOperatingSystem.mac,
+        )..sort(
+          (MonacoHoverPart a, MonacoHoverPart b) =>
+              a.ordinal.compareTo(b.ordinal),
+        );
+    return parts;
+  }
+
+  /// Whether the inlay-hint hover participant has rows to show for the
+  /// current anchor. The hover operation must have answered for this position
+  /// (`editor.hover.delay` gate), which is what separates it from merely
+  /// pointing at a label part.
+  bool get _inlayHoverVisible {
+    final Position? position = _hoverPosition;
+    if (position == null || _inlayHoveredHit == null) return false;
+    return _hoverAnswerPosition == position;
+  }
+
+  /// 1:1: `_installLinkGesture().onExecute` — a trigger-modified click on a
+  /// label part runs its `location` (definition) or its `command`.
+  bool _onInlayHintClick(int lineNumber, int outputOffset) {
+    final InlayHintLabelPart? part = _inlayHitAt(
+      lineNumber,
+      outputOffset,
+    )?.part?.part;
+    if (part == null) return false;
+    final InlayHintPartAction action = InlayHintPartAction.forPart(part);
+    switch (action.activation) {
+      case InlayHintPartActivation.none:
+        return false;
+      case InlayHintPartActivation.goToDefinition:
+        _acceptLocation(action.location!);
+        return true;
+      case InlayHintPartActivation.executeCommand:
+        _executeInlayHintCommand(action.command!);
+        return true;
+    }
+  }
+
+  /// 1:1: `InlayHintsController._invokeCommand` — `executeCommand(id,
+  /// ...arguments)`. The port's command registry takes one argument, so the
+  /// list is passed the same way the `command:` URI opener folds it (single
+  /// value when there is one, the list otherwise).
+  void _executeInlayHintCommand(MonacoCommand command) {
+    final List<Object?> arguments = command.arguments;
+    final Object? argument = arguments.isEmpty
+        ? null
+        : (arguments.length == 1 ? arguments.first : arguments);
+    _controller.executeCommand(command.id, argument);
+  }
+
+  /// 1:1: `_installDblClickGesture` — resolves the hint item and applies its
+  /// `textEdits` as one `executeEdits('inlayHint.default')` batch, then
+  /// re-runs the provide pass (`updateInlayHints`).
+  bool _onInlayHintDoubleClick(int lineNumber, int outputOffset) {
+    final InlayHintInjectedTextHit? hit = _inlayHitAt(lineNumber, outputOffset);
+    if (hit?.part == null) return false;
+    unawaited(_applyInlayHintTextEdits(hit!.item));
+    return true;
+  }
+
+  Future<void> _applyInlayHintTextEdits(InlayHintItem item) async {
+    // Upstream: `await part.item.resolve(CancellationToken.None)`.
+    final CancellationTokenSource token = CancellationTokenSource();
+    await item.resolve(token.token);
+    token.dispose();
+    if (!mounted || _controller.readOnly) return;
+    if (item.hint.textEdits.isEmpty) return;
+    _controller.model.pushEditOperations(
+      _controller.selections,
+      inlayHintTextEditOperations(item.hint),
+      null,
+    );
+    _controller.model.pushStackElement();
+    _scheduleInlayHints();
   }
 
   /// The `editorInlayHint*` colours of one injected run, resolved on the run's
@@ -13361,6 +13743,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _hoverLoadingTimer?.cancel();
     _hoverPointerOver = false;
     _hoverPosition = null;
+    _hoverAnswerPosition = null;
     if ((_hover != null || _hoverLoading) && mounted) {
       setState(() {
         _hover = null;
@@ -13428,6 +13811,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     setState(() {
       _hover = result;
       _hoverLoading = false;
+      // The hover operation answered for this anchor: the inlay-hint hover
+      // part (`InlayHintsHover`, a hover participant upstream) joins now.
+      _hoverAnswerPosition = position;
     });
   }
 
@@ -13449,21 +13835,31 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                 ),
               )
             : null);
-    if (hover == null || hover.contents.isEmpty) {
+    // The inlay-hint hover part is a hover participant upstream
+    // (`InlayHintsHover`), so it only joins once the hover operation for this
+    // anchor answered (the delay is the `editor.hover.delay` gate).
+    final List<MonacoHoverPart> inlayParts = _hoverAnswerPosition == position
+        ? _inlayHoverParts()
+        : const <MonacoHoverPart>[];
+    if (hover == null && inlayParts.isEmpty) {
       return const SizedBox.shrink();
     }
     final MonacoHoverOptions hoverOptions = _hoverOptions;
     // Upstream renders one `.hover-row` per provider result (`MarkdownHover`);
     // a hover built directly by a host carries no parts and renders its text.
-    final List<MonacoHoverPart> parts = hover.parts.isNotEmpty
-        ? hover.parts
-        : <MonacoHoverPart>[
-            MonacoHoverPart(
-              contents: hover.contents,
-              ordinal: 0,
-              range: hover.range,
-            ),
-          ];
+    final List<MonacoHoverPart> parts = <MonacoHoverPart>[
+      if (hover != null)
+        ...(hover.parts.isNotEmpty
+            ? hover.parts
+            : <MonacoHoverPart>[
+                MonacoHoverPart(
+                  contents: hover.contents,
+                  ordinal: 0,
+                  range: hover.range,
+                ),
+              ]),
+      ...inlayParts,
+    ];
     final int viewLine = _viewModel.modelToViewLine(
       position.lineNumber,
       position.column,
@@ -15281,6 +15677,139 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     return width.clamp(40, maxWidth);
   }
 
+  // -------------------------------------------------------------------------
+  // Minimap section headers (`contrib/sectionHeaders`)
+  // -------------------------------------------------------------------------
+
+  /// A `editor.minimap` sub-option, read from the upstream-shaped options map.
+  ///
+  /// `MonacoEditorOptions` exposes only `enabled` as a typed field; reading the
+  /// map keeps `showRegionSectionHeaders` / `showMarkSectionHeaders` /
+  /// `markSectionHeaderRegex` / `sectionHeaderFontSize` /
+  /// `sectionHeaderLetterSpacing` wired. A host can override the nested values
+  /// through `MonacoEditorOptions.extraOptions['minimap']` (the same shape
+  /// upstream accepts for `editor.minimap`).
+  Object? _minimapOption(String key) {
+    final Object? overrides = _options.extraOptions['minimap'];
+    if (overrides is Map && overrides.containsKey(key)) {
+      return overrides[key];
+    }
+    final Object? value = _options.optionValue('minimap');
+    return value is Map ? value[key] : null;
+  }
+
+  /// `editor.minimap.showRegionSectionHeaders` (default true).
+  bool get _showRegionSectionHeaders =>
+      _minimapOption('showRegionSectionHeaders') != false;
+
+  /// `editor.minimap.showMarkSectionHeaders` (default true).
+  bool get _showMarkSectionHeaders =>
+      _minimapOption('showMarkSectionHeaders') != false;
+
+  /// `editor.minimap.markSectionHeaderRegex`
+  /// (default `kDefaultMarkSectionHeaderRegex`).
+  String get _markSectionHeaderRegex {
+    final Object? value = _minimapOption('markSectionHeaderRegex');
+    return value is String ? value : kDefaultMarkSectionHeaderRegex;
+  }
+
+  /// `editor.minimap.sectionHeaderFontSize`, clamped to 4..32 like
+  /// `EditorMinimap`'s validator in `editorOptions.ts`.
+  double get _sectionHeaderFontSize {
+    final Object? value = _minimapOption('sectionHeaderFontSize');
+    final double size = value is num
+        ? value.toDouble()
+        : kMinimapSectionHeaderFontSize;
+    return size.clamp(4.0, 32.0).toDouble();
+  }
+
+  /// `editor.minimap.sectionHeaderLetterSpacing`, clamped to 0..5 like
+  /// upstream's validator.
+  double get _sectionHeaderLetterSpacing {
+    final Object? value = _minimapOption('sectionHeaderLetterSpacing');
+    final double spacing = value is num
+        ? value.toDouble()
+        : kMinimapSectionHeaderLetterSpacing;
+    return spacing.clamp(0.0, 5.0).toDouble();
+  }
+
+  /// Signature of the collapsed fold regions.
+  ///
+  /// The minimap paints headers through the projection, so collapsing a
+  /// region can move them and must refresh the cached set.
+  int _minimapFoldSignature() {
+    int signature = 0;
+    // `_sortedFoldRegions` allocates and sorts on every access, so read the
+    // unsorted list: the hash does not depend on order and this runs per build.
+    for (final FoldingRegion region in _foldingRegions) {
+      if (!region.isCollapsed) continue;
+      signature = Object.hash(signature, region.startLine, region.endLine);
+    }
+    return signature;
+  }
+
+  /// The section header labels the minimap should draw for the current model.
+  ///
+  /// Mirrors `SectionHeaderDetector`: the options are rebuilt from
+  /// `editor.minimap` whenever the model, the language, the language
+  /// configuration or the options change; the headers are computed for the
+  /// model; and mark headers (`shouldBeInComments: true`) that are not inside a
+  /// comment token are dropped using the language tokenizer, while region
+  /// headers always stay. Upstream debounces the computation through a worker;
+  /// the port computes it synchronously and caches the result per model version
+  /// so unrelated rebuilds (scroll, selection) never rescan the document.
+  List<SectionHeader> _minimapSectionHeaders() {
+    if (!_options.minimap) return const <SectionHeader>[];
+    final bool findRegion = _showRegionSectionHeaders;
+    final bool findMark = _showMarkSectionHeaders;
+    // `SectionHeaderDetector.findSectionHeaders` returns early when both kinds
+    // are disabled.
+    if (!findRegion && !findMark) return const <SectionHeader>[];
+    final Document document = _controller.model;
+    final String languageId = _controller.languageId;
+    final String regex = _markSectionHeaderRegex;
+    final _MinimapSectionHeaderKey key = (
+      version: document.getVersionId(),
+      model: document,
+      languageId: languageId,
+      findRegion: findRegion,
+      findMark: findMark,
+      regex: regex,
+      languageConfiguration: identityHashCode(
+        _controller.languageConfiguration,
+      ),
+      folds: _minimapFoldSignature(),
+    );
+    if (_minimapSectionHeaderCacheKey == key) {
+      return _minimapSectionHeaderCache;
+    }
+    final Map<String, Object?> minimapOptions = <String, Object?>{
+      'showRegionSectionHeaders': findRegion,
+      'showMarkSectionHeaders': findMark,
+      'markSectionHeaderRegex': regex,
+    };
+    List<SectionHeader> headers = findMinimapSectionHeaders(
+      document,
+      languageId: languageId,
+      minimapOptions: minimapOptions,
+      languageConfiguration: _controller.languageConfiguration,
+    );
+    if (headers.any((SectionHeader header) => header.shouldBeInComments)) {
+      final SectionHeaderCommentChecker? isInComment =
+          createTokenizationCommentChecker(
+            registry: _monaco.tokenizers,
+            languageId: languageId,
+            text: _controller.value,
+          );
+      if (isInComment != null) {
+        headers = filterSectionHeadersInComments(headers, isInComment);
+      }
+    }
+    _minimapSectionHeaderCacheKey = key;
+    _minimapSectionHeaderCache = headers;
+    return headers;
+  }
+
   /// `contrib/unusualLineTerminators`: the built-in confirmation dialog.
   ///
   /// Upstream's `IDialogService.confirm` opens a modal dialog with a title,
@@ -15808,9 +16337,21 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                                                             null
                                                     ? null
                                                     : _handleLinkActivated,
+                                                // 1:1: the inlay-hint hover
+                                                // participant and the link /
+                                                // double-click gestures
+                                                // (`inlayHintsController.ts`).
+                                                onHoverInlayHint:
+                                                    _onHoverInlayHint,
+                                                onInlayHintClick:
+                                                    _onInlayHintClick,
+                                                onInlayHintDoubleClick:
+                                                    _onInlayHintDoubleClick,
                                                 transformSpans:
                                                     widget.semanticTokensService ==
-                                                        null
+                                                            null &&
+                                                        widget.rangeSemanticTokensService ==
+                                                            null
                                                     ? null
                                                     : _transformSpans,
                                                 // Injected text owns the hints
@@ -15884,7 +16425,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                                       ],
                                     ),
                                   ),
-                                if (_hover != null || _hoverLoading)
+                                if (_hover != null ||
+                                    _hoverLoading ||
+                                    _inlayHoverVisible)
                                   Positioned.fill(
                                     child: Stack(
                                       children: <Widget>[_buildHoverOverlay()],
@@ -16265,6 +16808,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                         lineHeights: _lineHeights,
                         viewZoneController: _mergedViewZones,
                         viewModel: _viewModel,
+                        sectionHeaders: _minimapSectionHeaders(),
+                        sectionHeaderFontSize: _sectionHeaderFontSize,
+                        sectionHeaderLetterSpacing: _sectionHeaderLetterSpacing,
                       ),
                   ],
                 ),

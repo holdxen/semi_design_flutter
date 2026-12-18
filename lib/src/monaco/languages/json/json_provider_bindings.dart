@@ -240,7 +240,10 @@ CompletionItemKind jsonCompletionItemKindToMonaco(JsonCompletionItemKind kind) {
 ///   * required properties (extension) get a `0_<label>` sort key so they sort
 ///     before optional properties unless the schema sets `suggestSortText`;
 ///   * `labelDetails` is surfaced through `detail`, which the suggest widget
-///     shows next to the label.
+///     shows next to the label;
+///   * `commitCharacters`/`preselect` are forwarded as-is (the JSON completion
+///     computer leaves them empty/false by default, matching upstream, and
+///     fills the commit characters only when the caller opts in).
 CompletionItem jsonCompletionItemToCompletionItem(JsonCompletionItem item) {
   return CompletionItem(
     label: item.label,
@@ -250,7 +253,23 @@ CompletionItem jsonCompletionItemToCompletionItem(JsonCompletionItem item) {
     kind: jsonCompletionItemKindToMonaco(item.kind),
     sortText: item.sortText ?? (item.isRequired ? '0_${item.label}' : null),
     filterText: item.filterText,
+    commitCharacters: item.commitCharacters,
+    preselect: item.preselect,
     range: item.textEdit.range,
+  );
+}
+
+/// Resolves [item] (upstream `doResolve`) and adapts it to the existing
+/// [CompletionItem]. With no [contributions] the item is unchanged, matching
+/// what upstream does when no completion contributions are registered (Monaco
+/// registers none for JSON).
+CompletionItem jsonResolveCompletionItem(
+  JsonCompletionItem item, {
+  List<JsonCompletionResolveContribution> contributions =
+      const <JsonCompletionResolveContribution>[],
+}) {
+  return jsonCompletionItemToCompletionItem(
+    JsonCompletionComputer.resolve(item, contributions: contributions),
   );
 }
 
@@ -514,6 +533,7 @@ class JsonCompletionProvider
     this.uriResolver,
     this.includeValueTemplates = true,
     this.includeColorHexTemplates = true,
+    this.supportsCommitCharacters = false,
     JsonLanguageExecutor? executor,
     this.policy = const JsonExecutorPolicy(),
   }) {
@@ -532,6 +552,10 @@ class JsonCompletionProvider
 
   /// Extension switch forwarded to [JsonLanguageService.complete].
   final bool includeColorHexTemplates;
+
+  /// Forwards upstream's commit-character definitions to [JsonLanguageService.complete];
+  /// off by default because 5.3.11 hardcodes the corresponding flag off.
+  final bool supportsCommitCharacters;
 
   final JsonExecutorPolicy policy;
   late final JsonLanguageExecutorRunner _runner;
@@ -554,6 +578,7 @@ class JsonCompletionProvider
       uri: resolvedUri,
       includeValueTemplates: includeValueTemplates,
       includeColorHexTemplates: includeColorHexTemplates,
+      supportsCommitCharacters: supportsCommitCharacters,
     );
     try {
       final JsonCompletionList result = await _runner.run(

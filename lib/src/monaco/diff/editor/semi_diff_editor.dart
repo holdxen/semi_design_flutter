@@ -1108,7 +1108,10 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     _detachMovedBlockCompareHandle();
     final DiffMovedBlockCompareHandle target =
         handle ?? (_ownedCompareHandle ??= DiffMovedBlockCompareHandle());
-    target.attach(read: () => _movedTextToCompare, write: _setMovedTextToCompare);
+    target.attach(
+      read: () => _movedTextToCompare,
+      write: _setMovedTextToCompare,
+    );
     _attachedCompareHandle = target;
   }
 
@@ -1150,7 +1153,9 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   /// diff widget, which then routes it to that pane's editor.
   void _toggleCompareMove(MovedText move) {
     _focusNode.requestFocus();
-    _setMovedTextToCompare(toggledMovedTextToCompare(_movedTextToCompare, move));
+    _setMovedTextToCompare(
+      toggledMovedTextToCompare(_movedTextToCompare, move),
+    );
   }
 
   /// `DiffEditorWidget.exitCompareMove()`
@@ -1491,6 +1496,16 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       compactMode: widget.compactMode,
       movedBlocks: _movedBlockPlaceholders(),
       movedTextToCompare: _movedTextToCompare,
+      // `diffEditorOptions.ts` derives `showMoves = experimental.showMoves &&
+      // renderSideBySide`; a compare selection can only be created through a
+      // moved block's `Compare` action, which only exists while moves are shown.
+      // The port's facade handle can set one directly, so the alignment padding
+      // is gated explicitly (the moved-block placeholders are built from the
+      // option alone, see [_movedBlockPlaceholders]).
+      alignComparedMove: widget.showMoves && _layout.renderSideBySide,
+      // `getTopForLineNumber(line, true)` padding only: the cap of the inserted
+      // padding is expressed against the shared panes' measured viewport.
+      viewportHeight: _scroll.viewportHeight,
     );
     _originalProjection = projections.original;
     _modifiedProjection = projections.modified;
@@ -1964,7 +1979,9 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       );
       visibleRows -= covered;
     }
-    double top = visibleRows * _metrics.lineHeight;
+    // `getTopForLineNumber(line, true)` includes the compare alignment padding
+    // (a zone anchored above line 1), like upstream's view-model-aware offset.
+    double top = projection.topPadding + visibleRows * _metrics.lineHeight;
     for (final DiffSpacerZone spacer in projection.spacers) {
       if (spacer.afterModelLine < modelLine) top += spacer.heightPx;
     }
@@ -2316,11 +2333,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   double _lineTopIncludingZones(DiffEditorProjection? projection, int line) {
     final double lineHeight = _metrics.lineHeight;
     if (projection == null) return (line - 1) * lineHeight;
-    return diffLineTopIncludingZones(
-      projection,
-      line,
-      lineHeight: lineHeight,
-    );
+    return diffLineTopIncludingZones(projection, line, lineHeight: lineHeight);
   }
 
   /// `setActiveMovedTextFromCursor` (`movedBlocksLinesFeature.ts:215-245`):
@@ -2337,8 +2350,9 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     final List<MovedText> moves = _model.moves;
     if (moves.isEmpty) return null;
     final bool isOriginal = _originalPaneFocused && !_modifiedPaneFocused;
-    final MonacoEditorController controller =
-        isOriginal ? _originalController! : _modifiedController!;
+    final MonacoEditorController controller = isOriginal
+        ? _originalController!
+        : _modifiedController!;
     // `diffEditorViewModel.ts` `activeMovedText = movedTextToCompare ??
     // _hoveredMovedText ?? _activeMovedText`: the compare selection wins over the
     // cursor's move (and the port has no hovered state).
@@ -2359,8 +2373,9 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     final List<MovedText> moves = _model.moves;
     if (moves.isEmpty) return null;
     final bool isOriginal = _originalPaneFocused && !_modifiedPaneFocused;
-    final MonacoEditorController controller =
-        isOriginal ? _originalController! : _modifiedController!;
+    final MonacoEditorController controller = isOriginal
+        ? _originalController!
+        : _modifiedController!;
     return activeMovedTextAt(
       moves: moves,
       lineNumber: controller.primarySelection.getPosition().lineNumber,
@@ -2670,6 +2685,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
             ) => _revealBreadcrumb(band, item),
             isOriginal: true,
             unified: true,
+            inlineDeletedCodeZones: render.inlineDeletedCodeZones,
             sideLabel: 'unified',
             theme: diffTheme,
             showLineNumbers: widget.showLineNumbers,

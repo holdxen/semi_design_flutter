@@ -351,27 +351,62 @@ class MonacoFindOptions {
       Object.hash(seedSearchStringFromSelection, findOnType, loop);
 }
 
-/// Subset of `editor.inlayHints`.
+/// 1:1: `IEditorInlayHintsOptions` (`src/vs/editor/common/config/
+/// editorOptions.ts`, `EditorInlayHints.defaults`).
+///
+/// `enabled: 'on' | 'off' | 'offUnlessPressed' | 'onUnlessPressed'` is reduced
+/// to a bool: the port does not model the pressed-state visibility; `false`
+/// covers both `off` variants.
 class MonacoInlayHintsOptions {
-  const MonacoInlayHintsOptions({this.enabled = true, this.padding = false});
+  const MonacoInlayHintsOptions({
+    this.enabled = true,
+    this.fontSize = 0,
+    this.fontFamily = '',
+    this.padding = false,
+    this.maximumLength = 43,
+  }) : assert(maximumLength >= 0);
 
   final bool enabled;
+
+  /// `fontSize?: number` — `0` means the editor font size (and so do values
+  /// below `5` or above the editor font size, see `_getLayoutInfo`).
+  final int fontSize;
+
+  /// `fontFamily?: string` — empty means the editor font family.
+  final String fontFamily;
+
   final bool padding;
 
-  MonacoInlayHintsOptions copyWith({bool? enabled, bool? padding}) =>
-      MonacoInlayHintsOptions(
-        enabled: enabled ?? this.enabled,
-        padding: padding ?? this.padding,
-      );
+  /// `maximumLength?: number` — maximum label length per line; `0` is
+  /// unlimited (`_updateHintsDecorators`' `maxLength !== 0`).
+  final int maximumLength;
+
+  MonacoInlayHintsOptions copyWith({
+    bool? enabled,
+    int? fontSize,
+    String? fontFamily,
+    bool? padding,
+    int? maximumLength,
+  }) => MonacoInlayHintsOptions(
+    enabled: enabled ?? this.enabled,
+    fontSize: fontSize ?? this.fontSize,
+    fontFamily: fontFamily ?? this.fontFamily,
+    padding: padding ?? this.padding,
+    maximumLength: maximumLength ?? this.maximumLength,
+  );
 
   @override
   bool operator ==(Object other) =>
       other is MonacoInlayHintsOptions &&
       other.enabled == enabled &&
-      other.padding == padding;
+      other.fontSize == fontSize &&
+      other.fontFamily == fontFamily &&
+      other.padding == padding &&
+      other.maximumLength == maximumLength;
 
   @override
-  int get hashCode => Object.hash(enabled, padding);
+  int get hashCode =>
+      Object.hash(enabled, fontSize, fontFamily, padding, maximumLength);
 }
 
 /// Subset of `editor.parameterHints`.
@@ -1377,7 +1412,10 @@ class MonacoEditorOptions {
         return <String, Object?>{
           ...sub('inlayHints'),
           'enabled': inlayHints.enabled ? 'on' : 'off',
+          'fontSize': inlayHints.fontSize,
+          'fontFamily': inlayHints.fontFamily,
           'padding': inlayHints.padding,
+          'maximumLength': inlayHints.maximumLength,
         };
       case 'parameterHints':
         return <String, Object?>{
