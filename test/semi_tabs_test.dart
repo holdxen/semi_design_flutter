@@ -1856,6 +1856,28 @@ void main() {
       expect(find.text('pane3'), findsOneWidget);
     });
 
+    testWidgets('more: 0 renders no trigger and keeps every tab', (
+      tester,
+    ) async {
+      // 上游 `more ? ... : ...` 用真值判断：`more: 0` 为假值 → 不折叠。
+      await pumpHost(
+        tester,
+        SemiTabs(
+          tabList: const [
+            SemiTabData(itemKey: '1', tab: 'Tab 1', content: Text('pane1')),
+            SemiTabData(itemKey: '2', tab: 'Tab 2', content: Text('pane2')),
+            SemiTabData(itemKey: '3', tab: 'Tab 3', content: Text('pane3')),
+          ],
+          more: 0,
+          tabPaneMotion: false,
+        ),
+      );
+      expect(find.text('更多'), findsNothing);
+      expect(find.text('Tab 1'), findsOneWidget);
+      expect(find.text('Tab 2'), findsOneWidget);
+      expect(find.text('Tab 3'), findsOneWidget);
+    });
+
     testWidgets('collapsible scrolls the bar with the end arrow', (
       tester,
     ) async {

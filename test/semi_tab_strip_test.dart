@@ -259,6 +259,27 @@ void main() {
       expect(find.text('更多'), findsOneWidget);
     });
 
+    testWidgets('more: 0 renders no trigger and keeps every tab', (
+      tester,
+    ) async {
+      // 上游 `more ? ... : ...` 用真值判断：`more: 0` 为假值 → 不折叠。
+      await pumpHost(
+        tester,
+        const SemiTabStrip(
+          tabList: [
+            SemiTabStripData(itemKey: '1', tab: 'One'),
+            SemiTabStripData(itemKey: '2', tab: 'Two'),
+            SemiTabStripData(itemKey: '3', tab: 'Three'),
+          ],
+          more: 0,
+        ),
+      );
+      expect(find.text('更多'), findsNothing);
+      expect(find.text('One'), findsOneWidget);
+      expect(find.text('Two'), findsOneWidget);
+      expect(find.text('Three'), findsOneWidget);
+    });
+
     testWidgets('collapsible bar hides the desktop scrollbar', (tester) async {
       await pumpHost(
         tester,

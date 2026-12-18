@@ -297,7 +297,8 @@ class _SemiTabStripState extends State<SemiTabStrip> {
   /// the `more` trigger and have no attached focus node.
   int get _visibleTabCount {
     final list = widget.tabList;
-    final more = widget.collapsible ? null : widget.more;
+    // 与 `_buildBarItems` 同口径：`more: 0` 为假值，上游不折叠（全可见）。
+    final more = widget.collapsible || widget.more == 0 ? null : widget.more;
     if (more == null) return list.length;
     return list.length - (more < list.length ? more : list.length);
   }
@@ -564,8 +565,9 @@ class _SemiTabStripState extends State<SemiTabStrip> {
   ) {
     final list = widget.tabList;
     // 上游 `effectiveCollapsible ? renderCollapsedTab() : (more ? ...)`：
-    // collapsible 优先，`more` 不再生效。
-    final more = widget.collapsible ? null : widget.more;
+    // collapsible 优先，`more` 不再生效。★`more` 用 JS 真值判断——`more: 0`
+    // 为假值，上游**不渲染**「更多」触发器、全部页签平铺（TabBar.tsx:425）。
+    final more = widget.collapsible || widget.more == 0 ? null : widget.more;
     final keep = more == null
         ? list.length
         : list.length - (more < list.length ? more : list.length);
@@ -1536,6 +1538,8 @@ class _MoreTrigger extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // 上游 `-more-trigger` 只有 `-line` / `-card` / `-button` 三个修饰类
+    // （tabs.scss:54-64），**没有 `-slash`**——slash 形态触发器无内边距。
     final (top, right, bottom, left) = switch (type) {
       SemiTabStripType.line => (
         t.spacingTabsBarLineTabPaddingTop,
@@ -1555,12 +1559,7 @@ class _MoreTrigger extends StatelessWidget {
         t.spacingTabsBarButtonTabPaddingY,
         t.spacingTabsBarButtonTabPaddingX,
       ),
-      SemiTabStripType.slash => (
-        t.spacingTabsBarSlashTabPaddingY,
-        t.spacingTabsBarSlashTabPaddingX,
-        t.spacingTabsBarSlashTabPaddingY,
-        t.spacingTabsBarSlashTabPaddingX,
-      ),
+      SemiTabStripType.slash => (0.0, 0.0, 0.0, 0.0),
     };
     return Padding(
       padding: EdgeInsetsDirectional.fromSTEB(left, top, right, bottom),
@@ -1578,7 +1577,13 @@ class _MoreTrigger extends StatelessWidget {
               top: t.spacingTabsTabMoreTriggerIconMarginTop,
               bottom: t.spacingTabsTabMoreTriggerIconMarginBottom,
             ),
-            child: SemiIcon(SemiIcons.chevronDown, customSize: 14),
+            // 上游 `IconChevronDown` 无 size → `.semi-icon-default` = 16px；
+            // 颜色继承外层 `-more-trigger` 的 `color: text-2`（currentColor）。
+            child: SemiIcon(
+              SemiIcons.chevronDown,
+              customSize: 16,
+              color: global.colors.colorText2,
+            ),
           ),
         ],
       ),

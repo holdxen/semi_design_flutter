@@ -6,7 +6,7 @@
 
 `SemiTabs({tabList: const [], activeKey, defaultActiveKey, type: line, size: large, tabPosition: top, collapsible: false, more, renderMoreTrigger, tabBarExtraContent, tabBarMiddleContent, tabPaneMotion: true, keepDOM: true, lazyRender: false, onChange, onTabClick, onTabClose})`。
 
-tabList `List<SemiTabData>`。activeKey `String?`（非 null 即受控：点击/键盘只回调、不内部切换）。defaultActiveKey `String?`（非受控初始值；缺省首个非禁用项）。type `SemiTabsType`（line/card/button/slash）。size `SemiTabsSize`（small/medium/large）。tabPosition `SemiTabsPosition`（top/left）。collapsible `bool`（横条滚动 + 两端箭头；上游 `'auto'` 未移植，按 true 处理）。more `int?`（保留前 `length - more` 项，其余进「更多」下拉；collapsible 优先）。renderMoreTrigger `Widget Function()?`（自定义「更多」触发器）。tabBarExtraContent `Widget?`（贴栏右端）。tabBarMiddleContent `Widget?`（标签条与 extra 之间、撑满剩余宽度、内容靠左；仅 `tabPosition: top` 且 `collapsible: false` 生效）。tabPaneMotion `bool`（页签切换进入动画）。keepDOM `bool`（保留所有 pane 的 State，inactive 用 Offstage 隐藏）。lazyRender `bool`（只挂载访问过的 pane）。onChange `ValueChanged<String>?`（仅变化时）。onTabClick `ValueChanged<String>?`（每次点击，禁用不触发）。onTabClose `ValueChanged<String>?`（关闭按钮/Delete 键；不自动删项）。
+tabList `List<SemiTabData>`。activeKey `String?`（非 null 即受控：点击/键盘只回调、不内部切换）。defaultActiveKey `String?`（非受控初始值；缺省首个非禁用项）。type `SemiTabsType`（line/card/button/slash）。size `SemiTabsSize`（small/medium/large）。tabPosition `SemiTabsPosition`（top/left）。collapsible `bool`（横条滚动 + 两端箭头；上游 `'auto'` 未移植，按 true 处理）。more `int?`（保留前 `length - more` 项，其余进「更多」下拉；collapsible 优先；`more: 0` 按上游真值语义不折叠——不渲染触发器、全部平铺）。renderMoreTrigger `Widget Function()?`（自定义「更多」触发器）。tabBarExtraContent `Widget?`（贴栏右端）。tabBarMiddleContent `Widget?`（标签条与 extra 之间、撑满剩余宽度、内容靠左；仅 `tabPosition: top` 且 `collapsible: false` 生效）。tabPaneMotion `bool`（页签切换进入动画）。keepDOM `bool`（保留所有 pane 的 State，inactive 用 Offstage 隐藏）。lazyRender `bool`（只挂载访问过的 pane）。onChange `ValueChanged<String>?`（仅变化时）。onTabClick `ValueChanged<String>?`（每次点击，禁用不触发）。onTabClose `ValueChanged<String>?`（关闭按钮/Delete 键；不自动删项）。
 
 `SemiTabData({required itemKey, tab, icon, disabled: false, closable: false, content})`。itemKey `String`；tab `Object?`（String | Widget）；icon `Widget?`；disabled `bool`；closable `bool`；content `Widget?`。
 
@@ -32,7 +32,7 @@ tabList `List<SemiTabData>`。activeKey `String?`（非 null 即受控：点击/
 
 ### 溢出
 
-`collapsible` → 横条放入横向滚动容器（滚动条隐藏），两端箭头（chevron，RTL 翻转；间距 4、内边距 8、边框宽 0、禁用色、圆角 3——`.semi-button` 基座 `$radius-button`）按滚动位置启用，点击滚动 80px。`more: n` → 只渲染前 `length - n` 项，尾部「更多」触发器（text-2 色 + chevron-down，图标外边距 8/8/0/0，形态同页签 padding）hover 弹出 SemiDropdown，列表最大高 300（可滚动），行高 32、padding 8/12、hover fill-0、选中 primary + 加粗 + tick；点击行切换。`collapsible` 与 `more` 同时给时 collapsible 优先（TabBar.tsx render）。
+`collapsible` → 横条放入横向滚动容器（滚动条隐藏），两端箭头（chevron，RTL 翻转；间距 4、内边距 8、边框宽 0、禁用色、圆角 3——`.semi-button` 基座 `$radius-button`）按滚动位置启用，点击滚动 80px。`more: n` → 只渲染前 `length - n` 项，尾部「更多」触发器（text-2 色 + chevron-down 16px，图标外边距 8/8/0/0，形态同页签 padding——slash 形态无 padding，上游无 `-slash` 修饰类）hover 弹出 SemiDropdown，列表最大高 300（可滚动），行高 32、padding 8/12、hover fill-0、选中 primary + 加粗 + tick；点击行切换。`more: 0` 按上游真值语义不折叠（不渲染触发器）。`collapsible` 与 `more` 同时给时 collapsible 优先（TabBar.tsx render）。
 
 ### 内容
 

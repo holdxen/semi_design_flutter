@@ -36,7 +36,6 @@ import 'package:semi_design_flutter/src/monaco/textbuffer/selection.dart';
 Future<void> settle() => Future<void>.delayed(Duration.zero);
 
 const int _black = 0xFF000000;
-const int _white = 0xFFFFFFFF;
 const int _red = 0xFFFF0000;
 const int _green = 0xFF00FF00;
 const int _blue = 0xFF0000FF;

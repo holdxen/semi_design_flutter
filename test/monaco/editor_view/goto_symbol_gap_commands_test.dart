@@ -15,7 +15,6 @@
 //
 // The port has no peek editor: the location picker is its peek surface, which is
 // what `peekDefinition`/`peekLocations` already use.
-import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/commands/command_catalog.dart';
