@@ -1,4 +1,14 @@
-// One side of the diff editor: line-number/marker gutter + the code viewer.
+// The **display-document fallback** renderer of the diff editor:
+// line-number/marker gutter + the code viewer.
+//
+// The inline (`renderSideBySide: false`) layout no longer uses this pane: it
+// renders the real modified document through `DiffEditorPane`
+// (`diffEditorWidget.ts`'s inline form: modified editor + deleted-code view
+// zones). `DiffPane` is kept for the one configuration the real editor cannot
+// express — `experimental.useTrueInlineView`, whose deleted text upstream
+// injects into the modified editor's view model (`InjectedText`). The port has
+// no injected-text support, so that mode keeps rendering the derived display
+// document (`DiffModel.renderUnified`) with its deleted rows.
 //
 // The pane reuses `MonacoEditorView` (the same renderer as `SemiCodeView`); the
 // only diff-specific part is the gutter, which numbers **model** lines while the
@@ -14,7 +24,7 @@
 // scrollbars above it, so the thumb is never hidden by a band. The pane keeps that
 // order instead of drawing one band spanning both panes at the diff-editor level.
 //
-// Inline deleted code: the inline display document materialises the
+// Inline deleted code of the fallback: the display document materialises the
 // deleted-code rows as ordinary text rows, and
 // `UnifiedDiffRender.inlineDeletedCodeZones` keeps the upstream
 // `diffEditorViewZones.ts` zone structure (anchor

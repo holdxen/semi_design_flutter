@@ -11,7 +11,8 @@ import 'dart:convert' show jsonDecode;
 import 'dart:math' as math;
 import 'dart:ui' show FlutterView;
 
-import 'package:flutter/gestures.dart' show PointerSignalEvent;
+import 'package:flutter/gestures.dart'
+    show PointerSignalEvent, kSecondaryButton;
 import 'package:flutter/material.dart'
     show
         CircularProgressIndicator,
@@ -5488,6 +5489,63 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   /// Mirrors `EditorOption.contextmenu` (default true). The option is stored
   /// through the generic `extraOptions` map until it gets a typed field.
   bool get _contextMenuEnabled => _options.optionValue('contextmenu') != false;
+
+  /// The scrollbar / overview-ruler branch of upstream
+  /// `ContextMenuController._onContextMenu`:
+  ///
+  /// ```ts
+  /// if (e.target.type === MouseTargetType.SCROLLBAR) {
+  ///   return this._showScrollbarContextMenu(e.event);
+  /// }
+  /// ```
+  ///
+  /// Both scrollbars are `MouseTargetType.SCROLLBAR` targets upstream
+  /// (`mouseTarget.ts` `_hitTestScrollbar`), and so is the overview ruler: the
+  /// ruler is drawn on the scrollbar in this port. [contentY] is the pointer's
+  /// vertical offset in content coordinates.
+  ///
+  /// Two upstream behaviours apply, in this order:
+  ///
+  ///  * `editor.contextmenu: false` — the option check runs *before* the
+  ///    target-type dispatch, so the editor takes focus and the cursor moves to
+  ///    the scrollbar target position unless the selection contains it;
+  ///  * otherwise — `_showScrollbarContextMenu(anchor)`, which returns
+  ///    immediately for a standalone editor (`isStandaloneEditorWorkspace`,
+  ///    upstream commit d2f8c4f7bc7 "Do not show minimap context menu in
+  ///    standalone editor", also in Monaco's bundled
+  ///    `monaco-editor-core` contextmenu). This widget is the standalone
+  ///    editor (it has no workspace or configuration service, and the minimap
+  ///    settings that menu would write are not part of the standalone widget),
+  ///    so no menu is shown and a scrollbar press never opens
+  ///    `MenuId.EditorContext`.
+  ///
+  /// An already open menu closes first: upstream's context view hides on an
+  /// outside click, and the scrollbar is outside the open menu.
+  void _showScrollbarContextMenu(Offset contentPosition) {
+    _closeContextMenu();
+    final Position? target = _scrollbarTargetPosition(contentPosition.dy);
+    if (_contextMenuEnabled) return;
+    _focus.requestFocus();
+    if (target != null && !_positionInSelections(target)) {
+      _controller.setSelections(<Selection>[Selection.collapsed(target)]);
+    }
+  }
+
+  /// `MouseTarget.createScrollbar`'s position (`mouseTarget.ts`): the model line
+  /// at the pointer's vertical offset, at that line's max column. The scrollbar
+  /// hit tests pass `getLineNumberAtVerticalOffset(mouseVerticalOffset)` and
+  /// `getLineMaxColumn(lineNumber)`.
+  Position? _scrollbarTargetPosition(double contentY) {
+    final int totalRows = _viewModel.viewLineCount;
+    if (totalRows <= 0) return null;
+    final int row = _viewLayout()
+        .lineNumberAtContentY(_scroll.scrollTop + contentY)
+        .clamp(1, totalRows);
+    final int modelLine = _viewModel.getLine(row).modelLineNumber;
+    final int lineCount = _controller.model.getLineCount();
+    final int line = modelLine.clamp(1, lineCount);
+    return Position(line, _controller.model.getLineMaxColumn(line));
+  }
 
   void _openContextMenuAtCaret() {
     if (!_contextMenuEnabled) return;
@@ -16315,6 +16373,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                                                 decorations: _decorations(),
                                                 showCaretWhenUnfocused: false,
                                                 onContextMenu: _showContextMenu,
+                                                onScrollbarContextMenu:
+                                                    _showScrollbarContextMenu,
                                                 rulerMarkers: _rulerMarkers(),
                                                 renderWhitespace:
                                                     options.renderWhitespace,
@@ -16798,19 +16858,31 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                       ),
                     ),
                     if (options.minimap)
-                      EditorMinimap(
-                        document: document,
-                        scroll: _scroll,
-                        colors: _theme.colors,
-                        width: minimapWidth,
-                        lineHeight: _metrics.lineHeight,
-                        metrics: _metrics,
-                        lineHeights: _lineHeights,
-                        viewZoneController: _mergedViewZones,
-                        viewModel: _viewModel,
-                        sectionHeaders: _minimapSectionHeaders(),
-                        sectionHeaderFontSize: _sectionHeaderFontSize,
-                        sectionHeaderLetterSpacing: _sectionHeaderLetterSpacing,
+                      // Upstream `mouseTarget.ts` `_hitTestMinimap` classifies a
+                      // minimap press as `MouseTargetType.SCROLLBAR`. The
+                      // minimap owns its hit test (`GestureDetector`), so its
+                      // secondary presses are forwarded to the same handler as
+                      // the scrollbars'.
+                      Listener(
+                        onPointerDown: (PointerDownEvent event) {
+                          if ((event.buttons & kSecondaryButton) == 0) return;
+                          _showScrollbarContextMenu(event.localPosition);
+                        },
+                        child: EditorMinimap(
+                          document: document,
+                          scroll: _scroll,
+                          colors: _theme.colors,
+                          width: minimapWidth,
+                          lineHeight: _metrics.lineHeight,
+                          metrics: _metrics,
+                          lineHeights: _lineHeights,
+                          viewZoneController: _mergedViewZones,
+                          viewModel: _viewModel,
+                          sectionHeaders: _minimapSectionHeaders(),
+                          sectionHeaderFontSize: _sectionHeaderFontSize,
+                          sectionHeaderLetterSpacing:
+                              _sectionHeaderLetterSpacing,
+                        ),
                       ),
                   ],
                 ),

@@ -114,8 +114,8 @@ void main() {
       await tester.pump();
       expect(find.byType(DiffOverviewRuler), findsNothing);
       // The panes take the 30 px the ruler would have reserved. The
-      // side-by-side layout renders the two inner editors (`DiffEditorPane`);
-      // the inline layout still uses the display-document `DiffPane`.
+      // side-by-side layout renders two inner editors (`DiffEditorPane`); the
+      // inline layout renders one over the modified model document.
       final Size original = tester.getSize(find.byType(DiffEditorPane).at(0));
       expect(original.width, greaterThan(400));
       expect(tester.takeException(), isNull);
@@ -162,7 +162,7 @@ void main() {
       );
       await tester.pump();
       expect(find.byType(DiffOverviewRuler), findsOneWidget);
-      expect(find.byType(DiffPane), findsOneWidget);
+      expect(find.byType(DiffEditorPane), findsOneWidget);
       expect(
         tester.getSize(find.byType(DiffOverviewRuler)).width,
         DiffOverviewRuler.entireDiffOverviewWidth,

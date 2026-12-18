@@ -43,6 +43,7 @@ class EditorScrollbar extends StatefulWidget {
     this.minThumbLength = 20,
     this.fadeDuration = const Duration(milliseconds: 150),
     this.onInteractionChanged,
+    this.onContextMenu,
     this.markers = const <EditorRulerMarker>[],
   }) : assert(maxScrollOffset >= 0);
 
@@ -87,6 +88,17 @@ class EditorScrollbar extends StatefulWidget {
 
   /// Notifies when a drag starts/ends, so an owner can suppress other gestures.
   final ValueChanged<bool>? onInteractionChanged;
+
+  /// Called on a secondary (right) mouse button press anywhere on the bar,
+  /// with the pointer position in the bar's local coordinates.
+  ///
+  /// Upstream the scrollbar is not a mouse *target* of its own: pointer events
+  /// reach `MouseHandler` and `ContextMenuController._onContextMenu` classifies
+  /// them as `MouseTargetType.SCROLLBAR` (`mouseTarget.ts` `_hitTestScrollbar` /
+  /// `_hitTestMinimap`). This bar owns its hit test (it sits above the content
+  /// in a `Stack`), so a secondary press that would otherwise be absorbed
+  /// forwards the editor's `SCROLLBAR` branch instead.
+  final ValueChanged<Offset>? onContextMenu;
 
   /// Optional markers drawn along the vertical track (overview ruler marks).
   final List<EditorRulerMarker> markers;
@@ -141,6 +153,27 @@ class _EditorScrollbarState extends State<EditorScrollbar> {
     }
     setState(() => _dragging = true);
     widget.onInteractionChanged?.call(true);
+  }
+
+  /// Primary presses start a drag; a secondary press is the scrollbar's
+  /// context-menu event (`MouseTargetType.SCROLLBAR` upstream) and never moves
+  /// the thumb. Presses of other buttons stay ignored, as before.
+  void _handlePointerDown(
+    PointerDownEvent event, {
+    required Rect thumbRect,
+    required double thumbLength,
+    required double travel,
+  }) {
+    if ((event.buttons & kSecondaryButton) != 0) {
+      widget.onContextMenu?.call(event.localPosition);
+      return;
+    }
+    _handleDown(
+      event,
+      thumbRect: thumbRect,
+      thumbLength: thumbLength,
+      travel: travel,
+    );
   }
 
   void _handleMove(PointerMoveEvent event, double travel) {
@@ -225,7 +258,7 @@ class _EditorScrollbarState extends State<EditorScrollbar> {
               onExit: (_) => _setThumbHovered(false),
               child: Listener(
                 behavior: HitTestBehavior.opaque,
-                onPointerDown: (PointerDownEvent event) => _handleDown(
+                onPointerDown: (PointerDownEvent event) => _handlePointerDown(
                   event,
                   thumbRect: thumbRect,
                   thumbLength: thumbLength,

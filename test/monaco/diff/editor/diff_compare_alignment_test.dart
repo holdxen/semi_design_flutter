@@ -650,12 +650,18 @@ void main() {
     testWidgets('the inline layout has no padding', (
       WidgetTester tester,
     ) async {
-      // Width 600 < the 900 inline breakpoint: `renderSideBySide` false, so no
-      // `DiffEditorPane` (the only consumer of the projection) exists, and the
-      // compare selection is dropped by `_scheduleExitCompareMoveForInlineLayout`.
+      // Width 600 < the 900 inline breakpoint: `renderSideBySide` false, the
+      // compare selection is dropped by `_scheduleExitCompareMoveForInlineLayout`,
+      // and the inline projection carries no compare padding
+      // (`showMoves = experimental.showMoves && renderSideBySide`).
       final DiffMovedBlockCompareHandle handle = DiffMovedBlockCompareHandle();
       await _pumpMovedDiff(tester, width: 600, compareHandle: handle);
-      expect(find.byType(DiffEditorPane), findsNothing);
+      expect(find.byType(DiffEditorPane), findsOneWidget);
+      final DiffEditorPane inlinePane = tester.widget<DiffEditorPane>(
+        find.byType(DiffEditorPane),
+      );
+      expect(inlinePane.projection.topPadding, 0);
+      expect(inlinePane.projection.movedBlockZones, isEmpty);
       expect(find.text(movedBlockCompareActionLabel), findsNothing);
       handle.setMovedTextToCompare(_move(LineRange(1, 4), LineRange(7, 10)));
       await tester.pump();

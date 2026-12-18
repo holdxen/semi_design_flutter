@@ -25,9 +25,10 @@ Widget _host(Widget child, {double width = 800, double height = 400}) =>
       ),
     );
 
-/// The side-by-side layout renders two real inner editors (`DiffEditorPane`); the
-/// inline/unified layout still uses the display-document `DiffPane`.
+/// Both layouts render real inner editors (`DiffEditorPane`): two side by side,
+/// or one single-column modified editor in the inline/unified layout.
 Finder _sideBySidePanes() => find.byType(DiffEditorPane);
+Finder _inlinePanes() => find.byType(DiffEditorPane);
 
 const SemiDiffEditor _editor = SemiDiffEditor(
   originalText: 'a\nc',
@@ -61,7 +62,7 @@ void main() {
       // 900 is inclusive: `width <= renderSideBySideInlineBreakpoint` -> inline.
       await tester.pumpWidget(_host(_editor, width: 900));
       await tester.pump();
-      expect(find.byType(DiffPane), findsOneWidget);
+      expect(_inlinePanes(), findsOneWidget);
       expect(
         find.byKey(const ValueKey<String>('diff-gutter-unified')),
         findsOneWidget,
@@ -103,7 +104,7 @@ void main() {
     // 500 <= 500 -> inline.
     await tester.pumpWidget(_host(editor, width: 500));
     await tester.pump();
-    expect(find.byType(DiffPane), findsOneWidget);
+    expect(_inlinePanes(), findsOneWidget);
     expect(
       find.byKey(const ValueKey<String>('diff-gutter-unified')),
       findsOneWidget,
@@ -136,7 +137,7 @@ void main() {
     );
     await tester.pumpWidget(_host(editor, width: 1000));
     await tester.pump();
-    expect(find.byType(DiffPane), findsOneWidget);
+    expect(_inlinePanes(), findsOneWidget);
     expect(
       find.byKey(const ValueKey<String>('diff-gutter-unified')),
       findsOneWidget,
@@ -174,7 +175,7 @@ void main() {
       // replaces the two side-by-side bands.
       await tester.pumpWidget(_host(editor, width: 700));
       await tester.pump();
-      expect(find.byType(DiffPane), findsOneWidget);
+      expect(_inlinePanes(), findsOneWidget);
       expect(
         find.byKey(const ValueKey<String>('diff-gutter-unified')),
         findsOneWidget,
@@ -201,7 +202,7 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.byType(DiffPane), findsOneWidget);
+    expect(_inlinePanes(), findsOneWidget);
     final MonacoEditorView view = tester.widget<MonacoEditorView>(
       find.byType(MonacoEditorView),
     );

@@ -187,7 +187,8 @@ class DiffMovedBlockZone {
   String get text => placeholder.textFor(isOriginal: isOriginal);
 
   /// Stable zone id, e.g. `diff-moved-block-original-0`.
-  String get zoneId => '$diffMovedBlockZoneIdPrefix${isOriginal ? 'original' : 'modified'}-$index';
+  String get zoneId =>
+      '$diffMovedBlockZoneIdPrefix${isOriginal ? 'original' : 'modified'}-$index';
 
   @override
   String toString() =>
@@ -198,6 +199,78 @@ class DiffMovedBlockZone {
 /// Id prefix of the moved-block placeholder zones; `DiffEditorPane` matches it
 /// to render the overlay caption (see [DiffMovedBlockZone]).
 const String diffMovedBlockZoneIdPrefix = 'diff-moved-block-';
+
+/// One inline deleted-code view zone of the **modified** inner editor.
+///
+/// 1:1: `diffEditorViewZones.ts`'s `!renderSideBySide` branch pushes
+///
+/// ```ts
+/// modViewZones.push({
+///   afterLineNumber: a.modifiedRange.startLineNumber - 1,
+///   domNode: deletedCodeDomNode,          // renderLines(original deleted lines)
+///   heightInPx: result.heightInLines * modLineHeight,
+///   marginDomNode,                        // `.inline-deleted-margin-view-zone`
+///   showInHiddenAreas: true,
+///   suppressMouseDown: false,
+/// });
+/// ```
+///
+/// onto the modified editor, so the inline layout is the modified document plus
+/// these zones. [zone] carries the structure computed by
+/// `DiffModel.renderUnified` (`UnifiedDiffRender.inlineDeletedCodeZones`); this
+/// record adds the pane-side geometry (`heightPx`, zone id) and the
+/// `diffDeleteDecoration` char ranges of the zone's lines
+/// (`diffEditorViewZones.ts` pushes one `InlineDecoration(i.originalRange.delta(
+/// -(a.diff.original.startLineNumber - 1)), diffDeleteDecoration.className)` per
+/// inner change).
+class DiffDeletedCodeZone {
+  const DiffDeletedCodeZone({
+    required this.zone,
+    required this.lineHeight,
+    required this.removedSegments,
+    this.hideOriginalLineNumbers = false,
+  });
+
+  /// The deleted-code zone structure (anchor, original lines, line numbers).
+  final InlineDeletedCodeZone zone;
+
+  /// Line height of the modified pane (`modLineHeight`): every zone line is one
+  /// wrapped-free row, so `heightInPx = heightInLines * lineHeight`.
+  final double lineHeight;
+
+  /// `diffDeleteDecoration` char ranges of the zone's content, keyed by the
+  /// zone line's 0-based index (`zone.lineOffset`): the original-side inner
+  /// changes of the change that owns the zone, in the zone's own coordinates
+  /// (upstream `i.originalRange.delta(-(original.startLineNumber - 1))`).
+  final Map<int, List<({int startColumn, int endColumn})>> removedSegments;
+
+  /// `inlineViewHideOriginalLineNumbers`: the port's inline view hides the
+  /// deleted line numbers (upstream hides the original editor's strip instead;
+  /// see `hideOriginalLineNumbers` on `SemiDiffEditor`).
+  final bool hideOriginalLineNumbers;
+
+  /// 1:1: `afterLineNumber: a.modifiedRange.startLineNumber - 1` (`0` = before
+  /// the first modified line).
+  int get afterModelLine => zone.afterModifiedLine;
+
+  /// 1:1: `heightInPx: result.heightInLines * modLineHeight`.
+  double get heightPx => zone.lines.length * lineHeight;
+
+  /// Number of rendered deleted lines (`result.heightInLines`).
+  int get heightInLines => zone.lines.length;
+
+  /// Stable zone id, e.g. `diff-deleted-code-0`.
+  String get zoneId => '$diffDeletedCodeZoneIdPrefix${zone.changeIndex}';
+
+  @override
+  String toString() =>
+      'DiffDeletedCodeZone($zoneId, after: $afterModelLine, '
+      'height: $heightPx, lines: ${zone.lines.length})';
+}
+
+/// Id prefix of the inline deleted-code zones; `DiffEditorPane` matches it to
+/// render the deleted lines and their margin (see [DiffDeletedCodeZone]).
+const String diffDeletedCodeZoneIdPrefix = 'diff-deleted-code-';
 
 /// Everything one side-by-side pane needs from the diff model.
 ///
@@ -214,6 +287,7 @@ class DiffEditorProjection {
     this.movedBlocks = const <MovedBlockPlaceholder>[],
     this.movedBlockZones = const <DiffMovedBlockZone>[],
     this.movedBlockDecorations = const <MovedBlockDecoration>[],
+    this.deletedCodeZones = const <DiffDeletedCodeZone>[],
     this.movedTextToCompare,
     this.topPadding = 0,
   });
@@ -256,6 +330,15 @@ class DiffEditorProjection {
   /// `showMoves` is off.
   final List<MovedBlockDecoration> movedBlockDecorations;
 
+  /// The inline deleted-code view zones (`!renderSideBySide`,
+  /// `diffEditorViewZones.ts`). Empty for a side-by-side pane.
+  ///
+  /// In the inline layout the projection is the **modified** pane's: the
+  /// deleted lines of every change whose original range is non-empty and is not
+  /// rendered as true inline text become one zone anchored before the change's
+  /// modified lines (see [DiffDeletedCodeZone]).
+  final List<DiffDeletedCodeZone> deletedCodeZones;
+
   /// The compare selection (`diffEditorViewModel.ts` `movedTextToCompare`) this
   /// projection was built for, or `null`.
   ///
@@ -291,6 +374,7 @@ class DiffEditorProjection {
     movedBlocks: movedBlocks,
     movedBlockZones: movedBlockZones,
     movedBlockDecorations: movedBlockDecorations,
+    deletedCodeZones: deletedCodeZones,
     movedTextToCompare: movedTextToCompare,
     topPadding: topPadding ?? this.topPadding,
   );
@@ -302,6 +386,7 @@ class DiffEditorProjection {
       'decorations: ${decorations.length}, signs: ${signLines.length}, '
       'moved: ${movedBlockZones.length}, '
       'movedBlocks: ${movedBlockDecorations.length}, '
+      'deletedCode: ${deletedCodeZones.length}, '
       'compare: ${movedTextToCompare != null}, topPadding: $topPadding)';
 }
 
@@ -725,6 +810,137 @@ buildDiffEditorSideProjections({
       topPadding: padding.modifiedTopPadding,
     ),
   );
+}
+
+/// Builds the **inline** (`renderSideBySide: false`) projection: the modified
+/// inner editor's projection plus the deleted-code view zones.
+///
+/// 1:1 reference: `diffEditorViewZones.ts` — in the inline layout the modified
+/// editor renders the real modified model; each change with a non-empty original
+/// range contributes one deleted-code view zone instead of rows. The projection
+/// therefore carries
+///
+///   * **no** alignment spacers (the modified document is the only document),
+///   * **no** moved-block plumbing (`showMoves = experimental.showMoves &&
+///     renderSideBySide`),
+///   * the modified side's decorations and margin signs
+///     (`diffEditorDecorations.ts`), in modified model coordinates,
+///   * the hidden unchanged regions + band placeholder zones of
+///     `hideUnchangedRegionsFeature.ts` (`modified.setHiddenAreas(...)`), derived
+///     from the unified render's `DiffCollapsedBand`s so the collapse state and
+///     every band interaction (`expandId`) are the same as the display-document
+///     layout's, and
+///   * [DiffDeletedCodeZone]s for `UnifiedDiffRender.inlineDeletedCodeZones`.
+///
+/// [modified] is the side-by-side modified projection: its `diffEditorDecorations.ts`
+/// decorations and margin signs are layout-independent, so the inline pane reuses
+/// them (the inline layout just does not materialise the original pane).
+DiffEditorProjection buildDiffEditorInlineProjection({
+  required DiffModel model,
+  required UnifiedDiffRender unified,
+  required DiffEditorProjection modified,
+  required double lineHeight,
+  bool persistentCollapseControl = false,
+  bool compactMode = false,
+  bool hideOriginalLineNumbers = false,
+}) {
+  final List<DiffDeletedCodeZone> deletedCodeZones = <DiffDeletedCodeZone>[];
+  for (final InlineDeletedCodeZone zone in unified.inlineDeletedCodeZones) {
+    final DetailedLineRangeMapping? change =
+        zone.changeIndex >= 0 && zone.changeIndex < model.changes.length
+        ? model.changes[zone.changeIndex]
+        : null;
+    deletedCodeZones.add(
+      DiffDeletedCodeZone(
+        zone: zone,
+        lineHeight: lineHeight,
+        removedSegments: change == null
+            ? const <int, List<({int startColumn, int endColumn})>>{}
+            : _deletedZoneSegments(change, zone),
+        hideOriginalLineNumbers: hideOriginalLineNumbers,
+      ),
+    );
+  }
+  // `hideUnchangedRegionsFeature.ts`: the inline layout hides the modified side's
+  // unchanged ranges (`modified.setHiddenAreas(...)`) and hosts one
+  // `PlaceholderViewZone` per region — 24 px (`compactControl ? 40 : 24`), 12 px
+  // for the compact overlay. The bands come from the unified render so the
+  // collapse/expansion state (`DiffCollapsedBand.expandId`) and every band
+  // interaction stay identical to the display-document layout this replaces.
+  final List<DiffBandZone> bands = <DiffBandZone>[];
+  final List<LineRange> hiddenRanges = <LineRange>[];
+  for (final DiffCollapsedBand band in unified.collapsedBands) {
+    final LineRange? hidden = band.hiddenModifiedRange;
+    final double bandHeight = band.compact
+        ? diffCompactOverlayHeight
+        : (persistentCollapseControl
+              ? diffCollapsedControlBandHeight
+              : diffCollapsedBandHeight);
+    final int anchor = (hidden?.startLineNumber ?? 1) - 1;
+    bands.add(
+      DiffBandZone(
+        afterModelLine: anchor < 0 ? 0 : anchor,
+        heightPx: bandHeight,
+        band: band,
+      ),
+    );
+    if (!band.fullyRevealed && hidden != null && hidden.length > 0) {
+      hiddenRanges.add(hidden);
+    }
+  }
+  return DiffEditorProjection(
+    spacers: const <DiffSpacerZone>[],
+    bands: bands,
+    hiddenRanges: hiddenRanges,
+    decorations: modified.decorations,
+    signLines: modified.signLines,
+    movedBlocks: const <MovedBlockPlaceholder>[],
+    movedBlockZones: const <DiffMovedBlockZone>[],
+    movedBlockDecorations: const <MovedBlockDecoration>[],
+    deletedCodeZones: deletedCodeZones,
+  );
+}
+
+/// `diffEditorViewZones.ts`'s per-zone `InlineDecoration`s: every inner change of
+/// the deleted change becomes a `char-delete` range on the zone's rendered
+/// original lines.
+///
+/// Upstream computes `i.originalRange.delta(-(a.diff.original.startLineNumber -
+/// 1))` against the rendered lines of the zone; the port keeps the same
+/// line-relative coordinates, keyed by the zone line's 0-based index.
+Map<int, List<({int startColumn, int endColumn})>> _deletedZoneSegments(
+  DetailedLineRangeMapping change,
+  InlineDeletedCodeZone zone,
+) {
+  final Map<int, List<({int startColumn, int endColumn})>> out =
+      <int, List<({int startColumn, int endColumn})>>{};
+  for (final RangeMapping mapping
+      in change.innerChanges ?? const <RangeMapping>[]) {
+    final Range range = mapping.originalRange;
+    if (range.isEmptyRange() || range.startLineNumber > range.endLineNumber) {
+      continue;
+    }
+    for (
+      int line = range.startLineNumber;
+      line <= range.endLineNumber;
+      line++
+    ) {
+      final int lineOffset = line - zone.originalStartLine;
+      if (lineOffset < 0 || lineOffset >= zone.lines.length) continue;
+      final int lineLength = zone.lines[lineOffset].length;
+      final int startColumn = line == range.startLineNumber
+          ? range.startColumn
+          : 1;
+      final int endColumn = line == range.endLineNumber
+          ? range.endColumn
+          : lineLength + 1;
+      if (endColumn <= startColumn) continue;
+      out
+          .putIfAbsent(lineOffset, () => <({int startColumn, int endColumn})>[])
+          .add((startColumn: startColumn, endColumn: endColumn));
+    }
+  }
+  return out;
 }
 
 /// `afterLineNumber` for an alignment zone: the last line of the shorter side's

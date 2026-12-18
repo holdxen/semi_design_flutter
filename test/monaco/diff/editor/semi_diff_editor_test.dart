@@ -90,8 +90,8 @@ void main() {
     await tester.pump();
 
     expect(tester.takeException(), isNull);
-    // 1:1: `DiffEditorWidget` renders two inner editors (`DiffEditorPane`);
-    // the display-document `DiffPane` is only the inline layout's renderer.
+    // 1:1: `DiffEditorWidget` renders two inner editors (`DiffEditorPane`); the
+    // inline layout renders one of them over the modified model document.
     final List<DiffEditorPane> panes = tester
         .widgetList<DiffEditorPane>(find.byType(DiffEditorPane))
         .toList();
@@ -452,7 +452,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.byType(DiffPane), findsOneWidget);
+    expect(find.byType(DiffEditorPane), findsOneWidget);
     expect(
       find.byKey(const ValueKey<String>('diff-gutter-unified')),
       findsOneWidget,
@@ -649,25 +649,25 @@ void main() {
     );
     await tester.pump();
 
-    MonacoEditorView view() =>
-        tester.widget<MonacoEditorView>(find.byType(MonacoEditorView));
-    // 2 change rows + 3 context + band + 3 context + 2 change rows.
+    // The inline layout renders the real modified document (42 lines) with the
+    // hidden unchanged region removed (`setHiddenAreas`) and one band view zone:
+    // 42 - 34 visible rows + 1 band.
     expect(find.text('34 hidden lines'), findsOneWidget);
-    expect(view().document.getLineCount(), 11);
+    expect(_projectedRows(tester, 0), 9);
 
     await tester.tap(
       find.byKey(const ValueKey<String>('diff-reveal-above-unified-2')),
     );
     await tester.pump();
     expect(find.text('14 hidden lines'), findsOneWidget);
-    expect(view().document.getLineCount(), 31);
+    expect(_projectedRows(tester, 0), 29);
 
     await tester.tap(
       find.byKey(const ValueKey<String>('diff-reveal-below-unified-2')),
     );
     await tester.pump();
     expect(find.textContaining('hidden lines'), findsNothing);
-    expect(view().document.getLineCount(), 44);
+    expect(_projectedRows(tester, 0), 42);
     expect(tester.takeException(), isNull);
   });
 

@@ -28,6 +28,7 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
 import 'package:semi_design_flutter/src/monaco/diff/editor/diff_editor_pane.dart';
+import 'package:semi_design_flutter/src/monaco/diff/editor/diff_editor_view_zones.dart';
 
 const SemiDiffEditor _simpleDiff = SemiDiffEditor(
   originalText: 'a\nc',
@@ -46,13 +47,6 @@ Widget _host(Widget child, {double width = 800, double height = 400}) =>
       ),
     );
 
-DiffGutterPainter _gutter(WidgetTester tester, String side) {
-  final CustomPaint paint = tester.widget<CustomPaint>(
-    find.byKey(ValueKey<String>('diff-gutter-$side')),
-  );
-  return paint.painter! as DiffGutterPainter;
-}
-
 /// The margin painter of a side-by-side inner editor (`DiffEditorPane`), whose
 /// numbers come from the projected `ViewModel` (model lines, hidden rows absent)
 /// instead of display-document rows.
@@ -65,6 +59,24 @@ DiffEditorGutterPainter _editorGutter(WidgetTester tester, String side) {
 
 SemanticsData _semanticsOf(WidgetTester tester, Finder finder) =>
     tester.getSemantics(finder).getSemanticsData();
+
+/// The projected row count of the single inline pane: the visible rows of the
+/// real modified document (`setHiddenAreas` removes the collapsed runs) plus one
+/// placeholder view zone per band — the same total the display-document renderer
+/// had (one collapsed row + one row per visible line).
+int _projectedRows(WidgetTester tester) {
+  final MonacoEditorView view = tester.widget<MonacoEditorView>(
+    find.byType(MonacoEditorView),
+  );
+  final DiffEditorPane pane = tester.widget<DiffEditorPane>(
+    find.byType(DiffEditorPane),
+  );
+  final int bands = pane.projection.bands
+      .where((DiffBandZone zone) => zone.band.hiddenLineCount > 0)
+      .length;
+  return (view.viewModel?.viewLineCount ?? view.document.getLineCount()) +
+      bands;
+}
 
 // 40 lines: line 1 and line 40 changed; `same4`..`same35` hide as one run of
 // 32 rows (same corpus as diff_band_interaction_test.dart).
@@ -255,14 +267,9 @@ void main() {
 
         // Simple diff -> forced inline at width 1000.
         expect(_panes(), findsOneWidget);
-        // 63 base rows; runs 19 and 14 collapse to one row each -> 32 rows.
-        expect(
-          tester
-              .widget<MonacoEditorView>(find.byType(MonacoEditorView))
-              .document
-              .getLineCount(),
-          32,
-        );
+        // 63 rows; runs 19 and 14 collapse behind one band each -> 32
+        // projected rows (21 visible model rows + 2 band zones).
+        expect(_projectedRows(tester), 32);
         // Only the two inner runs are collapsed; the first (6) and last (3)
         // unchanged runs are not compacted in compact mode.
         expect(find.text('19 hidden lines'), findsOneWidget);
@@ -304,13 +311,7 @@ void main() {
         await tester.pump(const Duration(milliseconds: 350));
         await tester.pump();
         expect(find.text('19 hidden lines'), findsOneWidget);
-        expect(
-          tester
-              .widget<MonacoEditorView>(find.byType(MonacoEditorView))
-              .document
-              .getLineCount(),
-          32,
-        );
+        expect(_projectedRows(tester), 32);
         expect(tester.takeException(), isNull);
       },
     );
@@ -330,15 +331,10 @@ void main() {
         ),
       );
       await tester.pump();
-      // Inline at 800 (<= 900); all four runs collapse: 63 - (5+18+13+2) = 25.
+      // Inline at 800 (<= 900); all four runs collapse: 63 - 42 hidden rows =
+      // 21 visible model rows, plus one band zone per run -> 25 projected rows.
       expect(_panes(), findsOneWidget);
-      expect(
-        tester
-            .widget<MonacoEditorView>(find.byType(MonacoEditorView))
-            .document
-            .getLineCount(),
-        25,
-      );
+      expect(_projectedRows(tester), 25);
       for (final String label in <String>[
         '6 hidden lines',
         '19 hidden lines',
@@ -363,65 +359,115 @@ void main() {
     const String original = 'a\nold\nc';
     const String modified = 'a\nc';
 
-    testWidgets(
-      'removed rows hide their original line numbers in inline view',
-      (WidgetTester tester) async {
-        // The option alone (inline at 800).
-        await tester.pumpWidget(
-          _host(
-            const SemiDiffEditor(
-              originalText: original,
-              modifiedText: modified,
-              hideOriginalLineNumbers: true,
-            ),
-            width: 800,
+    testWidgets('removed rows hide their original line numbers in inline view', (
+      WidgetTester tester,
+    ) async {
+      // The option alone (inline at 800).
+      await tester.pumpWidget(
+        _host(
+          const SemiDiffEditor(
+            originalText: original,
+            modifiedText: modified,
+            hideOriginalLineNumbers: true,
           ),
-        );
-        await tester.pump();
-        expect(
-          find.byKey(const ValueKey<String>('diff-gutter-unified')),
-          findsOneWidget,
-        );
-        DiffGutterPainter painter = _gutter(tester, 'unified');
-        expect(painter.rows.map((DiffRow r) => r.kind), <DiffRowKind>[
-          DiffRowKind.unchanged,
-          DiffRowKind.deleted,
-          DiffRowKind.unchanged,
-        ]);
-        // Removed row (`old`, original line 2) is 0; modified lines 1/2 remain.
-        expect(painter.lineNumbers, <int>[1, 0, 2]);
+          width: 800,
+        ),
+      );
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey<String>('diff-gutter-unified')),
+        findsOneWidget,
+      );
+      DiffEditorPane pane() =>
+          tester.widget<DiffEditorPane>(find.byType(DiffEditorPane));
+      // The deleted row (`old`, original line 2) is a deleted-code view zone on
+      // the real modified document (two lines: `a`, `c`).
+      expect(pane().projection.deletedCodeZones, hasLength(1));
+      expect(
+        tester
+            .widget<MonacoEditorView>(find.byType(MonacoEditorView))
+            .document
+            .getLineCount(),
+        2,
+      );
+      // `inlineViewHideOriginalLineNumbers`: the zone keeps the original line
+      // numbers but the `.inline-deleted-margin-view-zone` does not paint them.
+      expect(
+        pane().projection.deletedCodeZones.single.hideOriginalLineNumbers,
+        isTrue,
+      );
+      expect(
+        pane().projection.deletedCodeZones.single.zone.originalLineNumbers,
+        <int>[2],
+      );
+      expect(
+        find.byKey(
+          const ValueKey<String>(
+            'diff-deleted-code-number-diff-deleted-code-0-0',
+          ),
+        ),
+        findsNothing,
+      );
 
-        // compactMode implies the same hiding.
-        await tester.pumpWidget(
-          _host(
-            const SemiDiffEditor(
-              originalText: original,
-              modifiedText: modified,
-              compactMode: true,
-            ),
-            width: 800,
+      // compactMode implies the same hiding.
+      await tester.pumpWidget(
+        _host(
+          const SemiDiffEditor(
+            originalText: original,
+            modifiedText: modified,
+            compactMode: true,
           ),
-        );
-        await tester.pump();
-        painter = _gutter(tester, 'unified');
-        expect(painter.lineNumbers, <int>[1, 0, 2]);
+          width: 800,
+        ),
+      );
+      await tester.pump();
+      expect(
+        tester
+            .widget<DiffEditorPane>(find.byType(DiffEditorPane))
+            .projection
+            .deletedCodeZones
+            .single
+            .hideOriginalLineNumbers,
+        isTrue,
+      );
+      expect(
+        find.byKey(
+          const ValueKey<String>(
+            'diff-deleted-code-number-diff-deleted-code-0-0',
+          ),
+        ),
+        findsNothing,
+      );
 
-        // Default: the removed row shows its original line number (2).
-        await tester.pumpWidget(
-          _host(
-            const SemiDiffEditor(
-              originalText: original,
-              modifiedText: modified,
-            ),
-            width: 800,
+      // Default: the removed row shows its original line number (2) in the
+      // deleted-code margin, while the pane's own gutter numbers the modified
+      // model lines (1, 2).
+      await tester.pumpWidget(
+        _host(
+          const SemiDiffEditor(originalText: original, modifiedText: modified),
+          width: 800,
+        ),
+      );
+      await tester.pump();
+      expect(
+        tester
+            .widget<DiffEditorPane>(find.byType(DiffEditorPane))
+            .projection
+            .deletedCodeZones
+            .single
+            .hideOriginalLineNumbers,
+        isFalse,
+      );
+      final Text number = tester.widget<Text>(
+        find.byKey(
+          const ValueKey<String>(
+            'diff-deleted-code-number-diff-deleted-code-0-0',
           ),
-        );
-        await tester.pump();
-        painter = _gutter(tester, 'unified');
-        expect(painter.lineNumbers, <int>[1, 2, 2]);
-        expect(tester.takeException(), isNull);
-      },
-    );
+        ),
+      );
+      expect(number.data, '2');
+      expect(tester.takeException(), isNull);
+    });
 
     testWidgets('side-by-side keeps the original pane line numbers', (
       WidgetTester tester,
@@ -503,7 +549,7 @@ void main() {
       expect(_editorGutter(tester, 'modified').signLines, contains(2));
       expect(_editorGutter(tester, 'original').signLines, isEmpty);
 
-      // Inline layout passes the flag to the unified gutter too.
+      // Inline layout passes the flag to the modified inner editor's gutter too.
       await tester.pumpWidget(
         _host(
           const SemiDiffEditor(
@@ -516,9 +562,11 @@ void main() {
         ),
       );
       await tester.pump();
-      final DiffGutterPainter unified = _gutter(tester, 'unified');
+      final DiffEditorGutterPainter unified = _editorGutter(tester, 'unified');
       expect(unified.renderIndicators, isFalse);
-      expect(unified.unified, isTrue);
+      // `diffEditorDecorations.ts` only gates the sign, not the change itself: the
+      // inserted model line is still in the projection's `signLines`.
+      expect(unified.signLines, contains(2));
       expect(tester.takeException(), isNull);
     });
   });

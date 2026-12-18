@@ -24,6 +24,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
+import 'package:semi_design_flutter/src/monaco/diff/editor/diff_editor_pane.dart';
+import 'package:semi_design_flutter/src/monaco/diff/editor/diff_editor_view_zones.dart';
 
 const SemiDiffTheme _theme = SemiDiffTheme.light;
 
@@ -248,7 +250,7 @@ void main() {
     });
   });
 
-  group('DiffPane(inlineDeletedCodeZones)', () {
+  group('DiffEditorPane(inline deleted-code view zones)', () {
     Widget host(SemiDiffEditor editor) => Directionality(
       textDirection: TextDirection.ltr,
       child: MediaQuery(
@@ -260,7 +262,7 @@ void main() {
       ),
     );
 
-    testWidgets('the inline pane receives the deleted-code zone', (
+    testWidgets('the inline layout is the real modified editor pane', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(
@@ -273,18 +275,37 @@ void main() {
         ),
       );
       await tester.pump();
-      final DiffPane pane = tester.widget<DiffPane>(find.byType(DiffPane));
-      expect(pane.unified, isTrue);
-      expect(pane.inlineDeletedCodeZones, hasLength(1));
-      final InlineDeletedCodeZone zone = pane.inlineDeletedCodeZones.single;
-      expect(zone.originalLineNumbers, <int>[2]);
-      expect(zone.afterModifiedLine, 1);
-      // The pane's gutter margin numbers the zone with the original line
-      // number (`UnifiedDiffRender.lineNumbers`).
-      expect(pane.lineNumbers[zone.displayRows.single], 2);
+      // `diffEditorWidget.ts`'s inline layout: one inner editor over the
+      // **modified model document**, no display document.
+      expect(find.byType(DiffPane), findsNothing);
+      expect(find.byType(DiffEditorPane), findsOneWidget);
+      final DiffEditorPane pane = tester.widget<DiffEditorPane>(
+        find.byType(DiffEditorPane),
+      );
+      expect(pane.sideLabel, 'unified');
+      expect(pane.isOriginal, isFalse);
+      expect(pane.document.getLineCount(), 3);
+      expect(pane.document.getLineContent(2), 'B');
+      expect(pane.projection.deletedCodeZones, hasLength(1));
+      final DiffDeletedCodeZone zone = pane.projection.deletedCodeZones.single;
+      expect(zone.zone.originalLineNumbers, <int>[2]);
+      expect(zone.afterModelLine, 1);
+      // The pane's own gutter keeps using the edited row's margin indicator.
+      expect(
+        find.byKey(const ValueKey<String>('diff-gutter-unified')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(
+          const ValueKey<String>(
+            'diff-deleted-code-content-diff-deleted-code-0',
+          ),
+        ),
+        findsOneWidget,
+      );
     });
 
-    testWidgets('true inline removes the zone from the pane', (
+    testWidgets('true inline keeps the display-document fallback', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(
@@ -298,12 +319,16 @@ void main() {
         ),
       );
       await tester.pump();
+      // The port's inner editor cannot inject deleted text
+      // (`diffEditorWidget.ts`'s `InjectedText`), so the true inline mode keeps
+      // the display-document renderer.
       final DiffPane pane = tester.widget<DiffPane>(find.byType(DiffPane));
       expect(pane.inlineDeletedCodeZones, isEmpty);
       expect(pane.document.getLineContent(2), 'bB');
+      expect(find.byType(DiffEditorPane), findsNothing);
     });
 
-    testWidgets('the unified gutter margin is painted from the zone', (
+    testWidgets('the zone is mounted as a modified-editor ViewZoneSpec', (
       WidgetTester tester,
     ) async {
       await tester.pumpWidget(
@@ -316,26 +341,145 @@ void main() {
         ),
       );
       await tester.pump();
-      final CustomPaint paint = tester.widget<CustomPaint>(
-        find.byKey(const ValueKey<String>('diff-gutter-unified')),
+      final DiffEditorPane pane = tester.widget<DiffEditorPane>(
+        find.byType(DiffEditorPane),
       );
-      final DiffGutterPainter painter = paint.painter! as DiffGutterPainter;
-      expect(painter.unified, isTrue);
-      expect(painter.renderIndicators, isTrue);
-      // `inlineDiffDeletedCodeMargin.ts`: the modal margin resolves each row
-      // through the view zone, so the painter receives the zone.
-      expect(painter.inlineDeletedCodeZones, hasLength(1));
-      expect(painter.inlineDeletedCodeZones.single.originalLineNumbers, <int>[
-        2,
-      ]);
+      final MonacoEditorView view = tester.widget<MonacoEditorView>(
+        find.byType(MonacoEditorView),
+      );
+      final List<ViewZoneSpec> zones = view.viewZoneController!.zones;
+      // One zone for the single deleted line; the modified document itself has
+      // no spacer zones and no band zones in this diff.
+      expect(zones, hasLength(1));
+      final ViewZoneSpec spec = zones.single;
+      // `afterLineNumber: a.modifiedRange.startLineNumber - 1`.
+      expect(spec.afterModelLine, 1);
+      // `heightInPx: result.heightInLines * modLineHeight`.
+      expect(spec.heightInPx, pane.metrics.lineHeight);
+      // `showInHiddenAreas: true` in the upstream zone spec.
+      expect(spec.showInHiddenAreas, isTrue);
+      // `suppressMouseDown: false` — the zone keeps the mouse hit.
+      expect(spec.hitPolicy, ViewZoneHitPolicy.capture);
+      expect(spec.kind, ViewZoneKind.custom);
+      expect(spec.builder, isNotNull);
+      expect(pane.projection.deletedCodeZones.single.heightInLines, 1);
+    });
+
+    testWidgets('the zone content renders the deleted lines and their margin', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        host(
+          const SemiDiffEditor(
+            originalText: 'a\nb\nc',
+            modifiedText: 'a\nB\nc',
+            renderSideBySide: false,
+          ),
+        ),
+      );
+      await tester.pump();
+      // `renderLines(original lines)`: the deleted text of the original model.
       expect(
-        painter.inlineDeletedCodeZones.single.displayRows,
-        tester
-            .widget<DiffPane>(find.byType(DiffPane))
-            .inlineDeletedCodeZones
-            .single
-            .displayRows,
+        find.byKey(
+          const ValueKey<String>(
+            'diff-deleted-code-line-diff-deleted-code-0-0',
+          ),
+        ),
+        findsOneWidget,
       );
+      final Text line = tester.widget<Text>(
+        find.byKey(
+          const ValueKey<String>(
+            'diff-deleted-code-line-diff-deleted-code-0-0',
+          ),
+        ),
+      );
+      expect(line.textSpan!.toPlainText(), 'b');
+      // `.inline-deleted-margin-view-zone`: the original line number and the
+      // `−` `delete-sign` icon.
+      expect(
+        find.byKey(
+          const ValueKey<String>(
+            'diff-deleted-code-margin-diff-deleted-code-0',
+          ),
+        ),
+        findsOneWidget,
+      );
+      final Text number = tester.widget<Text>(
+        find.byKey(
+          const ValueKey<String>(
+            'diff-deleted-code-number-diff-deleted-code-0-0',
+          ),
+        ),
+      );
+      expect(number.data, '2');
+      expect(
+        find.byKey(
+          const ValueKey<String>(
+            'diff-deleted-code-sign-diff-deleted-code-0-0',
+          ),
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('a multi-line deletion is one zone of n * lineHeight', (
+      WidgetTester tester,
+    ) async {
+      await tester.pumpWidget(
+        host(
+          const SemiDiffEditor(
+            originalText: 'a\none\ntwo\nz',
+            modifiedText: 'a\nX\nz',
+            renderSideBySide: false,
+          ),
+        ),
+      );
+      await tester.pump();
+      final DiffEditorPane pane = tester.widget<DiffEditorPane>(
+        find.byType(DiffEditorPane),
+      );
+      // The real modified document is `a`, `X`, `z`; the two deleted lines are
+      // the zone's content, not document rows.
+      expect(pane.document.getLineCount(), 3);
+      expect(pane.projection.deletedCodeZones, hasLength(1));
+      final DiffDeletedCodeZone zone = pane.projection.deletedCodeZones.single;
+      // `afterLineNumber: a.modifiedRange.startLineNumber - 1`.
+      expect(zone.afterModelLine, 1);
+      // `heightInPx: result.heightInLines * modLineHeight`.
+      expect(zone.heightInLines, 2);
+      expect(zone.heightPx, 2 * pane.metrics.lineHeight);
+      expect(zone.zone.lines, <String>['one', 'two']);
+      expect(zone.zone.originalLineNumbers, <int>[2, 3]);
+      final MonacoEditorView view = tester.widget<MonacoEditorView>(
+        find.byType(MonacoEditorView),
+      );
+      final ViewZoneSpec spec = view.viewZoneController!.zones.single;
+      expect(spec.afterModelLine, 1);
+      expect(spec.heightInPx, 2 * pane.metrics.lineHeight);
+      // Both deleted lines are rendered, numbered 2 and 3 in the zone margin.
+      for (final int lineOffset in <int>[0, 1]) {
+        expect(
+          find.byKey(
+            ValueKey<String>(
+              'diff-deleted-code-line-diff-deleted-code-0-$lineOffset',
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<Text>(
+                find.byKey(
+                  ValueKey<String>(
+                    'diff-deleted-code-number-diff-deleted-code-0-$lineOffset',
+                  ),
+                ),
+              )
+              .data,
+          '${2 + lineOffset}',
+        );
+      }
     });
 
     testWidgets('renderIndicators: false keeps the zone without the − icons', (
@@ -352,17 +496,29 @@ void main() {
         ),
       );
       await tester.pump();
-      final DiffGutterPainter painter =
-          tester
-                  .widget<CustomPaint>(
-                    find.byKey(const ValueKey<String>('diff-gutter-unified')),
-                  )
-                  .painter!
-              as DiffGutterPainter;
+      final DiffEditorPane pane = tester.widget<DiffEditorPane>(
+        find.byType(DiffEditorPane),
+      );
       // Upstream gates the `delete-sign` icons on `renderIndicators`; the zone
       // (and its margin background/number) stays.
-      expect(painter.renderIndicators, isFalse);
-      expect(painter.inlineDeletedCodeZones, hasLength(1));
+      expect(pane.renderIndicators, isFalse);
+      expect(pane.projection.deletedCodeZones, hasLength(1));
+      expect(
+        find.byKey(
+          const ValueKey<String>(
+            'diff-deleted-code-sign-diff-deleted-code-0-0',
+          ),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.byKey(
+          const ValueKey<String>(
+            'diff-deleted-code-number-diff-deleted-code-0-0',
+          ),
+        ),
+        findsOneWidget,
+      );
     });
 
     testWidgets('compact mode hides the original line numbers, not the zone', (
@@ -379,11 +535,23 @@ void main() {
         ),
       );
       await tester.pump();
-      final DiffPane pane = tester.widget<DiffPane>(find.byType(DiffPane));
-      expect(pane.inlineDeletedCodeZones, hasLength(1));
-      final InlineDeletedCodeZone zone = pane.inlineDeletedCodeZones.single;
-      expect(zone.originalLineNumbers, <int>[2]);
-      expect(pane.lineNumbers[zone.displayRows.single], 0);
+      final DiffEditorPane pane = tester.widget<DiffEditorPane>(
+        find.byType(DiffEditorPane),
+      );
+      expect(pane.projection.deletedCodeZones, hasLength(1));
+      final DiffDeletedCodeZone zone = pane.projection.deletedCodeZones.single;
+      expect(zone.zone.originalLineNumbers, <int>[2]);
+      // `inlineViewHideOriginalLineNumbers` (implied by compact mode): the
+      // zone keeps the numbers, the margin does not paint them.
+      expect(zone.hideOriginalLineNumbers, isTrue);
+      expect(
+        find.byKey(
+          const ValueKey<String>(
+            'diff-deleted-code-number-diff-deleted-code-0-0',
+          ),
+        ),
+        findsNothing,
+      );
     });
   });
 

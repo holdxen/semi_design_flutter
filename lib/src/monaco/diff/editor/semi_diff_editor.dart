@@ -515,10 +515,21 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   /// ranges). Follow-up: derive the ruler markers from the projections instead.
   DiffRender? _sideRows;
 
-  /// The inline/unified projection. The inline layout still uses the display-
-  /// document renderer (its upstream form is deleted-code *view zones* on the
-  /// modified editor); migrating it is the next stage.
+  /// The unified display-row render.
+  ///
+  /// The inline layout renders the **modified model document** through
+  /// `DiffEditorPane` (upstream's `!renderSideBySide` form: the modified editor
+  /// plus deleted-code view zones). This display render is still needed for
+  /// three consumers: the overview ruler's marker rows, read-only navigation
+  /// (`_currentRows` / `_currentBands`) and the `useTrueInlineView` fallback
+  /// (`DiffPane`), which renders the injected deleted text that the port's real
+  /// editor cannot inject into the modified document.
   UnifiedDiffRender? _unifiedRender;
+
+  /// The inline layout's projection: the modified pane's projection (decorations,
+  /// hidden unchanged regions, band zones) plus the deleted-code view zones
+  /// (`buildDiffEditorInlineProjection`).
+  DiffEditorProjection? _inlineProjection;
 
   /// The two inner editor controllers.
   ///
@@ -1540,6 +1551,24 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     );
     _unifiedRender = unified;
     _unifiedDocument = Document.create(unified.text.join('\n'));
+    // The inline layout's real projection: the modified pane's model-space
+    // projection plus the deleted-code view zones (`diffEditorViewZones.ts`'s
+    // `!renderSideBySide` branch). The modified side already carries the
+    // `hideUnchangedRegionsFeature.ts` hidden ranges / band zones and the
+    // `diffEditorDecorations.ts` decorations, which are layout-independent.
+    _inlineProjection = buildDiffEditorInlineProjection(
+      model: _model,
+      unified: unified,
+      modified: _modifiedProjection!,
+      lineHeight: _metrics.lineHeight,
+      persistentCollapseControl: widget.persistentCollapseControl,
+      compactMode: widget.compactMode,
+      // `inlineViewHideOriginalLineNumbers` (`hideOriginalLineNumbers ||
+      // compactMode`): the port hides the deleted-code margin numbers with the
+      // same gate the display renderer used.
+      hideOriginalLineNumbers:
+          widget.hideOriginalLineNumbers || widget.compactMode,
+    );
     // Compact mode only forces inline for a simple diff (upstream
     // `shouldRenderInlineViewInSmartMode` / `isSimpleDiff`).
     _layout.setSimpleDiff(
@@ -2646,6 +2675,109 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     );
   }
 
+  /// The inline (`renderSideBySide: false`) layout: the **modified** inner
+  /// editor, exactly upstream's `diffEditorWidget.ts` inline form.
+  ///
+  /// 1:1: in the inline layout `DiffEditorWidget` lays the original editor out
+  /// with `originalWidth = 0` (or the decoration strip width) and the modified
+  /// editor over the remaining width; the deleted code is not part of the
+  /// document but a **view zone** on the modified editor
+  /// (`diffEditorViewZones.ts`'s `!renderSideBySide` branch). The port renders
+  /// one [DiffEditorPane] over `controller.model` (the real modified document)
+  /// and passes `_inlineProjection`, whose `deletedCodeZones` become the pane's
+  /// view zones.
+  ///
+  /// `experimental.useTrueInlineView` is *not* rendered here: upstream injects
+  /// the deleted text into the modified editor's view model (`InjectedText`),
+  /// which the port's real editor does not support yet, so that mode keeps the
+  /// display-document renderer ([_buildUnified]).
+  ///
+  /// Deviation: upstream wraps the deleted zone lines inside the modified editor
+  /// and counts the wrapped rows in `heightInLines`; the port renders one row
+  /// per deleted line and clips the text instead (the zone height stays
+  /// `lineCount * lineHeight`, so its geometry is exact while a long deleted
+  /// line is truncated rather than repeated on a continuation row).
+  Widget _buildInline(
+    SemiDiffTheme diffTheme,
+    double gutterWidth,
+    double rulerWidth,
+  ) {
+    final UnifiedDiffRender? render = _unifiedRender;
+    final DiffEditorProjection? projection = _inlineProjection;
+    final MonacoEditorController? modifiedController = _modifiedController;
+    if (render == null || projection == null || modifiedController == null) {
+      return const SizedBox.shrink();
+    }
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        Expanded(
+          child: DiffEditorPane(
+            controller: modifiedController,
+            document: modifiedController.model,
+            metrics: _metrics,
+            textStyle: _textStyle,
+            colors: widget.theme.colors,
+            scroll: _scroll,
+            gutterWidth: gutterWidth,
+            projection: projection,
+            isOriginal: false,
+            sideLabel: 'unified',
+            theme: diffTheme,
+            showLineNumbers: widget.showLineNumbers,
+            showIndentGuides: widget.showIndentGuides,
+            showScrollbars: widget.showScrollbars,
+            renderIndicators: widget.renderIndicators,
+            persistentCollapseControl: widget.persistentCollapseControl,
+            onExpand: _expand,
+            onCollapse: _collapseRun,
+            onRevealAbove: (DiffCollapsedBand band) =>
+                _revealMore(band, above: true),
+            onRevealBelow: (DiffCollapsedBand band) =>
+                _revealMore(band, above: false),
+            onRevealByLines: _revealByLines,
+            breadcrumbsSource: _breadcrumbs,
+            onBreadcrumbTap: (
+              DiffCollapsedBand band,
+              DiffBreadcrumbItem item,
+            ) => _revealBreadcrumb(band, item),
+            highlighter:
+                widget.modifiedHighlighter ?? widget.originalHighlighter,
+            // The diff editor's own key bindings (F7 / Alt+F5) win over the
+            // modified editor's keymap, like in the side-by-side panes.
+            onPreviewKeyEvent: _handleDiffKey,
+            onFocusChanged: (bool hasFocus) => _modifiedPaneFocused = hasFocus,
+            // `components/diffEditorEditors.ts` only enables the glyph margin
+            // for the side-by-side layout, and the revert affordances
+            // (`revertButtonsFeature.ts` / `gutterFeature.ts`) are side-by-side
+            // only (`shouldRenderOldRevertArrows = renderMarginRevertIcon &&
+            // renderSideBySide && ...`).
+          ),
+        ),
+        if (rulerWidth > 0)
+          SizedBox(
+            width: rulerWidth,
+            child: DiffOverviewRuler(
+              rows: render.rows,
+              metrics: _metrics,
+              scroll: _scroll,
+              theme: diffTheme,
+              background: widget.theme.colors.background,
+              foreground: widget.theme.colors.foreground,
+            ),
+          ),
+      ],
+    );
+  }
+
+  /// The `experimental.useTrueInlineView` fallback: the display-document renderer
+  /// (`DiffPane`).
+  ///
+  /// Upstream's true inline view injects the deleted text into the modified
+  /// editor's view model (`InjectedText` / `deleted-text` decorations,
+  /// `diffEditorDecorations.ts`); the port's real editor has no injected-text
+  /// support, so the injected rows stay a display document while this option is
+  /// on. Every other inline configuration renders through [_buildInline].
   Widget _buildUnified(
     SemiDiffTheme diffTheme,
     double gutterWidth,
@@ -2784,7 +2916,17 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
                                       gutterWidth,
                                       rulerWidth,
                                     )
-                                  : _buildUnified(
+                                  : widget.useTrueInlineView
+                                  // `experimental.useTrueInlineView` needs
+                                  // injected text, which the real modified
+                                  // editor cannot render yet (see
+                                  // [_buildUnified]).
+                                  ? _buildUnified(
+                                      diffTheme,
+                                      gutterWidth,
+                                      rulerWidth,
+                                    )
+                                  : _buildInline(
                                       diffTheme,
                                       gutterWidth,
                                       rulerWidth,

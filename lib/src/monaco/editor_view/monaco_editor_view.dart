@@ -145,6 +145,7 @@ class MonacoEditorView extends StatefulWidget {
     this.onSelectionChanged,
     this.onContentWidthChanged,
     this.onContextMenu,
+    this.onScrollbarContextMenu,
     this.rulerMarkers = const <EditorRulerMarker>[],
     this.renderWhitespace = MonacoRenderWhitespace.none,
     this.whitespaceColor,
@@ -343,6 +344,14 @@ class MonacoEditorView extends StatefulWidget {
   /// Called on a secondary (right) mouse button press with the pointer position
   /// in the view's local coordinates. The host decides what menu to show.
   final ValueChanged<Offset>? onContextMenu;
+
+  /// Called on a secondary (right) mouse button press over the vertical or
+  /// horizontal scrollbar, with the pointer position in the view's content
+  /// coordinates. Upstream classifies those presses as
+  /// `MouseTargetType.SCROLLBAR` (`mouseTarget.ts` `_hitTestScrollbar`), and the
+  /// scrollbar branch of `ContextMenuController._onContextMenu` derives the
+  /// target position from the vertical offset alone.
+  final ValueChanged<Offset>? onScrollbarContextMenu;
 
   /// Lightweight overview-ruler markers drawn on the vertical scrollbar.
   final List<EditorRulerMarker> rulerMarkers;
@@ -3250,6 +3259,12 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
         widget.colors.scrollbarSliderHover ??
         widget.colors.foreground.withValues(alpha: 0.62);
     final Color thumbActive = widget.colors.scrollbarSliderActive ?? thumbHover;
+    // Upstream `mouseTarget.ts` maps a scrollbar press to the line under the
+    // pointer's *vertical* offset (`getLineNumberAtVerticalOffset`), so both
+    // bars report a content-space y: the vertical bar spans the viewport from
+    // the top, the horizontal one only its bottom strip.
+    final ValueChanged<Offset>? onScrollbarContextMenu =
+        widget.onScrollbarContextMenu;
 
     return Listener(
       // Catch the wheel even when the pointer is over a bar (the bar absorbs the hit test,
@@ -3282,6 +3297,14 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                 thickness: verticalThickness,
                 onScrollTo: (double target) =>
                     _scroll.setScrollPosition(top: target),
+                onContextMenu: onScrollbarContextMenu == null
+                    ? null
+                    : (Offset local) => onScrollbarContextMenu(
+                        Offset(
+                          _scroll.viewportWidth - verticalThickness,
+                          local.dy,
+                        ),
+                      ),
                 markers: widget.rulerMarkers,
               ),
             ),
@@ -3306,6 +3329,16 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                 thickness: horizontalThickness,
                 onScrollTo: (double target) =>
                     _scroll.setScrollPosition(left: target),
+                onContextMenu: onScrollbarContextMenu == null
+                    ? null
+                    : (Offset local) => onScrollbarContextMenu(
+                        Offset(
+                          local.dx,
+                          _scroll.viewportHeight -
+                              horizontalThickness +
+                              local.dy,
+                        ),
+                      ),
               ),
             ),
         ],

@@ -26,6 +26,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
+import 'package:semi_design_flutter/src/monaco/diff/editor/diff_editor_pane.dart';
 import 'package:semi_design_flutter/src/monaco/diff/editor/diff_true_inline.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
 
@@ -417,7 +418,9 @@ void main() {
       expect(pane.document.getLineCount(), 3);
       expect(pane.document.getLineContent(2), 'bB');
 
-      // Without the option the inline view keeps the deleted row.
+      // Without the option the inline view keeps the deleted line as a
+      // deleted-code **view zone** of the real modified editor
+      // (`diffEditorViewZones.ts`), so the document is the modified model.
       await tester.pumpWidget(
         host(
           const SemiDiffEditor(
@@ -428,10 +431,16 @@ void main() {
         ),
       );
       await tester.pump();
-      final DiffPane plain = tester.widget<DiffPane>(find.byType(DiffPane));
-      expect(plain.document.getLineCount(), 4);
-      expect(plain.document.getLineContent(2), 'b');
-      expect(plain.document.getLineContent(3), 'B');
+      expect(find.byType(DiffPane), findsNothing);
+      final DiffEditorPane plain = tester.widget<DiffEditorPane>(
+        find.byType(DiffEditorPane),
+      );
+      expect(plain.document.getLineCount(), 3);
+      expect(plain.document.getLineContent(2), 'B');
+      expect(plain.projection.deletedCodeZones, hasLength(1));
+      expect(plain.projection.deletedCodeZones.single.zone.lines, <String>[
+        'b',
+      ]);
     });
 
     testWidgets('turning useTrueInlineView off restores the deleted rows', (
@@ -453,9 +462,22 @@ void main() {
       );
       await tester.pumpWidget(editor(trueInline: false));
       await tester.pump();
+      // Turning the option off switches to the real modified editor: the
+      // document is the modified model (3 lines) and the deleted line is a
+      // deleted-code view zone.
       expect(
-        tester.widget<DiffPane>(find.byType(DiffPane)).document.getLineCount(),
-        4,
+        tester
+            .widget<DiffEditorPane>(find.byType(DiffEditorPane))
+            .document
+            .getLineCount(),
+        3,
+      );
+      expect(
+        tester
+            .widget<DiffEditorPane>(find.byType(DiffEditorPane))
+            .projection
+            .deletedCodeZones,
+        hasLength(1),
       );
     });
   });

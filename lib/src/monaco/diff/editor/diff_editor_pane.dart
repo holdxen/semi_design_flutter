@@ -11,23 +11,30 @@
 // Migration status: `SemiDiffEditor` uses this pane for the **side-by-side**
 // layout and for the revert affordances of the modified pane
 // (`features/revertButtonsFeature.ts` glyph-margin arrows /
-// `features/gutterFeature.ts` split-gutter toolbar). The inline layout still
-// renders through `DiffPane`'s display-document renderer: upstream's inline
+// `features/gutterFeature.ts` split-gutter toolbar). The **inline** layout
+// (`renderSideBySide: false`) is this same modified pane: upstream's inline
 // view is the modified editor with deleted-code *view zones*
-// (`diffEditorViewZones.ts` + `inlineDiffDeletedCodeMargin.ts`). The port closes
-// the informational part — `experimental.useTrueInlineView`
-// (`diff_true_inline.dart`, `DiffModel.renderUnified`) renders the deleted text
-// inline inside the modified display row and skips the deleted-code row — but
-// keeps the display-document renderer, so the remaining gap is the *real*
-// inner-editor inline layout: mounting the deleted-code view zone as a real
-// `ViewZoneSpec` (`inlineDiffDeletedCodeMargin`'s hover lightbulb and context
-// menu; its deleted line numbers, `−` icons and copy payload already exist as
-// `UnifiedDiffRender.inlineDeletedCodeZones` and are painted by the unified
-// gutter) and the `copySelection.ts` DOM copy handler on the zone node (the
-// model-position remap itself is `InlineDeletedCodeZone.copySelectedText`; a
-// display-document deleted row is ordinary selectable display text, so copying
-// it already yields the original line text). Both layouts share the same
-// `DiffModel` and collapse state.
+// (`diffEditorViewZones.ts` + `inlineDiffDeletedCodeMargin.ts`), and the port
+// mounts one `ViewZoneSpec` per `DiffEditorProjection.deletedCodeZones`
+// (`afterModelLine = change.modified.startLineNumber - 1`,
+// `heightInPx = heightInLines * lineHeight`, `showInHiddenAreas: true`,
+// `suppressMouseDown: false` → `hitPolicy.capture`). The zone's content renders
+// the original model's deleted lines with the `.line-delete` background and the
+// `diffDeleteDecoration` char ranges; its margin
+// (`.inline-deleted-margin-view-zone`) shows the original line numbers and one
+// `−` per line under `renderIndicators`.
+//
+// Remaining inline gap (`inlineDiffDeletedCodeMargin.ts` / `copySelection.ts`):
+// the margin's hover lightbulb + context menu ("Copy deleted line(s)") and the
+// copy handler over the zone node's selection. The copy payload itself already
+// exists on `InlineDeletedCodeZone` (`copyDeletedLine` / `copyDeletedContent` /
+// `copySelectedText`); the pane does not wire it to the pointer yet, because the
+// port's zone content is a widget rather than a DOM node with a model-position
+// selection remap. `experimental.useTrueInlineView` also stays on the
+// display-document renderer (`DiffPane`): upstream injects the deleted text into
+// the modified editor's view model (`InjectedText`), which the port's inner
+// editor does not support yet. Both layouts share the same `DiffModel` and
+// collapse state.
 //
 // This pane is the port's counterpart of one of those inner editors:
 //
@@ -276,8 +283,18 @@ class DiffEditorPane extends StatefulWidget {
   State<DiffEditorPane> createState() => _DiffEditorPaneState();
 }
 
+/// The `ViewModel` currently attached to each controller by a pane.
+///
+/// A layout flip (side-by-side <-> inline) builds the new pane before the old
+/// pane's state is disposed; without this guard the outgoing pane would detach
+/// the incoming pane's view model from the shared controller.
+final Expando<ViewModel> _paneAttachedViewModels = Expando<ViewModel>(
+  'diffEditorPaneViewModel',
+);
+
 class _DiffEditorPaneState extends State<DiffEditorPane> {
   late ViewModel _viewModel;
+  MonacoEditorController? _attachedController;
   final ViewZoneController _zoneController = ViewZoneController();
 
   String get _side =>
@@ -287,18 +304,29 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
   void initState() {
     super.initState();
     _viewModel = ViewModel(TextModel.wrap(widget.document));
-    widget.controller.attachViewModel(_viewModel);
+    _attachViewModel();
     _applyProjection();
+  }
+
+  void _attachViewModel() {
+    widget.controller.attachViewModel(_viewModel);
+    _paneAttachedViewModels[widget.controller] = _viewModel;
+    _attachedController = widget.controller;
   }
 
   @override
   void didUpdateWidget(DiffEditorPane oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!identical(oldWidget.document, widget.document)) {
-      oldWidget.controller.attachViewModel(null);
+      final MonacoEditorController? attached = _attachedController;
+      if (attached != null &&
+          identical(_paneAttachedViewModels[attached], _viewModel)) {
+        attached.attachViewModel(null);
+      }
+      _attachedController = null;
       _viewModel.dispose();
       _viewModel = ViewModel(TextModel.wrap(widget.document));
-      widget.controller.attachViewModel(_viewModel);
+      _attachViewModel();
       _applyProjection();
       return;
     }
@@ -309,7 +337,14 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
 
   @override
   void dispose() {
-    widget.controller.attachViewModel(null);
+    // Only detach the view model this pane attached (see
+    // [_paneAttachedViewModels]).
+    final MonacoEditorController? attached = _attachedController;
+    if (attached != null &&
+        identical(_paneAttachedViewModels[attached], _viewModel)) {
+      attached.attachViewModel(null);
+    }
+    _attachedController = null;
     _zoneController.dispose();
     _viewModel.dispose();
     super.dispose();
@@ -417,7 +452,117 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
                 : _movedBlockCompareActionWidth(widget.textStyle),
           ),
         ),
+      // `diffEditorViewZones.ts`'s `!renderSideBySide` branch: the deleted lines
+      // of a change are one view zone on the **modified** editor, anchored
+      // before the change's modified lines. The content is the original model's
+      // deleted lines (`renderLines`), the margin
+      // (`.inline-deleted-margin-view-zone`) is painted by the pane overlay
+      // below (see [_buildDeletedCodeZoneMargins]).
+      for (final DiffDeletedCodeZone zone in projection.deletedCodeZones)
+        ViewZoneSpec(
+          id: zone.zoneId,
+          // 1:1: `afterLineNumber: a.modifiedRange.startLineNumber - 1`.
+          afterModelLine: zone.afterModelLine,
+          // 1:1: `heightInPx: result.heightInLines * modLineHeight`.
+          heightInPx: zone.heightPx,
+          // 1:1: the upstream zone spec sets `showInHiddenAreas: true` — a zone
+          // anchored inside a collapsed unchanged region shows at the fold head.
+          showInHiddenAreas: true,
+          // 1:1: `suppressMouseDown: false` — the zone keeps the mouse hit.
+          hitPolicy: ViewZoneHitPolicy.capture,
+          kind: ViewZoneKind.custom,
+          builder: (BuildContext context) => _DiffDeletedCodeZoneLines(
+            key: ValueKey<String>('diff-deleted-code-content-${zone.zoneId}'),
+            zone: zone,
+            textStyle: widget.textStyle,
+            theme: widget.theme,
+          ),
+        ),
     ]);
+  }
+
+  /// The `marginDomNode` of every inline deleted-code view zone
+  /// (`.inline-deleted-margin-view-zone`).
+  ///
+  /// 1:1: `diffEditorViewZones.ts` attaches the margin to the zone's
+  /// `marginDomNode` and fills it from `renderIndicators` with one
+  /// `delete-sign diffRemoveIcon` per rendered line:
+  ///
+  /// ```ts
+  /// for (let i = 0; i < result.heightInLines; i++) {
+  ///   const marginElement = document.createElement('div');
+  ///   marginElement.className = `delete-sign ${ThemeIcon.asClassName(diffRemoveIcon)}`;
+  ///   marginElement.setAttribute('style', `position:absolute;top:${i * modLineHeight}px;...right:0;`);
+  ///   marginDomNode.appendChild(marginElement);
+  /// }
+  /// ```
+  ///
+  /// The margin lane also numbers the deleted lines with the **original** model
+  /// line numbers (the zone renders the original model's lines, cf.
+  /// `renderLines`). The port draws both through the pane's own `ViewLayout`
+  /// (so the margin follows view zones and hidden areas exactly like the text)
+  /// instead of a per-zone absolute grid.
+  Widget _buildDeletedCodeZoneMargins() {
+    final List<DiffDeletedCodeZone> zones = widget.projection.deletedCodeZones;
+    if (zones.isEmpty || !widget.showLineNumbers) {
+      return const SizedBox.shrink();
+    }
+    final Map<String, DiffDeletedCodeZone> byZoneId =
+        <String, DiffDeletedCodeZone>{
+          for (final DiffDeletedCodeZone zone in zones) zone.zoneId: zone,
+        };
+    final double left =
+        (widget.showRevertGutterMenu ? diffGutterMenuWidth : 0) +
+        (widget.glyphMargin ? diffGlyphMarginWidth : 0);
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: ListenableBuilder(
+          listenable: Listenable.merge(<Listenable>[
+            _zoneController,
+            widget.scroll,
+          ]),
+          builder: (BuildContext context, Widget? child) {
+            return LayoutBuilder(
+              builder: (BuildContext context, BoxConstraints constraints) {
+                final ViewLayout layout = ViewLayout.compute(
+                  metrics: widget.metrics,
+                  viewModel: _viewModel,
+                  scrollTop: widget.scroll.scrollTop,
+                  viewportHeight: constraints.maxHeight,
+                  viewZoneController: _zoneController,
+                );
+                final double scrollTop = widget.scroll.scrollTop;
+                return Stack(
+                  children: <Widget>[
+                    for (final ResolvedViewZone zone in layout.resolvedZones)
+                      if (zone.isVisible &&
+                          byZoneId.containsKey(zone.spec.id) &&
+                          zone.top - scrollTop > -zone.height &&
+                          zone.top - scrollTop < constraints.maxHeight)
+                        Positioned(
+                          left: left,
+                          top: zone.top - scrollTop,
+                          width: widget.gutterWidth,
+                          height: zone.height,
+                          child: _DiffDeletedCodeZoneMargin(
+                            key: ValueKey<String>(
+                              'diff-deleted-code-margin-${zone.spec.id}',
+                            ),
+                            zone: byZoneId[zone.spec.id]!,
+                            metrics: widget.metrics,
+                            textStyle: widget.textStyle,
+                            theme: widget.theme,
+                            renderIndicators: widget.renderIndicators,
+                          ),
+                        ),
+                  ],
+                );
+              },
+            );
+          },
+        ),
+      ),
+    );
   }
 
   /// The collapsed unchanged-region bands, positioned at the placeholder zones
@@ -1127,6 +1272,12 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
               ),
             ),
             Positioned.fill(child: _buildBands()),
+            // `diffEditorViewZones.ts`: the deleted-code zone's `marginDomNode`
+            // (`.inline-deleted-margin-view-zone`). Upstream attaches it to the
+            // zone as a separate DOM node in the editor's margin area; the port
+            // paints it as an overlay above the pane's own gutter, positioned
+            // through the zone's resolved `ViewLayout` top.
+            _buildDeletedCodeZoneMargins(),
             // `MovedBlockOverlayWidget`'s `Compare` action
             // (`movedBlocksLinesFeature.ts:360-378`): above the bands and the
             // outlines so it is always hit-testable, below the scrollbars.
@@ -1157,6 +1308,206 @@ class _DiffEditorPaneState extends State<DiffEditorPane> {
               ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The content of one inline deleted-code view zone
+/// (`diffEditorViewZones.ts`'s `deletedCodeDomNode`).
+///
+/// Upstream renders the original model's deleted lines with the modified
+/// editor's `RenderOptions` into a node carrying the `view-lines line-delete
+/// line-delete-selectable monaco-mouse-cursor-text` classes: every rendered line
+/// gets the `.line-delete` background (`diffEditor.removedLineBackground`) plus
+/// the 1px `.line-delete` border (`diffEditor.removedTextBorder`), and the inner
+/// changes of the change are painted with the `char-delete`
+/// (`diffEditor.removedTextBackground`) inline decoration.
+///
+/// The zone is `heightInLines * lineHeight` tall; each deleted line is one row
+/// of exactly that height so the zone's content aligns with the modified lines
+/// around it (upstream wraps deleted lines and counts the wrapped rows in
+/// `heightInLines`; the port renders one row per deleted line and does not
+/// re-wrap, see the deviation note in `SemiDiffEditor`'s docs).
+class _DiffDeletedCodeZoneLines extends StatelessWidget {
+  const _DiffDeletedCodeZoneLines({
+    super.key,
+    required this.zone,
+    required this.textStyle,
+    required this.theme,
+  });
+
+  final DiffDeletedCodeZone zone;
+  final TextStyle textStyle;
+  final SemiDiffTheme theme;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRect(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          for (int line = 0; line < zone.zone.lines.length; line++)
+            SizedBox(
+              height: zone.lineHeight,
+              child: DecoratedBox(
+                // `.monaco-editor .line-delete` =
+                // `background-color: diffEditor.removedLineBackground` and
+                // `border: 1px solid diffEditor.removedTextBorder`.
+                decoration: BoxDecoration(
+                  color: theme.removedLine,
+                  border: theme.removedTextBorder == null
+                      ? null
+                      : Border.all(width: 1, color: theme.removedTextBorder!),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text.rich(
+                      _deletedLineSpan(
+                        zone.zone.lines[line],
+                        zone.removedSegments[line] ??
+                            const <({int startColumn, int endColumn})>[],
+                        textStyle,
+                        theme.removedText,
+                      ),
+                      key: ValueKey<String>(
+                        'diff-deleted-code-line-${zone.zoneId}-$line',
+                      ),
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.clip,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// The line text with the `char-delete` inner-change segments highlighted.
+  TextSpan _deletedLineSpan(
+    String line,
+    List<({int startColumn, int endColumn})> segments,
+    TextStyle style,
+    Color removedText,
+  ) {
+    final int lineLength = line.length;
+    final List<TextSpan> children = <TextSpan>[];
+    int cursor = 1;
+    for (final ({int startColumn, int endColumn}) segment in segments) {
+      final int start = segment.startColumn.clamp(cursor, lineLength + 1);
+      final int end = segment.endColumn.clamp(start, lineLength + 1);
+      if (start > cursor) {
+        children.add(TextSpan(text: line.substring(cursor - 1, start - 1)));
+      }
+      if (end > start) {
+        children.add(
+          TextSpan(
+            text: line.substring(start - 1, end - 1),
+            style: style.copyWith(background: Paint()..color = removedText),
+          ),
+        );
+      }
+      cursor = end;
+    }
+    if (cursor <= lineLength) {
+      children.add(TextSpan(text: line.substring(cursor - 1)));
+    }
+    return TextSpan(style: style, children: children);
+  }
+}
+
+/// One inline deleted-code zone's margin (`.inline-deleted-margin-view-zone`).
+///
+/// 1:1: the margin lane shows the **original** line numbers of the zone's
+/// rendered lines (`renderLines` of the original model) on the
+/// `diffEditor.gutterRemovedLineBackground` tint, and one `−` `delete-sign` per
+/// line when `diffEditor.renderIndicators` is on.
+class _DiffDeletedCodeZoneMargin extends StatelessWidget {
+  const _DiffDeletedCodeZoneMargin({
+    super.key,
+    required this.zone,
+    required this.metrics,
+    required this.textStyle,
+    required this.theme,
+    required this.renderIndicators,
+  });
+
+  final DiffDeletedCodeZone zone;
+  final EditorLineMetrics metrics;
+  final TextStyle textStyle;
+  final SemiDiffTheme theme;
+  final bool renderIndicators;
+
+  @override
+  Widget build(BuildContext context) {
+    final TextStyle numberStyle = textStyle.copyWith(
+      color: textStyle.color?.withValues(alpha: 0.55),
+      fontSize: metrics.fontSize,
+    );
+    final TextStyle signStyle = textStyle.copyWith(
+      color: textStyle.color?.withValues(alpha: 0.7),
+      fontSize: metrics.fontSize - 1,
+    );
+    return DecoratedBox(
+      // `.monaco-editor .inline-deleted-margin-view-zone` =
+      // `background-color: diffEditor.gutterRemovedLineBackground`.
+      decoration: BoxDecoration(color: theme.gutterRemoved),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          for (int line = 0; line < zone.zone.lines.length; line++)
+            SizedBox(
+              height: zone.lineHeight,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(
+                        left: 4,
+                        right: diffSignColumnWidth,
+                      ),
+                      child: Align(
+                        alignment: Alignment.centerRight,
+                        child: zone.hideOriginalLineNumbers
+                            ? const SizedBox.shrink()
+                            : Text(
+                                '${zone.zone.originalLineNumbers[line]}',
+                                key: ValueKey<String>(
+                                  'diff-deleted-code-number-'
+                                  '${zone.zoneId}-$line',
+                                ),
+                                style: numberStyle,
+                                maxLines: 1,
+                                softWrap: false,
+                              ),
+                      ),
+                    ),
+                  ),
+                  SizedBox(
+                    width: diffSignColumnWidth,
+                    child: renderIndicators
+                        ? Center(
+                            child: Text(
+                              '−',
+                              key: ValueKey<String>(
+                                'diff-deleted-code-sign-${zone.zoneId}-$line',
+                              ),
+                              style: signStyle,
+                              maxLines: 1,
+                            ),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ),
+            ),
+        ],
       ),
     );
   }
