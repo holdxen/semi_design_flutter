@@ -624,13 +624,8 @@ List<KeybindingRule> defaultMonacoKeybindings({
   //   * editor.action.refactor — CtrlCmd+Shift+R
   //   * editor.action.organizeImports — Shift+Alt+O
   //   * editor.action.sourceAction — no default keybinding upstream
-  const String codeActionsWhen =
-      'writable && editorHasCodeActionsProvider';
-  addWhen(
-    ctrlCmd(EditorKey.period),
-    'editor.action.quickFix',
-    codeActionsWhen,
-  );
+  const String codeActionsWhen = 'writable && editorHasCodeActionsProvider';
+  addWhen(ctrlCmd(EditorKey.period), 'editor.action.quickFix', codeActionsWhen);
   addWhen(
     _c(EditorKey.keyR, ctrl: true, shift: true),
     'editor.action.refactor',
@@ -1048,6 +1043,42 @@ List<KeybindingRule> defaultMonacoKeybindings({
     'editor.action.insertColorWithStandaloneColorPicker',
     'standaloneColorPickerFocused',
     weight: 1180,
+  );
+
+  // Sticky scroll focus family
+  // (`contrib/stickyScroll/browser/stickyScrollActions.ts`):
+  //   * editor.action.selectNextStickyScrollLine     — DownArrow
+  //   * editor.action.selectPreviousStickyScrollLine — UpArrow
+  //   * editor.action.goToFocusedStickyScrollLine    — Enter
+  //   * editor.action.selectEditor                   — Escape
+  // every rule has precondition `stickyScrollFocused == true` and weight
+  // `KeybindingWeight.EditorContrib` (port scale 1100), so they outrank the
+  // core cursor / Enter / Escape rules only while the sticky widget owns
+  // focus. `editor.action.focusStickyScroll` has no default keybinding
+  // upstream (it is reachable through the palette only).
+  addWhen(
+    _c(EditorKey.arrowDown),
+    'editor.action.selectNextStickyScrollLine',
+    'stickyScrollFocused',
+    weight: 1100,
+  );
+  addWhen(
+    _c(EditorKey.arrowUp),
+    'editor.action.selectPreviousStickyScrollLine',
+    'stickyScrollFocused',
+    weight: 1100,
+  );
+  addWhen(
+    _c(EditorKey.enter),
+    'editor.action.goToFocusedStickyScrollLine',
+    'stickyScrollFocused',
+    weight: 1100,
+  );
+  addWhen(
+    _c(EditorKey.escape),
+    'editor.action.selectEditor',
+    'stickyScrollFocused',
+    weight: 1100,
   );
 
   return rules;

@@ -329,6 +329,7 @@ String monacoClipboardRichTextToHtml({
   int defaultForeground = monacoClipboardDefaultForeground,
   int defaultBackground = monacoClipboardDefaultBackground,
   String? fontFamily,
+  String defaultFontFamily = monacoDefaultEditorFontFamily,
   String fontWeight = 'normal',
   num fontSize = 12,
   num lineHeight = 18,
@@ -361,7 +362,10 @@ String monacoClipboardRichTextToHtml({
       ),
     );
   }
-  final String family = monacoClipboardFontFamily(configured: fontFamily);
+  final String family = monacoClipboardFontFamily(
+    configured: fontFamily,
+    defaultFontFamily: defaultFontFamily,
+  );
   return '<div style="'
       'color: ${monacoClipboardColorHex(defaultForeground)};'
       'background-color: ${monacoClipboardColorHex(defaultBackground)};'
@@ -402,6 +406,7 @@ class MonacoRichTextCopyStyle {
     this.tokensForLine,
     this.tabSize = 4,
     this.useNbsp = false,
+    this.defaultFontFamily = monacoDefaultEditorFontFamily,
   });
 
   final int defaultForeground;
@@ -410,6 +415,10 @@ class MonacoRichTextCopyStyle {
   final String fontWeight;
   final num fontSize;
   final num lineHeight;
+
+  /// Upstream `EDITOR_FONT_DEFAULTS.fontFamily`; the wrapper always appends it
+  /// to the copied family. Hosts pass their platform default stack.
+  final String defaultFontFamily;
 
   /// Per-line styled token runs. Null means the controller falls back to its
   /// attached [MonacoEditorController.tokenizationRegistry]: every token run

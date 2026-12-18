@@ -43,6 +43,7 @@ import '../commands/keybinding.dart';
 import '../commands/keybinding_label.dart';
 import '../commands/quick_access.dart';
 import '../codicon/codicon_widget.dart';
+import '../controller/clipboard.dart';
 import '../controller/cursor_movement.dart';
 import '../controller/editor_options.dart';
 import '../controller/editor_zoom.dart';
@@ -76,7 +77,8 @@ import '../language/inline_completion.dart';
 import '../language/linked_editing.dart';
 import '../language/marker_service.dart';
 import '../language/navigation.dart';
-import '../language/references_model.dart' show OneReference, ReferenceLocation, ReferencesModel;
+import '../language/references_model.dart'
+    show OneReference, ReferenceLocation, ReferencesModel;
 import 'reference_peek_widget.dart';
 import '../language/rename.dart';
 import '../language/new_symbol_name.dart';
@@ -467,6 +469,7 @@ class SemiCodeEditor extends StatefulWidget {
     this.openSymbolToSideDirection,
     this.onOpenSymbolToSide,
     this.definitionService,
+    this.declarationService,
     this.referenceService,
     this.codeActionService,
     this.renameService,
@@ -647,6 +650,15 @@ class SemiCodeEditor extends StatefulWidget {
 
   /// Optional definition service; F12 opens a definition picker (M9).
   final DefinitionService? definitionService;
+
+  /// Optional declaration service
+  /// (`contrib/gotoSymbol/browser/goToCommands.ts` `DeclarationAction`).
+  ///
+  /// `editor.action.peekDeclaration` queries it when it has providers for the
+  /// current language and otherwise falls back to [definitionService] (the
+  /// port's documented fallback, because hosts rarely register a declaration
+  /// provider upstream either).
+  final DeclarationService? declarationService;
 
   /// Optional reference service; Shift+F12 opens a reference picker (M9).
   final ReferenceService? referenceService;
@@ -890,6 +902,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   bool _linkHoverActive = false;
   Timer? _suggestTimer;
   CompletionList? _suggestList;
+
   /// Selected row index; `-1` when the list has no focused suggestion
   /// (`SuggestContext.HasFocusedSuggestion` false, e.g.
   /// `editor.suggest.selectionMode: 'never'`).
@@ -900,11 +913,14 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   bool _acceptingSuggest = false;
   final ScrollController _suggestScrollController = ScrollController();
   bool _suppressSuggest = false;
+
   /// Cancels the in-flight suggest request (`SuggestModel.cancel`).
   CancellationTokenSource? _suggestToken;
+
   /// Per filtered item, the character indices of the label matched by the
   /// typed word (`CompletionModel` / `IconLabel` highlights).
   List<List<int>> _suggestMatches = const <List<int>>[];
+
   /// Accepted-suggestion memory for `editor.suggestSelection:
   /// recentlyUsed` (`LRUMemory`) and `recentlyUsedByPrefix` (`PrefixMemory`).
   final Map<String, ({int touch, CompletionItemKind kind, String insertText})>
@@ -931,6 +947,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   int _symbolIndex = 0;
   int _symbolRequest = 0;
   bool _locationPickerVisible = false;
+
   /// `ReferencesController._widget`: the references peek session, or `null`
   /// when no peek is open. `referenceSearchVisible` follows this.
   ReferencePeekController? _referencePeek;
@@ -960,13 +977,16 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   Position? _renamePosition;
   Timer? _renamePreviewTimer;
   int _renamePreviewRequest = 0;
+
   /// Range resolved by `resolveRenameLocation` (upstream `loc.range`): the
   /// range the new-symbol-name providers are asked about.
   Range? _renameRange;
+
   /// `RenameWidget._candidates` + the rendered list
   /// (`RenameCandidateListView`).
   NewSymbolNameCandidateList? _renameCandidates;
   List<NewSymbolName> _renameSuggestions = const <NewSymbolName>[];
+
   /// Focused suggestion index; -1 means the input field owns the name
   /// (upstream `focusedCandidate === undefined`).
   int _renameSuggestionIndex = -1;
@@ -983,10 +1003,12 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   int _inlineRequest = 0;
   bool _suppressInline = false;
   String _inlineBaseValue = '';
+
   /// True while an inline completion request is in flight; the
   /// `offWhenInlineCompletions` quick-suggest path waits for it to settle
   /// (`_waitForInlineCompletionsAndTrigger`).
   bool _inlinePending = false;
+
   /// Cancels the in-flight inline completion request.
   CancellationTokenSource? _inlineToken;
   Timer? _linkTimer;
@@ -1003,17 +1025,20 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   int _colorRequest = 0;
   MonacoDisposable? _colorRegistrySubscription;
   ColorPickerModel? _colorPickerModel;
+
   /// Last seen color-decorator options, used to detect the configuration
   /// changes `ColorDetector` reacts to.
   bool _lastColorDecorators = true;
   int _lastColorDecoratorsLimit = 500;
   MonacoDefaultColorDecorators _lastDefaultColorDecorators =
       MonacoDefaultColorDecorators.auto;
+
   /// Open editing session behind [_colorPickerModel] (`ColorPickerSession`).
   ///
   /// Owns the provider presentations and the document edits: the hover picker
   /// writes on every flush, the standalone picker only on apply/cancel.
   ColorPickerSession? _colorPickerSession;
+
   /// True while the picker's own edit is being applied
   /// (`editorUpdatedByColorPicker` upstream): the model-content listener must
   /// not treat that change as an external one and hide the picker.
@@ -1129,6 +1154,14 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   /// (`editorStickyScrollHover.background` on `.sticky-line-content:hover`);
   /// this view paints the whole row so the hit target and the highlight agree.
   int? _stickyHoveredLine;
+
+  /// Index into the current sticky rows of the row that owns keyboard focus, or
+  /// null when the sticky scroll widget is not focused.
+  ///
+  /// Upstream `StickyScrollController._focusedStickyElementIndex` is `-1` when
+  /// unfocused; the port uses null so the "not focused" case cannot collide with
+  /// the first row. `stickyScrollFocused` is published from this value.
+  int? _stickyFocusedIndex;
 
   /// View-level commands this widget registered on [_controller]. They are
   /// removed on dispose or controller swap (the handler closes over this state
@@ -1374,7 +1407,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     }
     // Folds: mark the matching regions collapsed, mirroring `_toggleFold`.
     final Set<int> collapsed = state.collapsedFoldStartLines.toSet();
-    if (collapsed.isNotEmpty && _foldingFromProviders && _foldingRegions.isEmpty) {
+    if (collapsed.isNotEmpty &&
+        _foldingFromProviders &&
+        _foldingRegions.isEmpty) {
       // The provider ranges are computed asynchronously; remember the memento
       // so the refresh can apply it (upstream applies it to the folding model,
       // which exists before the ranges do).
@@ -1618,6 +1653,15 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       case MonacoViewCommands.peekDefinition:
         unawaited(_openDefinitionPicker(forcePicker: true));
         return true;
+      // `contrib/gotoSymbol/browser/goToCommands.ts:447` PeekDeclarationAction.
+      case MonacoViewCommands.peekDeclaration:
+        unawaited(_openDeclarationPicker());
+        return true;
+      // `contrib/gotoSymbol/browser/goToCommands.ts:743`
+      // `GenericGoToLocationAction`: navigate to the location(s) the caller
+      // passes as the command argument.
+      case MonacoViewCommands.goToLocation:
+        return _runGoToLocation(argument);
       case MonacoViewCommands.goToReferences:
         unawaited(_openReferencesPeek());
         return true;
@@ -1680,10 +1724,29 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         _applyColorPicker();
         return true;
       case MonacoViewCommands.toggleStickyScroll:
+        // Upstream `ToggleStickyScroll.runEditorCommand`: when the sticky scroll
+        // had focus, the editor takes it back after the toggle
+        // (`if (isFocused) editor.focus()`).
+        final bool stickyWasFocused = _stickyFocusedIndex != null;
+        if (stickyWasFocused) {
+          setState(() => _stickyFocusedIndex = null);
+        }
         _controller.options = _options.copyWith(
           stickyScroll: !_options.stickyScroll,
         );
+        if (stickyWasFocused) _focus.requestFocus();
         return true;
+      // `contrib/stickyScroll/browser/stickyScrollActions.ts` focus family.
+      case MonacoViewCommands.focusStickyScroll:
+        return _focusStickyScroll();
+      case MonacoViewCommands.selectNextStickyScrollLine:
+        return _focusNextStickyScrollLine();
+      case MonacoViewCommands.selectPreviousStickyScrollLine:
+        return _focusPreviousStickyScrollLine();
+      case MonacoViewCommands.goToFocusedStickyScrollLine:
+        return _goToFocusedStickyScrollLine();
+      case MonacoViewCommands.selectEditor:
+        return _selectEditorFromStickyScroll();
       case MonacoViewCommands.find:
         _openFind();
         return true;
@@ -1935,10 +1998,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     if (!_options.folding) return;
     final List<FoldingRegion> next = <FoldingRegion>[
       for (final FoldingRegion fold in _foldingRegions)
-        if (!fold.isFoldable)
-          fold
-        else
-          fold.copyWith(isCollapsed: collapse),
+        if (!fold.isFoldable) fold else fold.copyWith(isCollapsed: collapse),
     ];
     if (_sameFoldingRegions(next, _foldingRegions)) return;
     _setFoldingRegions(next);
@@ -2561,7 +2621,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
           return KeyEventResult.handled;
         case LogicalKeyboardKey.enter:
         case LogicalKeyboardKey.numpadEnter:
-          final bool preview = HardwareKeyboard.instance.isControlPressed ||
+          final bool preview =
+              HardwareKeyboard.instance.isControlPressed ||
               HardwareKeyboard.instance.isMetaPressed;
           _acceptRenameInput(wantsPreview: preview);
           return KeyEventResult.handled;
@@ -2788,6 +2849,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
           previousController.unregisterCommand(id);
         }
         _registeredViewCommandIds.clear();
+        // The rich-text clipboard context points into this view's
+        // highlighter/theme; drop it from the detached controller.
+        previousController.richTextCopyStyle = null;
         oldMonaco.detachEditor(previousController);
       }
       if (oldWidget.controller == null && widget.controller != null) {
@@ -2809,7 +2873,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       _controller.addAnnouncementListener(_onControllerAnnouncement);
       _controller.messageController.addListener(_onMessageChanged);
       _monaco.attachEditor(_controller);
-    _attachMarkerNavigationHooks();
+      _attachMarkerNavigationHooks();
       _registerViewCommands();
       unawaited(_controller.refreshWordHighlights());
       _lastSelections = _controller.selections;
@@ -3227,6 +3291,13 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _lightbulbToken?.cancel();
     _lightbulbToken = null;
     _snippetSession?.dispose();
+    // `ReferencesController.dispose`: drop the peek session, its model and the
+    // listener (`_referenceSearchVisible.reset()` in upstream terms). Safe to
+    // run before the build-locked contributor cleanup below because the peek is
+    // view-owned state, not a controller contribution.
+    _referencePeek?.removeListener(_onReferencePeekChanged);
+    _referencePeek?.close();
+    _referencePeek = null;
     _markerService.removeListener(_onMarkersChanged);
     for (final InlineProgressManager manager
         in _inlineProgressManagers.toList()) {
@@ -3323,6 +3394,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       _controller.unregisterCommand(id);
     }
     _registeredViewCommandIds.clear();
+    // The rich-text clipboard context points into this view's
+    // highlighter/theme; a host-owned controller must not keep it after the
+    // view is gone.
+    _controller.richTextCopyStyle = null;
     _monaco.detachEditor(_controller);
     _monaco.keybindingRevision.removeListener(_onGlobalKeybindingsChanged);
     MonacoThemes.current.removeListener(_onGlobalThemeChanged);
@@ -3420,6 +3495,90 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       letterSpacing: options.letterSpacing,
       color: _theme.colors.foreground,
     );
+    _installRichTextCopyStyle();
+  }
+
+  /// Installs the theme/font/colour context the controller needs for
+  /// `editor.action.clipboardCopyWithSyntaxHighlightingAction`
+  /// (`contrib/clipboard/browser/clipboard.ts`).
+  ///
+  /// Upstream `getRichTextToCopy` (`viewModelImpl.ts:1058`) reads the model
+  /// tokenization, `TokenizationRegistry.getColorMap()` (the theme's token
+  /// colour table) and `EditorOption.fontInfo`. The controller is
+  /// theme-agnostic, so the view translates its TextMate `SyntaxSpan`s, theme
+  /// colours and measured font metrics into the
+  /// [MonacoRichTextCopyStyle] the controller consumes.
+  ///
+  /// Without a highlighter there is no tokenization/colour source; the style is
+  /// then left null and the command stays a plain-text copy (documented
+  /// deviation: upstream always resolves a colour map).
+  void _installRichTextCopyStyle() {
+    final SyntaxHighlighter? highlighter = widget.highlighter;
+    if (highlighter == null) {
+      _controller.richTextCopyStyle = null;
+      return;
+    }
+    final int foreground = _theme.colors.foreground.toARGB32();
+    _controller.richTextCopyStyle = MonacoRichTextCopyStyle(
+      defaultForeground: foreground,
+      defaultBackground: _theme.colors.background.toARGB32(),
+      fontFamily: _options.fontFamily,
+      defaultFontFamily: _defaultClipboardFontFamily(),
+      fontSize: _metrics.fontSize,
+      lineHeight: _metrics.lineHeight,
+      tabSize: _controller.tabSize,
+      useNbsp: currentMonacoOperatingSystem() == MonacoOperatingSystem.windows,
+      tokensForLine: (int lineNumber, String lineText) {
+        // Resolve the model per call: `setModel` can swap it after installation.
+        final Document doc = _controller.model;
+        final List<SyntaxSpan> spans = highlighter.spansFor(
+          lineNumber,
+          (int line) => doc.getLineContent(line),
+          totalLines: doc.getLineCount(),
+        );
+        if (spans.isEmpty) {
+          return <MonacoClipboardToken>[
+            MonacoClipboardToken(
+              endOffset: lineText.length,
+              foreground: foreground,
+            ),
+          ];
+        }
+        final List<MonacoClipboardToken> tokens = <MonacoClipboardToken>[
+          for (final SyntaxSpan span in spans)
+            MonacoClipboardToken(
+              endOffset: span.end,
+              foreground: span.foreground,
+              fontStyle: span.fontStyle,
+            ),
+        ];
+        final MonacoClipboardToken last = tokens.last;
+        if (last.endOffset < lineText.length) {
+          // TextMate spans do not always reach the end of the line (trailing
+          // unscoped text); upstream's inflated line tokens always cover it.
+          tokens.add(
+            MonacoClipboardToken(
+              endOffset: lineText.length,
+              foreground: last.foreground,
+              fontStyle: last.fontStyle,
+            ),
+          );
+        }
+        return tokens;
+      },
+    );
+  }
+
+  /// Upstream `EDITOR_FONT_DEFAULTS.fontFamily` (`common/config/fontInfo.ts`).
+  static String _defaultClipboardFontFamily() {
+    switch (currentMonacoOperatingSystem()) {
+      case MonacoOperatingSystem.mac:
+        return "Menlo, Monaco, 'Courier New', monospace";
+      case MonacoOperatingSystem.windows:
+        return "Consolas, 'Courier New', monospace";
+      case MonacoOperatingSystem.linux:
+        return "'Droid Sans Mono', monospace";
+    }
   }
 
   void _syncBracketColorizer() {
@@ -3760,6 +3919,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       _hideCodeActionPicker();
       _hideSymbolPicker();
       _hideLocationPicker();
+      // `referencesController.ts` `toggleWidget` registers
+      // `onDidChangeModel`/`onDidChangeModelLanguage` handlers that call
+      // `closeWidget()`, so the peek never survives a document or language
+      // switch.
+      _closeReferencesPeek();
       _hideSignatureHelp();
       _hideSuggest();
       _hideHover();
@@ -3956,6 +4120,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     if (change.language) {
       // Upstream `onDidChangeModelLanguage` -> `_onModelChange`, which
       // re-queries the providers selected for the new language id.
+      // `referencesController.ts` also closes the references peek on a
+      // language change (`onDidChangeModelLanguage -> closeWidget`).
+      _closeReferencesPeek();
       _clearCodeLenses();
       _scheduleCodeLenses();
       // `onDidChangeModelLanguageConfiguration` -> `onFoldingStrategyChanged`.
@@ -4945,7 +5112,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _applyFindOptions(selectFirst: true);
   }
 
-  void _applyFindOptions({required bool selectFirst, bool forceMoveCursor = false}) {
+  void _applyFindOptions({
+    required bool selectFirst,
+    bool forceMoveCursor = false,
+  }) {
     final FindController? find = _findController;
     if (find == null) return;
     find.loop = _options.find.loop;
@@ -5642,10 +5812,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     );
     if (valid.isEmpty) return;
     setState(() {
-      _renameSuggestions = <NewSymbolName>[
-        ..._renameSuggestions,
-        ...valid,
-      ];
+      _renameSuggestions = <NewSymbolName>[..._renameSuggestions, ...valid];
     });
   }
 
@@ -5693,7 +5860,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   /// input's text, and cancels when the name is unchanged or blank.
   void _acceptRenameInput({bool wantsPreview = false}) {
     if (!_renameVisible) return;
-    final String newName = _renameSuggestionIndex >= 0 &&
+    final String newName =
+        _renameSuggestionIndex >= 0 &&
             _renameSuggestionIndex < _renameSuggestions.length
         ? _renameSuggestions[_renameSuggestionIndex].newSymbolName
         : _renameController.text;
@@ -5782,7 +5950,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     });
   }
 
-  Future<void> _submitRename(String newName, {bool wantsPreview = false}) async {
+  Future<void> _submitRename(
+    String newName, {
+    bool wantsPreview = false,
+  }) async {
     final RenameService? service = widget.renameService;
     final String name = newName.trim();
     if (service == null) {
@@ -5874,7 +6045,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      color: i == _renameSuggestionIndex ? fg : fg.withValues(alpha: 0.8),
+                      color: i == _renameSuggestionIndex
+                          ? fg
+                          : fg.withValues(alpha: 0.8),
                       fontSize: 12,
                     ),
                   ),
@@ -6042,12 +6215,23 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         false;
     final bool hasDefinitionProvider =
         widget.definitionService?.registry.hasProvidersFor(languageId) ?? false;
+    // `EditorContextKeys.hasDeclarationProvider`. The port's
+    // `editor.action.peekDeclaration` falls back to the definition provider
+    // when no declaration service is configured, so the key mirrors the
+    // provider the command would actually query.
+    final bool hasDeclarationProvider =
+        (widget.declarationService?.registry.hasProvidersFor(languageId) ??
+            false) ||
+        hasDefinitionProvider;
     final bool hasReferenceProvider =
         widget.referenceService?.registry.hasProvidersFor(languageId) ?? false;
     final bool hasHoverProvider =
         widget.hoverService?.registry.hasProvidersFor(languageId) ?? false;
     final bool hasCompletionItemProvider =
         widget.completionService?.registry.hasProvidersFor(languageId) ?? false;
+    final bool stickyScrollEnabled = _options.stickyScroll;
+    final bool stickyScrollVisible =
+        stickyScrollEnabled && _stickyLines().isNotEmpty;
     final bool hintsVisible = _signatureHelp != null;
     final bool multipleSignatures =
         hintsVisible && _signatureHelp!.signatures.length > 1;
@@ -6065,8 +6249,18 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       'hasDocumentSymbolProvider': hasDocumentSymbolProvider,
       'editorHasDefinitionProvider': hasDefinitionProvider,
       'hasDefinitionProvider': hasDefinitionProvider,
+      'editorHasDeclarationProvider': hasDeclarationProvider,
+      'hasDeclarationProvider': hasDeclarationProvider,
       'editorHasReferenceProvider': hasReferenceProvider,
       'hasReferenceProvider': hasReferenceProvider,
+      // `contrib/stickyScroll/browser/stickyScrollActions.ts`:
+      //   * `config.editor.stickyScroll.enabled` + `stickyScrollVisible` gate
+      //     `editor.action.focusStickyScroll`;
+      //   * `stickyScrollFocused` gates the four focus-navigation commands
+      //     (`stickyScrollFocused == true` upstream).
+      'config.editor.stickyScroll.enabled': stickyScrollEnabled,
+      'stickyScrollVisible': stickyScrollVisible,
+      'stickyScrollFocused': stickyScrollEnabled && _stickyFocusedIndex != null,
       // `contrib/gotoSymbol/browser/referencesController.ts`:
       // `referenceSearchVisible` is true while the peek widget exists.
       referenceSearchVisibleContextKey: _referencePeek?.isOpen ?? false,
@@ -6094,7 +6288,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       if (_inlineCompletion != null)
         'inlineSuggestionSuppressSuggestions':
             _inlineCompletion!.suppressSuggestions ||
-                _options.inlineSuggest.suppressSuggestions,
+            _options.inlineSuggest.suppressSuggestions,
       // `contrib/find/browser/findController.ts` uses `findWidgetVisible` as a
       // precondition for the find-next/replace/close/toggle commands.
       'findWidgetVisible': _findVisible,
@@ -6129,9 +6323,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         id,
         os: currentMonacoOperatingSystem(),
         extraKeybindings: _quickAccessExtraKeybindings(),
-        overrideLabel: MonacoCommandCatalog.builtIn.metadataFor(
-          id,
-        )?.keybindingLabel,
+        overrideLabel: MonacoCommandCatalog.builtIn
+            .metadataFor(id)
+            ?.keybindingLabel,
       );
 
   void _openQuickCommand() {
@@ -6425,7 +6619,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         if (pick.descriptor != null) pick.descriptor!,
     ];
     if (commands.isEmpty) return;
-    _runQuickAccessCommand(commands[_selectedQuickAccessIndex(commands.length)]);
+    _runQuickAccessCommand(
+      commands[_selectedQuickAccessIndex(commands.length)],
+    );
   }
 
   /// Opens the provider of a `?` help row, mirroring
@@ -6862,7 +7058,13 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   }) {
     final TextStyle base = TextStyle(color: color, fontSize: 13);
     if (matches.isEmpty) {
-      return Text(text, key: key, maxLines: 1, overflow: TextOverflow.ellipsis, style: base);
+      return Text(
+        text,
+        key: key,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: base,
+      );
     }
     final List<InlineSpan> spans = <InlineSpan>[];
     int cursor = 0;
@@ -6875,10 +7077,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       spans.add(
         TextSpan(
           text: text.substring(start, end),
-          style: TextStyle(
-            color: highlightColor,
-            fontWeight: FontWeight.w600,
-          ),
+          style: TextStyle(color: highlightColor, fontWeight: FontWeight.w600),
         ),
       );
       cursor = end;
@@ -6996,6 +7195,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       ),
     );
   }
+
   void _openGotoLine({String? initialText}) {
     final int line = _controller.primarySelection.getPosition().lineNumber;
     final String text = initialText ?? '$line';
@@ -8293,6 +8493,99 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     });
   }
 
+  /// `editor.action.peekDeclaration`
+  /// (`contrib/gotoSymbol/browser/goToCommands.ts:447`).
+  ///
+  /// Upstream `PeekDeclarationAction` extends `DeclarationAction`
+  /// (`openInPeek: true`) and resolves `getDeclarationsAtPosition(...)`; with no
+  /// declaration found it shows
+  /// "No declaration found for '{0}'" / "No declaration found".
+  ///
+  /// The port asks the injected [SemiCodeEditor.declarationService] when it has
+  /// providers for the current language and otherwise falls back to the
+  /// definition provider — a documented deviation, because the port's hosts
+  /// usually register only a definition provider (upstream's precondition
+  /// `hasDeclarationProvider` is published as `editorHasDeclarationProvider`
+  /// and mirrors that service).
+  Future<void> _openDeclarationPicker() async {
+    final DeclarationService? declarationService = widget.declarationService;
+    final DefinitionService? definitionService = widget.definitionService;
+    final bool useDeclarations =
+        declarationService != null &&
+        declarationService.registry.hasProvidersFor(_controller.languageId);
+    if (!useDeclarations && definitionService == null) return;
+    _suggestRequest++;
+    _hideSuggest();
+    _hideSignatureHelp();
+    final int request = ++_locationRequest;
+    final Position position = _controller.primarySelection.getPosition();
+    final List<MonacoLocation> locations = useDeclarations
+        ? await declarationService.findDeclarations(
+            controller: _controller,
+            position: position,
+          )
+        : await definitionService!.findDefinitions(
+            controller: _controller,
+            position: position,
+          );
+    if (!mounted || request != _locationRequest) return;
+    // `SymbolNavigationAction.run` shows `_getNoResultFoundMessage` when the
+    // provider list is empty (`DeclarationAction._getNoResultFoundMessage`).
+    if (locations.isEmpty) {
+      final String? word = getWordAtPosition(_controller.model, position)?.word;
+      _controller.messageController.showMessage(
+        word == null || word.isEmpty
+            ? 'No declaration found'
+            : "No declaration found for '$word'",
+        position,
+      );
+      return;
+    }
+    setState(() {
+      _locations = locations;
+      _locationIndex = 0;
+      _locationPickerTitle = '声明';
+      _locationEmptyMessage = '未找到声明';
+      _locationPickerVisible = true;
+    });
+  }
+
+  /// `editor.action.goToLocation`
+  /// (`contrib/gotoSymbol/browser/goToCommands.ts:743`).
+  ///
+  /// Upstream registers `GenericGoToLocationAction` with an explicit
+  /// `Location[]` reference list (`_references`) and a `multiple` preference
+  /// (`goto | peek | gotoAndPeek`, defaulting to `editor.gotoLocation.
+  /// multipleReferences`). Its `_onResult` opens the peek when the preference is
+  /// `peek` and there is more than one result, and otherwise jumps to
+  /// `firstReference`. The port receives the locations as the command argument
+  /// (there is nothing to resolve without one), jumps directly for a single
+  /// location and opens the location picker for several (the port's peek
+  /// surface for locations).
+  bool _runGoToLocation(Object? argument) {
+    final List<MonacoLocation> locations = switch (argument) {
+      final MonacoLocation location => <MonacoLocation>[location],
+      final List<MonacoLocation> list => list,
+      _ => const <MonacoLocation>[],
+    };
+    if (locations.isEmpty) return false;
+    if (locations.length == 1) {
+      _acceptLocation(locations.first);
+      return true;
+    }
+    _suggestRequest++;
+    _hideSuggest();
+    _hideSignatureHelp();
+    setState(() {
+      _locations = locations;
+      _locationIndex = 0;
+      _locationPickerTitle = '位置';
+      _locationEmptyMessage = '未找到位置';
+      _locationPickerVisible = true;
+    });
+    return true;
+  }
+
   /// Opens the references peek (`referencesController.ts` `_openWidget`).
   ///
   /// Upstream asks `getReferencesAtPosition(..., compact = true)` and builds a
@@ -8318,10 +8611,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     // opening the widget (`ReferencesAction._getNoResultFoundMessage`:
     // "No references found for '{0}'" / "No references found").
     if (links.isEmpty) {
-      final String? word = getWordAtPosition(
-        _controller.model,
-        position,
-      )?.word;
+      final String? word = getWordAtPosition(_controller.model, position)?.word;
       _controller.messageController.showMessage(
         word == null || word.isEmpty
             ? 'No references found'
@@ -8344,10 +8634,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     final ReferencePeekController controller = ReferencePeekController(
       model: model,
       anchor: _controller.primarySelection.getRange(),
-      selected: model.nearestReference(
-        _documentUri,
-        position,
-      ),
+      selected: model.nearestReference(_documentUri, position),
     );
     setState(() {
       _referencePeek?.close();
@@ -8382,6 +8669,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     if (controller == null) return false;
     controller.removeListener(_onReferencePeekChanged);
     controller.close();
+    // `ReferencesController.closeWidget`: `this._requestIdPool += 1` cancels
+    // the pending model request so a late response cannot reopen the widget.
+    _referencePeekRequest++;
     setState(() => _referencePeek = null);
     _focus.requestFocus();
     return true;
@@ -9427,6 +9717,18 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         }
       }
       return KeyEventResult.handled;
+    }
+    // `contrib/stickyScroll/browser/stickyScrollActions.ts`: while the sticky
+    // scroll widget owns focus, Down/Up select the next/previous sticky line,
+    // Enter goes to the focused line and Escape selects the editor again
+    // (precondition `stickyScrollFocused == true`, weight EditorContrib, so
+    // they outrank the core cursor/Enter/Escape rules upstream). The port has no
+    // DOM node per sticky row, so Flutter focus stays on the editor and the
+    // view resolves those four chords here, using the same commands the
+    // keybindings declare in `default_keybindings.dart`.
+    if (event is KeyDownEvent && _stickyFocusedIndex != null) {
+      final KeyEventResult sticky = _handleStickyScrollFocusKey(event);
+      if (sticky != KeyEventResult.ignored) return sticky;
     }
     if (event is KeyDownEvent) {
       if (_colorPickerModel != null &&
@@ -11307,10 +11609,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     }
     // Upstream debounces automatic requests; `minShowDelay` lowers the
     // earliest display time (approximated by delaying the request).
-    final int delay = math.max(
-      150,
-      _options.inlineSuggest.minShowDelay,
-    ).clamp(0, 10000);
+    final int delay = math
+        .max(150, _options.inlineSuggest.minShowDelay)
+        .clamp(0, 10000);
     _inlineTimer = Timer(Duration(milliseconds: delay), () {
       unawaited(_requestInlineCompletion(explicit: explicit));
     });
@@ -11352,9 +11653,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     } finally {
       if (request == _inlineRequest) _inlinePending = false;
     }
-    if (!mounted ||
-        request != _inlineRequest ||
-        tokenSource.isCancelled) {
+    if (!mounted || request != _inlineRequest || tokenSource.isCancelled) {
       return;
     }
     if (items.isEmpty ||
@@ -11757,10 +12056,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     }
     final String prefix = _completionPrefix(position);
     for (final CompletionItem item in result.items) {
-      final int? score = fuzzyMatchScore(
-        prefix,
-        item.filterText ?? item.label,
-      );
+      final int? score = fuzzyMatchScore(prefix, item.filterText ?? item.label);
       if (score == null) continue;
       final String tail = _inlineQuickSuggestionTail(item);
       if (tail.isEmpty) return;
@@ -11932,7 +12228,13 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         ? _localityDistances(result.items, position)
         : const <String, int>{};
     final List<
-      ({CompletionItem item, int score, int distance, int index, List<int> matches})
+      ({
+        CompletionItem item,
+        int score,
+        int distance,
+        int index,
+        List<int> matches,
+      })
     >
     scored =
         <
@@ -12007,35 +12309,38 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     });
     final List<CompletionItem> items = <CompletionItem>[
       for (final ({
-        CompletionItem item,
-        int score,
-        int distance,
-        int index,
-        List<int> matches,
-      })
-      entry in scored)
+            CompletionItem item,
+            int score,
+            int distance,
+            int index,
+            List<int> matches,
+          })
+          entry
+          in scored)
         entry.item,
     ];
     final List<int> scores = <int>[
       for (final ({
-        CompletionItem item,
-        int score,
-        int distance,
-        int index,
-        List<int> matches,
-      })
-      entry in scored)
+            CompletionItem item,
+            int score,
+            int distance,
+            int index,
+            List<int> matches,
+          })
+          entry
+          in scored)
         entry.score,
     ];
     final List<List<int>> matches = <List<int>>[
       for (final ({
-        CompletionItem item,
-        int score,
-        int distance,
-        int index,
-        List<int> matches,
-      })
-      entry in scored)
+            CompletionItem item,
+            int score,
+            int distance,
+            int index,
+            List<int> matches,
+          })
+          entry
+          in scored)
         entry.matches,
     ];
     final int selectedIndex = _selectSuggestItem(
@@ -12073,8 +12378,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     final RegExp pattern = RegExp(defaultWordPattern);
     final Document model = _controller.model;
     for (int line = 1; line <= model.getLineCount(); line++) {
-      for (final RegExpMatch match
-          in pattern.allMatches(model.getLineContent(line))) {
+      for (final RegExpMatch match in pattern.allMatches(
+        model.getLineContent(line),
+      )) {
         final String word = match.group(0)!;
         if (!wanted.contains(word)) continue;
         final int distance = (line - position.lineNumber).abs();
@@ -12205,8 +12511,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         return;
       case MonacoInlineSuggestShowOnSuggestConflict.never:
         _hideInlineCompletion();
-      case MonacoInlineSuggestShowOnSuggestConflict
-          .whenSuggestListIsIncomplete:
+      case MonacoInlineSuggestShowOnSuggestConflict.whenSuggestListIsIncomplete:
         if (_suggestList?.isIncomplete == true) return;
         _hideInlineCompletion();
     }
@@ -12407,9 +12712,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     final int itemCount = list.items.length;
     if (event.logicalKey == LogicalKeyboardKey.arrowDown && !hasModifier) {
       setState(() {
-        _suggestIndex = _suggestIndex < 0
-            ? 0
-            : (_suggestIndex + 1) % itemCount;
+        _suggestIndex = _suggestIndex < 0 ? 0 : (_suggestIndex + 1) % itemCount;
       });
       _ensureSuggestVisible();
       return KeyEventResult.handled;
@@ -12448,9 +12751,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     if (event.logicalKey == LogicalKeyboardKey.tab && !hasModifier) {
       // `acceptSelectedSuggestion`: Tab accepts the focused (or first) item
       // even when `selectionMode` left the list unfocused.
-      _acceptSuggestion(
-        list.items[_suggestIndex < 0 ? 0 : _suggestIndex],
-      );
+      _acceptSuggestion(list.items[_suggestIndex < 0 ? 0 : _suggestIndex]);
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.escape) {
@@ -12509,7 +12810,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       _controller.executeCommand('tab');
       return;
     }
-    final CompletionItem item = list.items[_suggestIndex < 0 ? 0 : _suggestIndex];
+    final CompletionItem item =
+        list.items[_suggestIndex < 0 ? 0 : _suggestIndex];
     if (!_suggestionMakesTextEdit(item)) {
       _hideSuggest();
       _controller.executeCommand('tab');
@@ -12572,11 +12874,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   /// Renders the label with the characters matched by the typed word
   /// highlighted (`editorSuggestWidget.highlightForeground` /
   /// `focusHighlightForeground`, upstream `IconLabel` in the suggest widget).
-  Widget _buildSuggestItemLabel(
-    CompletionItem item,
-    int index,
-    bool selected,
-  ) {
+  Widget _buildSuggestItemLabel(CompletionItem item, int index, bool selected) {
     final Color baseColor = selected
         ? _suggestSelectedForeground
         : _theme.colors.foreground;
@@ -12608,10 +12906,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       spans.add(
         TextSpan(
           text: item.label.substring(match, match + 1),
-          style: TextStyle(
-            color: highlightColor,
-            fontWeight: FontWeight.bold,
-          ),
+          style: TextStyle(color: highlightColor, fontWeight: FontWeight.bold),
         ),
       );
       cursor = match + 1;
@@ -13052,7 +13347,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     final List<MonacoHoverPart> parts = hover.parts.isNotEmpty
         ? hover.parts
         : <MonacoHoverPart>[
-            MonacoHoverPart(contents: hover.contents, ordinal: 0, range: hover.range),
+            MonacoHoverPart(
+              contents: hover.contents,
+              ordinal: 0,
+              range: hover.range,
+            ),
           ];
     final int viewLine = _viewModel.modelToViewLine(
       position.lineNumber,
@@ -13104,7 +13403,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     final Color hoverFg = _hoverForeground;
     // `.monaco-hover code` and `.monaco-hover a` from `hover.css`:
     // `--vscode-textCodeBlock-background` / `--vscode-textLink-foreground`.
-    final Color? codeBackground = _theme.colorOrNull('textCodeBlock.background');
+    final Color? codeBackground = _theme.colorOrNull(
+      'textCodeBlock.background',
+    );
     final Color? linkColor = _theme.colorOrNull('textLink.foreground');
     final TextStyle textStyle = TextStyle(
       color: hoverFg,
@@ -13891,11 +14192,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   /// `ScrollType.Smooth`) and let `MarkerController.showAtMarker`/`close` decide
   /// whether focus returns to the editor (`focusEditor`).
   void _attachMarkerNavigationHooks() {
-    _controller.onRevealMarkerInCenterIfOutsideViewport =
-        (Position position) => revealPosition(
-              position,
-              revealType: MonacoRevealType.centerIfOutsideViewport,
-            );
+    _controller.onRevealMarkerInCenterIfOutsideViewport = (Position position) =>
+        revealPosition(
+          position,
+          revealType: MonacoRevealType.centerIfOutsideViewport,
+        );
     _controller.onFocusEditorAfterMarkerNavigation = () {
       if (mounted) _focus.requestFocus();
     };
@@ -13905,9 +14206,12 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   /// anchored under the reference's line and spans the editor viewport.
   Widget _buildReferencePeekOverlay() {
     final ReferencePeekController? controller = _referencePeek;
-    if (controller == null || !controller.isOpen) return const SizedBox.shrink();
+    if (controller == null || !controller.isOpen) {
+      return const SizedBox.shrink();
+    }
     final Range? anchorRange = controller.anchor;
-    final int anchorLine = anchorRange?.startLineNumber ??
+    final int anchorLine =
+        anchorRange?.startLineNumber ??
         _controller.primarySelection.getPosition().lineNumber;
     final int viewLine = _viewModel
         .modelToViewLine(anchorLine, anchorRange?.startColumn ?? 1)
@@ -13942,7 +14246,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     final MarkerNavigationState? navigation = _controller.markerNavigation;
     if (navigation == null) return const SizedBox.shrink();
     final int viewLine = _viewModel
-        .modelToViewLine(navigation.position.lineNumber, navigation.position.column)
+        .modelToViewLine(
+          navigation.position.lineNumber,
+          navigation.position.column,
+        )
         .clamp(1, math.max(1, _viewModel.viewLineCount));
     final ViewLayout layout = _viewLayout();
     // Upstream `MarkerNavigationWidget` (gotoErrorWidget.ts): a ZoneWidget at the
@@ -14052,12 +14359,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     // `colorDecoratorsActivatedOn`: upstream `HoverColorPickerParticipant.
     // _isValidRequest` opens the picker on click and/or hover of the color
     // decorator depending on the option.
-    final bool clickEnabled = _options
-        .colorDecoratorActivatedOn
-        .activatesOnClick;
-    final bool hoverEnabled = _options
-        .colorDecoratorActivatedOn
-        .activatesOnHover;
+    final bool clickEnabled =
+        _options.colorDecoratorActivatedOn.activatesOnClick;
+    final bool hoverEnabled =
+        _options.colorDecoratorActivatedOn.activatesOnHover;
     final Color border = _theme.colors.foreground.withValues(alpha: 0.35);
     final ViewLayout layout = _viewLayout();
     return Stack(
@@ -14345,6 +14650,126 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     return ancestors;
   }
 
+  // -------------------------------------------------------------------------
+  // Sticky scroll focus commands
+  // (`contrib/stickyScroll/browser/stickyScrollActions.ts`)
+  // -------------------------------------------------------------------------
+
+  /// `editor.action.focusStickyScroll`.
+  ///
+  /// Port of `StickyScrollController.focus()`: while the widget already owns
+  /// focus the command is a no-op, otherwise it focuses the last (innermost)
+  /// sticky row (`_focusedStickyElementIndex = lineNumbers.length - 1`).
+  /// Upstream's precondition is `config.editor.stickyScroll.enabled &&
+  /// stickyScrollVisible`, so a disabled or empty sticky widget declines.
+  bool _focusStickyScroll() {
+    if (!_options.stickyScroll) return false;
+    final List<({int line, String content, FoldingRegion? fold})> lines =
+        _stickyLines();
+    if (lines.isEmpty) return false;
+    if (_stickyFocusedIndex != null) return true;
+    setState(() => _stickyFocusedIndex = lines.length - 1);
+    _focus.requestFocus();
+    return true;
+  }
+
+  /// `editor.action.selectNextStickyScrollLine` (`focusNext`): only moves while
+  /// the focused row is not the last one.
+  bool _focusNextStickyScrollLine() {
+    final int? index = _stickyFocusedIndex;
+    if (index == null) return false;
+    final int count = _stickyLines().length;
+    if (index < count - 1) {
+      setState(() => _stickyFocusedIndex = index + 1);
+    }
+    return true;
+  }
+
+  /// `editor.action.selectPreviousStickyScrollLine` (`focusPrevious`): only
+  /// moves while the focused row is not the first one.
+  bool _focusPreviousStickyScrollLine() {
+    final int? index = _stickyFocusedIndex;
+    if (index == null) return false;
+    if (index > 0) {
+      setState(() => _stickyFocusedIndex = index - 1);
+    }
+    return true;
+  }
+
+  /// `editor.action.goToFocusedStickyScrollLine`
+  /// (`StickyScrollController.goToFocused`): drops the sticky focus store and
+  /// reveals `{ lineNumber: lineNumbers[index], column: 1 }` (selection +
+  /// reveal + editor focus).
+  bool _goToFocusedStickyScrollLine() {
+    final int? index = _stickyFocusedIndex;
+    if (index == null) return false;
+    final List<({int line, String content, FoldingRegion? fold})> lines =
+        _stickyLines();
+    setState(() => _stickyFocusedIndex = null);
+    if (index >= lines.length) return false;
+    final int line = lines[index].line;
+    _controller.setSelections(<Selection>[
+      Selection.collapsed(Position(line, 1)),
+    ]);
+    final int viewLine = _viewModel.modelToViewLine(line, 1);
+    if (viewLine >= 1 && viewLine <= _viewModel.viewLineCount) {
+      final ViewLayout layout = _viewLayout();
+      _scroll.setScrollPosition(
+        top: math.max(0, layout.lineTop(viewLine) - layout.paddingTop),
+      );
+    }
+    _focus.requestFocus();
+    return true;
+  }
+
+  /// `editor.action.selectEditor` (`StickyScrollController.selectEditor`):
+  /// moves Flutter focus back to the editor and clears `stickyScrollFocused`
+  /// (upstream's focus tracker blur handler does the same).
+  bool _selectEditorFromStickyScroll() {
+    if (_stickyFocusedIndex == null) return false;
+    setState(() => _stickyFocusedIndex = null);
+    _focus.requestFocus();
+    return true;
+  }
+
+  /// Resolves the four sticky-scroll focus chords while `stickyScrollFocused`
+  /// holds (see `_handlePreviewKeyEvent`).
+  ///
+  /// Upstream binds plain DownArrow/UpArrow/Enter/Escape
+  /// (`stickyScrollActions.ts` rules carry no modifiers), so modifier chords
+  /// fall through to the normal key map.
+  KeyEventResult _handleStickyScrollFocusKey(KeyEvent event) {
+    if (!_options.stickyScroll) return KeyEventResult.ignored;
+    final Set<LogicalKeyboardKey> pressed =
+        HardwareKeyboard.instance.logicalKeysPressed;
+    final bool hasModifier =
+        pressed.contains(LogicalKeyboardKey.controlLeft) ||
+        pressed.contains(LogicalKeyboardKey.controlRight) ||
+        pressed.contains(LogicalKeyboardKey.metaLeft) ||
+        pressed.contains(LogicalKeyboardKey.metaRight) ||
+        pressed.contains(LogicalKeyboardKey.altLeft) ||
+        pressed.contains(LogicalKeyboardKey.altRight) ||
+        pressed.contains(LogicalKeyboardKey.shiftLeft) ||
+        pressed.contains(LogicalKeyboardKey.shiftRight);
+    if (hasModifier) return KeyEventResult.ignored;
+    switch (event.logicalKey) {
+      case LogicalKeyboardKey.arrowDown:
+        _focusNextStickyScrollLine();
+        return KeyEventResult.handled;
+      case LogicalKeyboardKey.arrowUp:
+        _focusPreviousStickyScrollLine();
+        return KeyEventResult.handled;
+      case LogicalKeyboardKey.enter:
+        _goToFocusedStickyScrollLine();
+        return KeyEventResult.handled;
+      case LogicalKeyboardKey.escape:
+        _selectEditorFromStickyScroll();
+        return KeyEventResult.handled;
+      default:
+        return KeyEventResult.ignored;
+    }
+  }
+
   Widget _buildStickyScroll({
     required double gutterWidth,
     required double glyphWidth,
@@ -14407,6 +14832,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     required Color foreground,
   }) {
     final bool hovered = _stickyHoveredLine == entry.line;
+    // Upstream focuses the sticky line DOM node (browser focus outline). The
+    // port keeps Flutter focus on the editor and marks the focused row with the
+    // same background the hover state uses, so the row that Down/Enter act on
+    // is visible.
+    final bool focused = _stickyFocusedIndex == index;
     final FoldingRegion? fold = entry.fold;
     // Upstream `.sticky-line-content:hover` uses
     // `editorStickyScrollHover.background`.
@@ -14437,7 +14867,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         child: Container(
           key: ValueKey<String>('monaco-sticky-line-bg-${entry.line}'),
           height: layout.defaultLineHeight,
-          color: hovered ? hoverBackground : null,
+          color: (hovered || focused) ? hoverBackground : null,
           child: Row(
             children: <Widget>[
               if (glyphWidth > 0) SizedBox(width: glyphWidth),
@@ -15822,9 +16252,7 @@ bool monacoHoverPlacesAbove({
     widgetHeight,
   );
   final double height = math.min(widgetHeight, maxHeight);
-  return preferAbove
-      ? height <= maxHeightAbove
-      : height > maxHeightBelow;
+  return preferAbove ? height <= maxHeightAbove : height > maxHeightBelow;
 }
 
 /// The hover's left-alignment column.

@@ -247,10 +247,7 @@ List<NormalizedTfIdfScore> normalizeTfIdfScores(List<TfIdfScore> scores) {
   final double max = result.isEmpty ? 0 : result.first.score;
   if (max > 0) {
     for (int i = 0; i < result.length; i++) {
-      result[i] = NormalizedTfIdfScore(
-        result[i].key,
-        result[i].score / max,
-      );
+      result[i] = NormalizedTfIdfScore(result[i].key, result[i].score / max);
     }
   }
   return result;

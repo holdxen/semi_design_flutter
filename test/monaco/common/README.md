@@ -7,7 +7,7 @@
 建立「上游测试 → Flutter 对照测试」的**逐文件证据**：只读取 `lib/`，写范围仅本目录。
 文件名格式 `<upstream_name>_upstream_test.dart`，文件头注明上游路径 + commit。
 
-<!-- common-totals: files=23 ported=221 skipped=61 outOfScope=71 dartTests=287 dartSkips=60 -->
+<!-- common-totals: files=25 ported=224 skipped=99 outOfScope=71 dartTests=330 dartSkips=100 -->
 
 上述标记由 `common_upstream_drift_test.dart` 校验（文件数、上游用例移植/跳过/超范围数、
 Dart `test(...)` 数与 `skip:` 数必须与映射表和磁盘一致）。
@@ -56,13 +56,17 @@ Dart `test(...)` 数与 `skip:` 数必须与映射表和磁盘一致）。
 | `common/model/editableTextModelAuto.test.ts` | `editable_text_model_auto_upstream_test.dart` | 4 / 0 | `editor_view/text_model.dart`、`textbuffer/model_types.dart`、`textbuffer/range.dart` | `auto1..auto4` 全部移植：编辑列表与期望行数组为上游字面量，断言复刻上游共享 helper `testApplyEditsWithSyncedModels` 的三步（应用→expected、应用反向→original、反向的反向→原编辑）。上游额外驱动的 `MirrorTextModel` 镜像模型在 lib 无对应类，故镜像同步断言不移植（不属于上游 `assert` 字面量） |
 | `common/services/editorWebWorker.test.ts` | `editor_web_worker_upstream_test.dart` | 4 / 0（另 23 超范围） | `editor_view/text_model.dart`、`textbuffer/document.dart`、`textbuffer/piece_tree_text_buffer.dart` | 27 例中 4 个 `ICommonModel#*` 移植（offsetAt / positionAt / validatePosition #15882 / getValueInRange #17424）。上游经 `worker.addModel(lines)` 建模型，Dart 用 `Document.create` + `TextModel.wrap` 承接同一 piece-tree buffer；`Number.MAX_VALUE`→`1<<40`、`Number.MIN_VALUE`→`0`（`IPosition` 为整数）。23 例驱动 `$computeStringDiff`/`$computeMoreMinimalEdits`/`$computeDiff`/`$textualSuggest`/diff-computer fallback，本仓无对应可观测 API |
 | `common/viewLayout/lineHeights.test.ts` | `line_heights_upstream_test.dart` | 18 / 20 | `editor_view/line_heights.dart`、`editor_view/view_model.dart`、`textbuffer/range.dart` | 38 例中 18 个移植：默认/自定义行高、累积高度、重叠 last-wins/max、改 id、复杂组合、auto-commit-on-read。观测面映射：上游 `insertOrChangeCustomLineHeight(px)` → Dart `EditorLineHeightDecoration.multiplier = px/defaultLineHeight`；`heightForLineNumber(n)`→`heightForViewLine(n)`、`getAccumulatedLineHeightsIncludingLineNumber(n)`→`offsetForViewLine(n+1)`；`CustomLineHeightData[]` 构造 → `apply(decorations, viewModel)`。20 个 `onLinesInserted`/`onLinesDeleted` 用例 skip（Dart 管理器按 ViewModel 投影重解析、无行表移位 API，见缺口 15） |
+| `common/model/textModelWithTokens.test.ts` | `text_model_with_tokens_upstream_test.dart` | 1 / 28 | `editor_view/bracket_matcher.dart`、`textbuffer/document.dart`、`textbuffer/position.dart`、`textbuffer/range.dart` | 29 例中 1 个移植：`bracket matching 2`（20 条括号匹配断言 + 全模型逐位 `assertIsNotBracket`）。上游比较两个括号 `Range`，Dart `findMatchingBrackets` 返回两个括号 `Position`，期望 `Range(l,c,l,c+1)`→`Position(l,c)`。`bracket matching 1` 在 (2,4) 是 lib 偏差（见缺口 17）故 skip；其余 27 例依赖多字符括号对、token 感知括号匹配、嵌入语言/registry、或公开的 `TextModel` guides API（缺口 16） |
+| `common/viewLayout/linesLayout.test.ts` | `lines_layout_upstream_test.dart` | 2 / 10 | `editor_view/view_layout.dart`、`editor_view/view_zones.dart`、`editor_view/editor_line_metrics.dart` | 12 例中 2 个移植（LinesLayout 1 / LinesLayout Padding 的非 whitespace 部分）：`new LinesLayout(count, lineHeight, padTop, padBottom, [])`→`ViewLayout.forRowCount`；`getLinesTotalHeight`→`contentHeight`；`getVerticalOffsetForLineNumber`→`lineTop`；`insertWhitespace`→`ViewZoneSpec.afterLine(heightInPx)`。10 例 skip：2 条是「光标落在 whitespace 内」的 zone 命中偏差（缺口 18），其余依赖 whitespace 变更访问器、`findInsertionIndex`、viewportData/centeredLineNumber、`getWhitespaceViewportData`/`getWhitespaceAtVerticalOffset` |
 
-合计：**23 个上游测试文件、221 个上游用例断言移植为可执行测试、61 个上游用例不移植**
-（其中 60 个在 Dart 里以 `skip:` 测试显式保留，1 个 `CursorColumns.toStatusbarColumn`
-整条省略），另有 71 个上游用例因 harness 未移植或已被别处认领而不在本批范围。
+合计：**25 个上游测试文件、224 个上游用例断言移植为可执行测试、99 个上游用例不移植**
+（其中 100 个在 Dart 里以 `skip:` 测试显式保留——`linesLayout` 把 2 个已移植用例里
+不成立的越界断言拆成独立的 skip 证据，故 skip 数比不移植用例多 1；1 个
+`CursorColumns.toStatusbarColumn` 整条省略），另有 71 个上游用例因 harness 未移植或
+已被别处认领而不在本批范围。
 
-本目录共 **294 个 Dart `test`**：**234 个执行、60 个 skip**
-（其中 287 个上游派生测试：227 执行 + 60 skip；另 7 个为防漂移测试）。
+本目录共 **337 个 Dart `test`**：**237 个执行、100 个 skip**
+（其中 330 个上游派生测试：230 执行 + 100 skip；另 7 个为防漂移测试）。
 
 注意：`common/model/model.test.ts` 与已由 `test/monaco/textbuffer/upstream_text_model_test.dart`
 覆盖的 `common/model/textModel.test.ts` 是**两个不同的上游文件**（前者测编辑/行分隔/word
@@ -256,10 +260,55 @@ vscode-textmate `theme.ts` 的 1:1 移植：颜色必须 `#rrggbb`、defaults �
     // 重新 apply 同一批 decorations（由 ViewModel 投影负责行号映射）。
     ```
 
+16. **`TextModel.getLineIndentGuide` 无公开 API（`textModelWithTokens` 18 例 skip）**：
+    上游 `common/model/textModelWithTokens.test.ts` 的 `TextModel.getLineIndentGuide` suite
+    （18 例）断言 `model.getLineIndentGuide(lineNumber)` 返回的
+    `{ indentLevel, guideStarts }`。本仓的 indent-guide 计算全部在
+    `lib/src/monaco/editor_view/layers/indent_guides_layer.dart` 内部（
+    `_IndentGuidesData.indentOf` / `guideCount` 都是私有成员，对外只暴露绘制层
+    `IndentGuideRow`/`EditorIndentGuidesLayer`），`TextModel` 没有对应入口，因此这
+    18 例保留上游预期字面量并 skip。最小复现（本仓不存在该 API）：
+
+    ```dart
+    // 上游：
+    //   model.getLineIndentGuide(2) -> { indentLevel: 1, guideStarts: [...] }
+    // 本仓：无 TextModel.getLineIndentGuide；等价计算只能经
+    //   EditorIndentGuidesLayer/_IndentGuidesData（私有），测试不可达。
+    ```
+17. **`findMatchingBrackets` 不回退到「结束于光标的闭括号」（lib 偏差，
+    `textModelWithTokens` 的 `bracket matching 1`）**：
+    上游 `BracketPairs.matchBracket(position)` 在位置 `(2,4)`（文本
+    `)]}{[(\n)]}{[(`）匹配到 `[Range(2,3,2,4), Range(1,4,1,5)]`：该位置同时是
+    `}`（结束于光标）和 `{`（开始于光标）的边界，上游优先取**结束于光标**的闭括号
+    及其配对；本仓 `findMatchingBrackets` 先取「开始于光标」的开括号，若它没有配对
+    则直接返回 `null`。最小复现：
+
+    ```dart
+    findMatchingBrackets(Document.create(')]}{[(\n)]}{[('), const Position(2, 4))
+    // 本仓：null
+    // 上游：Range(2,3,2,4) 与 Range(1,4,1,5) 配对
+    ```
+18. **zone 内垂直偏移的行号命中语义不同（lib 偏差，`linesLayout` 2 条断言）**：
+    上游 `LinesLayout.getLineNumberAtOrAfterVerticalOffset(y)` 对落在 whitespace
+    区间内的 `y` 返回**其后一行**（10 行 10px + 第 2 行后 5px whitespace 时，
+    `y = 20/21/24` → 3）；本仓 `ViewLayout.lineNumberAtVerticalOffset(y)` 对 zone 内
+    的 `y` 返回**最近锚定行**（→ 2），这是 `view_zones.dart` 明确记录的
+    `nearestLine` 命中策略。最小复现：
+
+    ```dart
+    ViewLayout.forRowCount(
+      metrics: EditorLineMetrics(fontSize: 14, lineHeight: 10, charWidth: 8,
+          letterSpacing: 0),
+      viewLineCount: 10, scrollTop: 0, viewportHeight: 60,
+      viewZones: <ViewZoneSpec>[ViewZoneSpec.afterLine(2, id: 'a', heightInPx: 5)],
+    ).lineNumberAtVerticalOffset(20)
+    // 本仓：2；上游 getLineNumberAtOrAfterVerticalOffset(20)：3
+    ```
+
 ## 验证
 
 ```
-flutter test test/monaco/common        # 294 tests: 234 passed, 60 skipped, 0 failed
+flutter test test/monaco/common        # 337 tests: 237 passed, 100 skipped, 0 failed
 dart analyze test/monaco/common        # 0 error / 0 warning
 ```
 
@@ -267,9 +316,9 @@ dart analyze test/monaco/common        # 0 error / 0 warning
 
 **是否具备升级证据：具备「逐文件上游派生对照」的雏形，但不足以转 VERIFIED。**
 
-- 已完成：23 个上游文件、221 个上游用例断言逐条来自上游；corpus/commit 一致性、文件存在性、
+- 已完成：25 个上游文件、224 个上游用例断言逐条来自上游；corpus/commit 一致性、文件存在性、
   上游 suite 声明、目录内无孤儿派生文件、README 统计一致性均由防漂移测试守护。
-- 不足：CORE-21 corpus 有 **309 个 DIRECT** 文件，本批累计覆盖 23 个（约 7.4%）；
+- 不足：CORE-21 corpus 有 **309 个 DIRECT** 文件，本批累计覆盖 25 个（约 8.1%）；
   `open_issues` 要求的 72 个 common 纯逻辑文件仍有大部分没有等价 lib 实现或未移植；
   33 个 browser/DOM NEEDS_HARNESS 与 114 快照仍无 harness。
 - 反向证据：本批累计发现 4 处 lib 偏差/缺口（`brackets` 不派生 auto-closing pairs、
@@ -294,7 +343,11 @@ dart analyze test/monaco/common        # 0 error / 0 warning
   `editorWebWorker` 的 4 条 `ICommonModel` offset↔position/validatePosition/getValueInRange
   断言逐条通过；`lineHeights` 的 18 条高度/累积查询断言逐条通过。仅记录 1 处「观测面」
   缺口（缺口 15：`LineHeightsManager` 无 `onLinesInserted`/`onLinesDeleted` 行表移位 API，
-  20 例 skip）。
+  20 例 skip）。第六批第二轮（`textModelWithTokens` 1 例、`linesLayout` 2 例，共 3 例）
+  **发现 2 处新的 lib 偏差**：缺口 17（`findMatchingBrackets` 在「光标同时是闭括号终点
+  与开括号起点」处不回退到闭括号，上游有回退）与缺口 18（zone 内垂直偏移的行号命中语义
+  不同：本仓取最近锚定行、上游取其后一行）；另记录 1 处「观测面」缺口（缺口 16：
+  `TextModel.getLineIndentGuide` 无公开 API，18 例 skip）。
 - 建议状态：**PARTIAL**（保留 `UNVERIFIED` 也可，但不能升 VERIFIED）；建议优先补
   `brackets→autoClosingPairs` 派生与 scoped line tokens（可一次解开 7 个上游用例），
   再继续扩移植面。
@@ -303,7 +356,7 @@ dart analyze test/monaco/common        # 0 error / 0 warning
 
 ```json
 "status": "PARTIAL",
-"status_basis": "上游 common/core、common/model、common/modes、common/services、common/languages、common/viewLayout 的 23 个 DIRECT 上游测试文件已逐文件移植为 221 个上游派生用例（test/monaco/common/，227 passing / 60 documented skips）；防漂移测试校验 corpus/commit/文件存在/上游 suite/统计一致性。仍缺 286 个 DIRECT 文件与 NEEDS_HARNESS harness；已记录 4 处 lib 行为缺口/偏差（brackets 不派生 autoClosingPairs、显式空 surroundingPairs 回退、越界 offset 夹取、applyEdits 不校验代理对 range），故不高于 PARTIAL。",
+"status_basis": "上游 common/core、common/model、common/modes、common/services、common/languages、common/viewLayout 的 25 个 DIRECT 上游测试文件已逐文件移植为 224 个上游派生用例（test/monaco/common/，237 passing / 100 documented skips）；防漂移测试校验 corpus/commit/文件存在/上游 suite/统计一致性。仍缺 284 个 DIRECT 文件与 NEEDS_HARNESS harness；已记录 6 处 lib 行为缺口/偏差（brackets 不派生 autoClosingPairs、显式空 surroundingPairs 回退、越界 offset 夹取、applyEdits 不校验代理对 range、findMatchingBrackets 不回退到闭括号、zone 内偏移行号命中语义），故不高于 PARTIAL。",
 "tests": {
   "existing": [],
   "upstream_derived": [
@@ -330,11 +383,13 @@ dart analyze test/monaco/common        # 0 error / 0 warning
     "test/monaco/common/editable_text_model_auto_upstream_test.dart",
     "test/monaco/common/editor_web_worker_upstream_test.dart",
     "test/monaco/common/line_heights_upstream_test.dart",
+    "test/monaco/common/text_model_with_tokens_upstream_test.dart",
+    "test/monaco/common/lines_layout_upstream_test.dart",
     "test/monaco/common/common_upstream_drift_test.dart",
     "test/monaco/audit_core/core21_test_corpus_test.dart",
     "test/monaco/audit_core/audit_core_summary_test.dart"
   ],
-  "result": "PARTIAL_EVIDENCE: 23 upstream test files ported to 221 upstream-derived cases in test/monaco/common (227 passing / 60 documented skips); the previously found lib deviation (_getInverseEditRanges) was fixed in wave20; drift guard checks corpus/commit/file existence/upstream suites/README totals"
+  "result": "PARTIAL_EVIDENCE: 25 upstream test files ported to 224 upstream-derived cases in test/monaco/common (237 passing / 100 documented skips); the previously found lib deviation (_getInverseEditRanges) was fixed in wave20; drift guard checks corpus/commit/file existence/upstream suites/README totals"
 },
 "evidence": [
   "test/monaco/common/UPSTREAM_MAPPING.json",

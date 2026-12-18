@@ -64,10 +64,7 @@ class CommandsHistoryEntry {
 
 /// Recently used command ids with LRU eviction and serialization.
 class CommandsHistory {
-  CommandsHistory({
-    this.length = defaultCommandsHistoryLength,
-    this.storage,
-  }) {
+  CommandsHistory({this.length = defaultCommandsHistoryLength, this.storage}) {
     _load();
   }
 
@@ -129,7 +126,9 @@ class CommandsHistory {
       if (byCounter != 0) return byCounter;
       return a.key.compareTo(b.key);
     });
-    return <String>[for (final MapEntry<String, int> entry in entries) entry.key];
+    return <String>[
+      for (final MapEntry<String, int> entry in entries) entry.key,
+    ];
   }
 
   /// Serialized cache in upstream's `ISerializedCommandHistory` shape.
@@ -192,10 +191,7 @@ class CommandsHistory {
     _cache.forEach((String key, int value) {
       entries.add(<String, Object?>{'key': key, 'value': value});
     });
-    storage.writeString(
-      prefKeyCache,
-      _serializedCache(entries),
-    );
+    storage.writeString(prefKeyCache, _serializedCache(entries));
     storage.writeNumber(prefKeyCounter, _counter);
     _hasChanges = false;
   }
@@ -237,10 +233,7 @@ class CommandsHistory {
 
   static String _serializedCache(List<Map<String, Object?>> entries) {
     // Same JSON shape as upstream `ISerializedCommandHistory`.
-    return jsonEncode(<String, Object?>{
-      'usesLRU': true,
-      'entries': entries,
-    });
+    return jsonEncode(<String, Object?>{'usesLRU': true, 'entries': entries});
   }
 
   static Map<String, Object?>? _parseJson(String raw) {
@@ -253,5 +246,4 @@ class CommandsHistory {
     }
     return null;
   }
-
 }

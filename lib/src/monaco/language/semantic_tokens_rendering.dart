@@ -70,6 +70,13 @@ abstract interface class SemanticTokensScheduler {
   void cancel();
 }
 
+/// Builds a [SemanticTokensScheduler] around a one-shot callback.
+///
+/// Shares the shape of upstream's `RunOnceScheduler` construction
+/// (`new RunOnceScheduler(fn, delay)`), and lets tests inject a fake scheduler.
+typedef SemanticTokensSchedulerFactory =
+    SemanticTokensScheduler Function(void Function() callback);
+
 /// The default [SemanticTokensScheduler], backed by a `dart:async` [Timer].
 class TimerSemanticTokensScheduler implements SemanticTokensScheduler {
   TimerSemanticTokensScheduler(this._callback) : _delay = kSemanticTokensRequestMinDelay;
@@ -130,13 +137,16 @@ class SemanticTokenRendering {
     this.requestDelay = kSemanticTokensRequestMinDelay,
     this.isEnabled = true,
     this.onDidChange,
-    SemanticTokensScheduler Function(void Function() callback)?
-    schedulerFactory,
-  }) : _schedulerFactory = schedulerFactory {
-    _scheduler = (_schedulerFactory ?? TimerSemanticTokensScheduler.new)(
+    this.schedulerFactory,
+  }) {
+    _scheduler = (schedulerFactory ?? TimerSemanticTokensScheduler.new)(
       () => requestTokens(),
     );
   }
+
+  /// Builds the debounce scheduler; null uses [TimerSemanticTokensScheduler].
+  final SemanticTokensScheduler Function(void Function() callback)?
+  schedulerFactory;
 
   /// The provider service (`getDocumentSemanticTokens`).
   final SemanticTokensService service;
@@ -178,8 +188,6 @@ class SemanticTokenRendering {
 
   /// 1:1: `_fetchDocumentSemanticTokens` (`RunOnceScheduler`).
   late final SemanticTokensScheduler _scheduler;
-  final SemanticTokensScheduler Function(void Function() callback)?
-  _schedulerFactory;
 
   /// Whether a debounced fetch is pending (`_fetchDocumentSemanticTokens.isScheduled()`).
   bool get isScheduled => _scheduler.isScheduled;
@@ -307,16 +315,12 @@ class SemanticTokenRendering {
     if (error != null) {
       // A failed request keeps the previous tokens (they are still the best
       // guess) and only reschedules when something changed meanwhile.
-      if (pendingChanges.isNotEmpty || _providersChangedDuringRequest) {
-        schedule();
-      }
+      _rescheduleIfNeeded(pendingChanges.isNotEmpty);
       return;
     }
     if (tokens == null) {
       _setDocumentSemanticTokens(null, complete: true);
-      if (pendingChanges.isNotEmpty || _providersChangedDuringRequest) {
-        schedule();
-      }
+      _rescheduleIfNeeded(pendingChanges.isNotEmpty);
       return;
     }
 
@@ -332,6 +336,17 @@ class SemanticTokenRendering {
     }
 
     _applyResponse(tokens);
+    _rescheduleIfNeeded(pendingChanges.isNotEmpty);
+  }
+
+  /// 1:1: `rescheduleIfNeeded` (`documentSemanticTokens.ts:306-311`):
+  /// "if (pendingChanges.length > 0 || providersChangedDuringRequest) &&
+  /// !isScheduled() -> schedule".
+  void _rescheduleIfNeeded(bool hadPendingChanges) {
+    if ((hadPendingChanges || _providersChangedDuringRequest) &&
+        !_scheduler.isScheduled) {
+      schedule();
+    }
   }
 
   /// 1:1: `_setDocumentSemanticTokens(provider, tokens, styling, pendingChanges)`

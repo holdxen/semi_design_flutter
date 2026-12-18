@@ -355,4 +355,31 @@ void main() {
     );
     expect(f.controller.primarySelection.startLineNumber, 1);
   });
+
+  testWidgets('a model change closes the peek (onDidChangeModel)', (
+    WidgetTester tester,
+  ) async {
+    final ({MonacoEditorController controller, ReferenceService service}) f =
+        _fixture();
+    addTearDown(f.controller.dispose);
+    await _mount(tester, f.controller, f.service);
+
+    f.controller.executeCommand('editor.action.goToReferences');
+    await tester.pump();
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('monaco-reference-peek')),
+      findsOneWidget,
+    );
+
+    // `referencesController.ts` `toggleWidget` registers
+    // `this._editor.onDidChangeModel(() => { if (!this._ignoreModelChangeEvent)
+    // this.closeWidget(); })`, so swapping the document closes the peek.
+    f.controller.setModel(Document.create('delta\nepsilon\n'));
+    await tester.pump();
+    expect(
+      find.byKey(const ValueKey<String>('monaco-reference-peek')),
+      findsNothing,
+    );
+  });
 }

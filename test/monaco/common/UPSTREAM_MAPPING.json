@@ -351,6 +351,43 @@
       "upstreamCasesSkipped": 20,
       "outOfScopeCases": 0,
       "notes": "38 个上游 test 中 18 个移植：默认/自定义行高、累积高度、重叠 last-wins/max、改 id、复杂组合、auto-commit-on-read 的读前提交。观测面映射：上游 insertOrChangeCustomLineHeight 传最终像素高度，Dart EditorLineHeightDecoration.multiplier 为比例（heightPx/defaultLineHeight）；heightForLineNumber(n)→heightForViewLine(n)，getAccumulatedLineHeightsIncludingLineNumber(n)→offsetForViewLine(n+1)；构造 CustomLineHeightData[] 改为 apply(decorations, viewModel)。20 个 onLinesInserted/onLinesDeleted 用例 skip（Dart 管理器按 ViewModel 投影重解析、无行表移位 API，见 README 缺口 15）。"
+    },
+    {
+      "upstreamFile": "common/model/textModelWithTokens.test.ts",
+      "dartFile": "test/monaco/common/text_model_with_tokens_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/editor_view/bracket_matcher.dart",
+        "lib/src/monaco/textbuffer/document.dart",
+        "lib/src/monaco/textbuffer/position.dart",
+        "lib/src/monaco/textbuffer/range.dart"
+      ],
+      "upstreamSuites": [
+        "TextModelWithTokens",
+        "TextModelWithTokens - bracket matching",
+        "TextModelWithTokens 2",
+        "TextModelWithTokens regression tests",
+        "TextModel.getLineIndentGuide"
+      ],
+      "upstreamCasesPorted": 1,
+      "upstreamCasesSkipped": 28,
+      "outOfScopeCases": 0,
+      "notes": "29 个上游 test 中 1 个移植：`bracket matching 2`（20 个断言 + 全模型逐位 assertIsNotBracket，全部通过）。上游比较两个匹配括号的 Range，Dart findMatchingBrackets 返回两个括号位置，故期望 Range(l,c,l,c+1)→Position(l,c)。`bracket matching 1` 在 (2,4) 暴露 1 处 lib 偏差（上游回退到「结束于光标」的闭括号、本仓取「开始于光标」的未匹配开括号并返回 null），按缺口 17 skip 并保留上游预期。其余 27 例：多字符括号对（begin/end、if/end if、recordbegin/endrecord）、token 感知括号匹配（#95843/#88075/#11856）、嵌入语言与 registry（monaco#122/#133/#63822）、getLineIndentGuide 18 例（本仓无公开 TextModel guides API，缺口 16）。"
+    },
+    {
+      "upstreamFile": "common/viewLayout/linesLayout.test.ts",
+      "dartFile": "test/monaco/common/lines_layout_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/editor_view/view_layout.dart",
+        "lib/src/monaco/editor_view/view_zones.dart",
+        "lib/src/monaco/editor_view/editor_line_metrics.dart"
+      ],
+      "upstreamSuites": [
+        "Editor ViewLayout - LinesLayout"
+      ],
+      "upstreamCasesPorted": 2,
+      "upstreamCasesSkipped": 10,
+      "outOfScopeCases": 0,
+      "notes": "12 个上游 test 中 2 个移植（LinesLayout 1 / LinesLayout Padding 的非 whitespace 部分）：上游 new LinesLayout(lineCount, lineHeight, padTop, padBottom, []) → ViewLayout.forRowCount；getLinesTotalHeight→contentHeight；getVerticalOffsetForLineNumber→lineTop；insertWhitespace→ViewZoneSpec.afterLine(heightInPx)。10 例 skip：其中 2 条是「光标落在 whitespace 内时 getLineNumberAtOrAfterVerticalOffset 返回其后一行」的 lib 偏差（本仓 zone 命中返回锚定行，缺口 18）；其余依赖 changeOneWhitespace/removeWhitespace/onLinesDeleted/onLinesInserted 访问器、findInsertionIndex、viewportData/centeredLineNumber、getWhitespaceViewportData/getWhitespaceAtVerticalOffset，本仓均无对应 API。"
     }
   ]
 }

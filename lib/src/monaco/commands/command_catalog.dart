@@ -178,6 +178,21 @@ abstract final class MonacoViewCommands {
   static const String quickOutline = 'editor.action.quickOutline';
   static const String revealDefinition = 'editor.action.revealDefinition';
   static const String peekDefinition = 'editor.action.peekDefinition';
+
+  /// `contrib/gotoSymbol/browser/goToCommands.ts:743`
+  /// (`GenericGoToLocationAction`): "Go to Any Symbol". Upstream constructs the
+  /// action with an explicit `Location[]` reference list, so the port's handler
+  /// takes the location(s) as its command argument (see
+  /// `SemiCodeEditor._runGoToLocation`).
+  static const String goToLocation = 'editor.action.goToLocation';
+
+  /// `contrib/gotoSymbol/browser/goToCommands.ts:447`
+  /// (`PeekDeclarationAction` + `DeclarationAction`): title "Peek Declaration",
+  /// precondition `hasDeclarationProvider && !inPeekEditor &&
+  /// !isInEmbeddedEditor`, `openInPeek: true`, menu
+  /// `MenuId.EditorContextPeek` group `peek` order 3 and **no** default
+  /// keybinding.
+  static const String peekDeclaration = 'editor.action.peekDeclaration';
   static const String goToReferences = 'editor.action.goToReferences';
   static const String peekReferences = 'editor.action.referenceSearch.trigger';
 
@@ -241,6 +256,35 @@ abstract final class MonacoViewCommands {
   static const String triggerSuggest = 'editor.action.triggerSuggest';
   static const String toggleStickyScroll = 'editor.action.toggleStickyScroll';
 
+  // `contrib/stickyScroll/browser/stickyScrollActions.ts`:
+  //   * focusStickyScroll — "Focus Editor Sticky Scroll", precondition
+  //     `config.editor.stickyScroll.enabled && stickyScrollVisible`, no
+  //     keybinding;
+  //   * selectNextStickyScrollLine — DownArrow,
+  //   * selectPreviousStickyScrollLine — UpArrow,
+  //   * goToFocusedStickyScrollLine — Enter,
+  //   * selectEditor — Escape,
+  //     all four with precondition `stickyScrollFocused == true` and weight
+  //     `KeybindingWeight.EditorContrib`.
+  static const String focusStickyScroll = 'editor.action.focusStickyScroll';
+  static const String selectNextStickyScrollLine =
+      'editor.action.selectNextStickyScrollLine';
+  static const String selectPreviousStickyScrollLine =
+      'editor.action.selectPreviousStickyScrollLine';
+  static const String goToFocusedStickyScrollLine =
+      'editor.action.goToFocusedStickyScrollLine';
+  static const String selectEditor = 'editor.action.selectEditor';
+
+  /// Every sticky-scroll action id: the toggle plus the focus family.
+  static const List<String> stickyScrollIds = <String>[
+    toggleStickyScroll,
+    focusStickyScroll,
+    selectNextStickyScrollLine,
+    selectPreviousStickyScrollLine,
+    goToFocusedStickyScrollLine,
+    selectEditor,
+  ];
+
   // `contrib/find/browser/findModel.ts` (FindCommandIds).
   static const String find = 'actions.find';
   static const String findWithSelection = 'actions.findWithSelection';
@@ -301,6 +345,8 @@ abstract final class MonacoViewCommands {
     quickOutline,
     revealDefinition,
     peekDefinition,
+    goToLocation,
+    peekDeclaration,
     goToReferences,
     peekReferences,
     showContextMenu,
@@ -310,6 +356,11 @@ abstract final class MonacoViewCommands {
     showHover,
     triggerSuggest,
     toggleStickyScroll,
+    focusStickyScroll,
+    selectNextStickyScrollLine,
+    selectPreviousStickyScrollLine,
+    goToFocusedStickyScrollLine,
+    selectEditor,
     find,
     findWithSelection,
     startFindReplace,
@@ -2277,6 +2328,41 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
       when: 'editorHasDefinitionProvider',
       aliases: <String>['Peek Definition', 'Peek', '查看定义', '预览定义'],
     ),
+    // `contrib/gotoSymbol/browser/goToCommands.ts:447` PeekDeclarationAction
+    // (via `DeclarationAction`, `openInPeek: true`): title "Peek Declaration",
+    // precondition `hasDeclarationProvider && !inPeekEditor &&
+    // !isInEmbeddedEditor`, no default keybinding.
+    _d(
+      MonacoViewCommands.peekDeclaration,
+      '查看声明',
+      _nav,
+      when: 'editorHasDeclarationProvider',
+      aliases: <String>[
+        'Peek Declaration',
+        'Peek',
+        'Declaration',
+        '查看声明',
+        '预览声明',
+      ],
+    ),
+    // `contrib/gotoSymbol/browser/goToCommands.ts:743`
+    // `GenericGoToLocationAction` (id `editor.action.goToLocation`, title
+    // "Go to Any Symbol", precondition `!inPeekEditor &&
+    // !isInEmbeddedEditor`). Upstream builds the action with the reference
+    // list it must navigate to, so the port's handler takes that list as a
+    // command argument and the palette row stays hidden.
+    _d(
+      MonacoViewCommands.goToLocation,
+      '跳转到任意符号',
+      _nav,
+      aliases: <String>[
+        'Go to Any Symbol',
+        'Go to Location',
+        '跳转到任意符号',
+        '跳转位置',
+      ],
+      showInQuickAccess: false,
+    ),
     _d(
       MonacoViewCommands.goToReferences,
       '转到引用',
@@ -2483,6 +2569,58 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
         'Sticky Scroll',
         '粘性滚动',
       ],
+    ),
+    // `contrib/stickyScroll/browser/stickyScrollActions.ts` focus family.
+    _d(
+      MonacoViewCommands.focusStickyScroll,
+      '聚焦粘性滚动',
+      _appearance,
+      when: 'config.editor.stickyScroll.enabled && stickyScrollVisible',
+      aliases: <String>[
+        'Focus Editor Sticky Scroll',
+        'Focus Sticky Scroll',
+        '聚焦粘性滚动',
+      ],
+    ),
+    _d(
+      MonacoViewCommands.selectNextStickyScrollLine,
+      '选择下一个粘性滚动行',
+      _appearance,
+      when: 'stickyScrollFocused',
+      aliases: <String>[
+        'Select the next editor sticky scroll line',
+        'Next Sticky Scroll Line',
+        '下一个粘性滚动行',
+      ],
+    ),
+    _d(
+      MonacoViewCommands.selectPreviousStickyScrollLine,
+      '选择上一个粘性滚动行',
+      _appearance,
+      when: 'stickyScrollFocused',
+      aliases: <String>[
+        'Select the previous sticky scroll line',
+        'Previous Sticky Scroll Line',
+        '上一个粘性滚动行',
+      ],
+    ),
+    _d(
+      MonacoViewCommands.goToFocusedStickyScrollLine,
+      '转到聚焦的粘性滚动行',
+      _nav,
+      when: 'stickyScrollFocused',
+      aliases: <String>[
+        'Go to the focused sticky scroll line',
+        'Go to Sticky Scroll Line',
+        '转到粘性滚动行',
+      ],
+    ),
+    _d(
+      MonacoViewCommands.selectEditor,
+      '选择编辑器',
+      _nav,
+      when: 'stickyScrollFocused',
+      aliases: <String>['Select Editor', '选择编辑器', '返回编辑器'],
     ),
     // Find/replace (`contrib/find/browser/findModel.ts` FindCommandIds).
     // The find bar and its actions live in the view; the commands are

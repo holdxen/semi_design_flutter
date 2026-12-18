@@ -3826,6 +3826,7 @@ class _MonacoEditorController implements MonacoEditorController {
       defaultForeground: style.defaultForeground,
       defaultBackground: style.defaultBackground,
       fontFamily: style.fontFamily,
+      defaultFontFamily: style.defaultFontFamily,
       fontWeight: style.fontWeight,
       fontSize: style.fontSize,
       lineHeight: style.lineHeight,

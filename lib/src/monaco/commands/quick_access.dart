@@ -156,10 +156,7 @@ class QuickAccessRegistry {
   /// Mirrors upstream `getQuickAccessProviders`.
   List<QuickAccessProviderDescriptor> providers([ContextKeyService? context]) {
     final List<QuickAccessProviderDescriptor> all =
-        <QuickAccessProviderDescriptor>[
-          ?_defaultProvider,
-          ..._providers,
-        ];
+        <QuickAccessProviderDescriptor>[?_defaultProvider, ..._providers];
     return <QuickAccessProviderDescriptor>[
       for (final QuickAccessProviderDescriptor descriptor in all)
         if (_whenMatches(descriptor, context)) descriptor,
@@ -196,10 +193,13 @@ class QuickAccessRegistry {
   /// over their help entries; `label` is the help entry prefix, the provider
   /// prefix or `…` for the default provider.
   List<QuickAccessHelpPick> helpPicks([ContextKeyService? context]) {
-    final List<QuickAccessProviderDescriptor> sorted = <QuickAccessProviderDescriptor>[
-      for (final QuickAccessProviderDescriptor descriptor in providers(context))
-        descriptor,
-    ];
+    final List<QuickAccessProviderDescriptor> sorted =
+        <QuickAccessProviderDescriptor>[
+          for (final QuickAccessProviderDescriptor descriptor in providers(
+            context,
+          ))
+            descriptor,
+        ];
     sorted.sort(
       (QuickAccessProviderDescriptor a, QuickAccessProviderDescriptor b) =>
           a.prefix.compareTo(b.prefix),
@@ -222,8 +222,8 @@ class QuickAccessRegistry {
   }
 
   /// Providers registered by Monaco standalone that this port implements.
-  static const List<QuickAccessProviderDescriptor> standaloneQuickAccessProviders =
-      <QuickAccessProviderDescriptor>[
+  static const List<QuickAccessProviderDescriptor>
+  standaloneQuickAccessProviders = <QuickAccessProviderDescriptor>[
     // `standaloneHelpQuickAccess.ts`: default provider whose single help entry
     // is "Show all Quick Access Providers". The `?` typed into the command
     // palette selects it (`'?'.startsWith('')` -> default provider).
