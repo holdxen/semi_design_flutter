@@ -1901,11 +1901,16 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('alpha'), findsOneWidget);
-      expect(find.text('alpha doc'), findsOneWidget);
+      // `SuggestWidget._isDetailsVisible()` (`expandSuggestionDocs`, default
+      // false): the details pane is closed until `toggleSuggestionDetails`
+      // opens it, so the row's inline `detail` ("word") shows instead of the
+      // side panel's `documentation` ("alpha doc").
+      expect(find.text('word'), findsOneWidget);
       expect(
         find.byKey(const ValueKey<String>('monaco-suggest-details')),
-        findsOneWidget,
+        findsNothing,
       );
+      expect(find.text('alpha doc'), findsNothing);
       expect(find.text('beta'), findsNothing);
 
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);

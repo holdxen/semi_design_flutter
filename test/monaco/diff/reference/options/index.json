@@ -1,0 +1,3067 @@
+{
+  "$schema": "semi_design_flutter/diff_option_variants_reference@1",
+  "description": "由 test/monaco/diff/tools/capture_option_variants.mjs 用上游真实 diff 源码（esbuild 打包后在 Node 执行）采集的非默认选项输出。不含任何 Dart 输出。",
+  "generatedBy": "test/monaco/diff/tools/capture_option_variants.mjs",
+  "serializer": "test/monaco/diff/fixtures/*/*.expected.diff.json 的同一序列化口径（fixtures.test.ts 的 getDiffs/formatRange，moves 为空时省略）",
+  "upstream": {
+    "vscode": {
+      "checkout": "VSCODE_CHECKOUT（默认 $HOME/Documents/Code/Html/vscode）",
+      "commit": "bfbf12b35b9978b92b2d341e81ade49f2b18c68c",
+      "module": "src/vs/editor/common/diff/linesDiffComputers.ts",
+      "moduleSha256": "3de1ab72cdcf5749f5dda7eafb10ee5020592eb0a2e01af2243b837b460f6efc"
+    }
+  },
+  "capabilities": {
+    "legacy": {
+      "ignoreTrimWhitespace": true,
+      "extendToSubwords": false
+    },
+    "advanced": {
+      "ignoreTrimWhitespace": true,
+      "extendToSubwords": true
+    }
+  },
+  "fixtures": 58,
+  "variants": [
+    {
+      "id": "subwords",
+      "file": "subwords.expected.diff.json",
+      "description": "advanced 算法 + extendToSubwords: true（ignoreTrimWhitespace 取默认值）",
+      "algorithms": [
+        "advanced"
+      ],
+      "toggles": {
+        "extendToSubwords": true
+      },
+      "baselineOptions": {
+        "ignoreTrimWhitespace": false,
+        "maxComputationTimeMs": 9007199254740991,
+        "computeMoves": true,
+        "extendToSubwords": false
+      },
+      "optionJson": {
+        "ignoreTrimWhitespace": false,
+        "maxComputationTimeMs": 9007199254740991,
+        "computeMoves": true,
+        "extendToSubwords": true
+      },
+      "includedCount": 6,
+      "excludedCount": 52,
+      "excludedByCategory": {
+        "noObservableDifference": 52
+      },
+      "innerChangeCountChanged": [
+        "subwords/noisy-move1/advanced: 22 -> 20",
+        "subwords/random-match-2/advanced: 7 -> 5",
+        "subwords/word-shared-letters/advanced: 12 -> 11"
+      ],
+      "invariantFailures": [],
+      "included": [
+        {
+          "fixture": "method-splitting",
+          "algorithm": "advanced",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": true
+          }
+        },
+        {
+          "fixture": "noisy-move1",
+          "algorithm": "advanced",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": true
+          }
+        },
+        {
+          "fixture": "random-match-2",
+          "algorithm": "advanced",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": true
+          }
+        },
+        {
+          "fixture": "ts-example2-ts",
+          "algorithm": "advanced",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": true
+          }
+        },
+        {
+          "fixture": "ts-fragmented-eager-diffing",
+          "algorithm": "advanced",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": true
+          }
+        },
+        {
+          "fixture": "word-shared-letters",
+          "algorithm": "advanced",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": true
+          }
+        }
+      ],
+      "excluded": [
+        {
+          "fixture": "bracket-aligning",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "class-replacement",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "deletion",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "difficult-move",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "equals",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "false-positive-move",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "fuzzy-matching",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "import-shifting",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "indentation",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "intra-block-align",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "invalid-diff-bug",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "invalid-diff-trimws",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "invalid-ranges",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "issue-131091",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "issue-185779",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "issue-201713",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "issue-202147-trimws",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "issue-204948",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "issue-214049",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "json-brackets",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "just-whitespace",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "minimal-diff-character",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "move-1",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "noise-1",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "noise-2",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "penalize-fragmentation",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "random-match-1",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "random-match-3",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "shifting-parameters",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "shifting-twice",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "sorted-offsets",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "subword",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "trivial",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-advanced-bug",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-class",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-comments",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-confusing",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-confusing-2",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-diff-word-split",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-example1",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-fragmented-eager-diffing2",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-fragmented-eager-diffing3",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-import-ws-affinity",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-insert",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-methods",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-shift-to-ws",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-shifting",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-strings",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-too-much-minimization",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-unfragmented-diffing",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-unit-test",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ws-alignment",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        }
+      ],
+      "sha256": "a58eb6dda0a98d77fb1306fb8beeca6436c31e4be0d1c7e106b8e8b1d26e4917"
+    },
+    {
+      "id": "trimFalse",
+      "file": "trim-false.expected.diff.json",
+      "description": "ignoreTrimWhitespace: false（extendToSubwords 取默认值 false）",
+      "algorithms": [
+        "legacy",
+        "advanced"
+      ],
+      "toggles": {
+        "ignoreTrimWhitespace": false
+      },
+      "baselineOptions": {
+        "ignoreTrimWhitespace": false,
+        "maxComputationTimeMs": 9007199254740991,
+        "computeMoves": true,
+        "extendToSubwords": false
+      },
+      "optionJson": {
+        "ignoreTrimWhitespace": false,
+        "maxComputationTimeMs": 9007199254740991,
+        "computeMoves": true,
+        "extendToSubwords": false
+      },
+      "includedCount": 2,
+      "excludedCount": 114,
+      "excludedByCategory": {
+        "defaultSide": 112,
+        "noObservableDifference": 2
+      },
+      "innerChangeCountChanged": [],
+      "invariantFailures": [],
+      "included": [
+        {
+          "fixture": "invalid-diff-trimws",
+          "algorithm": "legacy",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "invalid-diff-trimws",
+          "algorithm": "advanced",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        }
+      ],
+      "excluded": [
+        {
+          "fixture": "bracket-aligning",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "bracket-aligning",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "class-replacement",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "class-replacement",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "deletion",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "deletion",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "difficult-move",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "difficult-move",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "equals",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "equals",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "false-positive-move",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "false-positive-move",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "fuzzy-matching",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "fuzzy-matching",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "import-shifting",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "import-shifting",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "indentation",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "indentation",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "intra-block-align",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "intra-block-align",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "invalid-diff-bug",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "invalid-diff-bug",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "invalid-ranges",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "invalid-ranges",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "issue-131091",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "issue-131091",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "issue-185779",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "issue-185779",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "issue-201713",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "issue-201713",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "issue-202147-trimws",
+          "algorithm": "legacy",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "issue-202147-trimws",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "issue-204948",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "issue-204948",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "issue-214049",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "issue-214049",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "json-brackets",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "json-brackets",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "just-whitespace",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "just-whitespace",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "method-splitting",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "method-splitting",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "minimal-diff-character",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "minimal-diff-character",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "move-1",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "move-1",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "noise-1",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "noise-1",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "noise-2",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "noise-2",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "noisy-move1",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "noisy-move1",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "penalize-fragmentation",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "penalize-fragmentation",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "random-match-1",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "random-match-1",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "random-match-2",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "random-match-2",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "random-match-3",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "random-match-3",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "shifting-parameters",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "shifting-parameters",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "shifting-twice",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "shifting-twice",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "sorted-offsets",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "sorted-offsets",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "subword",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "subword",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "trivial",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "trivial",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-advanced-bug",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-advanced-bug",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-class",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-class",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-comments",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-comments",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-confusing",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-confusing",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-confusing-2",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-confusing-2",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-diff-word-split",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-diff-word-split",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-example1",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-example1",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-example2-ts",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-example2-ts",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-fragmented-eager-diffing",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-fragmented-eager-diffing",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-fragmented-eager-diffing2",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-fragmented-eager-diffing2",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-fragmented-eager-diffing3",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-fragmented-eager-diffing3",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-import-ws-affinity",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-import-ws-affinity",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-insert",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-insert",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-methods",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-methods",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-shift-to-ws",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-shift-to-ws",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-shifting",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-shifting",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-strings",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-strings",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-too-much-minimization",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-too-much-minimization",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-unfragmented-diffing",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-unfragmented-diffing",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-unit-test",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-unit-test",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "word-shared-letters",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "word-shared-letters",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ws-alignment",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ws-alignment",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        }
+      ],
+      "sha256": "91ee5053b1ba3e33ee0497e5df3cf095fd9c64e4fd10170c5b9409344d92e236"
+    },
+    {
+      "id": "trimTrue",
+      "file": "trim-true.expected.diff.json",
+      "description": "ignoreTrimWhitespace: true（extendToSubwords 取默认值 false）",
+      "algorithms": [
+        "legacy",
+        "advanced"
+      ],
+      "toggles": {
+        "ignoreTrimWhitespace": true
+      },
+      "baselineOptions": {
+        "ignoreTrimWhitespace": false,
+        "maxComputationTimeMs": 9007199254740991,
+        "computeMoves": true,
+        "extendToSubwords": false
+      },
+      "optionJson": {
+        "ignoreTrimWhitespace": true,
+        "maxComputationTimeMs": 9007199254740991,
+        "computeMoves": true,
+        "extendToSubwords": false
+      },
+      "includedCount": 51,
+      "excludedCount": 65,
+      "excludedByCategory": {
+        "noObservableDifference": 61,
+        "defaultSide": 4
+      },
+      "innerChangeCountChanged": [],
+      "invariantFailures": [],
+      "included": [
+        {
+          "fixture": "bracket-aligning",
+          "algorithm": "legacy",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "bracket-aligning",
+          "algorithm": "advanced",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "class-replacement",
+          "algorithm": "advanced",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "difficult-move",
+          "algorithm": "legacy",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "difficult-move",
+          "algorithm": "advanced",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "false-positive-move",
+          "algorithm": "legacy",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "false-positive-move",
+          "algorithm": "advanced",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "indentation",
+          "algorithm": "legacy",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "indentation",
+          "algorithm": "advanced",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "intra-block-align",
+          "algorithm": "legacy",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "invalid-diff-bug",
+          "algorithm": "legacy",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "invalid-diff-bug",
+          "algorithm": "advanced",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "issue-131091",
+          "algorithm": "legacy",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "issue-131091",
+          "algorithm": "advanced",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "issue-185779",
+          "algorithm": "legacy",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "issue-185779",
+          "algorithm": "advanced",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "issue-201713",
+          "algorithm": "legacy",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "issue-201713",
+          "algorithm": "advanced",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "issue-214049",
+          "algorithm": "legacy",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "issue-214049",
+          "algorithm": "advanced",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "json-brackets",
+          "algorithm": "advanced",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "just-whitespace",
+          "algorithm": "legacy",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "just-whitespace",
+          "algorithm": "advanced",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "method-splitting",
+          "algorithm": "legacy",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "method-splitting",
+          "algorithm": "advanced",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "noise-1",
+          "algorithm": "legacy",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "noise-2",
+          "algorithm": "advanced",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "noisy-move1",
+          "algorithm": "legacy",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "noisy-move1",
+          "algorithm": "advanced",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "random-match-2",
+          "algorithm": "legacy",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "random-match-2",
+          "algorithm": "advanced",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "random-match-3",
+          "algorithm": "legacy",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "shifting-twice",
+          "algorithm": "advanced",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "sorted-offsets",
+          "algorithm": "legacy",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "sorted-offsets",
+          "algorithm": "advanced",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "ts-advanced-bug",
+          "algorithm": "legacy",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "ts-advanced-bug",
+          "algorithm": "advanced",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "ts-class",
+          "algorithm": "legacy",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "ts-class",
+          "algorithm": "advanced",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "ts-comments",
+          "algorithm": "advanced",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "ts-confusing-2",
+          "algorithm": "legacy",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "ts-confusing-2",
+          "algorithm": "advanced",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "ts-example1",
+          "algorithm": "legacy",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "ts-example2-ts",
+          "algorithm": "advanced",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "ts-fragmented-eager-diffing",
+          "algorithm": "legacy",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "ts-fragmented-eager-diffing",
+          "algorithm": "advanced",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "ts-methods",
+          "algorithm": "legacy",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "ts-methods",
+          "algorithm": "advanced",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "ts-shifting",
+          "algorithm": "advanced",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "ws-alignment",
+          "algorithm": "legacy",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        },
+        {
+          "fixture": "ws-alignment",
+          "algorithm": "advanced",
+          "baselineOptions": {
+            "ignoreTrimWhitespace": false,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          },
+          "optionJson": {
+            "ignoreTrimWhitespace": true,
+            "maxComputationTimeMs": 9007199254740991,
+            "computeMoves": true,
+            "extendToSubwords": false
+          }
+        }
+      ],
+      "excluded": [
+        {
+          "fixture": "class-replacement",
+          "algorithm": "legacy",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "deletion",
+          "algorithm": "legacy",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "deletion",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "equals",
+          "algorithm": "legacy",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "equals",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "fuzzy-matching",
+          "algorithm": "legacy",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "fuzzy-matching",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "import-shifting",
+          "algorithm": "legacy",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "import-shifting",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "intra-block-align",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "invalid-diff-trimws",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "invalid-diff-trimws",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "invalid-ranges",
+          "algorithm": "legacy",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "invalid-ranges",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "issue-202147-trimws",
+          "algorithm": "legacy",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "issue-202147-trimws",
+          "algorithm": "advanced",
+          "category": "defaultSide",
+          "reasons": [
+            "该格就是 fixtures.test.ts 的默认取值，已由 *.expected.diff.json 精确覆盖",
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "issue-204948",
+          "algorithm": "legacy",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "issue-204948",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "json-brackets",
+          "algorithm": "legacy",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "minimal-diff-character",
+          "algorithm": "legacy",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "minimal-diff-character",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "move-1",
+          "algorithm": "legacy",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "move-1",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "noise-1",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "noise-2",
+          "algorithm": "legacy",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "penalize-fragmentation",
+          "algorithm": "legacy",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "penalize-fragmentation",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "random-match-1",
+          "algorithm": "legacy",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "random-match-1",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "random-match-3",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "shifting-parameters",
+          "algorithm": "legacy",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "shifting-parameters",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "shifting-twice",
+          "algorithm": "legacy",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "subword",
+          "algorithm": "legacy",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "subword",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "trivial",
+          "algorithm": "legacy",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "trivial",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-comments",
+          "algorithm": "legacy",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-confusing",
+          "algorithm": "legacy",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-confusing",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-diff-word-split",
+          "algorithm": "legacy",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-diff-word-split",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-example1",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-example2-ts",
+          "algorithm": "legacy",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-fragmented-eager-diffing2",
+          "algorithm": "legacy",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-fragmented-eager-diffing2",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-fragmented-eager-diffing3",
+          "algorithm": "legacy",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-fragmented-eager-diffing3",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-import-ws-affinity",
+          "algorithm": "legacy",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-import-ws-affinity",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-insert",
+          "algorithm": "legacy",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-insert",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-shift-to-ws",
+          "algorithm": "legacy",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-shift-to-ws",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-shifting",
+          "algorithm": "legacy",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-strings",
+          "algorithm": "legacy",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-strings",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-too-much-minimization",
+          "algorithm": "legacy",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-too-much-minimization",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-unfragmented-diffing",
+          "algorithm": "legacy",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-unfragmented-diffing",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-unit-test",
+          "algorithm": "legacy",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "ts-unit-test",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "word-shared-letters",
+          "algorithm": "legacy",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        },
+        {
+          "fixture": "word-shared-letters",
+          "algorithm": "advanced",
+          "category": "noObservableDifference",
+          "reasons": [
+            "上游在该 fixture 上对被翻转的选项两次取值输出相同，变异不产生可观测差异"
+          ]
+        }
+      ],
+      "sha256": "c3dabc95c2556ed5f68afa75ca21ae408b3136dc34752a2981d3d968c96bb604"
+    }
+  ],
+  "files": [
+    {
+      "file": "subwords.expected.diff.json",
+      "sha256": "a58eb6dda0a98d77fb1306fb8beeca6436c31e4be0d1c7e106b8e8b1d26e4917",
+      "bytes": 82758
+    },
+    {
+      "file": "trim-false.expected.diff.json",
+      "sha256": "91ee5053b1ba3e33ee0497e5df3cf095fd9c64e4fd10170c5b9409344d92e236",
+      "bytes": 139752
+    },
+    {
+      "file": "trim-true.expected.diff.json",
+      "sha256": "c3dabc95c2556ed5f68afa75ca21ae408b3136dc34752a2981d3d968c96bb604",
+      "bytes": 404974
+    }
+  ],
+  "totalIncluded": 59,
+  "totalExcluded": 231
+}

@@ -328,6 +328,19 @@ abstract final class MonacoViewCommands {
   // "Show Definition Preview Hover", precondition `undefined`, no `kbOpts`.
   static const String showDefinitionPreviewHover =
       'editor.action.showDefinitionPreviewHover';
+  // `contrib/hover/browser/hoverActionIds.ts`
+  // `INCREASE/DECREASE_HOVER_VERBOSITY_ACCESSIBLE_ACTION_ID` — the ids of the
+  // two `IAction`s the hover accessible view shows
+  // (`hoverAccessibleViews.ts` `HoverAccessibleViewProvider.get actions`).
+  // Upstream registers them only as accessible-view actions, never as editor
+  // commands: `_getActionFor` builds `new Action(accessibleActionId, …)` whose
+  // handler runs the *plain* editor action with `{ index:
+  // focusedHoverPartIndex, focus: false }`. They report `enabled` from
+  // `doesHoverAtIndexSupportVerbosityAction`.
+  static const String increaseHoverVerbosityFromAccessibleView =
+      'editor.action.increaseHoverVerbosityLevelFromAccessibleView';
+  static const String decreaseHoverVerbosityFromAccessibleView =
+      'editor.action.decreaseHoverVerbosityLevelFromAccessibleView';
   static const String triggerSuggest = 'editor.action.triggerSuggest';
   // `contrib/suggest/browser/suggestController.ts`: `toggleSuggestionDetails`
   // (the "Show More"/"Show Less" status bar action).
@@ -436,6 +449,8 @@ abstract final class MonacoViewCommands {
     increaseHoverVerbosity,
     decreaseHoverVerbosity,
     showDefinitionPreviewHover,
+    increaseHoverVerbosityFromAccessibleView,
+    decreaseHoverVerbosityFromAccessibleView,
     triggerSuggest,
     toggleSuggestionDetails,
     toggleStickyScroll,
@@ -2734,6 +2749,27 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
         'Definition Preview Hover',
         '定义预览悬停',
       ],
+    ),
+    // `hoverAccessibleViews.ts` `HoverAccessibleViewProvider`: the accessible
+    // view's own increase/decrease actions. They are `Action`s inside the
+    // accessible view (id + `labelForHoverVerbosityAction` label), not
+    // `registerAction2` editor actions: no precondition and no `kbOpts`, and
+    // the accessible view itself is entered with
+    // `editor.action.accessibleView` ("Open Accessible View", Alt+F2), which
+    // the port does not have. Labels are the same
+    // `Increase/Decrease Hover Verbosity Level` strings
+    // (`labelForHoverVerbosityAction`).
+    _d(
+      MonacoViewCommands.increaseHoverVerbosityFromAccessibleView,
+      '增加悬停信息详细度（可访问视图）',
+      _nav,
+      aliases: <String>['Increase Hover Verbosity Level', '增加悬停详细度'],
+    ),
+    _d(
+      MonacoViewCommands.decreaseHoverVerbosityFromAccessibleView,
+      '减少悬停信息详细度（可访问视图）',
+      _nav,
+      aliases: <String>['Decrease Hover Verbosity Level', '减少悬停详细度'],
     ),
     // `contrib/suggest/browser/suggestController.ts`.
     _d(

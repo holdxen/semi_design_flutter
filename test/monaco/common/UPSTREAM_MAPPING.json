@@ -7,6 +7,39 @@
   "corpusFile": "test/monaco/audit_core/CORE21_TEST_CORPUS.json",
   "entries": [
     {
+      "upstreamFile": "common/viewModel/prefixSumComputer.test.ts",
+      "dartFile": "test/monaco/common/prefix_sum_computer_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/editor_view/prefix_sum_computer.dart"
+      ],
+      "upstreamSuites": [
+        "Editor ViewModel - PrefixSumComputer"
+      ],
+      "upstreamCasesPorted": 48,
+      "upstreamCasesSkipped": 0,
+      "outOfScopeCases": 0,
+      "notes": "48 个上游 test 全部移植、无 skip：每个用例都经上游 createBoth/forBoth 同时跑 PrefixSumComputer 与 ConstantTimePrefixSumComputer 两个实现（including the `wrapped` adapter 的 getPrefixSum(count - 1) off-by-one）。lib 原本没有 prefixSumComputer.ts，本批按 src/vs/editor/common/model/prefixSumComputer.ts 逐行新增 lib/src/monaco/editor_view/prefix_sum_computer.dart（含 ConstantTime 的 indexBySum 稠密表、_ensureValid 的裁剪语义与 JS 数组隐式增长，另含 base/common 的 toUint32/arrayInsert）；断言改写仅 `assert.strictEqual`→`_expectEqual(psc, actual, expected)`、结果对象逐字段比较（Dart 无结构相等）。"
+    },
+    {
+      "upstreamFile": "common/core/textEdit.test.ts",
+      "dartFile": "test/monaco/common/text_edit_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/diff/string_edit.dart",
+        "lib/src/monaco/diff/abstract_text.dart",
+        "lib/src/monaco/diff/text_text_length.dart"
+      ],
+      "upstreamSuites": [
+        "TextEdit",
+        "inverse",
+        "removeCommonPrefixAndSuffix",
+        "compose"
+      ],
+      "upstreamCasesPorted": 124,
+      "upstreamCasesSkipped": 2,
+      "outOfScopeCases": 0,
+      "notes": "上游 126 个 test 中 124 个移植、2 个 test.skip（inverse brute-force 10 万次、compose fuzz 100 万次）保持 skip：inverse 的 3 个字面用例 + test 0..19、removeCommonPrefixAndSuffix 的 preserves surrogate pairs、compose 的 case 0..99。随机图逐行复刻上游 runTest/suite body，并 1:1 移植上游测试工具 common/core/random.ts 的 StringText 相关部分（MersenneTwister/nextIntRange/nextString/nextMultiLineString/nextConsecutiveOffsets/nextConsecutivePositions/nextRange/nextTextEdit），同 seed ⇒ 同文本与编辑序列。lib 原本没有 TextEdit/TextReplacement/StringText/TextLength：本批按 textEdit.ts 新增 `TextEdit`/`TextReplacement`（含上游 AI-written 的 compose 状态机，逐行照抄为 _TextEditComposeState）、按 abstractText.ts + positionToOffsetImpl.ts 补全 `AbstractText`/`LineBasedText`/`ArrayText`/`StringText`/`PositionOffsetTransformer`（此前 abstract_text.dart 只保留行读取），并新增 text_text_length.dart 的 `TextLength`。差异仅两处：`Position | Range` → PositionOrRange 载体（对外仍是同一 mapRange 结果）、`Number.MAX_SAFE_INTEGER` → maxSafeInteger。"
+    },
+    {
       "upstreamFile": "common/core/lineRange.test.ts",
       "dartFile": "test/monaco/common/line_range_upstream_test.dart",
       "libTargets": [
@@ -388,6 +421,118 @@
       "upstreamCasesSkipped": 10,
       "outOfScopeCases": 0,
       "notes": "12 个上游 test 中 2 个移植（LinesLayout 1 / LinesLayout Padding 的非 whitespace 部分）：上游 new LinesLayout(lineCount, lineHeight, padTop, padBottom, []) → ViewLayout.forRowCount；getLinesTotalHeight→contentHeight；getVerticalOffsetForLineNumber→lineTop；insertWhitespace→ViewZoneSpec.afterLine(heightInPx)。10 例 skip：其中 2 条是「光标落在 whitespace 内时 getLineNumberAtOrAfterVerticalOffset 返回其后一行」的 lib 偏差（本仓 zone 命中返回锚定行，缺口 18）；其余依赖 changeOneWhitespace/removeWhitespace/onLinesDeleted/onLinesInserted 访问器、findInsertionIndex、viewportData/centeredLineNumber、getWhitespaceViewportData/getWhitespaceAtVerticalOffset，本仓均无对应 API。"
+    },
+    {
+      "upstreamFile": "common/controller/cursorAtomicMoveOperations.test.ts",
+      "dartFile": "test/monaco/common/cursor_atomic_move_operations_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/textbuffer/atomic_tab_move_operations.dart",
+        "lib/src/monaco/textbuffer/indentation.dart"
+      ],
+      "upstreamSuites": [
+        "Cursor move command test"
+      ],
+      "upstreamCasesPorted": 2,
+      "upstreamCasesSkipped": 0,
+      "outOfScopeCases": 0,
+      "notes": "2 个上游 test 全部移植（whitespaceVisibleColumn 8 个用例表、atomicPosition 6 个用例表 × Left/Right/Nearest）。lib 原本没有 AtomicTabMoveOperations（全仓 grep 无同名实现），本批按 src/vs/editor/common/cursor/cursorAtomicMoveOperations.ts 逐行新增 lib/src/monaco/textbuffer/atomic_tab_move_operations.dart（复用已移植的 CursorColumns.nextRenderTabStop）。映射差异仅两点：Direction.Left/Right/Nearest → AtomicMoveDirection.left/right/nearest；TS 三元组返回 → List<int>(3)。预期数组逐字取自上游。"
+    },
+    {
+      "upstreamFile": "common/model/model.line.test.ts",
+      "dartFile": "test/monaco/common/model_line_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/editor_view/layers/indent_guides_layer.dart"
+      ],
+      "upstreamSuites": [
+        "ModelLine - getIndentLevel"
+      ],
+      "upstreamCasesPorted": 1,
+      "upstreamCasesSkipped": 0,
+      "outOfScopeCases": 1,
+      "notes": "第七批：`ModelLine - getIndentLevel` 的 14 条 `assertIndentLevel` 预期。第九批补记（缺口 19 关闭）：`computeIndentLevel` 由库内私有 `_computeIndentLevel` 升为公开 `computeIndentLevel`（与上游 `common/model/utils.ts` 同名同签名），14 条预期现按上游默认 tabSize: 4 直接断言 -1/0/1/3/4/5/8；同一 group 另验证 guide 层与该函数对齐（ceil(indent/tabSize) 的 guide levels）。另 1 个 ModelLinesTokens 用例超范围（需 ManualTokenizationSupport/ContiguousMultilineTokensBuilder/LineTokens token store，本仓未移植）。"
+    },
+    {
+      "upstreamFile": "common/modes/supports/onEnter.test.ts",
+      "dartFile": "test/monaco/common/on_enter_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/controller/move_lines_indent.dart",
+        "lib/src/monaco/language/language_configuration.dart",
+        "lib/src/monaco/controller/editor_options.dart"
+      ],
+      "upstreamSuites": [
+        "OnEnter"
+      ],
+      "upstreamCasesPorted": 2,
+      "upstreamCasesSkipped": 2,
+      "outOfScopeCases": 0,
+      "notes": "4 个上游 test 中 2 个移植：`uses brackets`（17 行 testIndentAction 表，Indent/IndentOutdent/None 三分支）与 `Issue #121125: onEnterRules with global modifier`（Outdent + appendText）。上游 OnEnterSupport 在本仓逐行移植为 move_lines_indent.dart 的 MoveLinesIndentSupport.onEnterSupport（本批把私有 _onEnterSupport 升为公开方法，仅签名扩展 brackets 可选参数、默认值语义不变），故断言对象是 (action, appendText, removeText) 记录，与上游 EnterAction 字段一一对应。2 个 skip：`uses regExpRules` 与 `issue #141816` 都依赖上游 fixture common/modes/supports/onEnterRules.js（javascriptOnEnterRules ~500 行 JS/TS 注释规则表），本仓无该 fixture。"
+    },
+    {
+      "upstreamFile": "common/model/bracketPairColorizer/brackets.test.ts",
+      "dartFile": "test/monaco/common/brackets_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/textbuffer/bracket_tokens.dart",
+        "lib/src/monaco/language/language_configuration.dart"
+      ],
+      "upstreamSuites": [
+        "Bracket Pair Colorizer - Brackets"
+      ],
+      "upstreamCasesPorted": 1,
+      "upstreamCasesSkipped": 0,
+      "outOfScopeCases": 0,
+      "notes": "上游唯一用例 `Basic` 移植：17 个 bracketsExpected 条目（opening { [ ( begin case casez \\left( \\left. \\left[；closing } ] ) end endcase \\right) \\right. \\right]）的 text/length/kind/bracketId/bracketIds 逐字取自上游，经上游 helper `tokenToObject` 同形断言 token 形状与 getToken 查找。lib 原本没有 BracketTokens（getToken 只被未移植的 bracket-pair colorizer 使用），本批按 brackets.ts 的 `BracketTokens.createFromLanguage` 逐行新增 lib/src/monaco/textbuffer/bracket_tokens.dart（含一收多开 endcase→[case,casez]、\\right.→[\\left(,\\left[] 的多 bracketIds 语义与大小写不敏感查找）。DenseKeyProvider 的数值 id 折算为原字符串 ``${languageId}:::${bracketText}``。"
+    },
+    {
+      "upstreamFile": "common/core/stringEdit.test.ts",
+      "dartFile": "test/monaco/common/string_edit_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/diff/string_edit.dart",
+        "lib/src/monaco/diff/offset_range.dart"
+      ],
+      "upstreamSuites": [
+        "Edit",
+        "StringEdit",
+        "ArrayEdit"
+      ],
+      "upstreamCasesPorted": 3113,
+      "upstreamCasesSkipped": 2,
+      "outOfScopeCases": 0,
+      "notes": "上游 5 个 suite 中 3113 个 test 移植、2 个 fuzz skip：StringEdit basic/equals/getNewRanges/getJoinedReplaceRange/getLengthDelta/相邻 rebase/并发插入冲突/negative offset/成功后 rebase/rebaseSkipConflicting 共 10 例 + inverse case0..999 + compose case0..999 + ArrayEdit basic + ArrayEdit.compose case0..99 + `tryRebase invariants` case0..999（上游用 `for` 循环生成种子，本文件按 drift 守卫要求逐个写成字面量 `test('caseN', ...)` 声明）。随机用例逐行复刻上游 getRandomEdit/getRandomSingleEdit/runTest，并 1:1 移植上游测试工具 common/core/random.ts 的 MersenneTwister（seed 相同 ⇒ 生成的编辑序列相同）。lib 原本没有 StringEdit/ArrayEdit（全仓 grep 无同类），本批按 stringEdit.ts + edit.ts(BaseEdit/BaseStringEdit) + arrayEdit.ts 逐行新增 lib/src/monaco/diff/string_edit.dart（compose 的队列切片、_tryRebase 的 areConcurrentInserts/isInsertStrictlyInsideRange、normalize 去空编辑均照抄）。2 个 `test.skip('fuzz')`（inverse/compose 各 100 万次随机）保持 skip。"
+    },
+    {
+      "upstreamFile": "common/model/bracketPairColorizer/beforeEditPositionMapper.test.ts",
+      "dartFile": "test/monaco/common/before_edit_position_mapper_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/textbuffer/length.dart",
+        "lib/src/monaco/textbuffer/before_edit_position_mapper.dart",
+        "lib/src/monaco/diff/text_text_length.dart",
+        "lib/src/monaco/diff/abstract_text.dart"
+      ],
+      "upstreamSuites": [
+        "Bracket Pair Colorizer - BeforeEditPositionMapper"
+      ],
+      "upstreamCasesPorted": 9,
+      "upstreamCasesSkipped": 0,
+      "outOfScopeCases": 0,
+      "notes": "第九批：9 个上游 test 全部移植、无 skip（Single-Line 1/2、Multi-Line Replace 1/2/3、Multi-Line Insert 1/2、Multi-Line Replace/Insert 1/2）。每例的期望是上游 `compute(...)` 的 string[] 字面量原样照抄（含 U+221E ∞ 与三字符右填充），`compute` 是上游同名测试 helper 的逐行转写（applyLineColumnEdits → splitLines → 逐行逐列 getOffsetBeforeChange + getDistanceToNextChange → lengthToObj 渲染）。lib 原本没有 beforeEditPositionMapper.ts/length.ts，本批按上游逐行新增 lib/src/monaco/textbuffer/length.dart（Length 用 int 承载上游 `lineCount * 2^26 + columnCount` 的打包值，保留 lengthAdd/lengthDiffNonNegative 的溢出语义与 `a+b === toLength(l1+l2,c1+c2)` 恒等式）与 lib/src/monaco/textbuffer/before_edit_position_mapper.dart（TextEditInfo/BeforeEditPositionMapper/TextEditInfoCache）。观测面映射：上游测试内 `TextEdit extends TextEditInfo` 用本地 _UpstreamTextEdit 同时保留 newText；`PositionOffsetTransformer` 用已移植的 diff/abstract_text.dart 同名类；splitLines 按 `\\r\\n|\\r|\\n` 转写。"
+    },
+    {
+      "upstreamFile": "common/model/bracketPairColorizer/combineTextEditInfos.test.ts",
+      "dartFile": "test/monaco/common/combine_text_edit_infos_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/textbuffer/combine_text_edit_infos.dart",
+        "lib/src/monaco/textbuffer/before_edit_position_mapper.dart",
+        "lib/src/monaco/textbuffer/length.dart",
+        "lib/src/monaco/textbuffer/model_types.dart",
+        "lib/src/monaco/textbuffer/document.dart"
+      ],
+      "upstreamSuites": [
+        "combineTextEditInfos"
+      ],
+      "upstreamCasesPorted": 50,
+      "upstreamCasesSkipped": 0,
+      "outOfScopeCases": 0,
+      "notes": "第九批：`for (let seed = 0; seed < 50; seed++) test('test' + seed, () => runTest(seed))` 的 50 个用例全部移植、无 skip（上游用 for 循环生成，本文件按 drift 守卫要求逐个写成字面量 `test('testN', ...)` 声明，seed 与 helper 完全相同）。期望逐字取自上游 runTest 末尾的 `assert.deepStrictEqual(textModelS2.getValue(), textModelS0.getValue())` 与其 `throw new Error('Invalid edit: ' + value)` 守卫；getRandomEditInfos/getRandomEdit/toEdit 逐行转写，随机数用 1:1 移植的 random.ts MersenneTwister（同 seed ⇒ 同编辑序列）。lib 原本没有 combineTextEditInfos.ts，本批按上游逐行新增 lib/src/monaco/textbuffer/combine_text_edit_infos.dart（LengthMapping.splitAt、pushEdit 合并相邻、'复制剩余'哨兵）；上游 ArrayQueue 改为同序的索引游走（输出一致）。观测面映射：createTextModel→Document.create，getValue/getValueInRange/getOffsetAt(line,col)/getPositionAt/getValueLength→Document 同名/同义方法，`applyEdits([{range,text}])`→Document.applyEdits + ValidAnnotatedEditOperation(null, range, text, false, false, false)。"
     }
   ]
 }

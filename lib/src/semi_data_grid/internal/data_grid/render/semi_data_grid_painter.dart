@@ -858,14 +858,6 @@ class SemiDataGridPainter extends CustomPainter {
             }
           }
 
-          // The title runs from the layout's `textBounds.x` to the right
-          // padding, minus the menu button when one is reserved. This can go
-          // negative on a very narrow column; see the clip below.
-          final available =
-              (drawX + c.width - theme.cellHorizontalPadding) -
-              layout.textBounds.x -
-              (c.hasMenu ? theme.headerIconSize : 0);
-
           // `shouldDrawMenu` (`data-grid-render.header.ts:462`) plus the
           // gradient that keeps the title from running under the button
           // (`:474-493`): opaque until `width - 35`, gone by `width - 24.5`.
@@ -906,49 +898,36 @@ class SemiDataGridPainter extends CustomPainter {
               : theme.headerTextStyle.copyWith(color: fill);
 
           // `ctx.fillText(c.title, drawX, ...)` (`data-grid-render.header.ts
-          // :396`): upstream draws the title at its natural width and lets the
-          // canvas clip it at the column edge, so a narrow column shows the
-          // leading glyphs instead of nothing.
+          // :396`): upstream paints the title at its natural width and lets
+          // the canvas clip it at the column edge. There is no ellipsis and no
+          // width-dependent layout switch, so dragging a resize handle changes
+          // nothing but the clip — one layout, one cache entry, no flicker.
           //
-          // Flutter's `TextPainter` has no implicit clip, so three things are
-          // needed here to reproduce that:
-          //   1. `maxWidth` must never collapse to a useless value. Clamping it
-          //      to 1px (the old behaviour) cannot fit even the `…`, which
-          //      made `TextPainter` paint nothing on any column narrower than
-          //      its padding.
-          //   2. An ellipsis is only requested when the box can hold a glyph
-          //      plus the `…`; below that the layout stays unconstrained.
-          //   3. The result is clipped to the column so it cannot bleed into
-          //      the next one.
-          final leadingChar = c.title.isEmpty
-              ? ''
-              : String.fromCharCode(c.title.runes.first);
-          final ellipsisMin =
-              a.metrics.width('…', style) +
-              (leadingChar.isEmpty ? 0.0 : a.metrics.width(leadingChar, style));
-          final useEllipsis = available >= ellipsisMin;
-          final painter = a.metrics.painter(
-            c.title,
-            style,
-            maxWidth: useEllipsis ? available : double.infinity,
-            ellipsis: useEllipsis,
-          );
-          final headerClip = Rect.fromLTRB(
-            drawX,
-            headerTop,
-            drawX + c.width,
-            totalHeaderHeight,
-          );
+          // Reproduced here in two steps:
+          //   1. Lay out unconstrained, never with a `maxWidth`. Clamping it to
+          //      the remaining room (the original port) collapsed to 1px on a
+          //      narrow column, which cannot fit even a single glyph, so
+          //      `TextPainter` painted nothing and the header went blank.
+          //   2. Clip to the column, since Flutter's `TextPainter` has no
+          //      implicit clip of its own.
+          //
+          // Note that these headers are two CJK glyphs, so `…` (14px) plus one
+          // glyph (14px) plus the 8px padding on each side needs a 44px column
+          // — exactly what the full title needs. An ellipsis would therefore
+          // never appear anyway; clipping is what upstream shows too.
+          final painter = a.metrics.painter(c.title, style);
           // `layout.textBounds.x` is the absolute x of the text origin (column
           // left edge + `cellHorizontalPadding`). On a column narrower than
-          // that padding the origin would sit past `headerClip`'s right edge
-          // and nothing would survive the clip, so start at the column's left
-          // edge instead.
+          // that padding the origin would sit past the clip's right edge and
+          // nothing would survive, so start at the column's left edge instead.
           final textX = layout.textBounds.x > drawX + c.width
               ? drawX
               : layout.textBounds.x;
           canvas.save();
-          canvas.clipRect(headerClip, doAntiAlias: false);
+          canvas.clipRect(
+            Rect.fromLTRB(drawX, headerTop, drawX + c.width, totalHeaderHeight),
+            doAntiAlias: false,
+          );
           painter.paint(
             canvas,
             Offset(

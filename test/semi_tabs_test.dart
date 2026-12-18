@@ -1178,6 +1178,8 @@ final List<(String, Object, _Patch, _Read, _Default)> fields = [
 ];
 
 void main() {
+  _registerBarParityTests();
+
   group('theme fields (144 = 121 FIELDS + 23 MOTION + 0 INTERNAL)', () {
     test('144 fields: merge, copyWith, resolve, equality, defaults', () {
       expect(fields, hasLength(144));
@@ -1943,21 +1945,26 @@ void main() {
             )
             .first,
       );
-      expect((row.decoration! as BoxDecoration).borderRadius, BorderRadius.zero);
+      expect(
+        (row.decoration! as BoxDecoration).borderRadius,
+        BorderRadius.zero,
+      );
 
       final activeStyle = DefaultTextStyle.of(
         find.text('Tab 3').evaluate().first,
       ).style;
-      final idleStyle = DefaultTextStyle.of(
-        find.text('Tab 4').evaluate().first,
-      ).style;
+      final idleStyle = DefaultTextStyle.of(find.text('Tab 4').evaluate().first)
+          .style;
       expect(activeStyle.fontWeight, FontWeight.w600);
       expect(idleStyle.fontWeight, isNot(FontWeight.w600));
       expect(activeStyle.color, idleStyle.color);
 
       final rowTap = tester.widget<GestureDetector>(
         find
-            .ancestor(of: find.text('Tab 4'), matching: find.byType(GestureDetector))
+            .ancestor(
+              of: find.text('Tab 4'),
+              matching: find.byType(GestureDetector),
+            )
             .first,
       );
       rowTap.onTap!();
@@ -2200,5 +2207,100 @@ void main() {
       await settle(tester);
       expect(tester.takeException(), isNull);
     });
+  });
+}
+
+// -- 条内核共用 --------------------------------------------------------------
+//
+// `SemiTabs` 与 `SemiTabStrip` 共用 `semi_tab_bar.dart` 里的条实现；这份用例
+// 把同一组页签分别喂给两个组件，断言条内各文字的矩形完全一致（以前是两套
+// 代码，这类漂移只能靠两边各写测试去兜）。
+void _registerBarParityTests() {
+  testWidgets('条内核一致性: 两个组件渲染同一组页签时条内几何相同', (tester) async {
+    const labels = ['first_long_name.txt', 'second', 'close.txt', 'hidden'];
+    const stripList = [
+      SemiTabStripData(
+        itemKey: '1',
+        tab: 'first_long_name.txt',
+        closable: true,
+      ),
+      SemiTabStripData(itemKey: '2', tab: 'second'),
+      SemiTabStripData(itemKey: '3', tab: 'close.txt', closable: true),
+      SemiTabStripData(itemKey: '4', tab: 'hidden'),
+    ];
+    const tabsList = [
+      SemiTabData(
+        itemKey: '1',
+        tab: 'first_long_name.txt',
+        closable: true,
+        content: SizedBox.shrink(),
+      ),
+      SemiTabData(itemKey: '2', tab: 'second', content: SizedBox.shrink()),
+      SemiTabData(
+        itemKey: '3',
+        tab: 'close.txt',
+        closable: true,
+        content: SizedBox.shrink(),
+      ),
+      SemiTabData(itemKey: '4', tab: 'hidden', content: SizedBox.shrink()),
+    ];
+
+    Map<String, Rect> geometry() {
+      final out = <String, Rect>{};
+      for (final label in labels) {
+        final f = find.text(label);
+        if (f.evaluate().isNotEmpty) out[label] = tester.getRect(f.first);
+      }
+      final more = find.text('更多');
+      if (more.evaluate().isNotEmpty) out['更多'] = tester.getRect(more.first);
+      return out;
+    }
+
+    for (final more in <int?>[null, 1]) {
+      for (final size in SemiTabStripSize.values) {
+        await pumpHost(
+          tester,
+          SemiTabStrip(
+            tabList: stripList,
+            size: size,
+            more: more,
+            activeKey: '3',
+          ),
+          width: 1000,
+        );
+        final strip = geometry();
+
+        await pumpHost(
+          tester,
+          SemiTabs(
+            tabList: tabsList,
+            size: SemiTabsSize.values[size.index],
+            tabPaneMotion: false,
+            more: more,
+            activeKey: '3',
+          ),
+          width: 1000,
+        );
+        final tabs = geometry();
+
+        expect(
+          tabs.keys.toSet(),
+          strip.keys.toSet(),
+          reason: 'more=$more size=$size 可见/折叠项应一致',
+        );
+        for (final label in strip.keys) {
+          expect(
+            tabs[label],
+            strip[label],
+            reason: 'more=$more size=$size 「$label」矩形应与 SemiTabStrip 一致',
+          );
+        }
+        // 确保这轮确实存在折叠项（否则一致性没有覆盖面）。
+        if (more == 1) {
+          expect(strip.containsKey('更多'), isTrue);
+          expect(strip.containsKey('hidden'), isFalse);
+        }
+      }
+    }
   });
 }

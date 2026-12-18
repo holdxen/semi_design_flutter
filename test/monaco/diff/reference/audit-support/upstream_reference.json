@@ -1,0 +1,799 @@
+{
+  "$schema": "semi_design_flutter/audit_support_upstream_reference@1",
+  "description": "由 test/monaco/diff/tools/collect_audit_support_reference.mjs 用上游真实源码（esbuild 打包后在 Node 执行）采集，供 Dart 移植逐字段对照。不包含任何 Dart 输出。",
+  "upstream": {
+    "vscode": {
+      "path": "/Users/zhouguiqing/Documents/Code/Html/vscode",
+      "commit": "bfbf12b35b9978b92b2d341e81ade49f2b18c68c",
+      "commitShort": "bfbf12b35b9",
+      "modules": {
+        "markers": {
+          "path": "src/vs/platform/markers/common/markers.ts",
+          "sha256": "9b319a3b48e20fbc45c9daf79b3a202d87b9f6ce1d21821422fead330cff94d5"
+        },
+        "contextkey": {
+          "path": "src/vs/platform/contextkey/common/contextkey.ts",
+          "sha256": "b555614d778a809899ff40e42f50861d55bf3aac2c4b3fafb112d1911e8a6a4f"
+        }
+      }
+    },
+    "monacoEditor": {
+      "path": "/Users/zhouguiqing/Documents/Code/Html/monaco-editor",
+      "commit": "85549d055d7a548764ccba1a4cc3753810ef9166",
+      "commitShort": "85549d05",
+      "modules": {
+        "utils": {
+          "path": "monaco-lsp-client/src/utils.ts",
+          "sha256": "5b5c739a492b3ededd1d081279f9281e1ff0e9c3d062ff2079b2c3ddd299cf87"
+        }
+      }
+    }
+  },
+  "markerKey": {
+    "separator": "¦",
+    "cases": [
+      {
+        "id": "full",
+        "input": {
+          "source": "ts",
+          "code": "TS1005",
+          "severity": "Error",
+          "message": "expected ;",
+          "startLineNumber": 3,
+          "startColumn": 5,
+          "endLineNumber": 3,
+          "endColumn": 12
+        },
+        "makeKey": {
+          "value": "¦ts¦TS1005¦Error¦expected ;¦3¦5¦3¦12¦"
+        },
+        "makeKeyOptionalMessageTrue": {
+          "value": "¦ts¦TS1005¦Error¦expected ;¦3¦5¦3¦12¦"
+        },
+        "makeKeyOptionalMessageFalse": {
+          "value": "¦ts¦TS1005¦Error¦¦3¦5¦3¦12¦"
+        }
+      },
+      {
+        "id": "minimal",
+        "input": {
+          "severity": "Warning",
+          "message": "m",
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "makeKey": {
+          "value": "¦¦¦Warning¦m¦1¦1¦1¦1¦"
+        },
+        "makeKeyOptionalMessageTrue": {
+          "value": "¦¦¦Warning¦m¦1¦1¦1¦1¦"
+        },
+        "makeKeyOptionalMessageFalse": {
+          "value": "¦¦¦Warning¦¦1¦1¦1¦1¦"
+        }
+      },
+      {
+        "id": "no-source-no-code",
+        "input": {
+          "severity": "Info",
+          "message": "m",
+          "startLineNumber": 10,
+          "startColumn": 2,
+          "endLineNumber": 11,
+          "endColumn": 4
+        },
+        "makeKey": {
+          "value": "¦¦¦Info¦m¦10¦2¦11¦4¦"
+        },
+        "makeKeyOptionalMessageTrue": {
+          "value": "¦¦¦Info¦m¦10¦2¦11¦4¦"
+        },
+        "makeKeyOptionalMessageFalse": {
+          "value": "¦¦¦Info¦¦10¦2¦11¦4¦"
+        }
+      },
+      {
+        "id": "code-object",
+        "input": {
+          "source": "eslint",
+          "code": {
+            "value": "no-unused-vars",
+            "target": "https://eslint.org/x"
+          },
+          "severity": "Error",
+          "message": "unused",
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 5
+        },
+        "makeKey": {
+          "value": "¦eslint¦no-unused-vars¦Error¦unused¦1¦1¦1¦5¦"
+        },
+        "makeKeyOptionalMessageTrue": {
+          "value": "¦eslint¦no-unused-vars¦Error¦unused¦1¦1¦1¦5¦"
+        },
+        "makeKeyOptionalMessageFalse": {
+          "value": "¦eslint¦no-unused-vars¦Error¦¦1¦1¦1¦5¦"
+        }
+      },
+      {
+        "id": "empty-message",
+        "input": {
+          "source": "s",
+          "code": "c",
+          "severity": "Hint",
+          "message": "",
+          "startLineNumber": 2,
+          "startColumn": 2,
+          "endLineNumber": 2,
+          "endColumn": 2
+        },
+        "makeKey": {
+          "value": "¦s¦c¦¦¦2¦2¦2¦2¦"
+        },
+        "makeKeyOptionalMessageTrue": {
+          "value": "¦s¦c¦¦¦2¦2¦2¦2¦"
+        },
+        "makeKeyOptionalMessageFalse": {
+          "value": "¦s¦c¦¦¦2¦2¦2¦2¦"
+        }
+      },
+      {
+        "id": "separator-escape-source",
+        "input": {
+          "source": "a¦b",
+          "code": "c¦d",
+          "severity": "Warning",
+          "message": "m¦n",
+          "startLineNumber": 7,
+          "startColumn": 1,
+          "endLineNumber": 8,
+          "endColumn": 9
+        },
+        "makeKey": {
+          "value": "¦a\\¦b¦c\\¦d¦Warning¦m\\¦n¦7¦1¦8¦9¦"
+        },
+        "makeKeyOptionalMessageTrue": {
+          "value": "¦a\\¦b¦c\\¦d¦Warning¦m\\¦n¦7¦1¦8¦9¦"
+        },
+        "makeKeyOptionalMessageFalse": {
+          "value": "¦a\\¦b¦c\\¦d¦Warning¦¦7¦1¦8¦9¦"
+        }
+      },
+      {
+        "id": "all-empty-fields",
+        "input": {
+          "severity": "Hint",
+          "message": "m",
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 1
+        },
+        "makeKey": {
+          "value": "¦¦¦¦m¦1¦1¦1¦1¦"
+        },
+        "makeKeyOptionalMessageTrue": {
+          "value": "¦¦¦¦m¦1¦1¦1¦1¦"
+        },
+        "makeKeyOptionalMessageFalse": {
+          "value": "¦¦¦¦¦1¦1¦1¦1¦"
+        }
+      },
+      {
+        "id": "multi-digit",
+        "input": {
+          "source": "ts",
+          "code": "E2322",
+          "severity": "Error",
+          "message": "type",
+          "startLineNumber": 1234,
+          "startColumn": 56,
+          "endLineNumber": 1234,
+          "endColumn": 7890
+        },
+        "makeKey": {
+          "value": "¦ts¦E2322¦Error¦type¦1234¦56¦1234¦7890¦"
+        },
+        "makeKeyOptionalMessageTrue": {
+          "value": "¦ts¦E2322¦Error¦type¦1234¦56¦1234¦7890¦"
+        },
+        "makeKeyOptionalMessageFalse": {
+          "value": "¦ts¦E2322¦Error¦¦1234¦56¦1234¦7890¦"
+        }
+      },
+      {
+        "id": "numeric-code-throws",
+        "input": {
+          "source": "ts",
+          "code": 2322,
+          "severity": "Error",
+          "message": "type",
+          "startLineNumber": 1,
+          "startColumn": 1,
+          "endLineNumber": 1,
+          "endColumn": 2
+        },
+        "makeKey": {
+          "throws": {
+            "name": "TypeError",
+            "message": "Cannot read properties of undefined (reading 'replace')"
+          }
+        },
+        "makeKeyOptionalMessageTrue": {
+          "throws": {
+            "name": "TypeError",
+            "message": "Cannot read properties of undefined (reading 'replace')"
+          }
+        },
+        "makeKeyOptionalMessageFalse": {
+          "throws": {
+            "name": "TypeError",
+            "message": "Cannot read properties of undefined (reading 'replace')"
+          }
+        }
+      }
+    ],
+    "severityStrings": [
+      {
+        "name": "Hint",
+        "value": 1,
+        "toString": "",
+        "toStringPlural": ""
+      },
+      {
+        "name": "Info",
+        "value": 2,
+        "toString": "Info",
+        "toStringPlural": "Infos"
+      },
+      {
+        "name": "Warning",
+        "value": 4,
+        "toString": "Warning",
+        "toStringPlural": "Warnings"
+      },
+      {
+        "name": "Error",
+        "value": 8,
+        "toString": "Error",
+        "toStringPlural": "Errors"
+      },
+      {
+        "name": "Unknown",
+        "value": 0,
+        "toString": "",
+        "toStringPlural": ""
+      },
+      {
+        "name": "Unknown3",
+        "value": 3,
+        "toString": "",
+        "toStringPlural": ""
+      }
+    ]
+  },
+  "disposableStore": {
+    "events": [
+      "initial-add-order:",
+      "a",
+      "b",
+      "c",
+      "after-first-dispose",
+      "after-second-dispose-and-clear",
+      "add-after-dispose-returned-same:true",
+      "after-third-dispose",
+      "self-add-threw:true",
+      "clear-1",
+      "clear-2",
+      "after-clear-then-add-then-dispose",
+      "same-instance-dispose-count:1",
+      "disposable-register-dispose-count:1",
+      "disposable-none-disposes:1",
+      "disposable-self-register-threw:true"
+    ],
+    "consoleWarnings": [
+      "Error: Trying to add a disposable to a DisposableStore that has already been disposed of. The added object will be leaked!"
+    ],
+    "selfAddError": "Cannot register a disposable on itself!",
+    "selfRegisterError": "Cannot register a disposable on itself!",
+    "disableDisposedWarningDefault": false,
+    "sameInstanceDisposeCount": 1,
+    "disposableRegisterDisposeCount": 1
+  },
+  "contextKeyComparisons": [
+    {
+      "expression": "a > 1",
+      "values": {},
+      "type": "_ContextKeyGreaterExpr",
+      "serialized": "a > 1",
+      "evaluates": false
+    },
+    {
+      "expression": "a > 1",
+      "values": {
+        "a": 0
+      },
+      "type": "_ContextKeyGreaterExpr",
+      "serialized": "a > 1",
+      "evaluates": false
+    },
+    {
+      "expression": "a > 1",
+      "values": {
+        "a": 1
+      },
+      "type": "_ContextKeyGreaterExpr",
+      "serialized": "a > 1",
+      "evaluates": false
+    },
+    {
+      "expression": "a > 1",
+      "values": {
+        "a": 2
+      },
+      "type": "_ContextKeyGreaterExpr",
+      "serialized": "a > 1",
+      "evaluates": true
+    },
+    {
+      "expression": "a > 1",
+      "values": {
+        "a": "0"
+      },
+      "type": "_ContextKeyGreaterExpr",
+      "serialized": "a > 1",
+      "evaluates": false
+    },
+    {
+      "expression": "a > 1",
+      "values": {
+        "a": "1"
+      },
+      "type": "_ContextKeyGreaterExpr",
+      "serialized": "a > 1",
+      "evaluates": false
+    },
+    {
+      "expression": "a > 1",
+      "values": {
+        "a": "2"
+      },
+      "type": "_ContextKeyGreaterExpr",
+      "serialized": "a > 1",
+      "evaluates": true
+    },
+    {
+      "expression": "a > 1",
+      "values": {
+        "a": "a"
+      },
+      "type": "_ContextKeyGreaterExpr",
+      "serialized": "a > 1",
+      "evaluates": false
+    },
+    {
+      "expression": "a > 10",
+      "values": {
+        "a": 2
+      },
+      "type": "_ContextKeyGreaterExpr",
+      "serialized": "a > 10",
+      "evaluates": false
+    },
+    {
+      "expression": "a > 10",
+      "values": {
+        "a": 11
+      },
+      "type": "_ContextKeyGreaterExpr",
+      "serialized": "a > 10",
+      "evaluates": true
+    },
+    {
+      "expression": "a > 10",
+      "values": {
+        "a": "11"
+      },
+      "type": "_ContextKeyGreaterExpr",
+      "serialized": "a > 10",
+      "evaluates": true
+    },
+    {
+      "expression": "a > 10",
+      "values": {
+        "a": "2"
+      },
+      "type": "_ContextKeyGreaterExpr",
+      "serialized": "a > 10",
+      "evaluates": false
+    },
+    {
+      "expression": "a > 1.1",
+      "values": {
+        "a": 1
+      },
+      "type": "_ContextKeyGreaterExpr",
+      "serialized": "a > 1.1",
+      "evaluates": false
+    },
+    {
+      "expression": "a > 1.1",
+      "values": {
+        "a": 2
+      },
+      "type": "_ContextKeyGreaterExpr",
+      "serialized": "a > 1.1",
+      "evaluates": true
+    },
+    {
+      "expression": "a > 1.1",
+      "values": {
+        "a": 11
+      },
+      "type": "_ContextKeyGreaterExpr",
+      "serialized": "a > 1.1",
+      "evaluates": true
+    },
+    {
+      "expression": "a > 1.1",
+      "values": {
+        "a": "1.1"
+      },
+      "type": "_ContextKeyGreaterExpr",
+      "serialized": "a > 1.1",
+      "evaluates": false
+    },
+    {
+      "expression": "a > 1.1",
+      "values": {
+        "a": "2"
+      },
+      "type": "_ContextKeyGreaterExpr",
+      "serialized": "a > 1.1",
+      "evaluates": true
+    },
+    {
+      "expression": "a > 1.1",
+      "values": {
+        "a": "11"
+      },
+      "type": "_ContextKeyGreaterExpr",
+      "serialized": "a > 1.1",
+      "evaluates": true
+    },
+    {
+      "expression": "a > b",
+      "values": {
+        "a": "b"
+      },
+      "type": "_ContextKeyGreaterExpr",
+      "serialized": "a > b",
+      "evaluates": false
+    },
+    {
+      "expression": "a > b",
+      "values": {
+        "a": "c"
+      },
+      "type": "_ContextKeyGreaterExpr",
+      "serialized": "a > b",
+      "evaluates": false
+    },
+    {
+      "expression": "a > b",
+      "values": {
+        "a": 1000
+      },
+      "type": "_ContextKeyGreaterExpr",
+      "serialized": "a > b",
+      "evaluates": false
+    },
+    {
+      "expression": "a >= 2",
+      "values": {
+        "a": "1"
+      },
+      "type": "_ContextKeyGreaterEqualsExpr",
+      "serialized": "a >= 2",
+      "evaluates": false
+    },
+    {
+      "expression": "a >= 2",
+      "values": {
+        "a": "2"
+      },
+      "type": "_ContextKeyGreaterEqualsExpr",
+      "serialized": "a >= 2",
+      "evaluates": true
+    },
+    {
+      "expression": "a >= 2",
+      "values": {
+        "a": "3"
+      },
+      "type": "_ContextKeyGreaterEqualsExpr",
+      "serialized": "a >= 2",
+      "evaluates": true
+    },
+    {
+      "expression": "a < 2",
+      "values": {
+        "a": "1"
+      },
+      "type": "_ContextKeySmallerExpr",
+      "serialized": "a < 2",
+      "evaluates": true
+    },
+    {
+      "expression": "a < 2",
+      "values": {
+        "a": "2"
+      },
+      "type": "_ContextKeySmallerExpr",
+      "serialized": "a < 2",
+      "evaluates": false
+    },
+    {
+      "expression": "a < 2",
+      "values": {
+        "a": "3"
+      },
+      "type": "_ContextKeySmallerExpr",
+      "serialized": "a < 2",
+      "evaluates": false
+    },
+    {
+      "expression": "a <= 2",
+      "values": {
+        "a": "1"
+      },
+      "type": "_ContextKeySmallerEqualsExpr",
+      "serialized": "a <= 2",
+      "evaluates": true
+    },
+    {
+      "expression": "a <= 2",
+      "values": {
+        "a": "2"
+      },
+      "type": "_ContextKeySmallerEqualsExpr",
+      "serialized": "a <= 2",
+      "evaluates": true
+    },
+    {
+      "expression": "a <= 2",
+      "values": {
+        "a": "3"
+      },
+      "type": "_ContextKeySmallerEqualsExpr",
+      "serialized": "a <= 2",
+      "evaluates": false
+    },
+    {
+      "expression": "a > -1",
+      "values": {
+        "a": 0
+      },
+      "type": "_ContextKeyGreaterExpr",
+      "serialized": "a > -1",
+      "evaluates": true
+    },
+    {
+      "expression": "a > -1",
+      "values": {
+        "a": -2
+      },
+      "type": "_ContextKeyGreaterExpr",
+      "serialized": "a > -1",
+      "evaluates": false
+    },
+    {
+      "expression": "a < -1",
+      "values": {
+        "a": -2
+      },
+      "type": "_ContextKeySmallerExpr",
+      "serialized": "a < -1",
+      "evaluates": true
+    },
+    {
+      "expression": "a >= -1.5",
+      "values": {
+        "a": -1.5
+      },
+      "type": "_ContextKeyGreaterEqualsExpr",
+      "serialized": "a >= -1.5",
+      "evaluates": true
+    },
+    {
+      "expression": "a > 1e3",
+      "values": {
+        "a": 1000
+      },
+      "type": "_ContextKeyGreaterExpr",
+      "serialized": "a > 1000",
+      "evaluates": false
+    },
+    {
+      "expression": "a > 1E3",
+      "values": {
+        "a": "1001"
+      },
+      "type": "_ContextKeyGreaterExpr",
+      "serialized": "a > 1000",
+      "evaluates": true
+    },
+    {
+      "expression": "a > -Infinity",
+      "values": {
+        "a": 0
+      },
+      "type": "_ContextKeyGreaterExpr",
+      "serialized": "a > -Infinity",
+      "evaluates": true
+    },
+    {
+      "expression": "a < Infinity",
+      "values": {
+        "a": 1000000000
+      },
+      "type": "_ContextKeySmallerExpr",
+      "serialized": "a < Infinity",
+      "evaluates": true
+    },
+    {
+      "expression": "a > 1",
+      "values": {
+        "a": "  2  "
+      },
+      "type": "_ContextKeyGreaterExpr",
+      "serialized": "a > 1",
+      "evaluates": true
+    },
+    {
+      "expression": "a > 1",
+      "values": {
+        "a": "2px"
+      },
+      "type": "_ContextKeyGreaterExpr",
+      "serialized": "a > 1",
+      "evaluates": true
+    },
+    {
+      "expression": "a > 1",
+      "values": {
+        "a": ".5"
+      },
+      "type": "_ContextKeyGreaterExpr",
+      "serialized": "a > 1",
+      "evaluates": false
+    },
+    {
+      "expression": "a > 1",
+      "values": {
+        "a": true
+      },
+      "type": "_ContextKeyGreaterExpr",
+      "serialized": "a > 1",
+      "evaluates": false
+    },
+    {
+      "expression": "a > 1",
+      "values": {
+        "a": null
+      },
+      "type": "_ContextKeyGreaterExpr",
+      "serialized": "a > 1",
+      "evaluates": false
+    },
+    {
+      "expression": "a <= 1",
+      "values": {
+        "a": "x"
+      },
+      "type": "_ContextKeySmallerEqualsExpr",
+      "serialized": "a <= 1",
+      "evaluates": false
+    },
+    {
+      "expression": "a >= 1",
+      "values": {
+        "a": "x"
+      },
+      "type": "_ContextKeyGreaterEqualsExpr",
+      "serialized": "a >= 1",
+      "evaluates": false
+    },
+    {
+      "expression": "a > 0 && b",
+      "values": {
+        "a": 1,
+        "b": true
+      },
+      "type": "_ContextKeyAndExpr",
+      "serialized": "b && a > 0",
+      "evaluates": true
+    },
+    {
+      "expression": "a > 0 && b",
+      "values": {
+        "a": 0,
+        "b": true
+      },
+      "type": "_ContextKeyAndExpr",
+      "serialized": "b && a > 0",
+      "evaluates": false
+    },
+    {
+      "expression": "a > 0 || b",
+      "values": {
+        "a": 0,
+        "b": true
+      },
+      "type": "_ContextKeyOrExpr",
+      "serialized": "b || a > 0",
+      "evaluates": true
+    },
+    {
+      "expression": "a > 0 || b",
+      "values": {
+        "a": 0,
+        "b": false
+      },
+      "type": "_ContextKeyOrExpr",
+      "serialized": "b || a > 0",
+      "evaluates": false
+    },
+    {
+      "expression": "!(a > 0)",
+      "values": {
+        "a": 1
+      },
+      "type": "_ContextKeySmallerEqualsExpr",
+      "serialized": "a <= 0",
+      "evaluates": false
+    },
+    {
+      "expression": "!(a > 0)",
+      "values": {
+        "a": 0
+      },
+      "type": "_ContextKeySmallerEqualsExpr",
+      "serialized": "a <= 0",
+      "evaluates": true
+    },
+    {
+      "expression": "a >= 1 && a < 3",
+      "values": {
+        "a": 2
+      },
+      "type": "_ContextKeyAndExpr",
+      "serialized": "a >= 1 && a < 3",
+      "evaluates": true
+    },
+    {
+      "expression": "a >= 1 && a < 3",
+      "values": {
+        "a": 3
+      },
+      "type": "_ContextKeyAndExpr",
+      "serialized": "a >= 1 && a < 3",
+      "evaluates": false
+    },
+    {
+      "expression": "(a > 0 || b) && c",
+      "values": {
+        "a": 0,
+        "b": true,
+        "c": true
+      },
+      "type": "_ContextKeyOrExpr",
+      "serialized": "b && c || c && a > 0",
+      "evaluates": true
+    }
+  ]
+}

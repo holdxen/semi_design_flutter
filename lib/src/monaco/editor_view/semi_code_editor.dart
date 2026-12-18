@@ -12,7 +12,7 @@ import 'dart:math' as math;
 import 'dart:ui' show FlutterView, SemanticsRole;
 
 import 'package:flutter/gestures.dart'
-    show PointerSignalEvent, kSecondaryButton;
+    show PointerHoverEvent, PointerSignalEvent, kSecondaryButton;
 import 'package:flutter/material.dart'
     show
         CircularProgressIndicator,
@@ -35,6 +35,13 @@ import 'package:flutter/services.dart'
         LogicalKeyboardKey;
 import 'package:flutter/semantics.dart' show SemanticsService;
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
+import 'package:flutter/rendering.dart'
+    show
+        BoxHitTestResult,
+        ContainerBoxParentData,
+        ContainerRenderObjectMixin,
+        RenderBox,
+        RenderBoxContainerDefaultsMixin;
 import 'package:flutter/widgets.dart';
 
 import '../commands/command_catalog.dart';
@@ -894,7 +901,34 @@ class SemiCodeEditor extends StatefulWidget {
   final bool dropIntoEditorEnabled;
 
   @override
+  @visibleForTesting
   State<SemiCodeEditor> createState() => _SemiCodeEditorState();
+}
+
+/// Public typed facade of [SemiCodeEditor]'s state, for tests.
+///
+/// The production state class is private; a test obtains this facade with
+/// `tester.state<SemiCodeEditorStateOf>(find.byType(SemiCodeEditor))` and uses
+/// it to observe hover plumbing that upstream exposes through DOM
+/// (`hoverElement.innerText`) or through the accessible view providers.
+@visibleForTesting
+abstract class SemiCodeEditorStateOf extends State<SemiCodeEditor> {
+  SemiCodeEditorStateOf();
+
+  /// The text the hover accessible view / accessibility help presents for the
+  /// open hover (`contrib/hover/browser/hoverAccessibleViews.ts`).
+  ///
+  /// [includeVerbosityActions] selects
+  /// `HoverAccessibilityHelpProvider.provideContent` (which prefixes the
+  /// focused row's supported verbosity action lines) instead of
+  /// `HoverAccessibleViewProvider.provideContent`. Null while no hover is open.
+  String? hoverAccessibleViewContentForTest({
+    bool includeVerbosityActions = false,
+  });
+
+  /// The `innerText`-equivalent of rendered hover row [index] (the text
+  /// `HoverCopyButton` copies), or null when that row is not rendered.
+  String? hoverRowInnerTextForTest(int index);
 }
 
 /// Cache key for the minimap section headers: the model version + identity, the
@@ -911,7 +945,7 @@ typedef _MinimapSectionHeaderKey = ({
   int folds,
 });
 
-class _SemiCodeEditorState extends State<SemiCodeEditor>
+class _SemiCodeEditorState extends SemiCodeEditorStateOf
     with WidgetsBindingObserver {
   Monaco get _monaco => widget.monaco ?? Monaco.instance;
   MarkerService get _markerService => widget.markers ?? _monaco.markers;
@@ -1004,6 +1038,35 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   /// command runs without an `index` argument. -1 while no row has focus.
   int _hoverFocusedPartIndex = -1;
 
+  /// `innerText` of each rendered hover row, captured from the spans the last
+  /// paint laid out with [parseMonacoMarkdown] (`markdownHoverParticipant.ts`
+  /// `getAccessibleContent` reads `hoverElement.innerText`; the port has no DOM
+  /// and therefore reads the painted span tree). Indexed like the rendered
+  /// rows, so `_hoverRowAccessibleContent` sees exactly what is on screen.
+  final Map<int, String> _hoverRowInnerText = <int, String>{};
+
+  /// The rendered hover row the pointer is over (`.hover-row-with-copy:hover`
+  /// upstream: hovering a row reveals its copy button), -1 when none.
+  int _hoverRowUnderPointer = -1;
+
+  /// The anchor the hover last had, kept across the pointer leaving the
+  /// editor's text for the hover widget itself (`ContentHoverController` keeps
+  /// showing the hover while the pointer is over it).
+  Position? _hoverPointerLeavePosition;
+
+  /// Whether [_buildHoverOverlay] painted a hover in the last frame.
+  ///
+  /// A mouse move can arrive in a frame where the hover state has already been
+  /// cleared but the overlay was still painted; the port keeps the hover open
+  /// for the pointer until the next frame decides, exactly as a DOM widget the
+  /// pointer is resting on would (`editor.hover.sticky`).
+  bool _hoverOverlayOnScreen = false;
+
+  /// Whether the pointer is currently over a hover copy button. A press while
+  /// it is must run the button instead of dismissing the hover (upstream
+  /// `HoverCopyButton` is a `ClickAction`, which stops the event).
+  bool _copyButtonUnderPointer = false;
+
   /// 1:1: `GotoDefinitionAtPositionEditorContribution`'s `_lastHover`
   /// (`contrib/gotoSymbol/browser/link/goToDefinitionAtPosition.ts`), which is
   /// also a hover participant upstream: while it is set, the definition
@@ -1034,7 +1097,6 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   @visibleForTesting
   List<UnicodeHighlight> get unicodeHighlightsForTest =>
       List<UnicodeHighlight>.unmodifiable(_unicodeHighlights);
-
 
   /// The participant rows for the current hover anchor, for tests.
   @visibleForTesting
@@ -1068,6 +1130,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   /// `editor.suggest.selectionMode: 'never'`).
   int _suggestIndex = 0;
   bool _suggestVisible = false;
+
   /// `SuggestContext.DetailsVisible` (`suggestWidget.ts`
   /// `_ctxSuggestWidgetDetailsVisible`, backed by the `expandSuggestionDocs`
   /// storage key upstream): whether the user asked for the details side panel.
@@ -2051,6 +2114,20 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       case MonacoViewCommands.showDefinitionPreviewHover:
         unawaited(_showDefinitionPreviewHover());
         return true;
+      // `hoverAccessibleViews.ts` `HoverAccessibleViewProvider._getActionFor`:
+      // these are the accessible view's own `Action`s; the handler is
+      // `editor.getAction(INCREASE/DECREASE_HOVER_VERBOSITY_ACTION_ID).run({
+      // index: focusedHoverPartIndex, focus: false })`. The port has no
+      // accessible view surface to host them, so they run that same body
+      // directly against the open hover.
+      case MonacoViewCommands.increaseHoverVerbosityFromAccessibleView:
+        return _handleHoverVerbosityFromAccessibleView(
+          MonacoHoverVerbosityAction.increase,
+        );
+      case MonacoViewCommands.decreaseHoverVerbosityFromAccessibleView:
+        return _handleHoverVerbosityFromAccessibleView(
+          MonacoHoverVerbosityAction.decrease,
+        );
       case MonacoViewCommands.triggerSuggest:
         _triggerSuggest();
         return true;
@@ -2059,10 +2136,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         // `if (SuggestContext.Visible && SuggestContext.HasFocusedSuggestion)`
         // then `widget.toggleDetails()`; otherwise the precondition fails and
         // the command is a no-op (reported as not run).
-        if (!_suggestVisible || (_suggestList?.items.isEmpty ?? true)) {
-          return false;
-        }
-        if (_suggestIndex < 0) return false;
+        if (_focusedSuggestItem == null) return false;
         _toggleSuggestionDetails();
         return true;
       case MonacoViewCommands.showOrFocusStandaloneColorPicker:
@@ -2391,8 +2465,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         _suggestDetailsVisible = false;
         return;
       }
-      final CompletionItem? focused =
-          _focusedSuggestItem;
+      final CompletionItem? focused = _focusedSuggestItem;
       if (focused != null && _suggestionCanExpand(focused)) {
         _suggestDetailsVisible = true;
       }
@@ -2916,6 +2989,12 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     'editorHoverWidget.foreground',
     fallback: _theme.colors.foreground,
   );
+
+  /// `hover.css`: `.monaco-hover .hover-copy-button:hover {
+  /// background-color: var(--vscode-toolbar-hoverBackground); }`. The base
+  /// state is transparent (the button is only revealed on row hover).
+  Color? get _hoverCopyButtonBackground =>
+      _theme.colorOrNull('toolbar.hoverBackground');
 
   /// `editor.hover.*` (upstream `EditorHover`) backing values. The hover
   /// service owns them; a host that omits a service gets the upstream defaults.
@@ -4770,9 +4849,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       // unicode-command overrides are layered on top. `resolveUncached` keeps a
       // configuration/locale change from being masked by the service's cache
       // when the hover render runs before the next rescan.
-      return host
-          .resolveUncached()
-          .applyOverrides(_unicodeRuntimeOverrides);
+      return host.resolveUncached().applyOverrides(_unicodeRuntimeOverrides);
     }
     final UnicodeHighlighter owned =
         _ownedUnicodeHighlighter ?? _buildOwnedUnicodeHighlighter();
@@ -5348,6 +5425,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
 
   void _announce(String message) {
     if (message.isEmpty || !mounted) return;
+    // `aria.status` is the editor's live region: the controller's announcement
+    // listeners observe it even when the host has no `View` (`_announceCommand`
+    // forwards `alert()` texts the same way).
+    _controller.announceStatus(message);
     final FlutterView? view = View.maybeOf(context);
     if (view == null) return;
     final TextDirection direction =
@@ -7216,27 +7297,6 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       'suggestWidgetVisible': _suggestVisible,
       'suggestWidgetHasFocusedSuggestion':
           _suggestVisible && _suggestIndex >= 0,
-      // `SuggestContext.DetailsVisible` (`suggestWidget.ts`
-      // `_ctxSuggestWidgetDetailsVisible`): the `if.and` of the status bar's
-      // "Show More"/"Show Less" entries (`suggestController.ts`).
-      'suggestWidgetDetailsVisible':
-          _suggestVisible && _suggestDetailsVisible,
-      // `SuggestContext.HasInsertAndReplaceRange` / `InsertMode` / `CanResolve`
-      // (`suggest.ts` `Context`): the rest of the status bar menu's `when`
-      // clauses. Like upstream they are set from `widget.onDidFocus`, so they
-      // are only meaningful while an item is focused.
-      'suggestionHasInsertAndReplaceRange':
-          _suggestVisible &&
-          _focusedSuggestItem != null &&
-          _hasInsertAndReplaceRange(_focusedSuggestItem!),
-      'suggestionInsertMode':
-          _options.suggest.insertMode == MonacoSuggestInsertMode.replace
-          ? 'replace'
-          : 'insert',
-      'suggestionCanResolve':
-          _suggestVisible &&
-          _focusedSuggestItem != null &&
-          _suggestionCanResolve(_focusedSuggestItem!),
       'suggestWidgetMultipleSuggestions':
           _suggestVisible && (_suggestList?.items.length ?? 0) > 1,
       // `SuggestContext.AcceptSuggestionsOnEnter` (on/smart -> true).
@@ -14802,9 +14862,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                     // the action id resolves no keybinding).
                     keybindingLabel: null,
                     enabled: left[i].accepts && hasSelectedItem,
-                    onTap: left[i].accepts
-                        ? () => _acceptSuggestItem()
-                        : null,
+                    onTap: left[i].accepts ? () => _acceptSuggestItem() : null,
                   ),
               ],
             ),
@@ -14858,7 +14916,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     final CompletionList? list = _suggestList;
     if (!_suggestVisible || list == null || list.items.isEmpty) return;
     if (_suggestIndex < 0) return;
-    _acceptSuggestion(list.items[_suggestIndex.clamp(0, list.items.length - 1)]);
+    _acceptSuggestion(
+      list.items[_suggestIndex.clamp(0, list.items.length - 1)],
+    );
   }
 
   /// `SuggestContext.HasInsertAndReplaceRange`
@@ -14895,6 +14955,9 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       (item.documentation?.isNotEmpty ?? false);
 
   void _onHoverPosition(Position? position) {
+    // `_hoverPosition` is cleared below; the hover's own pointer regions use
+    // the last anchor to decide whether the hover is still on screen.
+    if (_hoverPosition != null) _hoverPointerLeavePosition = _hoverPosition;
     _hoverTimer?.cancel();
     _hoverHideTimer?.cancel();
     // A new anchor abandons the running computation's loading message
@@ -15007,7 +15070,6 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       math.min(position.column + length, maxColumn),
     );
   }
-
 
   /// The UTF-16 length of the code point at [position] (1, or 2 for an astral
   /// character), or 1 when the position is past the end of its line.
@@ -15163,6 +15225,11 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     _hoverAnchorRange = null;
     _hoverAnswerPosition = null;
     _hoverFocusedPartIndex = -1;
+    _hoverRowUnderPointer = -1;
+    _copyButtonUnderPointer = false;
+    _hoverPointerLeavePosition = null;
+    _hoverOverlayOnScreen = false;
+    _hoverRowInnerText.clear();
     if (rebuilt && mounted) {
       setState(() {
         _hover = null;
@@ -15247,6 +15314,122 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
 
   /// 1:1: `ContentHoverController.focusedHoverPartIndex`.
   int _focusedHoverPartIndex() => _hoverFocusedPartIndex;
+
+  /// The text `ContentHoverRendered.getAccessibleHoverContentAtIndex` derives
+  /// for rendered row [index] and `MarkdownRenderedHoverParts.getAccessibleContent`
+  /// derives for a markdown row: `markdownHoverParticipant.ts` measures the
+  /// rendered row element's `innerText`; the port paints the row with
+  /// [parseMonacoMarkdown], so the text is read back from the spans that were
+  /// laid out for it ([_hoverRowInnerText], falling back to re-rendering the
+  /// part's markdown when the row has no measured text yet).
+  String _hoverRowAccessibleContent(List<MonacoHoverPart> parts, int index) {
+    if (index < 0 || index >= parts.length) return '';
+    // `MarkdownRenderedHoverPart.hoverAccessibleContent` is
+    // `hoverElement.innerText.trim()`; `getAccessibleContent` needs the raw
+    // `innerText` (it collapses whitespace itself). Both read the text the row
+    // widget below records for the spans it paints; a row that has not been
+    // laid out yet (the first frame after the hover opened) falls back to
+    // rendering this part's markdown with the same renderer.
+    final String innerText =
+        _hoverRowInnerText[index] ??
+        _flattenInlineSpanText(
+          parseMonacoMarkdown(
+            parts[index].contents,
+            baseStyle: const TextStyle(),
+          ),
+        );
+    return monacoHoverAccessibleContent(innerText);
+  }
+
+  /// `ContentHoverRendered.getAccessibleContent`: every rendered row's
+  /// accessible text joined with a blank line.
+  String _hoverAccessibleContent(List<MonacoHoverPart> parts) => <String>[
+    for (int i = 0; i < parts.length; i++) _hoverRowAccessibleContent(parts, i),
+  ].join('\n\n');
+
+  /// `HoverAccessibilityHelpNLS.increaseVerbosity` /
+  /// `decreaseVerbosity` (`hoverAccessibleViews.ts`): the "- The focused hover
+  /// part verbosity level can be … with the … command." lines
+  /// `provideContentAtIndex(index, true)` prepends when the focused row
+  /// supports the action. The localized string embeds a `<keybinding:…>`
+  /// placeholder; `labelForHoverVerbosityAction`'s label is shown when no
+  /// keybinding exists (the verbosity actions have none, so both lines use the
+  /// documented labels).
+  String _hoverAccessibleHelpContent(List<MonacoHoverPart> parts) {
+    final List<String> lines = <String>[];
+    if (_hoverPartSupportsVerbosity(
+      _hoverFocusedPartIndex,
+      MonacoHoverVerbosityAction.increase,
+    )) {
+      lines.add(
+        '- The focused hover part verbosity level can be increased with the '
+        '${_hoverVerbosityLabel(MonacoHoverVerbosityAction.increase, 'Increase Hover Verbosity')} command.',
+      );
+    }
+    if (_hoverPartSupportsVerbosity(
+      _hoverFocusedPartIndex,
+      MonacoHoverVerbosityAction.decrease,
+    )) {
+      lines.add(
+        '- The focused hover part verbosity level can be decreased with the '
+        '${_hoverVerbosityLabel(MonacoHoverVerbosityAction.decrease, 'Decrease Hover Verbosity')} command.',
+      );
+    }
+    if (_hoverFocusedPartIndex == -1) {
+      lines.add(_hoverAccessibleContent(parts));
+    } else {
+      lines.add(_hoverRowAccessibleContent(parts, _hoverFocusedPartIndex));
+    }
+    return lines.join('\n');
+  }
+
+  /// The accessible text of the open hover, i.e. what the (unported)
+  /// accessible view / accessibility help of a hover would present.
+  ///
+  /// - `HoverAccessibleViewProvider.provideContent` →
+  ///   `provideContentAtIndex(focusedHoverPartIndex, false)`: the accessible
+  ///   widget content (`ContentHoverRendered.getAccessibleHoverContentAtIndex`
+  ///   for the focused row, `getAccessibleContent` when nothing is focused).
+  /// - `HoverAccessibilityHelpProvider.provideContent` →
+  ///   `provideContentAtIndex(focusedHoverPartIndex, true)`: the same content
+  ///   preceded by one line per verbosity action the focused row supports
+  ///   (`_descriptionsOfVerbosityActionsForIndex`).
+  ///
+  /// Null while no hover is open (both providers are only reachable with
+  /// `hoverFocused` / `hoverVisible` set).
+  String? _hoverAccessibleViewContent({required bool includeVerbosityActions}) {
+    if (!_hoverIsVisible) return null;
+    final List<MonacoHoverPart> parts = _hoverCopyParts();
+    if (!includeVerbosityActions) return _hoverAccessibleContent(parts);
+    return _hoverAccessibleHelpContent(parts);
+  }
+
+  @override
+  String? hoverAccessibleViewContentForTest({
+    bool includeVerbosityActions = false,
+  }) => _hoverAccessibleViewContent(
+    includeVerbosityActions: includeVerbosityActions,
+  );
+
+  @override
+  String? hoverRowInnerTextForTest(int index) => _hoverRowInnerText[index];
+
+  /// `HoverAccessibleViewProvider._getActionFor`'s run body: the accessible
+  /// view's action is enabled only while the focused row supports the
+  /// direction (`doesHoverAtIndexSupportVerbosityAction`), and it then runs
+  /// the plain verbosity action with `{ index: focusedHoverPartIndex,
+  /// focus: false }`.
+  bool _handleHoverVerbosityFromAccessibleView(
+    MonacoHoverVerbosityAction action,
+  ) {
+    if (!_hoverIsVisible) return true;
+    final int index = _focusedHoverPartIndex();
+    if (!_hoverPartSupportsVerbosity(index, action)) return true;
+    return _handleHoverVerbosityCommand(action, <String, Object?>{
+      'index': index,
+      'focus': false,
+    });
+  }
 
   /// `IncreaseHoverVerbosityLevel` / `DecreaseHoverVerbosityLevel`
   /// (`contrib/hover/browser/hoverActions.ts`).
@@ -15621,6 +15804,10 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       0,
       math.max(0, viewportHeight - math.min(estimatedHeight, viewportHeight)),
     );
+    // Remember what the overlay last painted: the pointer rules below (the row
+    // hover that reveals the copy button, and `editor.hover.sticky`) only make
+    // sense while the widget is on screen.
+    _hoverOverlayOnScreen = true;
     final Color hoverFg = _hoverForeground;
     // `.monaco-hover code` and `.monaco-hover a` from `hover.css`:
     // `--vscode-textCodeBlock-background` / `--vscode-textLink-foreground`.
@@ -15660,6 +15847,14 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
             // command against the still-open hover
             // (`markdownHoverParticipant.ts`).
             if (_isHoverVerbosityHit(event.localPosition, verbosityHitTest)) {
+              return;
+            }
+            // The row copy buttons (`HoverCopyButton`) are `ClickAction`s too
+            // (`hoverWidget.ts` `ClickAction` stops the event). The press is
+            // attributed by hit test: the pointer may not have reported the
+            // button's `MouseRegion` yet when the press arrives in one frame.
+            if (_copyButtonUnderPointer ||
+                _isHoverCopyButtonHit(event.position)) {
               return;
             }
             _hideHover();
@@ -15735,6 +15930,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                                   topPadding: (definitionPreview || i > 0)
                                       ? 8
                                       : 0,
+                                  withCopyButton: true,
+                                  sidePadding: _hoverCopyButtonRowPadding,
                                 ),
                               ),
                           ],
@@ -15755,6 +15952,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                         codeBackground: codeBackground,
                         linkColor: linkColor,
                         topPadding: (definitionPreview || i > 0) ? 8 : 0,
+                        withCopyButton: true,
+                        sidePadding: _hoverCopyButtonRowPadding,
                       ),
                     ),
                 // `appendLink(uri, 'Adjust settings', …)` of the unicode
@@ -15779,6 +15978,38 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         ),
       ),
     );
+  }
+
+  /// Whether the press at [globalPosition] is on a row's copy button.
+  ///
+  /// The buttons are `Positioned(top: 4, right: 4)` inside their row
+  /// (`hover.css` `.hover-copy-button`). The press is attributed by hit test so
+  /// a click whose `MouseRegion` enter event has not been delivered yet still
+  /// runs the copy instead of dismissing the hover.
+  bool _isHoverCopyButtonHit(Offset globalPosition) {
+    bool hit = false;
+    void visit(Element element) {
+      if (hit) return;
+      final Widget widget = element.widget;
+      final RenderObject? renderObject = element.renderObject;
+      if (widget is GestureDetector &&
+          widget.key is ValueKey<String> &&
+          (widget.key! as ValueKey<String>).value.startsWith(
+            'monaco-hover-copy-',
+          ) &&
+          renderObject is RenderBox &&
+          renderObject.hasSize) {
+        if ((renderObject.localToGlobal(Offset.zero) & renderObject.size)
+            .contains(globalPosition)) {
+          hit = true;
+          return;
+        }
+      }
+      element.visitChildren(visit);
+    }
+
+    visit(context as Element);
+    return hit;
   }
 
   /// Whether [localPosition] (relative to the `monaco-hover` container, which
@@ -15806,17 +16037,227 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
     required Color? codeBackground,
     required Color? linkColor,
     required double topPadding,
+    bool withCopyButton = false,
+    double sidePadding = 0,
   }) {
-    return Padding(
-      padding: EdgeInsets.only(top: topPadding),
-      child: Text.rich(
-        parseMonacoMarkdown(
-          parts[index].contents,
-          baseStyle: textStyle,
-          codeBackground: codeBackground,
-          linkColor: linkColor,
+    final InlineSpan span = parseMonacoMarkdown(
+      parts[index].contents,
+      baseStyle: textStyle,
+      codeBackground: codeBackground,
+      linkColor: linkColor,
+    );
+    final Widget text = Text.rich(span);
+    // `hover.css`: `.hover-row.hover-row-with-copy { position: relative;
+    // padding-right: 20px; }` and `.hover-copy-button { position: absolute;
+    // top: 4px; right: 4px; opacity: 0 }`, revealed by
+    // `.hover-row-with-copy:hover` / `:focus-within`.
+    Widget row = Padding(
+      padding: EdgeInsets.only(top: topPadding, right: sidePadding),
+      child: withCopyButton
+          ? _HoverRowStack(
+              key: ValueKey<String>('monaco-hover-row-$index'),
+              onInnerText: (int row, String innerText) {
+                if (_hoverRowInnerText[row] == innerText) return;
+                _hoverRowInnerText[row] = innerText;
+              },
+              children: <Widget>[
+                _HoverRowInnerText(
+                  index: index,
+                  innerText: _flattenInlineSpanText(span),
+                  child: text,
+                ),
+                _HoverRowPositioned(
+                  top: 4,
+                  right: 4,
+                  child: _buildHoverCopyButton(index),
+                ),
+              ],
+            )
+          : text,
+    );
+    if (withCopyButton) {
+      // `hover.css`: `.hover-row-with-copy:hover .hover-copy-button {
+      // opacity: 1 }` — the copy button follows the pointer over its row.
+      // `MouseRegion.onHover` (not `onEnter`) keeps the reveal from running a
+      // `setState` during the pointer-event frame; the row's global rect is
+      // resolved lazily from the state's own geometry.
+      row = MouseRegion(
+        onHover: (PointerHoverEvent event) =>
+            _updateHoverRowUnderPointer(index, event.position),
+        child: row,
+      );
+    }
+    return row;
+  }
+
+  /// Marks rendered hover row [index] as the row under the pointer when
+  /// [globalPosition] lies on it (`.hover-row-with-copy:hover` upstream), and
+  /// focuses it like `contentHoverRendered.ts` `_createListenersForPart` does
+  /// on the row's `FOCUS_IN`.
+  void _updateHoverRowUnderPointer(int index, Offset globalPosition) {
+    if (!_hoverOverlayOnScreen) return;
+    final RenderBox? editorBox = context.findRenderObject() as RenderBox?;
+    if (editorBox == null) return;
+    final Rect? rowRect = _hoverRowRect(index);
+    if (rowRect == null ||
+        !rowRect.contains(editorBox.globalToLocal(globalPosition))) {
+      return;
+    }
+    if (_hoverRowUnderPointer == index) return;
+    // Resting the pointer on a row is resting it on the `.monaco-hover`
+    // container (`editor.hover.sticky`), and it must not dismiss the hover.
+    // The container's own `MouseRegion` may not have seen the pointer yet, so
+    // the sticky flag and the pending hide are resolved here: exactly the
+    // `onEnter` / `onExit` rules of the container (`editor.hover.sticky: false`
+    // hides the hover instead).
+    _hoverHideTimer?.cancel();
+    if (!_hoverOptions.sticky) {
+      _hoverPointerOver = false;
+      _hideHover();
+      return;
+    }
+    // The pointer is over the widget, not over the editor's text any more
+    // (`ContentHoverController._onEditorMouseMove` sees the hover's own mouse
+    // leave there); the hover must stay where it is.
+    _hoverPosition ??= _hoverPointerLeavePosition;
+    // `contentHoverRendered.ts` `_createListenersForPart` focuses the row on
+    // `FOCUS_IN`; the verbosity actions default to the focused row.
+    _hoverPointerOver = true;
+    _hoverFocusedPartIndex = index;
+    // `.hover-row-with-copy:hover` is the copy button's own `MouseRegion`: the
+    // rows are never rebuilt from the pointer path, so the hover widget cannot
+    // be removed there.
+    _hoverRowUnderPointer = index;
+  }
+
+  /// The editor-relative rect of rendered hover row [index], or null when that
+  /// row is not on screen.
+  Rect? _hoverRowRect(int index) {
+    final RenderBox? editorBox = context.findRenderObject() as RenderBox?;
+    if (editorBox == null || !editorBox.hasSize) return null;
+    Rect? rect;
+    void visit(Element element) {
+      if (rect != null) return;
+      final Widget widget = element.widget;
+      final RenderObject? renderObject = element.renderObject;
+      if (widget is _HoverRowStack &&
+          (widget.key) == ValueKey<String>('monaco-hover-row-$index') &&
+          renderObject is RenderBox &&
+          renderObject.hasSize) {
+        rect =
+            renderObject.localToGlobal(Offset.zero, ancestor: editorBox) &
+            renderObject.size;
+        return;
+      }
+      element.visitChildren(visit);
+    }
+
+    visit(context as Element);
+    return rect;
+  }
+
+  /// 1:1: `HoverCopyButton` (`contrib/hover/browser/hoverCopyButton.ts`): a
+  /// `SimpleButton` with `Codicon.copy` and the `Copy` label that writes the
+  /// row's copy content to the clipboard and announces it with `aria.status`.
+  ///
+  /// `contentHoverRendered.ts` `_createListenersForPart` installs it on every
+  /// rendered hover part whose participant does not set `hideCopyButton` and
+  /// whose part is not a `ColorHover`; the port has neither, so every rendered
+  /// row gets one.
+  Widget _buildHoverCopyButton(int index) {
+    final Widget icon = CodiconIcon.byName(
+      monacoHoverCopyIcon,
+      size: 16,
+      color: _hoverForeground,
+    );
+    // `hover.css` only reveals the button on row hover / row focus
+    // (`.hover-row-with-copy:hover .hover-copy-button`), so the port shows it
+    // while the pointer is over the row (`_hoverRowUnderPointer`) or over the
+    // button itself (`_hoverCopyButtonUnderPointer`).
+    // `hover.css` `.hover-row-with-copy:hover .hover-copy-button`: revealed by
+    // the positive hover test that records the row under the pointer.
+    final bool revealed = _hoverRowUnderPointer == index;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _copyButtonUnderPointer = true),
+      onExit: (_) {
+        if (!_copyButtonUnderPointer) return;
+        setState(() => _copyButtonUnderPointer = false);
+      },
+      child: GestureDetector(
+        key: ValueKey<String>('monaco-hover-copy-$index'),
+        // Hovering the button must not move the hover's focused row, which the
+        // verbosity actions target (`_createListenersForPart` only sets it on
+        // row focus).
+        excludeFromSemantics: true,
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _copyHoverPart(index),
+        child: Semantics(
+          // `SimpleButton`: `role='button'` with the `Copy` label as its
+          // `aria-label` (`hoverCopyButton.ts`).
+          button: true,
+          label: monacoHoverCopyLabel,
+          onTap: () => _copyHoverPart(index),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(3),
+              color: _hoverCopyButtonBackground,
+            ),
+            child: Opacity(opacity: revealed ? 1 : 0, child: icon),
+          ),
         ),
       ),
+    );
+  }
+
+  /// `HoverCopyButton._copyContent`: `const content = this._getContent(); if
+  /// (content) { await clipboardService.writeText(content); status(...); }`.
+  ///
+  /// The click handler is installed per rendered part
+  /// (`contentHoverRendered.ts` `_createListenersForPart`) and captures that
+  /// row, so the content is "this row's copy content", i.e.
+  /// `copyContent ?? getAccessibleContent(row)`.
+  void _copyHoverPart(int index) {
+    final List<MonacoHoverPart> parts = _hoverCopyParts();
+    final String? content = monacoHoverCopyContent(
+      parts,
+      index,
+      index >= 0 && index < parts.length
+          ? _hoverRowAccessibleContent(parts, index)
+          : null,
+    );
+    if (!monacoHoverCopiesContent(content)) return;
+    unawaited(Clipboard.setData(ClipboardData(text: content!)));
+    _announce(monacoHoverCopiedAnnouncement);
+  }
+
+  /// The rendered rows the hover shows, for the copy / accessible-view paths.
+  ///
+  /// Same construction as [_buildHoverOverlay] (provider parts, the unicode
+  /// participant's rows, the inlay-hint participant's rows), limited to the
+  /// current anchor so an index always names an on-screen row.
+  List<MonacoHoverPart> _hoverCopyParts() {
+    final Position? position = _hoverPosition;
+    if (position == null) return const <MonacoHoverPart>[];
+    final bool definitionPreview = _definitionPreview != null;
+    final MonacoHover? hover = definitionPreview
+        ? null
+        : _hover ??
+              (_hoverLoading
+                  ? MonacoHover(
+                      contents: 'Loading...',
+                      range: _hoverAnchorRangeFor(position),
+                    )
+                  : null);
+    return _hoverRenderParts(
+      hover: hover,
+      unicodeEntries: !definitionPreview && _hoverAnswerPosition == position
+          ? _unicodeHoverEntriesAt(_hoverAnchorRangeFor(position))
+          : const <UnicodeHighlightHoverEntry>[],
+      inlayParts: !definitionPreview && _hoverAnswerPosition == position
+          ? _inlayHoverParts()
+          : const <MonacoHoverPart>[],
     );
   }
 
@@ -19433,6 +19874,10 @@ const double _hoverTopHeight = 30;
 /// `ResizableContentWidget.BOTTOM_HEIGHT`).
 const double _hoverBottomHeight = 24;
 
+/// `hover.css`: `.monaco-hover .hover-row.hover-row-with-copy {
+/// padding-right: 20px; }` — the space a row keeps for its copy button.
+const double _hoverCopyButtonRowPadding = 20;
+
 /// The hover's vertical placement.
 ///
 /// 1:1: `ResizableContentWidget._findPositionPreference`
@@ -19482,6 +19927,219 @@ int monacoHoverSecondaryColumn({
     secondaryColumn = math.max(minColumn, startColumnBoundary);
   }
   return secondaryColumn;
+}
+
+/// The `innerText`-equivalent of a rendered markdown span tree.
+///
+/// `markdownHoverParticipant.ts` `getAccessibleContent` / `getCopyContent`
+/// read the rendered row element's `innerText`; the port paints the row from
+/// [parseMonacoMarkdown], so flattening that same span tree yields the text the
+/// user actually sees (link labels, code without backticks, block markers).
+String _flattenInlineSpanText(InlineSpan span) {
+  if (span is TextSpan) {
+    final StringBuffer buffer = StringBuffer(span.text ?? '');
+    final List<InlineSpan>? children = span.children;
+    if (children != null) {
+      for (final InlineSpan child in children) {
+        buffer.write(_flattenInlineSpanText(child));
+      }
+    }
+    return buffer.toString();
+  }
+  return '';
+}
+
+/// Positions a [_HoverRowStack] child like CSS `position: absolute` with the
+/// given edges (`hover.css` `.hover-copy-button`).
+class _HoverRowPositioned extends ParentDataWidget<_HoverRowInnerTextData> {
+  const _HoverRowPositioned({
+    required this.top,
+    required this.right,
+    required super.child,
+  });
+
+  final double top;
+  final double right;
+
+  @override
+  void applyParentData(RenderObject renderObject) {
+    final Object parentData = renderObject.parentData!;
+    if (parentData is! _HoverRowInnerTextData) return;
+    parentData
+      ..isPositioned = true
+      ..top = top
+      ..right = right;
+  }
+
+  @override
+  Type get debugTypicalAncestorWidgetClass => _HoverRowStack;
+}
+
+/// The `.hover-row` box of one hover row (`hover.css`
+/// `.hover-row.hover-row-with-copy { position: relative }`).
+///
+/// Upstream's row is a positioned block element, so the centre of its box lies
+/// on the `.monaco-hover` widget; the port therefore lays the row out itself
+/// instead of letting `Stack` size itself from its children (which would make
+/// the widget's hit area depend on its text). The copy button is the row's
+/// positioned child (`top: 4; right: 4`), like the absolutely positioned
+/// `.hover-copy-button`.
+class _HoverRowStack extends MultiChildRenderObjectWidget {
+  const _HoverRowStack({
+    super.key,
+    required this.onInnerText,
+    required super.children,
+  });
+
+  /// Reports each row's rendered text to the editor state as it paints
+  /// (`RenderedMarkdownHoverPart.hoverElement` owns that text upstream).
+  final void Function(int index, String innerText) onInnerText;
+
+  @override
+  _HoverRowRenderStack createRenderObject(BuildContext context) =>
+      _HoverRowRenderStack(onInnerText: onInnerText);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _HoverRowRenderStack renderObject,
+  ) {
+    renderObject.onInnerText = onInnerText;
+  }
+}
+
+class _HoverRowRenderStack extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _HoverRowInnerTextData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _HoverRowInnerTextData> {
+  _HoverRowRenderStack({required this.onInnerText});
+
+  void Function(int index, String innerText) onInnerText;
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _HoverRowInnerTextData) {
+      child.parentData = _HoverRowInnerTextData();
+    }
+  }
+
+  @override
+  void performLayout() {
+    Size? size;
+    RenderBox? child = firstChild;
+    while (child != null) {
+      final _HoverRowInnerTextData data =
+          child.parentData! as _HoverRowInnerTextData;
+      if (!data.isPositioned) {
+        child.layout(constraints.loosen(), parentUsesSize: true);
+        final Size childSize = child.size;
+        size = size == null
+            ? childSize
+            : Size(
+                math.max(size.width, childSize.width),
+                math.max(size.height, childSize.height),
+              );
+        data.offset = Offset.zero;
+      }
+      child = data.nextSibling;
+    }
+    size ??= constraints.biggest;
+    this.size = constraints.constrain(size);
+    // Positioned children resolve against the row's size (the copy button is
+    // `Positioned(top: 4, right: 4)` inside it).
+    child = firstChild;
+    while (child != null) {
+      final _HoverRowInnerTextData data =
+          child.parentData! as _HoverRowInnerTextData;
+      if (data.isPositioned) {
+        child.layout(
+          BoxConstraints.tightFor(width: data.width, height: data.height),
+          parentUsesSize: true,
+        );
+        final double x =
+            data.left ??
+            (data.right != null
+                ? this.size.width - child.size.width - data.right!
+                : 0.0);
+        final double y =
+            data.top ??
+            (data.bottom != null
+                ? this.size.height - child.size.height - data.bottom!
+                : 0.0);
+        data.offset = Offset(x, y);
+      }
+      child = data.nextSibling;
+    }
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    RenderBox? child = firstChild;
+    while (child != null) {
+      final _HoverRowInnerTextData data =
+          child.parentData! as _HoverRowInnerTextData;
+      if (data.index >= 0) onInnerText(data.index, data.innerText);
+      if (child.hasSize) context.paintChild(child, offset + data.offset);
+      child = data.nextSibling;
+    }
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    return defaultHitTestChildren(result, position: position);
+  }
+}
+
+/// Records the `innerText` of the hover row it wraps for
+/// `HoverCopyButton` / `getAccessibleContent`, without changing the row's
+/// layout.
+///
+/// `RenderedMarkdownHoverPart.hoverElement` owns that text upstream; the port
+/// has no DOM node, so this `ParentDataWidget` hands the row's flattened span
+/// text to the [Stack] it is placed in, which forwards it to the editor state
+/// (see `_hoverRowAccessibleContent`).
+class _HoverRowInnerText extends ParentDataWidget<_HoverRowInnerTextData> {
+  const _HoverRowInnerText({
+    required this.index,
+    required this.innerText,
+    required super.child,
+  });
+
+  /// Rendered row index this text belongs to (`_renderedParts` index).
+  final int index;
+
+  /// `hoverElement.innerText` equivalent: the row's flattened span text.
+  final String innerText;
+
+  @override
+  void applyParentData(RenderObject renderObject) {
+    final Object parentData = renderObject.parentData!;
+    if (parentData is! _HoverRowInnerTextData) return;
+    if (parentData.index == index && parentData.innerText == innerText) {
+      return;
+    }
+    parentData.index = index;
+    parentData.innerText = innerText;
+  }
+
+  @override
+  Type get debugTypicalAncestorWidgetClass => _HoverRowStack;
+}
+
+class _HoverRowInnerTextData extends ContainerBoxParentData<RenderBox> {
+  int index = -1;
+  String innerText = '';
+
+  /// Whether this child is the row's absolutely positioned copy button
+  /// (`hover.css` `.hover-copy-button { position: absolute; top: 4px;
+  /// right: 4px }`).
+  bool isPositioned = false;
+  double? left;
+  double? top;
+  double? right;
+  double? bottom;
+  double? width;
+  double? height;
 }
 
 class _RulerPainter extends CustomPainter {

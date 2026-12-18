@@ -295,7 +295,7 @@ class MoveLinesIndentSupport {
         ? lineContent(lineNumber - 1)
         : '';
     final ({OnEnterAction action, String? appendText, int? removeText})? result =
-        _onEnterSupport(
+        onEnterSupport(
       previousLineText: previousLineText,
       beforeEnterText: beforeEnterText,
       afterEnterText: afterEnterText,
@@ -332,19 +332,30 @@ class MoveLinesIndentSupport {
     );
   }
 
+  /// Upstream `OnEnterSupport.onEnter(autoIndent, previousLineText,
+  /// beforeEnterText, afterEnterText)`.
+  ///
+  /// Extracted from the private helper so the upstream `onEnter.test.ts`
+  /// evidence can call the port's `OnEnterSupport` equivalent directly (the
+  /// caller `_getEnterAction` passes the same named arguments).
+  ///
+  /// [brackets] is upstream's `opts.brackets` (null = not supplied, so the
+  /// defaults apply); [configuration] supplies `onEnterRules` and, when
+  /// [brackets] is null, the language's `brackets`.
   ({OnEnterAction action, String? appendText, int? removeText})?
-      _onEnterSupport({
+      onEnterSupport({
     required String previousLineText,
     required String beforeEnterText,
     required String afterEnterText,
+    List<CharacterPair>? brackets,
   }) {
     // (1) onEnterRules, only at autoIndent >= advanced.
     if (autoIndent.index >= MonacoAutoIndent.advanced.index) {
       for (final OnEnterRule rule
           in configuration?.onEnterRules ?? const <OnEnterRule>[]) {
-        if (!_matchesRulePattern(rule.afterPattern, beforeEnterText)) continue;
-        if (!_matchesRulePattern(rule.beforePattern, afterEnterText)) continue;
-        if (!_matchesRulePattern(rule.previousLineText, previousLineText)) {
+        if (!matchesRulePattern(rule.afterPattern, beforeEnterText)) continue;
+        if (!matchesRulePattern(rule.beforePattern, afterEnterText)) continue;
+        if (!matchesRulePattern(rule.previousLineText, previousLineText)) {
           continue;
         }
         return (
@@ -357,19 +368,25 @@ class MoveLinesIndentSupport {
     // (2) Special indent-outdent, and (4) open-bracket logic, both gated on
     // autoIndent >= brackets.
     if (autoIndent.index >= MonacoAutoIndent.brackets.index) {
-      final List<CharacterPair> brackets =
-          configuration?.brackets ??
-          const <CharacterPair>[
+      // Upstream `opts.brackets = opts.brackets || [['(',')'],['{','}'],['[',']']]`.
+      // The Dart configuration defaults `brackets` to an empty list, so an
+      // empty list (not only a missing key) falls back to the same defaults.
+      final List<CharacterPair> configuredBrackets = <CharacterPair>[
+        ...?brackets,
+        ...(configuration?.brackets ?? const <CharacterPair>[]),
+      ];
+      final List<CharacterPair> effectiveBrackets =
+          configuredBrackets.isNotEmpty ? configuredBrackets : const <CharacterPair>[
             CharacterPair('(', ')'),
             CharacterPair('{', '}'),
             CharacterPair('[', ']'),
           ];
       final List<({String open, String close, RegExp openRe, RegExp closeRe})>
           processed = <({String open, String close, RegExp openRe, RegExp closeRe})>[];
-      for (final CharacterPair pair in brackets) {
+      for (final CharacterPair pair in effectiveBrackets) {
         if (pair.open.isEmpty || pair.close.isEmpty) continue;
-        final RegExp? openRe = _createOpenBracketRegExp(pair.open);
-        final RegExp? closeRe = _createCloseBracketRegExp(pair.close);
+        final RegExp? openRe = createOpenBracketRegExp(pair.open);
+        final RegExp? closeRe = createCloseBracketRegExp(pair.close);
         if (openRe == null || closeRe == null) continue;
         processed.add((
           open: pair.open,
@@ -399,22 +416,22 @@ class MoveLinesIndentSupport {
     return null;
   }
 
-  static String _escapeRegExpCharacters(String value) {
+  static String escapeRegExpCharacters(String value) {
     return value.replaceAllMapped(
       RegExp(r'[\\\{\}\*\+\?\|\^\$\.\[\]\(\)]'),
       (Match match) => '\\${match[0]}',
     );
   }
 
-  static bool _isWordCharCode(int code) =>
+  static bool isWordCharCode(int code) =>
       (code >= 0x30 && code <= 0x39) ||
       (code >= 0x41 && code <= 0x5A) ||
       (code >= 0x61 && code <= 0x7A) ||
       code == 0x5F;
 
-  static RegExp? _createOpenBracketRegExp(String bracket) {
-    String str = _escapeRegExpCharacters(bracket);
-    if (str.isNotEmpty && !_isWordCharCode(str.codeUnitAt(0))) {
+  static RegExp? createOpenBracketRegExp(String bracket) {
+    String str = escapeRegExpCharacters(bracket);
+    if (str.isNotEmpty && !isWordCharCode(str.codeUnitAt(0))) {
       // `/\B/.test(firstChar)` is true for non-word characters; only word
       // characters get a leading word boundary.
     } else {
@@ -428,9 +445,9 @@ class MoveLinesIndentSupport {
     }
   }
 
-  static RegExp? _createCloseBracketRegExp(String bracket) {
-    String str = _escapeRegExpCharacters(bracket);
-    if (str.isEmpty || _isWordCharCode(str.codeUnitAt(str.length - 1))) {
+  static RegExp? createCloseBracketRegExp(String bracket) {
+    String str = escapeRegExpCharacters(bracket);
+    if (str.isEmpty || isWordCharCode(str.codeUnitAt(str.length - 1))) {
       str = '$str\\b';
     }
     str = '^\\s*$str';
@@ -604,7 +621,7 @@ class MoveLinesIndentSupport {
       }
       if (shouldApplyEnterRules) {
         final ({OnEnterAction action, String? appendText, int? removeText})?
-            enterResult = _onEnterSupport(
+            enterResult = onEnterSupport(
           previousLineText: '',
           beforeEnterText: content(inheritLine),
           afterEnterText: '',
@@ -657,7 +674,7 @@ class MoveLinesIndentSupport {
 
   /// OnEnterRule patterns are optional upstream; an unset/empty pattern
   /// matches everything.
-  bool _matchesRulePattern(String? pattern, String text) {
+  bool matchesRulePattern(String? pattern, String text) {
     if (pattern == null || pattern.isEmpty) return true;
     return _matches(pattern, text);
   }

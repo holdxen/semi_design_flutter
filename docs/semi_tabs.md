@@ -2,6 +2,17 @@
 
 页签（上游 Semi Tabs 全件移植）：四形态（`line` 线条 / `card` 卡片 / `button` 按钮 / `slash` 斜线）× 三尺寸（small/medium/large）× 上/左两方向；受控/非受控选中、禁用、可关闭、图标、右侧附加内容（`tabBarExtraContent`）、保留前 N 项 + 「更多」下拉、横条滚动折叠（collapsible）、页签切换动效（200ms 位移 + 淡入）、键盘导航（箭头/Enter/Delete）。主题对账 **144 = 121 FIELDS + 23 MOTION + 0 INTERNAL**（variables.scss 121 声明：color 48、width 8、height 4、spacing 51、radius 3、font 7；animation.scss 23 声明：4 组 transition 三元组 + 3 个 transform scale + 8 个 tabPanel 动效 token；`$module`/`$ignoreIcon` 胶水与 rtl.scss 不计，datePicker `223 = 220 + 3 + 0` … steps `104 = 94 + 10 + 0`、upload `85 = 85 + 0 + 0`、skeleton `17 = 15 + 2 + 0` 先例）；★**9 死变量**（线条式页签 bg-default/-hover/-active、selected-bg、selected-icon 五个颜色声明零引用；箭头 bg-hover/active 在 tabs.scss 里被字面量 `var(--semi-color-fill-0/1)` 取代；tabPanel topShow/bottomShow 位移 keyframes 误用 leftShow/rightShow 变量做 translateY），留档不消费，docs 行标注「（上游未消费）」。
 
+## 实现结构（2026-12 重构）
+
+`SemiTabs` 与 `SemiTabStrip` **共用同一份条实现** [`semi_tab_bar.dart`](lib/src/components/semi_tab_bar.dart)：
+
+- `SemiTabBar`（受控，**不持有选中状态**）：只画条——`_TabItem`、`_MoreTrigger`、`_TabsArrow`、焦点环/斜线绘制器、`SemiTabsCardPainter`，以及 `bar` 布局（`_buildBar`/`_buildTopBar`/`_buildLeftBar`/`_buildMiddle`/`_buildExtra`/`_buildBarItems`）与键盘导航的内部焦点节点。点击只回调 `onChange`。
+- `SemiTabBarItems`：可见项/折叠项/末项判定的纯计算（`more` 的折叠口径只在这里定义）。
+- `SemiTabBarController`：回调、文案、插槽与 `renderMoreTrigger` 的传递。
+- 两个外壳只持有所属状态：`SemiTabs` 管选中 + pane（`_visited`、切换动效、`keepDOM`/`lazyRender`/`fillContent`），`SemiTabStrip` 管选中并把 `SemiTabStripData` 映射成 `SemiTabData`。`SemiTabsType` 等公开枚举保持不变，内部映射到共享内核的同一套类型。
+
+效果：此前两份逐行重复的 `_TabItem`（约 590 行）与条布局方法已合并，改条只需要改一处（例：本文档「更多触发器尺寸」修正此前要在两个文件各写一遍）。
+
 ## API
 
 `SemiTabs({tabList: const [], activeKey, defaultActiveKey, type: line, size: large, tabPosition: top, collapsible: false, more, renderMoreTrigger, tabBarExtraContent, tabBarMiddleContent, tabPaneMotion: true, keepDOM: true, lazyRender: false, onChange, onTabClick, onTabClose})`。

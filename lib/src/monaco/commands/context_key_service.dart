@@ -15,6 +15,10 @@
 //   (expr)           grouping
 //   key == value     equality (string / bool / number / quoted string)
 //   key != value     inequality
+//   key <  value     numeric comparison (upstream `ContextKeySmallerExpr`)
+//   key <= value     numeric comparison (`ContextKeySmallerEqualsExpr`)
+//   key >  value     numeric comparison (`ContextKeyGreaterExpr`)
+//   key >= value     numeric comparison (`ContextKeyGreaterEqualsExpr`)
 //
 // Unknown keys are false for a bare key, and "not equal" for ==. Comparisons
 // are case-sensitive, matching Monaco's string context keys.
@@ -133,8 +137,54 @@ class _WhenParser {
       final Object? expected = _readValue();
       return _stringify(context.get(key)) != _stringify(expected);
     }
+    // Comparison operators, in upstream precedence order: `<=`/`>=` must be
+    // tested before `<`/`>` so the two-character forms win.
+    if (_consume('<=')) return _compare(key, _readValue(), (num a, num b) => a <= b);
+    if (_consume('>=')) return _compare(key, _readValue(), (num a, num b) => a >= b);
+    if (_consume('<')) return _compare(key, _readValue(), (num a, num b) => a < b);
+    if (_consume('>')) return _compare(key, _readValue(), (num a, num b) => a > b);
     final Object? value = context.get(key);
     return value == true;
+  }
+
+  /// Upstream `ContextKey{G,S}maller(Equals)Expr.evaluate`.
+  ///
+  /// Mirrors upstream exactly:
+  ///   * `withFloatOrStr`: a string right-hand side that parses as a float becomes
+  ///     that number; a non-numeric string stays a string;
+  ///   * `evaluate` returns `false` when the right-hand side is a string (so
+  ///     `a > b` is always false), and
+  ///   * otherwise compares `parseFloat(contextValue)` with the number. A
+  ///     non-numeric or missing left-hand value parses to `NaN`, and every
+  ///     comparison against `NaN` is `false` — including `<=`/`>=`.
+  bool _compare(String key, Object? right, bool Function(num, num) op) {
+    if (right is bool || right == null) return false;
+    final num? expected = right is num
+        ? right
+        : _parseFloat(right.toString());
+    if (expected == null) return false; // RHS stayed a string -> false.
+    final Object? raw = context.get(key);
+    final num? actual = raw == null
+        ? null
+        : raw is num
+            ? raw
+            : _parseFloat(raw.toString());
+    if (actual == null) return false; // NaN compared with anything
+    return op(actual, expected);
+  }
+
+  /// JS `parseFloat` prefix parse (`'11px'` -> 11, `'2abc'` -> 2), returning
+  /// `null` where JS yields `NaN`. `Infinity` is a valid JS float result.
+  static num? _parseFloat(String text) {
+    final String trimmed = text.trimLeft();
+    if (trimmed.isEmpty) return null;
+    if (trimmed.startsWith('Infinity')) return double.infinity;
+    if (trimmed.startsWith('-Infinity')) return double.negativeInfinity;
+    final RegExpMatch? match = RegExp(
+      r'^[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?',
+    ).firstMatch(trimmed);
+    if (match == null) return null;
+    return num.tryParse(match.group(0)!);
   }
 
   Object? _readMembershipSource() {

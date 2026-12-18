@@ -241,9 +241,10 @@
       ],
       "status": "partial",
       "evidence": [
-        "lib/src/monaco/lsp/lsp_disposable.dart:2 typedef LspDisposable = void Function();"
+        "上游 utils.ts 的 Disposable/DisposableStore 已在共享模块 lib/src/monaco/support/disposable_store.dart 逐行移植（wave47），LSP 侧仍以 lib/src/monaco/lsp/lsp_disposable.dart 的 typedef 为入口",
+        "test/monaco/diff/upstream_audit_support_reference_test.dart 用 test/monaco/diff/tools/collect_audit_support_reference.mjs 采集的上游运行时结果逐字段比对"
       ],
-      "notes": "Dart 侧只有 typedef LspDisposable = void Function()，没有 DisposableStore 的批量注册/逆序释放容器；需要聚合释放的地方（LspLanguageFeatureBinding）自己维护列表。"
+      "notes": "wave47 起共享 DisposableStore 行为与上游等价（add()/dispose()、注入 warn 钩子）；LSP 绑定层仍用 typedef 入口，故本条目维持 partial（若把 LSP 绑定改成 DisposableStore 可直接提升）。"
     },
     {
       "id": "LSP-09",

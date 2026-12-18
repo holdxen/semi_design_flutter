@@ -134,6 +134,10 @@ indentGuideRowsForContext;
 /// line). Whitespace-only lines inherit their guide count from the nearest
 /// content lines above and below. The active guide covers the whole indent
 /// scope of the primary cursor, not just the cursor's own line.
+///
+/// The per-line indent itself is the upstream `common/model/utils.ts` export
+/// [computeIndentLevel]; this row list only exposes its tab-stop-rounded guide
+/// counts.
 List<IndentGuideRow> computeSimpleIndentGuides(
   EditorLayerContext context, {
   required int tabSize,
@@ -208,7 +212,12 @@ List<IndentGuideRow> computeSimpleIndentGuides(
 
 /// 1:1: `computeIndentLevel` — returns the visible indent in columns, or -1 for
 /// a whitespace-only line. Tabs expand to the next `tabSize` stop.
-int _computeIndentLevel(String line, int tabSize) {
+///
+/// Public because it is the upstream `common/model/utils.ts` export
+/// `computeIndentLevel` that `model.line.test.ts` asserts directly (the row
+/// list of [computeSimpleIndentGuides] only reveals the tab-stop-rounded guide
+/// *counts*, not the raw indent columns).
+int computeIndentLevel(String line, int tabSize) {
   int indent = 0;
   int i = 0;
   final int len = line.length;
@@ -240,7 +249,7 @@ class _IndentGuidesData {
   /// Visible indent columns, or -1 for a whitespace-only line.
   int indentOf(int line) => _indents.putIfAbsent(
     line,
-    () => _computeIndentLevel(document.getLineContent(line), indentSize),
+    () => computeIndentLevel(document.getLineContent(line), indentSize),
   );
 
   /// Nearest content line above [line], or null.

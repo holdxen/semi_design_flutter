@@ -43,6 +43,26 @@ enum MarkerSeverity {
   /// Upstream `MarkerSeverity.compare`: error (8) sorts before warning (4),
   /// info (2) and hint (1).
   static int compare(MarkerSeverity a, MarkerSeverity b) => b.value - a.value;
+
+  /// Upstream `MarkerSeverity.toString(a)` (`_displayStrings[a] || ''`).
+  ///
+  /// Upstream only maps `Error`/`Warning`/`Info`; `Hint` and any unknown value
+  /// render as the empty string (upstream comment: "hints don't have a display
+  /// string"). Preserved verbatim so `MarkerData.makeKey` matches upstream keys.
+  String get displayString => switch (this) {
+    MarkerSeverity.error => 'Error',
+    MarkerSeverity.warning => 'Warning',
+    MarkerSeverity.info => 'Info',
+    MarkerSeverity.hint => '',
+  };
+
+  /// Upstream `MarkerSeverity.toStringPlural(a)`.
+  String get displayStringPlural => switch (this) {
+    MarkerSeverity.error => 'Errors',
+    MarkerSeverity.warning => 'Warnings',
+    MarkerSeverity.info => 'Infos',
+    MarkerSeverity.hint => '',
+  };
 }
 
 /// Upstream `MarkerTag` (`Unnecessary = 1`, `Deprecated = 2`).
@@ -105,6 +125,80 @@ class MarkerData {
 
   /// Upstream `origin`, preserved as-is.
   final String? origin;
+
+  /// Upstream `IMarkerData.makeKey`: a `¦`-joined identity string used by
+  /// `markersModel.ts` / `taskProblemMonitor.ts` to diff markers across
+  /// refreshes.
+  ///
+  /// Equivalent to [makeKeyOptionalMessage] with `useMessage: true` (upstream
+  /// `makeKey` is literally `makeKeyOptionalMessage(markerData, true)`).
+  String makeKey() => makeKeyOptionalMessage(true);
+
+  /// Upstream `IMarkerData.makeKeyOptionalMessage`.
+  ///
+  /// Ported field-for-field from `src/vs/platform/markers/common/markers.ts`:
+  ///
+  /// ```text
+  /// ['', source, code, severity, message?, startLine, startCol, endLine, endCol, ''].join('¦')
+  /// ```
+  ///
+  /// with `¦` escaped to `\¦` in `source`, `code` and `message`; absent fields
+  /// become empty strings; `message` is only included when [useMessage] is true
+  /// (upstream workaround for microsoft/vscode#77475); `severity` renders via
+  /// [MarkerSeverity.displayString] (so hints contribute an empty string).
+  ///
+  /// Upstream accepts `code` as `string | { value: string }` and only
+  /// `typeof`-checks for `string`; any other non-null `code` (including a
+  /// number) is read as `code.value` and **throws**. Dart preserves that: a
+  /// non-[String]/[MarkerCode] code throws [ArgumentError] instead of producing
+  /// a fabricated key.
+  String makeKeyOptionalMessage(bool useMessage) {
+    final List<String> result = <String>[''];
+    result.add(_escapeKeyPart(source));
+    result.add(_escapeKeyPart(_codeValue(code)));
+    result.add(severity.displayString);
+    result.add(useMessage ? _escapeKeyPart(message) : '');
+    result.add('${range.startLineNumber}');
+    result.add('${range.startColumn}');
+    result.add('${range.endLineNumber}');
+    result.add('${range.endColumn}');
+    result.add('');
+    return result.join(_markerKeySeparator);
+  }
+
+  /// Upstream separator character.
+  static const String _markerKeySeparator = '\u00A6'; // ¦
+
+  /// Upstream `.replace('¦', '\\¦')` (first occurrence only, like JS).
+  static String _escapeKeyPart(String? value) {
+    if (value == null || value.isEmpty) return '';
+    return value.replaceFirst(_markerKeySeparator, '\\$_markerKeySeparator');
+  }
+
+  /// Upstream `typeof markerData.code === 'string' ? code : code.value`.
+  static String _codeValue(Object? code) {
+    if (code == null) return '';
+    if (code is String) return code;
+    if (code is MarkerCode) return code.value;
+    throw ArgumentError.value(
+      code,
+      'code',
+      'MarkerData.code must be a String or MarkerCode (upstream reads '
+          '`code.value` and throws for any other type)',
+    );
+  }
+}
+
+/// Upstream `IMarkerData['code']` object form (`{ value, target }`).
+class MarkerCode {
+  const MarkerCode(this.value, {this.target});
+
+  /// The code shown to the user.
+  final String value;
+
+  /// Optional documentation/target (upstream `target: URI`), preserved as-is by
+  /// [MarkerData.makeKey] (upstream keys use `value` only).
+  final Object? target;
 }
 
 /// Resources affected by one marker operation.

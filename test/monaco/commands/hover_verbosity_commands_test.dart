@@ -118,6 +118,39 @@ void main() {
     });
 
     test(
+      'accessible-view actions are plain Action ids without preconditions',
+      () {
+        final MonacoCommandMetadata increase = MonacoCommandCatalog.builtIn
+            .metadataFor(
+              MonacoViewCommands.increaseHoverVerbosityFromAccessibleView,
+            )!;
+        final MonacoCommandMetadata decrease = MonacoCommandCatalog.builtIn
+            .metadataFor(
+              MonacoViewCommands.decreaseHoverVerbosityFromAccessibleView,
+            )!;
+        // `hoverAccessibleViews.ts` `HoverAccessibleViewProvider._getActionFor`
+        // builds `new Action(accessibleActionId, label, codicon, enabled, run)`
+        // inside the accessible view: no `precondition` (unlike the editor
+        // `hoverVisible` actions) and no keybinding.
+        expect(increase.when, isNull);
+        expect(decrease.when, isNull);
+        expect(
+          increase.isAvailable(_context(const <String, Object?>{})),
+          isTrue,
+        );
+        expect(
+          decrease.isAvailable(
+            _context(<String, Object?>{'hoverVisible': false}),
+          ),
+          isTrue,
+        );
+        // `labelForHoverVerbosityAction` reuses the editor actions' labels.
+        expect(increase.aliases, contains('Increase Hover Verbosity Level'));
+        expect(decrease.aliases, contains('Decrease Hover Verbosity Level'));
+      },
+    );
+
+    test(
       'showDefinitionPreviewHover has no precondition (upstream undefined)',
       () {
         final MonacoCommandMetadata preview = MonacoCommandCatalog.builtIn

@@ -37,8 +37,6 @@ import '../controller/monaco_editor_controller.dart';
 import '../textbuffer/document.dart';
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
-import 'package:flutter/painting.dart';
-import '../editor_view/monaco_markdown.dart';
 import 'language_features.dart';
 
 /// 1:1: `editor.hover.enabled` (`'on' | 'off' | 'onKeyboardModifier'`).
@@ -166,6 +164,7 @@ class MonacoHoverPart {
     this.sourceHover,
     this.canIncreaseVerbosity = false,
     this.canDecreaseVerbosity = false,
+    this.copyContent,
   });
 
   /// Markdown/plain text shown to the user.
@@ -197,6 +196,14 @@ class MonacoHoverPart {
 
   /// 1:1: `Hover.canDecreaseVerbosity` (`common/languages.ts`).
   final bool canDecreaseVerbosity;
+
+  /// 1:1: `MarkdownHover.copyContent` (`markdownHoverParticipant.ts`): the text
+  /// `HoverCopyButton` copies for this row instead of the row's accessible
+  /// text (`getCopyContent` = `copyContent ?? getAccessibleContent`).
+  ///
+  /// Null for provider-built rows (a `Hover` has no `copyContent`); a host
+  /// that builds a part directly may set it, like upstream's participants.
+  final String? copyContent;
 
   /// 1:1: `HoverSource.supportsVerbosityAction`
   /// (`markdownHoverParticipant.ts`).
@@ -551,7 +558,7 @@ class _OngoingHoverVerbosityOperation {
 
 /// Localized label and tooltip of the hover copy button:
 /// `localize('hover.copy', "Copy")` (`hoverCopyButton.ts`, passed to
-/// `SimpleButton` as its `label`, which is also its `aria-label`).
+/// `SimpleButton` as its `label`, which is the button's `aria-label`).
 const String monacoHoverCopyLabel = 'Copy';
 
 /// `aria.status` text after a successful copy:
@@ -559,59 +566,26 @@ const String monacoHoverCopyLabel = 'Copy';
 /// (`HoverCopyButton._copyContent`).
 const String monacoHoverCopiedAnnouncement = 'Copied to clipboard';
 
-/// `Codicon.copy`, the icon of `HoverCopyButton`.
+/// `Codicon.copy`, the icon `HoverCopyButton` is built with.
 const String monacoHoverCopyIcon = 'copy';
-
-/// The hover's accessible text, i.e. what a hover row's `innerText` would be
-/// after the port's markdown renderer turned the markdown into runs.
-///
-/// `TextSpan.toPlainText` is the Flutter equivalent of the DOM `textContent`
-/// the renderer produces, so the port's accessible text is derived from the
-/// *same* span tree the row paints instead of re-parsing the markdown.
-String monacoRenderedMarkdownText(String markdown) {
-  final InlineSpan span = parseMonacoMarkdown(
-    markdown,
-    baseStyle: const TextStyle(),
-  );
-  return _flattenSpanText(span).replaceAll('\r\n', '\n').replaceAll('\r', '\n');
-}
-
-String _flattenSpanText(InlineSpan span) {
-  if (span is TextSpan) {
-    final StringBuffer buffer = StringBuffer(span.text ?? '');
-    final List<InlineSpan>? children = span.children;
-    if (children != null) {
-      for (final InlineSpan child in children) {
-        buffer.write(_flattenSpanText(child));
-      }
-    }
-    return buffer.toString();
-  }
-  return span is WidgetSpan ? '\uFFFC' : '';
-}
-
-/// 1:1: `MarkdownRenderedHoverParts.getAccessibleContent`
-/// (`markdownHoverParticipant.ts`):
-/// `renderedHoverPart.hoverElement.innerText.replace(/[^\S\n\r]+/gu, ' ')`.
-///
-/// [monacoRenderedMarkdownText] stands in for `innerText`; the whitespace
-/// collapse is upstream's expression verbatim (newlines and returns are kept).
-String monacoHoverAccessibleContent(String markdown) => monacoRenderedMarkdownText(
-  markdown,
-).replaceAll(RegExp('[^\\S\\n\\r]+'), ' ');
 
 /// 1:1: `MarkdownRenderedHoverParts.getCopyContent`
 /// (`markdownHoverParticipant.ts`):
 /// `hoverPart.copyContent ?? this.getAccessibleContent(hoverPart)`.
 ///
-/// Returns `undefined` (here `null`) for an index that is not a rendered row,
-/// which is what keeps `HoverCopyButton` off such a row
-/// (`contentHoverRendered.ts` `_createListenersForPart` installs the button only
-/// on a rendered hover part and reads this same value).
-String? monacoHoverCopyContent(List<MonacoHoverPart> parts, int index) {
+/// [accessibleContent] is the caller-supplied `getAccessibleContent` result:
+/// it measures the *rendered* row (`hoverElement.innerText`, whitespace runs
+/// collapsed), which lives in the widget layer in this port. Returns `null` for
+/// an index that is not a rendered row, which is what keeps `HoverCopyButton`
+/// off such a row (`contentHoverRendered.ts` `_createListenersForPart` only
+/// installs the button on a rendered hover part and reads this same value).
+String? monacoHoverCopyContent(
+  List<MonacoHoverPart> parts,
+  int index,
+  String? accessibleContent,
+) {
   if (index < 0 || index >= parts.length) return null;
-  final MonacoHoverPart part = parts[index];
-  return part.copyContent ?? monacoHoverAccessibleContent(part.contents);
+  return parts[index].copyContent ?? accessibleContent;
 }
 
 /// `HoverCopyButton._copyContent`: `if (content) { await
@@ -619,3 +593,13 @@ String? monacoHoverCopyContent(List<MonacoHoverPart> parts, int index) {
 /// writes nothing and announces nothing.
 bool monacoHoverCopiesContent(String? content) =>
     content != null && content.isNotEmpty;
+
+/// 1:1: `MarkdownRenderedHoverParts.getAccessibleContent`
+/// (`markdownHoverParticipant.ts`):
+/// `renderedHoverPart.hoverElement.innerText.replace(/[^\S\n\r]+/gu, ' ')`.
+///
+/// [innerText] stands in for the DOM `innerText` of the rendered row; the
+/// whitespace collapse is upstream's expression verbatim (newlines and returns
+/// are kept, everything else in `[^\S\n\r]` collapses to one space).
+String monacoHoverAccessibleContent(String innerText) =>
+    innerText.replaceAll(RegExp('[^\\S\\n\\r]+'), ' ');

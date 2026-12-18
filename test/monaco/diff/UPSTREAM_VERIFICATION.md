@@ -55,10 +55,20 @@
   116/116 一致（`issue-214049/advanced.expected.diff.json` 仅 JSON key 顺序不同，内容一致）。
 - 大文档参照可重复生成：重复运行 `generate_large_reference.mjs` 输出哈希一致；
   `maxComputationTimeMs` 为 `0` 与 `MAX_SAFE_INTEGER` 时输出一致且 `hitTimeout=false`。
-- `extendToSubwords: true` 差异对照：对 58 个 fixture 用上游运行时与 Dart 输出逐字段比较，
-  58/58 一致（一次性差分，未落盘为仓库内 expected）。
-- `ignoreTrimWhitespace: true` 差异对照：全部 58 个 fixture（不限于 `*trimws`）上游运行时
-  与 Dart 输出逐字段比较，58/58 一致（一次性差分）。
+- **选项变体已落盘为可复现参考**（`reference/options/`，由
+  `tools/capture_option_variants.mjs` 从上游运行时采集，`upstream_diff_option_variants_test.dart`
+  69 条用例逐字段比对）：
+  - `extendToSubwords: true`：58 个 fixture 中只有 **6 个**产生差异
+    （`method-splitting`、`noisy-move1`、`random-match-2`、`ts-example2-ts`、
+    `ts-fragmented-eager-diffing`、`word-shared-letters`），其余 52 个与默认输出等价
+    （已由 `*.expected.diff.json` 精确覆盖）；legacy 算法不读该选项，故 legacy 侧 58 格标为
+    `unsupported`。
+  - `ignoreTrimWhitespace: false`：**2 格**（`invalid-diff-trimws` 的 legacy+advanced）；
+    `true`：51 格。
+  - 原记录的「58/58 一致」是一次性差分，且其中隐含的若干「不变量」式结论经实测**不成立**；下列
+    「不变量」为**假**，已用断言钉住其非单调性：`ignoreTrimWhitespace=false` 的 change 数
+    并不总 >= `true`（`issue-131091` 2→3、`issue-185779` 1→2、`false-positive-move` 1/2→3、
+    `sorted-offsets` 1→2 变多；`just-whitespace` 1→0、`ts-confusing-2` 7→6 变少）。
 
 ## 覆盖范围
 
@@ -83,8 +93,8 @@
   `invalid-diff-trimws` 在 `ignoreTrimWhitespace=true` 时严格重建为 invalid；
   本仓库按上游 `assertDiffCorrectness` 约定仅对 `ignoreTrimWhitespace=false` 做重建
   断言，对 trimws 输入做精确输出比对。
-- **`extendToSubwords: true`**：仓库内持续回归仅由 `defaultLinesDiffComputer.test.ts`
-  的 8 个 rawChanges 重建用例覆盖；全量 fixtures 的 subword 模式只做过一次性上游运行时
-  差分（58/58 一致），没有像默认模式那样持久化 expected 文件。
+- **`extendToSubwords: true`**：现由 `reference/options/subwords.expected.diff.json`
+  （6 个有差异的 fixture）持续回归覆盖；其余 52 个 fixture 在 subword 模式下与默认输出等价，
+  由默认 expected 覆盖，不再需要单独持久化。
 - 外部实现（`@vscode/diff` TS/WASM、`ExternalLinesDiffComputer`、`LinesDiffWithFallback`）
   不属于当前 Dart diff 算法范围。

@@ -299,12 +299,20 @@ void main() {
       find.descendant(of: _statusBar, matching: find.text('Replace')),
       findsNothing,
     );
-    // `CanResolve` + `DetailsVisible`: the item carries `detail`, so the
-    // details pane is open and the toggle reads "Show Less" (the port resolves
-    // details eagerly from `detail`/`documentation`).
+    // `CanResolve` + `!DetailsVisible` (`SuggestWidget._isDetailsVisible()` is
+    // the `expandSuggestionDocs` preference and starts false): the item carries
+    // `detail`, so the toggle offers "Show More" and the pane stays closed.
+    expect(
+      find.descendant(of: _statusBar, matching: find.text('Show More')),
+      findsOneWidget,
+    );
     expect(
       find.descendant(of: _statusBar, matching: find.text('Show Less')),
-      findsOneWidget,
+      findsNothing,
+    );
+    expect(
+      find.byKey(const ValueKey<String>('monaco-suggest-details')),
+      findsNothing,
     );
   });
 

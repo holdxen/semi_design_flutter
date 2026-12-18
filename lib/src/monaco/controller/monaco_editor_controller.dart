@@ -211,6 +211,10 @@ abstract interface class MonacoEditorController {
   /// hosting view forwards these to `SemanticsService.announce`; headless
   /// callers can listen directly.
   void addAnnouncementListener(void Function(String message) listener);
+
+  /// Delivers [message] to the announcement listeners (upstream `aria.status`,
+  /// the editor's live region, as the view-side seam the widget forwards to).
+  void announceStatus(String message);
   void removeAnnouncementListener(void Function(String message) listener);
 
   /// Full text. Setting it applies the smallest common-prefix/suffix edit,
@@ -1133,6 +1137,13 @@ class _MonacoEditorController implements MonacoEditorController {
   void addAnnouncementListener(void Function(String message) listener) {
     _announcementListeners.add(listener);
   }
+
+  /// Delivers [message] to the announcement listeners without the editor view
+  /// (upstream `aria.status` writes to the editor's live region, which the
+  /// view owns; a view without a `FlutterView` still reaches hosts through
+  /// this seam).
+  @override
+  void announceStatus(String message) => _announce(message);
 
   @override
   void removeAnnouncementListener(void Function(String message) listener) {
