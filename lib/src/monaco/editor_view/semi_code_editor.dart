@@ -125,6 +125,7 @@ import 'goto_error_widget.dart';
 import 'inlay_hints_layer.dart';
 import 'editor_inlay_hint.dart';
 import 'editor_scrollbar.dart' show EditorRulerMarker;
+import 'editor_line.dart';
 import 'editor_line_metrics.dart';
 import 'monaco_content_widget.dart';
 import 'monaco_builtin_themes.dart' show MonacoTheme, MonacoThemes;
@@ -14736,6 +14737,13 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
       (item.detail?.isNotEmpty ?? false) ||
       (item.documentation?.isNotEmpty ?? false);
 
+  /// The raw pointer sample (view-local) of the current hover, if any.
+  Offset? _hoverSample;
+
+  void _onHoverSample(Offset? localPosition) {
+    _hoverSample = localPosition;
+  }
+
   void _onHoverPosition(Position? position) {
     _hoverTimer?.cancel();
     _hoverHideTimer?.cancel();
@@ -14820,6 +14828,8 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
   /// selection) only matches highlights whose range it fully contains —
   /// `UnicodeHighlighterHover.isValidForHoverAnchor`.
   Range _hoverAnchorRangeAtPosition(Position position) {
+    final Range? sampleTieBreak = _zeroWidthAnchorAtSample(position);
+    if (sampleTieBreak != null) return sampleTieBreak;
     final int lineCount = _controller.model.getLineCount();
     if (position.lineNumber < 1 || position.lineNumber > lineCount) {
       return Range(
@@ -14835,19 +14845,79 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
         !selectionRange.isEmptyRange() &&
         _positionInRange(selectionRange, position);
     if (dragged) return selectionRange;
+    final int maxColumn = _controller.model.getLineMaxColumn(
+      position.lineNumber,
+    );
     final int length = _characterLengthAtPosition(position);
     // A run at the very end of a line stops at the line break: upstream never
     // yields a range spanning lines here (`Range` would also normalise an
     // `endColumn` past the line length away).
-    final int maxColumn = _controller.model.getLineMaxColumn(
-      position.lineNumber,
-    );
     return Range(
       position.lineNumber,
       position.column,
       position.lineNumber,
       math.min(position.column + length, maxColumn),
     );
+  }
+
+  /// The single-character hover anchor under the raw pointer sample, or null
+  /// when the sample does not disambiguate two model columns sharing one caret
+  /// offset (no sample yet, or the character geometry is unknown).
+  ///
+  /// A zero-width character has no advance, so the caret offsets of its column
+  /// and the following one coincide; `_modelPositionAt` returns the *later*
+  /// column for a pointer over the zero-width character, exactly like a DOM
+  /// caret offset does. Upstream's `MouseTarget` additionally keeps the
+  /// pointer's x and reports the character the pointer is visually on, so the
+  /// port re-derives it here from the rendered row: the sample belongs to the
+  /// character whose cell contains it.
+  Range? _zeroWidthAnchorAtSample(Position position) {
+    final Offset? sample = _hoverSample;
+    if (sample == null) return null;
+    final _RowGeometry? geometry = _rowGeometryAt(position.lineNumber);
+    if (geometry == null) return null;
+    final double pointerX = sample.dx + _scroll.scrollLeft;
+    // Cells around the resolved column: the caret offsets are non-decreasing,
+    // so the character whose cell contains the pointer is the last one whose
+    // left caret edge is at or before it.
+    for (int column = position.column - 2; column <= position.column; column++) {
+      if (column < 1) continue;
+      final double left = geometry.caretXForColumn(column);
+      final double right = geometry.caretXForColumn(column + 1);
+      if (right <= left) continue; // zero-width cell: no pointer can be in it
+      if (pointerX >= left && pointerX < right) {
+        return Range(
+          position.lineNumber,
+          column,
+          position.lineNumber,
+          column + geometry.characterLength(column),
+        );
+      }
+    }
+    return null;
+  }
+
+  /// The shaped geometry of the rendered row for [lineNumber] (null when the
+  /// line is not currently rendered, e.g. scrolled away or folded).
+  _RowGeometry? _rowGeometryAt(int lineNumber) {
+    RenderEditorLine? match;
+    String? text;
+    void visit(Element element) {
+      if (match != null) return;
+      final RenderObject? renderObject = element.renderObject;
+      final Widget widget = element.widget;
+      if (renderObject is RenderEditorLine &&
+          widget is EditorLineWidget &&
+          widget.line.lineNumber == lineNumber) {
+        match = renderObject;
+        text = widget.line.text;
+        return;
+      }
+      element.visitChildren(visit);
+    }
+
+    (context as Element).visitChildElements(visit);
+    return match == null ? null : _RowGeometry(match!, text ?? '');
   }
 
   /// The UTF-16 length of the code point at [position] (1, or 2 for an astral
@@ -18638,6 +18708,7 @@ class _SemiCodeEditorState extends State<SemiCodeEditor>
                                               ? _zoomBy
                                               : null,
                                           onHoverPosition: _onHoverPosition,
+                                          onHoverSample: _onHoverSample,
                                           onLinkActivated:
                                               widget.documentLinkService ==
                                                       null &&
@@ -19337,5 +19408,27 @@ String completionKindGlyph(CompletionItemKind kind) {
       return '!';
     case CompletionItemKind.text:
       return 'T';
+  }
+}
+
+/// Caret geometry of one rendered row, used to break ties where two model
+/// columns share a caret offset (zero-width characters).
+class _RowGeometry {
+  _RowGeometry(this._row, this._text);
+
+  final RenderEditorLine _row;
+  final String _text;
+
+  double caretXForColumn(int column) => _row.localOffsetOfColumn(column);
+
+  /// The UTF-16 length of the character at [column] (2 for an astral one).
+  int characterLength(int column) {
+    final String text = _text;
+    final int index = column - 1;
+    if (index < 0 || index >= text.length) return 1;
+    final int code = text.codeUnitAt(index);
+    final bool astral =
+        code >= 0xD800 && code <= 0xDBFF && index + 1 < text.length;
+    return astral ? 2 : 1;
   }
 }
