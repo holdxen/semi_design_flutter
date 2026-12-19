@@ -2044,6 +2044,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       case MonacoViewCommands.peekDeclaration:
         unawaited(_openDeclarationPicker());
         return true;
+      // `contrib/gotoSymbol/browser/goToCommands.ts:403` GoToDeclarationAction
+      // (`DeclarationAction`, `openInPeek: false`): the jump variant.
+      case MonacoViewCommands.revealDeclaration:
+        unawaited(_revealDeclaration());
+        return true;
       // `contrib/gotoSymbol/browser/goToCommands.ts:743`
       // `GenericGoToLocationAction`: navigate to the location(s) the caller
       // passes as the command argument.
@@ -9757,6 +9762,96 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// usually register only a definition provider (upstream's precondition
   /// `hasDeclarationProvider` is published as `editorHasDeclarationProvider`
   /// and mirrors that service).
+  /// `editor.action.revealDeclaration` (`goToCommands.ts:403`).
+  ///
+  /// `DeclarationAction` + `SymbolNavigationAction._onResult`
+  /// (`goToCommands.ts:177-199`):
+  /// * the peek opens only when `openInPeek` is set (it is not for this action)
+  ///   or when `editor.gotoLocation.multipleDeclarations` is `'peek'` **and**
+  ///   there is more than one result;
+  /// * otherwise the action jumps to the first result, and for
+  ///   `'gotoAndPeek'` with several results it also opens the peek.
+  ///
+  /// The port's declaration service falls back to the definition providers
+  /// (`_openDeclarationPicker`'s documented deviation), so this action keeps
+  /// the same resolution order.
+  Future<void> _revealDeclaration() async {
+    final DeclarationService? declarationService = widget.declarationService;
+    final DefinitionService? definitionService = widget.definitionService;
+    final bool useDeclarations =
+        declarationService != null &&
+        declarationService.registry.hasProvidersFor(_controller.languageId);
+    if (!useDeclarations && definitionService == null) return;
+    _suggestRequest++;
+    _hideSuggest();
+    _hideSignatureHelp();
+    final int request = ++_locationRequest;
+    final Position position = _controller.primarySelection.getPosition();
+    final List<MonacoLocation> locations = useDeclarations
+        ? await declarationService.findDeclarations(
+            controller: _controller,
+            position: position,
+          )
+        : await definitionService!.findDefinitions(
+            controller: _controller,
+            position: position,
+          );
+    if (!mounted || request != _locationRequest) return;
+    if (locations.isEmpty) {
+      final String? word = getWordAtPosition(_controller.model, position)?.word;
+      _controller.messageController.showMessage(
+        word == null || word.isEmpty
+            ? 'No declaration found'
+            : "No declaration found for '$word'",
+        position,
+      );
+      return;
+    }
+    final String multiple = _declarationGoToMultiple();
+    final bool peek = multiple == 'peek' && locations.length > 1;
+    if (!peek) {
+      _acceptLocation(locations.first);
+      // `'gotoAndPeek'`: jump first, then show the peek with the same model.
+      if (multiple == 'gotoAndPeek' && locations.length > 1) {
+        _openLocationPicker(locations, title: '声明', emptyMessage: '未找到声明');
+      }
+      return;
+    }
+    _openLocationPicker(locations, title: '声明', emptyMessage: '未找到声明');
+  }
+
+  /// `editor.gotoLocation.multipleDeclarations`
+  /// (`EditorOption.gotoLocation`), used by `GoToDeclarationAction
+  /// ._getGoToPreference`. The captured upstream default is `'peek'`.
+  String _declarationGoToMultiple() {
+    final Object? value = _options.optionValue('gotoLocation');
+    if (value is Map<String, Object?>) {
+      final Object? multiple = value['multipleDeclarations'];
+      if (multiple is String &&
+          (multiple == 'peek' ||
+              multiple == 'goto' ||
+              multiple == 'gotoAndPeek')) {
+        return multiple;
+      }
+    }
+    return 'peek';
+  }
+
+  /// Shows the location picker (`_openDeclarationPicker`'s peek surface).
+  void _openLocationPicker(
+    List<MonacoLocation> locations, {
+    required String title,
+    required String emptyMessage,
+  }) {
+    setState(() {
+      _locations = locations;
+      _locationIndex = 0;
+      _locationPickerTitle = title;
+      _locationEmptyMessage = emptyMessage;
+      _locationPickerVisible = true;
+    });
+  }
+
   Future<void> _openDeclarationPicker() async {
     final DeclarationService? declarationService = widget.declarationService;
     final DefinitionService? definitionService = widget.definitionService;

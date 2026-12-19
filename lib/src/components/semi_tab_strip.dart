@@ -111,6 +111,7 @@ class SemiTabStrip extends StatefulWidget {
     this.tabPosition = SemiTabStripPosition.top,
     this.collapsible = false,
     this.more,
+    this.moreAuto = false,
     this.renderMoreTrigger,
     this.tabBarExtraContent,
     this.tabBarMiddleContent,
@@ -146,6 +147,15 @@ class SemiTabStrip extends StatefulWidget {
   /// 上游 `more: number` —— 保留前 `list.length - more` 项，其余收进「更多」
   /// 下拉。
   final int? more;
+
+  /// 按可用宽度自动折叠（移植端扩展）：放得下就全部平铺、**不渲染「更多」**；
+  /// 放不下才把尾部收进「更多」，并保证当前选中项不被收进下拉。
+  ///
+  /// 每个页签宽度不同（文件名长短、有无 close 图标/前置图标、regular/bold
+  /// 字重），因此用自定义 `RenderBox`（`SemiTabBarAutoOverflow`）实测真实
+  /// 宽度后二分，不做估算。仅在 `tabPosition: top` 且 `type: line` 生效；
+  /// 为真时忽略 [more]。默认 false（行为与原来一致）。
+  final bool moreAuto;
 
   /// 上游 `more.render` —— 自定义「更多」触发器。
   final Widget Function()? renderMoreTrigger;
@@ -260,6 +270,7 @@ class _SemiTabStripState extends State<SemiTabStrip> {
         },
         collapsible: widget.collapsible,
         more: widget.more,
+        moreAuto: widget.moreAuto,
         activeKey: _activeKey,
       ),
       controller: SemiTabBarController(

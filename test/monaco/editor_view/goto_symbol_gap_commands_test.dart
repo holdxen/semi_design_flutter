@@ -18,7 +18,9 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/commands/command_catalog.dart';
+import 'package:semi_design_flutter/src/monaco/commands/default_keybindings.dart';
 import 'package:semi_design_flutter/src/monaco/controller/editor_options.dart';
+import 'package:semi_design_flutter/src/monaco/controls/../commands/keybinding.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/lib_text_metrics.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/semi_code_editor.dart';
@@ -55,6 +57,15 @@ class _DeclarationProvider implements DeclarationProvider {
     MonacoLocation(range: Range(1, 1, 1, 4)),
     MonacoLocation(range: Range(2, 1, 2, 4)),
   ];
+}
+
+class _SingleDeclarationProvider implements DeclarationProvider {
+  @override
+  Future<List<MonacoLocation>?> provideDeclaration(
+    Document model,
+    Position position,
+    CancellationToken token,
+  ) async => <MonacoLocation>[MonacoLocation(range: Range(2, 2, 2, 5))];
 }
 
 class _EmptyDeclarationProvider implements DeclarationProvider {
@@ -100,6 +111,10 @@ void main() {
         controller.isCommandRegistered(MonacoViewCommands.peekDeclaration),
         isTrue,
       );
+      expect(
+        controller.isCommandRegistered(MonacoViewCommands.revealDeclaration),
+        isTrue,
+      );
 
       await tester.pumpWidget(_host(const SizedBox.shrink()));
       await tester.pump();
@@ -109,6 +124,10 @@ void main() {
       );
       expect(
         controller.isCommandRegistered(MonacoViewCommands.peekDeclaration),
+        isFalse,
+      );
+      expect(
+        controller.isCommandRegistered(MonacoViewCommands.revealDeclaration),
         isFalse,
       );
     });
@@ -293,5 +312,205 @@ void main() {
         expect(find.byKey(_locationPickerKey), findsNothing);
       },
     );
+  });
+
+  // `editor.action.revealDeclaration` (`goToCommands.ts:403`,
+  // `GoToDeclarationAction` + `DeclarationAction`): the *jump* variant of the
+  // declaration navigation. `SymbolNavigationAction._onResult`
+  // (`goToCommands.ts:177-199`) opens the peek only when `openInPeek` is set
+  // (it is not here) or when `multipleDeclarations === 'peek'` with more than
+  // one result; otherwise it jumps to the first result, and `gotoAndPeek` also
+  // opens the peek after the jump.
+  group('editor.action.revealDeclaration', () {
+    testWidgets('a single declaration is jumped to, without a picker', (
+      WidgetTester tester,
+    ) async {
+      final DeclarationService declarations = DeclarationService();
+      declarations.registry.register(
+        selector: const LanguageSelector.language('plaintext'),
+        provider: _SingleDeclarationProvider(),
+      );
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'alpha\nbeta\ngamma',
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        _host(
+          SemiCodeEditor(
+            controller: controller,
+            declarationService: declarations,
+          ),
+        ),
+      );
+      await tester.pump();
+
+      controller.executeCommand(MonacoViewCommands.revealDeclaration);
+      await tester.pump();
+      await tester.pump();
+      // `_openReference(model.firstReference())`: the target range is selected.
+      expect(controller.primarySelection, Selection(2, 2, 2, 5));
+      expect(find.byKey(_locationPickerKey), findsNothing);
+    });
+
+    testWidgets('several declarations open the peek by the default preference', (
+      WidgetTester tester,
+    ) async {
+      final DeclarationService declarations = DeclarationService();
+      declarations.registry.register(
+        selector: const LanguageSelector.language('plaintext'),
+        provider: _DeclarationProvider(),
+      );
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'alpha\nbeta\ngamma',
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        _host(
+          SemiCodeEditor(
+            controller: controller,
+            declarationService: declarations,
+          ),
+        ),
+      );
+      await tester.pump();
+
+      controller.executeCommand(MonacoViewCommands.revealDeclaration);
+      await tester.pump();
+      await tester.pump();
+      // `gotoLocation.multipleDeclarations` defaults to `'peek'`
+      // (`editorOptions.ts` `EditorGoToLocation`), so several results peek and
+      // the selection stays put until a row is accepted.
+      expect(find.byKey(_locationPickerKey), findsOneWidget);
+      expect(find.text('声明'), findsOneWidget);
+      expect(controller.primarySelection, Selection.collapsed(Position(1, 1)));
+    });
+
+    testWidgets("the 'goto' preference jumps to the first declaration", (
+      WidgetTester tester,
+    ) async {
+      final DeclarationService declarations = DeclarationService();
+      declarations.registry.register(
+        selector: const LanguageSelector.language('plaintext'),
+        provider: _DeclarationProvider(),
+      );
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'alpha\nbeta\ngamma',
+        options: MonacoEditorOptions(
+          extraOptions: const <String, Object?>{
+            'gotoLocation': <String, Object?>{'multipleDeclarations': 'goto'},
+          },
+        ),
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        _host(
+          SemiCodeEditor(
+            controller: controller,
+            declarationService: declarations,
+          ),
+        ),
+      );
+      await tester.pump();
+
+      controller.executeCommand(MonacoViewCommands.revealDeclaration);
+      await tester.pump();
+      await tester.pump();
+      expect(controller.primarySelection, Selection(1, 1, 1, 4));
+      expect(find.byKey(_locationPickerKey), findsNothing);
+    });
+
+    testWidgets("the 'gotoAndPeek' preference jumps and then peeks", (
+      WidgetTester tester,
+    ) async {
+      final DeclarationService declarations = DeclarationService();
+      declarations.registry.register(
+        selector: const LanguageSelector.language('plaintext'),
+        provider: _DeclarationProvider(),
+      );
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'alpha\nbeta\ngamma',
+        options: MonacoEditorOptions(
+          extraOptions: const <String, Object?>{
+            'gotoLocation': <String, Object?>{
+              'multipleDeclarations': 'gotoAndPeek',
+            },
+          },
+        ),
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        _host(
+          SemiCodeEditor(
+            controller: controller,
+            declarationService: declarations,
+          ),
+        ),
+      );
+      await tester.pump();
+
+      controller.executeCommand(MonacoViewCommands.revealDeclaration);
+      await tester.pump();
+      await tester.pump();
+      expect(controller.primarySelection, Selection(1, 1, 1, 4));
+      expect(find.byKey(_locationPickerKey), findsOneWidget);
+    });
+
+    testWidgets('an empty result shows the declaration message', (
+      WidgetTester tester,
+    ) async {
+      final DeclarationService declarations = DeclarationService();
+      declarations.registry.register(
+        selector: const LanguageSelector.language('plaintext'),
+        provider: _EmptyDeclarationProvider(),
+      );
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'alpha beta',
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        _host(
+          SemiCodeEditor(
+            controller: controller,
+            declarationService: declarations,
+          ),
+        ),
+      );
+      await tester.pump();
+      controller.setSelections(<Selection>[
+        Selection.collapsed(Position(1, 2)),
+      ]);
+
+      controller.executeCommand(MonacoViewCommands.revealDeclaration);
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(_locationPickerKey), findsNothing);
+      expect(controller.messageController.isVisible, isTrue);
+      expect(
+        controller.messageController.message,
+        "No declaration found for 'alpha'",
+      );
+    });
+
+    testWidgets('the catalog metadata mirrors the upstream action', (
+      WidgetTester tester,
+    ) async {
+      final MonacoCommandMetadata? metadata = MonacoCommandCatalog.builtIn
+          .metadataFor(MonacoViewCommands.revealDeclaration);
+      expect(metadata, isNotNull);
+      expect(metadata!.when, 'editorHasDeclarationProvider');
+      expect(metadata.title, '转到声明');
+      expect(metadata.aliases, contains('Go to Declaration'));
+      // Upstream registers no keybinding for this action (`registerAction2`
+      // carries only menus), so every platform's defaults are empty here.
+      for (final MonacoOperatingSystem os in MonacoOperatingSystem.values) {
+        final Iterable<KeybindingRule> rules = defaultMonacoKeybindings(
+          os: os,
+        ).where(
+          (KeybindingRule rule) =>
+              rule.commandId == MonacoViewCommands.revealDeclaration,
+        );
+        expect(rules, isEmpty);
+      }
+    });
   });
 }

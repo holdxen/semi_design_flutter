@@ -253,6 +253,13 @@ abstract final class MonacoViewCommands {
   /// `MenuId.EditorContextPeek` group `peek` order 3 and **no** default
   /// keybinding.
   static const String peekDeclaration = 'editor.action.peekDeclaration';
+
+  /// `contrib/gotoSymbol/browser/goToCommands.ts:403` `GoToDeclarationAction`
+  /// (`DeclarationAction` with `openToSide: false, openInPeek: false`): title
+  /// "Go to Declaration", precondition `hasDeclarationProvider &&
+  /// !isInEmbeddedEditor`, menu `MenuId.EditorContext` group `navigation`
+  /// order 1.3, and **no** default keybinding.
+  static const String revealDeclaration = 'editor.action.revealDeclaration';
   static const String goToReferences = 'editor.action.goToReferences';
   static const String peekReferences = 'editor.action.referenceSearch.trigger';
 
@@ -439,6 +446,7 @@ abstract final class MonacoViewCommands {
     peekDefinition,
     goToLocation,
     peekDeclaration,
+    revealDeclaration,
     goToReferences,
     peekReferences,
     showContextMenu,
@@ -2511,6 +2519,24 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
         'Declaration',
         '查看声明',
         '预览声明',
+      ],
+    ),
+    // `contrib/gotoSymbol/browser/goToCommands.ts:403` `GoToDeclarationAction`
+    // (via `DeclarationAction`, `openInPeek: false`): the *jump* variant of the
+    // declaration navigation. `_onResult` opens the peek only when
+    // `editor.gotoLocation.multipleDeclarations` is `peek` and there is more
+    // than one result; otherwise it jumps to the first location (and, for
+    // `gotoAndPeek`, also opens the peek). No default keybinding.
+    _d(
+      MonacoViewCommands.revealDeclaration,
+      '转到声明',
+      _nav,
+      when: 'editorHasDeclarationProvider',
+      aliases: <String>[
+        'Go to Declaration',
+        'Declaration',
+        '转到声明',
+        '跳转声明',
       ],
     ),
     // `contrib/gotoSymbol/browser/goToCommands.ts:743`

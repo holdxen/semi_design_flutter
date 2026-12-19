@@ -69,7 +69,12 @@ const strip3 = [
 const tabs3 = [
   SemiTabData(itemKey: '1', tab: 'Tab 1', content: Text('pane1')),
   SemiTabData(itemKey: '2', tab: 'Tab 2', content: Text('pane2')),
-  SemiTabData(itemKey: '3', tab: 'Tab 3', disabled: true, content: Text('pane3')),
+  SemiTabData(
+    itemKey: '3',
+    tab: 'Tab 3',
+    disabled: true,
+    content: Text('pane3'),
+  ),
 ];
 
 Finder tabContainer(String label) => find
@@ -81,6 +86,121 @@ BoxDecoration tabDecoration(WidgetTester tester, String label) =>
         as BoxDecoration;
 
 void main() {
+  group('moreAuto（按宽度自动折叠）', () {
+    // 条里「被收起的页签 / 触发器」被布局成 0 尺寸（不绘制、不命中），但
+    // 仍在 widget 树里，所以用 `.hitTestable()` 判定「是否真的显示在条上」。
+    Finder shown(String text) => find.text(text).hitTestable();
+
+    const autoTabs = [
+      SemiTabStripData(itemKey: '1', tab: 'a.txt'),
+      SemiTabStripData(itemKey: '2', tab: 'b.txt'),
+      SemiTabStripData(itemKey: '3', tab: 'c.txt'),
+      SemiTabStripData(itemKey: '4', tab: 'd.txt'),
+    ];
+
+    testWidgets('宽度足够时全部平铺、不出现「更多」', (tester) async {
+      await pumpHost(
+        tester,
+        const SemiTabStrip(tabList: autoTabs, moreAuto: true, activeKey: '1'),
+        width: 1000,
+      );
+      await tester.pumpAndSettle();
+      for (final t in autoTabs) {
+        expect(shown(t.tab! as String), findsOneWidget);
+      }
+      expect(shown('更多'), findsNothing);
+    });
+
+    testWidgets('宽度不足时出现「更多」、尾部收起且不溢出', (tester) async {
+      await pumpHost(
+        tester,
+        const SemiTabStrip(tabList: autoTabs, moreAuto: true, activeKey: '1'),
+        width: 120,
+      );
+      await tester.pumpAndSettle();
+      expect(shown('更多'), findsOneWidget);
+      expect(shown('a.txt'), findsOneWidget); // 至少平铺第一个
+      expect(shown('d.txt'), findsNothing); // 尾部进「更多」
+      // 条本身不超出可用宽度（触发器与最后一个可见页签都在 120 内）。
+      final strip = tester.getRect(find.byType(SemiTabStrip));
+      expect(strip.width, lessThanOrEqualTo(120.5));
+    });
+
+    testWidgets('选中项不会被收进「更多」', (tester) async {
+      // 300 宽放不下全部 4 个（约 400），会折叠；选中项 c.txt 必须仍在条上。
+      await pumpHost(
+        tester,
+        const SemiTabStrip(tabList: autoTabs, moreAuto: true, activeKey: '3'),
+        width: 300,
+      );
+      await tester.pumpAndSettle();
+      expect(shown('c.txt'), findsOneWidget);
+      // 选中项被强制保留后，条可能略超出可用宽（宁可溢出也不把选中项藏起来），
+      // 因此这里只断言「选中项可见」与「确实发生了折叠（d.txt 不在条上）」。
+      expect(shown('d.txt'), findsNothing);
+    });
+
+    testWidgets('宽度变化后重新收敛（变宽则「更多」消失）', (tester) async {
+      await pumpHost(
+        tester,
+        const SemiTabStrip(tabList: autoTabs, moreAuto: true, activeKey: '1'),
+        width: 120,
+      );
+      await tester.pumpAndSettle();
+      expect(shown('更多'), findsOneWidget);
+
+      await pumpHost(
+        tester,
+        const SemiTabStrip(tabList: autoTabs, moreAuto: true, activeKey: '1'),
+        width: 1000,
+      );
+      await tester.pumpAndSettle();
+      expect(shown('更多'), findsNothing);
+      for (final t in autoTabs) {
+        expect(shown(t.tab! as String), findsOneWidget);
+      }
+    });
+
+    testWidgets('moreAuto 为真时忽略固定 more', (tester) async {
+      await pumpHost(
+        tester,
+        const SemiTabStrip(
+          tabList: autoTabs,
+          moreAuto: true,
+          more: 3,
+          activeKey: '1',
+        ),
+        width: 1000,
+      );
+      await tester.pumpAndSettle();
+      expect(shown('更多'), findsNothing);
+      expect(shown('d.txt'), findsOneWidget);
+    });
+
+    test('resolveAutoVisibleCount：放得下全显、放不下二分、选中项必可见', () {
+      int resolve(
+        List<double> widths,
+        double trigger,
+        double available, {
+        int active = -1,
+      }) => SemiTabBarItems.resolveAutoVisibleCount(
+        tabWidths: widths,
+        triggerWidth: trigger,
+        available: available,
+        activeIndex: active,
+      );
+
+      // 100+100+100+100 = 400，触发器 68。
+      expect(resolve([100, 100, 100, 100], 68, 1000), 4); // 全放得下
+      expect(resolve([100, 100, 100, 100], 68, 300), 2); // 2*100+68=268≤300
+      expect(resolve([100, 100, 100, 100], 68, 268), 2); // 边界
+      expect(resolve([100, 100, 100, 100], 68, 267), 1); // 差 1px 就少一个
+      expect(resolve([100, 100, 100, 100], 68, 50), 1); // 连一个都放不下→至少 1
+      expect(resolve([100, 100, 100, 100], 68, 300, active: 3), 4); // 选中项必可见
+      expect(resolve([], 68, 100), 0); // 空列表
+    });
+  });
+
   group('bar-only (no content)', () {
     testWidgets('renders tabs but no pane widgets', (tester) async {
       await pumpHost(tester, const SemiTabStrip(tabList: strip3));
@@ -112,9 +232,7 @@ void main() {
       await pumpHost(tester, const SemiTabs(tabList: tabs3));
       // SemiTabs bar is the first child of its Column; measure the tab item row
       // via the tab container's outer AnimatedContainer height.
-      final tabHeight = tester
-          .getSize(tabContainer('Tab 1'))
-          .height;
+      final tabHeight = tester.getSize(tabContainer('Tab 1')).height;
 
       // Strip height is exactly the tab row height (line bar adds a 1px bottom
       // track border, tab item is 46 → bar 46 incl. border box).
@@ -227,10 +345,7 @@ void main() {
     ) async {
       await pumpHost(
         tester,
-        const SemiTabStrip(
-          tabList: strip3,
-          tabBarExtraContent: Text('EXTRA'),
-        ),
+        const SemiTabStrip(tabList: strip3, tabBarExtraContent: Text('EXTRA')),
       );
       final extraX = tester.getTopLeft(find.text('EXTRA')).dx;
       final tabX = tester.getTopLeft(find.text('Tab 3')).dx;
@@ -317,15 +432,17 @@ void main() {
             )
             .first,
       );
-      expect((row.decoration! as BoxDecoration).borderRadius, BorderRadius.zero);
+      expect(
+        (row.decoration! as BoxDecoration).borderRadius,
+        BorderRadius.zero,
+      );
 
       // 选中行加粗 600、文字 text-0（非 primary）；非选中行不加粗。
       final activeStyle = DefaultTextStyle.of(
         find.text('Three').evaluate().first,
       ).style;
-      final idleStyle = DefaultTextStyle.of(
-        find.text('Four').evaluate().first,
-      ).style;
+      final idleStyle = DefaultTextStyle.of(find.text('Four').evaluate().first)
+          .style;
       expect(activeStyle.fontWeight, FontWeight.w600);
       expect(idleStyle.fontWeight, isNot(FontWeight.w600));
       expect(activeStyle.color, idleStyle.color);
@@ -333,7 +450,10 @@ void main() {
       // 点击非选中行切换（popup 可能翻到视口外，直接触发行的 onTap）。
       final rowTap = tester.widget<GestureDetector>(
         find
-            .ancestor(of: find.text('Four'), matching: find.byType(GestureDetector))
+            .ancestor(
+              of: find.text('Four'),
+              matching: find.byType(GestureDetector),
+            )
             .first,
       );
       rowTap.onTap!();
@@ -367,7 +487,10 @@ void main() {
       // popup 可能翻到视口外，直接触发行的 onTap。
       final rowTap = tester.widget<GestureDetector>(
         find
-            .ancestor(of: find.text('Three'), matching: find.byType(GestureDetector))
+            .ancestor(
+              of: find.text('Three'),
+              matching: find.byType(GestureDetector),
+            )
             .first,
       );
       rowTap.onTap!();

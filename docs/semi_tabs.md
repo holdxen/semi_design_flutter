@@ -15,7 +15,7 @@
 
 ## API
 
-`SemiTabs({tabList: const [], activeKey, defaultActiveKey, type: line, size: large, tabPosition: top, collapsible: false, more, renderMoreTrigger, tabBarExtraContent, tabBarMiddleContent, tabPaneMotion: true, keepDOM: true, lazyRender: false, onChange, onTabClick, onTabClose})`。
+`SemiTabs({tabList: const [], activeKey, defaultActiveKey, type: line, size: large, tabPosition: top, collapsible: false, more, moreAuto: false, renderMoreTrigger, tabBarExtraContent, tabBarMiddleContent, tabPaneMotion: true, keepDOM: true, lazyRender: false, onChange, onTabClick, onTabClose})`。
 
 tabList `List<SemiTabData>`。activeKey `String?`（非 null 即受控：点击/键盘只回调、不内部切换）。defaultActiveKey `String?`（非受控初始值；缺省首个非禁用项）。type `SemiTabsType`（line/card/button/slash）。size `SemiTabsSize`（small/medium/large）。tabPosition `SemiTabsPosition`（top/left）。collapsible `bool`（横条滚动 + 两端箭头；上游 `'auto'` 未移植，按 true 处理）。more `int?`（保留前 `length - more` 项，其余进「更多」下拉；collapsible 优先；`more: 0` 按上游真值语义不折叠——不渲染触发器、全部平铺）。renderMoreTrigger `Widget Function()?`（自定义「更多」触发器）。tabBarExtraContent `Widget?`（贴栏右端）。tabBarMiddleContent `Widget?`（标签条与 extra 之间、撑满剩余宽度、内容靠左；仅 `tabPosition: top` 且 `collapsible: false` 生效）。tabPaneMotion `bool`（页签切换进入动画）。keepDOM `bool`（保留所有 pane 的 State，inactive 用 Offstage 隐藏）。lazyRender `bool`（只挂载访问过的 pane）。onChange `ValueChanged<String>?`（仅变化时）。onTabClick `ValueChanged<String>?`（每次点击，禁用不触发）。onTabClose `ValueChanged<String>?`（关闭按钮/Delete 键；不自动删项）。
 
@@ -44,6 +44,8 @@ tabList `List<SemiTabData>`。activeKey `String?`（非 null 即受控：点击/
 ### 溢出
 
 `collapsible` → 横条放入横向滚动容器（滚动条隐藏），两端箭头（chevron，RTL 翻转；间距 4、内边距 8、边框宽 0、禁用色、圆角 3——`.semi-button` 基座 `$radius-button`）按滚动位置启用，点击滚动 80px。`more: n` → 只渲染前 `length - n` 项，尾部「更多」触发器（text-2 色 + chevron-down 16px，图标外边距 8/8/0/0，形态同页签 padding——**按 `size` 取页签同一套内边距与字号，移植端修正**；slash 形态无 padding，上游无 `-slash` 修饰类）hover 弹出 SemiDropdown。下拉走上游 `renderMoreDropdown` 的 `menu`（`Dropdown.Item` / `SemiMenuSurface`）而非自绘 `render`：无 300 封顶/滚动、面板内容自适应宽（行 `max-width: 280`）、`ul.semi-dropdown-menu` 上下 padding 4；行左右 padding 12/16、圆角 0、hover fill-0、选中只加粗 600（文字仍 text-0）、行首 12px tick 且非选中行用透明 tick 占位；点击行切换（★上游组 menu 时不传 `disabled`，下拉里的禁用页签行照常可点、照常选中——quirk 照抄）。`more: 0` 按上游真值语义不折叠（不渲染触发器）。`collapsible` 与 `more` 同时给时 collapsible 优先（TabBar.tsx render）。
+
+`moreAuto: true`（移植端扩展）→ **按可用宽度自动折叠**：放得下就全部平铺、不渲染「更多」；放不下才把尾部收进「更多」，并保证当前选中项不被收进下拉。每个页签宽度不同（文件名长短、有无 close 图标/前置图标、regular/bold 字重），因此用自定义 `RenderBox`（`SemiTabBarAutoOverflow`）在一次 `performLayout` 里实测每个页签的真实宽度后二分，不做估算；纯计算口径在 `SemiTabBarItems.resolveAutoVisibleCount`（可单测）。仅在 `tabPosition: top` 且 `type: line` 生效；为真时忽略 `more`。默认 false。`SemiTabs` 与 `SemiTabStrip` 同口径。
 
 ### 内容
 
