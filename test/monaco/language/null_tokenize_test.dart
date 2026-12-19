@@ -125,6 +125,34 @@ class _BetaTokenizer extends _AlphaTokenizer {
       _words(line, 'keyword');
 }
 
+/// Support whose `tokenizeLine` throws, like a faulty `TokensProvider`.
+class _ThrowingTokenizer extends TokenizationSupport {
+  const _ThrowingTokenizer();
+
+  @override
+  String get languageId => 'mylang';
+
+  @override
+  String get tokenPostfix => 'my';
+
+  @override
+  TokenizerState get initialState => const _WordState();
+
+  @override
+  TokenizationLineResult tokenizeLine(String line, TokenizerState state) {
+    throw StateError('tokenizer exploded');
+  }
+}
+
+/// Support whose `getInitialState` throws (`initializeTokenization` catches
+/// this upstream and treats the language as having no tokenizer).
+class _ThrowingStateTokenizer extends _ThrowingTokenizer {
+  const _ThrowingStateTokenizer();
+
+  @override
+  TokenizerState get initialState => throw StateError('no initial state');
+}
+
 void main() {
   group('nullTokenize (upstream nullTokenize.ts)', () {
     test('emits one unscoped token at offset 0, typed Other', () {
@@ -406,6 +434,79 @@ void main() {
       expect(registry.hasChangeListeners, isFalse);
       registry.register('mylang', const _AlphaTokenizer());
       expect(events, hasLength(4));
+    });
+  });
+
+  group('safeTokenize catches a faulty tokenizer (upstream safeTokenize)',
+      () {
+    test('safeTokenizeLine falls back to nullTokenize for the whole line', () {
+      final LanguageTokenizationRegistry registry =
+          LanguageTokenizationRegistry()
+            ..register('mylang', const _ThrowingTokenizer());
+
+      // `safeTokenize` wraps the support call in try/catch (`onUnexpectedError`)
+      // and then uses `nullTokenizeEncoded`: one token over the whole line, in
+      // the state the line started in.
+      final TokenizationLineResult line = registry.safeTokenizeLine(
+        'ab cd',
+        languageId: 'mylang',
+      );
+      expect(_triples(line.tokens), <Tri>[(0, 5, 'text')]);
+      expect(line.tokens.single.type, nullTokenizeTokenType);
+      expect(line.endState, isA<_WordState>());
+
+      // The unsafe line accessor still surfaces the tokenizer's error.
+      expect(
+        () => registry.tokenizeLine('ab', languageId: 'mylang'),
+        throwsStateError,
+      );
+    });
+
+    test('safeTokenize falls back per line and resumes with the start state',
+        () {
+      final LanguageTokenizationRegistry registry =
+          LanguageTokenizationRegistry()
+            ..register('mylang', const _ThrowingTokenizer());
+
+      final TokenizedDocument document = registry.safeTokenize(
+        'ab\n\ncd',
+        languageId: 'mylang',
+      );
+      expect(_triples(document.flatTokens), <Tri>[
+        (0, 2, 'text'),
+        (3, 3, 'text'),
+        (4, 6, 'text'),
+      ]);
+      for (final TokenizedLine line in document.lines) {
+        expect(line.endState, isA<_WordState>());
+      }
+
+      // `tokenize` keeps propagating the provider's error (like
+      // `monaco.editor.tokenize` with a faulty provider).
+      expect(
+        () => registry.tokenize('ab', languageId: 'mylang'),
+        throwsStateError,
+      );
+    });
+
+    test('a throwing getInitialState is treated as no tokenizer', () {
+      final LanguageTokenizationRegistry registry =
+          LanguageTokenizationRegistry()
+            ..register('mylang', const _ThrowingStateTokenizer());
+
+      final TokenizationLineResult line = registry.safeTokenizeLine(
+        'ab',
+        languageId: 'mylang',
+      );
+      expect(_triples(line.tokens), <Tri>[(0, 2, 'text')]);
+      expect(line.endState, isA<NullTokenizeState>());
+
+      final TokenizedDocument document = registry.safeTokenize(
+        'ab',
+        languageId: 'mylang',
+      );
+      expect(_triples(document.flatTokens), <Tri>[(0, 2, 'text')]);
+      expect(document.lines.single.endState, isA<NullTokenizeState>());
     });
   });
 }

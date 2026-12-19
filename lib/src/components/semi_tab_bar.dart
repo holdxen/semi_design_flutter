@@ -294,11 +294,9 @@ class _SemiTabBarState extends State<SemiTabBar> {
     if (!_sameKeys(oldWidget.items.tabList, items.tabList)) {
       _syncFocusNodes();
     }
-    // 页签集合或自动折叠开关变化时，旧的实测可见数作废（下一帧重测）。
-    if (!_sameKeys(oldWidget.items.tabList, items.tabList) ||
-        oldWidget.items.moreAuto != items.moreAuto) {
-      _autoVisibleCount = null;
-    }
+    // 保留上一帧的可见数（构建菜单时会 clamp 到新列表长度）。标签增删后
+    // 可见数可能不变，RenderBox 此时不会重复回报；若清成 null，菜单就会
+    // 按「全部可见」切成空列表，而「更多」按钮仍然显示。
   }
 
   /// 自动折叠布局算出可见页签数后的回填（仅变化时 setState）。

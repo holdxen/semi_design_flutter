@@ -30,6 +30,7 @@
 // Pure Dart: no Flutter imports, so the selection/classification rules can be
 // unit-tested without a widget.
 
+import '../language/tokenization/null_tokenize.dart';
 import '../language/tokenization/tokenization_types.dart';
 import '../textbuffer/range.dart';
 
@@ -299,8 +300,11 @@ String inspectTokenLanguage(
 /// line 1 (upstream `_getStateBeforeLine` + `_getTokensAtLine`).
 ///
 /// When [support] is null (the language has no registered tokenizer), the
-/// upstream `nullTokenize` fallback is reproduced: one unscoped token covering
-/// the whole line, even when the line is empty (offset 0, length 0).
+/// upstream `nullTokenize` fallback runs:
+/// `_tokenizationSupport = getSafeTokenizationSupport(languageIdCodec,
+/// languageId)` (`inspectTokens.ts`), whose tokenizer is
+/// `nullTokenize(languageId, state)`. It emits one unscoped `Other` token
+/// covering the whole line, even when the line is empty (offset 0, length 0).
 List<TokenizedToken> inspectTokensForLine({
   required TokenizationSupport? support,
   required String languageId,
@@ -309,9 +313,11 @@ List<TokenizedToken> inspectTokensForLine({
 }) {
   if (support == null) {
     final String line = lineContent(lineNumber);
-    return <TokenizedToken>[
-      TokenizedToken(startIndex: 0, endIndex: line.length, type: 'text'),
-    ];
+    return nullTokenize(
+      languageId,
+      const NullTokenizeState(),
+      line.length,
+    ).tokens;
   }
   TokenizerState state = support.initialState;
   for (int line = 1; line < lineNumber; line++) {

@@ -757,6 +757,46 @@ void main() {
       expect(filtered[2].range.startLineNumber, 2);
     });
 
+    test('an unregistered language drops mark headers (upstream Other token)',
+        () {
+      final Document document = _document(<String>[
+        '// #region Intro',
+        '// MARK: Details',
+        '// #region Outro',
+      ]);
+      addTearDown(document.dispose);
+
+      final LanguageTokenizationRegistry registry =
+          LanguageTokenizationRegistry();
+      registerBuiltinTokenizers(registry);
+      // `dart` has a comment language configuration (so both kinds of header
+      // are found) but no tokenizer is registered for it.
+      expect(registry.supportFor('dart'), isNull);
+
+      final SectionHeaderCommentChecker? isInComment =
+          createTokenizationCommentChecker(
+            registry: registry,
+            languageId: 'dart',
+            text: document.getValue(),
+          );
+      expect(isInComment, isNotNull);
+      // Upstream `SectionHeaderDetector.updateDecorations` asks the model's
+      // tokenization, which upstream `safeTokenize` always satisfies: an
+      // unregistered language yields `nullTokenizeEncoded`, i.e. one `text`
+      // (`StandardTokenType.Other`) token per line. `Other` is not `Comment`,
+      // so the mark header is filtered out — there is no "no tokenizer, keep
+      // the headers" branch (the old nullable checker was a port deviation).
+      expect(isInComment!(2, 4), isFalse);
+
+      final List<SectionHeader> filtered = findMinimapSectionHeaders(
+        document,
+        languageId: 'dart',
+        isInComment: isInComment,
+      );
+      // Region headers (`shouldBeInComments: false`) pass through unchanged.
+      expect(_texts(filtered), <String>['Intro', 'Outro']);
+    });
+
     test('honours showRegionSectionHeaders / showMarkSectionHeaders', () {
       final Document document = _document(<String>[
         '// #region Intro',

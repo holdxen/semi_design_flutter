@@ -11,6 +11,7 @@
 //     `nullTokenize` (a single unscoped token at offset 0, even on empty lines).
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/controller/inspect_tokens.dart';
+import 'package:semi_design_flutter/src/monaco/language/tokenization/null_tokenize.dart';
 import 'package:semi_design_flutter/src/monaco/language/tokenization/tokenization_registry.dart';
 import 'package:semi_design_flutter/src/monaco/language/tokenization/tokenization_types.dart';
 import 'package:semi_design_flutter/src/monaco/languages/json_tokenizer.dart';
@@ -358,6 +359,28 @@ void main() {
       expect(empty, hasLength(1));
       expect(empty.single.startIndex, 0);
       expect(empty.single.endIndex, 0);
+    });
+
+    test('null support uses nullTokenize\'s canonical Other token', () {
+      final List<TokenizedToken> tokens = inspectTokensForLine(
+        support: null,
+        languageId: 'dart',
+        lineNumber: 1,
+        lineContent: (int line) => 'void main() {}',
+      );
+      // Upstream `getSafeTokenizationSupport` -> `nullTokenize(languageId,
+      // state)`: one unscoped token whose (empty) type is the encoded
+      // `StandardTokenType.Other`, rendered as `Other` and labelled with the
+      // editor's language id.
+      final TokenizedToken token = tokens.single;
+      expect(token.type, nullTokenizeTokenType);
+      expect(token.scope, isEmpty);
+      expect(token.language, isEmpty);
+      expect(
+        inspectTokenTypeForScope(token.type, token.scope),
+        InspectTokenTypes.other,
+      );
+      expect(inspectTokenLanguage(token, languageId: 'dart'), 'dart');
     });
   });
 }

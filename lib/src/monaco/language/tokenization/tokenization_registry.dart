@@ -134,36 +134,99 @@ class LanguageTokenizationRegistry {
   /// 1:1: upstream `safeTokenize` (the line-level consumer fallback).
   ///
   /// Tokenizes [line] with the registered support, else with
-  /// `nullTokenize(languageId, state)`. Never null. [state] defaults to the
-  /// support's [TokenizationSupport.initialState] ([NullTokenizeState] for the
-  /// null tokenizer), and the null tokenizer returns that state unchanged as
-  /// the line's end state, like upstream.
+  /// `nullTokenize(languageId, state)`. Never null and never throws:
+  /// upstream `safeTokenize` (`common/model/textModelTokens.ts`) wraps
+  /// `tokenizationSupport.tokenizeEncoded(text, hasEOL, state.clone())` in
+  /// `try/catch` (`onUnexpectedError(e)`) and then falls back to
+  /// `nullTokenizeEncoded(...)`, so a faulty tokenizer still yields one `Other`
+  /// token covering the whole line and keeps the line's start state. A throwing
+  /// `getInitialState()` is also caught, like upstream
+  /// `TokenizerSyntaxTokenBackend.initializeTokenization`, which treats such a
+  /// language as having no tokenizer.
+  ///
+  /// [state] defaults to the support's [TokenizationSupport.initialState]
+  /// ([NullTokenizeState] for the null tokenizer), and the null tokenizer
+  /// returns that state unchanged as the line's end state, like upstream.
   TokenizationLineResult safeTokenizeLine(
     String line, {
     required String languageId,
     TokenizerState? state,
   }) {
     final TokenizationSupport? support = _supports[languageId];
-    if (support == null) {
-      return nullTokenize(
-        languageId,
-        state ?? const NullTokenizeState(),
-        line.length,
-      );
+    TokenizerState startState;
+    if (state != null) {
+      startState = state;
+    } else if (support == null) {
+      startState = const NullTokenizeState();
+    } else {
+      try {
+        startState = support.initialState;
+      } catch (_) {
+        // Upstream treats a tokenizer whose `getInitialState()` throws as
+        // absent (`initializeTokenization` returns `[null, null]`).
+        startState = const NullTokenizeState();
+        return nullTokenize(languageId, startState, line.length);
+      }
     }
-    return support.tokenizeLine(line, state ?? support.initialState);
+    if (support == null) {
+      return nullTokenize(languageId, startState, line.length);
+    }
+    try {
+      return support.tokenizeLine(line, startState);
+    } catch (_) {
+      // Upstream `safeTokenize`'s catch branch: `onUnexpectedError(e)` then
+      // `nullTokenizeEncoded(languageId, state)`.
+      return nullTokenize(languageId, startState, line.length);
+    }
   }
 
   /// 1:1: `monaco.editor.tokenize(text, languageId)` with the null-tokenization
   /// fallback: the registered document tokenizer, else one `text`/`Other`
-  /// token per line ([nullTokenizeDocument]). Never null.
+  /// token per line ([nullTokenizeDocument]). Never null and never throws: a
+  /// line whose tokenizer call throws falls back to `nullTokenize`, exactly
+  /// like the per-line `safeTokenize` catch in `textModelTokens.ts` (the failed
+  /// line keeps its start state, so tokenization resumes on the next line).
   TokenizedDocument safeTokenize(String text, {required String languageId}) {
     final TokenizationSupport? support = _supports[languageId];
-    if (support == null) {
-      return nullTokenizeDocument(text, languageId: languageId);
+    final List<String> lines = text.split('\n');
+    final List<TokenizedLine> tokenized = <TokenizedLine>[];
+    TokenizerState state = const NullTokenizeState();
+    bool useSupport = support != null;
+    if (support != null) {
+      try {
+        state = support.initialState;
+      } catch (_) {
+        // `getInitialState()` threw: upstream treats the language as having no
+        // tokenizer, so every line uses the null fallback.
+        useSupport = false;
+      }
     }
-    return tokenize(text, languageId: languageId) ??
-        nullTokenizeDocument(text, languageId: languageId);
+    int startOffset = 0;
+    for (int i = 0; i < lines.length; i++) {
+      final String line = lines[i];
+      TokenizationLineResult result;
+      if (useSupport) {
+        try {
+          result = support!.tokenizeLine(line, state);
+        } catch (_) {
+          result = nullTokenize(languageId, state, line.length);
+        }
+      } else {
+        result = nullTokenize(languageId, state, line.length);
+      }
+      tokenized.add(
+        TokenizedLine(
+          lineNumber: i + 1,
+          startOffset: startOffset,
+          text: line,
+          tokens: result.tokens,
+          endState: result.endState,
+        ),
+      );
+      state = result.endState;
+      startOffset += line.length + 1;
+    }
+    return TokenizedDocument(languageId: languageId, lines: tokenized);
   }
 
   /// Snapshot of all registered language ids.
@@ -191,7 +254,9 @@ class LanguageTokenizationRegistry {
   /// upstream also splits on `\r\n`/`\r` (`base/common/strings.splitLines`),
   /// which is a recorded deviation of this path and of `Monaco.tokenize`.
   /// Returns null when [languageId] has no registered tokenizer; use
-  /// [safeTokenize] for the upstream null-tokenization fallback.
+  /// [safeTokenize] for the upstream null-tokenization fallback, including its
+  /// per-line catch of a throwing tokenizer ([tokenize] lets the exception
+  /// propagate, like `monaco.editor.tokenize` with a faulty provider).
   TokenizedDocument? tokenize(String text, {required String languageId}) {
     final TokenizationSupport? support = _supports[languageId];
     if (support == null) return null;

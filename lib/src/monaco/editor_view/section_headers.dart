@@ -468,23 +468,40 @@ List<SectionHeader> filterSectionHeadersInComments(
 /// Whether the token starting at ([lineNumber], [column]) is a comment.
 typedef SectionHeaderCommentChecker = bool Function(int lineNumber, int column);
 
-/// Builds a comment checker from a real language tokenizer.
+/// Builds the comment checker from the model's token stream.
 ///
-/// Returns null when [languageId] has no registered tokenizer, in which case
-/// callers have no token information and should keep the headers as computed.
+/// 1:1: `SectionHeaderDetector.updateDecorations`
+/// (`contrib/sectionHeaders/browser/sectionHeaders.ts`): for a header that
+/// `shouldBeInComments`, upstream asks the model's tokenization for the token
+/// under the header start and keeps it only when
+/// `tokenLanguageId === languageIdAtPosition && tokenType ===
+/// StandardTokenType.Comment`.
+///
+/// The token stream always exists: `model.tokenization` runs upstream's
+/// `safeTokenize`, which falls back to `nullTokenizeEncoded` for a language
+/// without a registered tokenizer. That fallback token is `Other`, so an
+/// unregistered language keeps **no** mark header — there is no "no token
+/// information, keep the headers" branch. (The previous result that was null
+/// for an unregistered language let callers keep unchecked headers and was a
+/// port deviation; the region headers, whose `shouldBeInComments` is false,
+/// still pass through the filter.)
+///
+/// The return type stays nullable only for the out-of-scope host call site
+/// (`semi_code_editor.dart`, which still guards `isInComment != null`); this
+/// function itself never returns null.
 SectionHeaderCommentChecker? createTokenizationCommentChecker({
   required LanguageTokenizationRegistry registry,
   required String languageId,
   required String text,
 }) {
   final TokenizationSupport? support = registry.supportFor(languageId);
-  if (support == null) return null;
-  final TokenizedDocument? tokenized = registry.tokenize(
+  // Upstream `safeTokenize`/`getSafeTokenizationSupport`: one `text`/`Other`
+  // token covering every line when no tokenizer is registered.
+  final TokenizedDocument tokenized = registry.safeTokenize(
     text,
     languageId: languageId,
   );
-  if (tokenized == null) return null;
-  final String postfix = support.tokenPostfix;
+  final String postfix = support?.tokenPostfix ?? '';
   return (int lineNumber, int column) {
     if (lineNumber < 1 || lineNumber > tokenized.lines.length) return false;
     final TokenizedLine line = tokenized.lines[lineNumber - 1];

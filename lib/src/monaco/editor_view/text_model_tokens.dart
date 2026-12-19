@@ -11,6 +11,13 @@
 //   setTokensProvider(provider): void
 //   resetTokenization(): void
 //
+// The part also mirror upstream `TokenizerSyntaxTokenBackend`
+// (`common/model/tokens/tokenizerSyntaxTokenBackend.ts`), which subscribes to
+// `TokenizationRegistry.onDidChange`: when the support of the model's language
+// is registered, replaced or removed, the backend calls
+// `todo_resetTokenization()` (flush the token store and fire a full-range
+// `onDidChangeTokens`). [bindTokenizationRegistry] is that subscription.
+//
 // This port keeps the same observable contract with synchronous, on-demand
 // tokenization (a documented deviation: upstream tokenizes off the render
 // thread and fires `onDidChangeTokens` after a recompute; here a line is
@@ -20,6 +27,7 @@
 import 'package:flutter/foundation.dart' show ChangeNotifier;
 
 import '../language/tokenization/null_tokenize.dart';
+import '../language/tokenization/tokenization_registry.dart';
 import '../language/tokenization/tokenization_types.dart';
 import '../textbuffer/document.dart';
 import '../textbuffer/range.dart';
@@ -72,6 +80,13 @@ class TextModelTokenization extends ChangeNotifier {
   /// The number of leading lines whose tokens are valid ([_lineCache] prefix).
   int _validLineCount = 0;
 
+  /// The registry this part is bound to, or null (see
+  /// [bindTokenizationRegistry]).
+  LanguageTokenizationRegistry? _registry;
+
+  void Function(TokenizationSupportChangedEvent)? _registryListener;
+  void Function(String)? _languageListener;
+
   final List<void Function(ModelTokensChangedEvent)> _listeners =
       <void Function(ModelTokensChangedEvent)>[];
 
@@ -86,6 +101,93 @@ class TextModelTokenization extends ChangeNotifier {
     if (identical(_support, support) && _validLineCount > 0) return;
     _support = support;
     resetTokenization();
+  }
+
+  /// 1:1: the registry subscription of upstream `TokenizerSyntaxTokenBackend`:
+  ///
+  /// ```ts
+  /// this._register(TokenizationRegistry.onDidChange((e) => {
+  ///   const languageId = this.getLanguageId();
+  ///   if (e.changedLanguages.indexOf(languageId) === -1) return;
+  ///   this.todo_resetTokenization();
+  /// }));
+  /// this.todo_resetTokenization();
+  /// ```
+  ///
+  /// The part adopts the support currently registered for
+  /// [TextModel.languageId] (upstream `initializeTokenization` reads
+  /// `TokenizationRegistry.get(languageId)` rather than a provider installed by
+  /// the host) and then — on every registry change that names the model's
+  /// language — drops the cached lines and fires a full-range
+  /// [ModelTokensChangedEvent] (`todo_resetTokenization(changedLanguages)`).
+  /// [changedColorMap] events also name every registered language upstream,
+  /// so they re-tokenize too.
+  void bindTokenizationRegistry(LanguageTokenizationRegistry registry) {
+    if (!identical(_registry, registry)) {
+      unbindTokenizationRegistry();
+      _registry = registry;
+      _registryListener = _handleRegistryChanged;
+      registry.addChangeListener(_registryListener!);
+      // A language change recreates the upstream backend from the registry
+      // (`TextModel._tokenizationChanged`), so keep the support in sync.
+      _languageListener = _handleLanguageChanged;
+      model.addLanguageListener(_languageListener!);
+    }
+    _adoptRegistrySupport();
+    // Upstream fires `todo_resetTokenization()` once when the backend is
+    // created, so a freshly bound part announces the (possibly empty) change
+    // like the constructor does.
+    _forceResetTokenization();
+  }
+
+  /// Detaches from the registry bound with [bindTokenizationRegistry].
+  void unbindTokenizationRegistry() {
+    final LanguageTokenizationRegistry? registry = _registry;
+    final void Function(TokenizationSupportChangedEvent)? registryListener =
+        _registryListener;
+    if (registry != null && registryListener != null) {
+      registry.removeChangeListener(registryListener);
+    }
+    final void Function(String)? languageListener = _languageListener;
+    if (languageListener != null) {
+      model.removeLanguageListener(languageListener);
+    }
+    _registry = null;
+    _registryListener = null;
+    _languageListener = null;
+  }
+
+  void _adoptRegistrySupport() {
+    final LanguageTokenizationRegistry? registry = _registry;
+    if (registry == null) return;
+    _support = registry.supportFor(model.languageId);
+  }
+
+  void _handleRegistryChanged(TokenizationSupportChangedEvent event) {
+    final LanguageTokenizationRegistry? registry = _registry;
+    if (registry == null) return;
+    if (!event.changedLanguages.contains(model.languageId)) return;
+    // `todo_resetTokenization()`: flush first, then resolve the support
+    // (`initializeTokenization`), then fire.
+    _adoptRegistrySupport();
+    _forceResetTokenization();
+  }
+
+  void _handleLanguageChanged(String languageId) {
+    final LanguageTokenizationRegistry? registry = _registry;
+    if (registry == null) return;
+    // `setLanguage` already reset (and announced) the store; only the support
+    // still has to follow the new language.
+    _adoptRegistrySupport();
+  }
+
+  void _forceResetTokenization() {
+    _lineCache.clear();
+    _validLineCount = 0;
+    _notify(ModelTokensChangedEvent(
+      ranges: <Range>[_fullRange()],
+      versionId: _versionId(),
+    ));
   }
 
   /// 1:1: `resetTokenization()` — drops every cached state.
@@ -212,7 +314,16 @@ class TextModelTokenization extends ChangeNotifier {
         : (_lineCache[_validLineCount - 1]?.endState ?? support.initialState);
     for (int current = _validLineCount + 1; current <= line; current++) {
       final String content = _lineContent(current);
-      final TokenizationLineResult result = support.tokenizeLine(content, state);
+      TokenizationLineResult result;
+      try {
+        result = support.tokenizeLine(content, state);
+      } catch (_) {
+        // Upstream `safeTokenize` (`textModelTokens.ts`): the tokenizer's error
+        // is reported (`onUnexpectedError`) and the line falls back to
+        // `nullTokenizeEncoded`, which keeps the line's start state so the next
+        // line resumes where this one began.
+        result = nullTokenize(model.languageId, state, content.length);
+      }
       _lineCache[current - 1] =
           ModelLineTokens(tokens: result.tokens, endState: result.endState);
       state = result.endState;
@@ -238,6 +349,7 @@ class TextModelTokenization extends ChangeNotifier {
 
   @override
   void dispose() {
+    unbindTokenizationRegistry();
     _listeners.clear();
     _lineCache.clear();
     _validLineCount = 0;
