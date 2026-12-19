@@ -592,6 +592,8 @@ class MonacoSuggestOptions {
     this.showTypeParameters = true,
     this.showUsers = true,
     this.showIssues = true,
+    this.shareSuggestSelections = false,
+    this.matchOnWordStartOnly = true,
   });
 
   final bool showIcons;
@@ -662,6 +664,17 @@ class MonacoSuggestOptions {
   final bool showUsers;
   final bool showIssues;
 
+  /// `editor.suggest.shareSuggestSelections`: when true the accepted-suggestion
+  /// memory is shared across workspaces (`StorageScope.PROFILE` instead of
+  /// `WORKSPACE` in `suggestMemory.ts:293-312`).
+  final bool shareSuggestSelections;
+
+  /// `editor.suggest.matchOnWordStartOnly` (upstream default `true`): when true
+  /// the first typed character must match at a word start (`c` matches
+  /// `Console` but not `description`); when false more candidates match
+  /// (`fuzzyScore`'s `firstMatchCanBeWeak`, `filters.ts:686-691`).
+  final bool matchOnWordStartOnly;
+
   /// `editor.suggest.snippetsPreventQuickSuggestions`.
   final bool snippetsPreventQuickSuggestions;
 
@@ -703,6 +716,8 @@ class MonacoSuggestOptions {
     bool? showTypeParameters,
     bool? showUsers,
     bool? showIssues,
+    bool? shareSuggestSelections,
+    bool? matchOnWordStartOnly,
   }) => MonacoSuggestOptions(
     showIcons: showIcons ?? this.showIcons,
     showInlineDetails: showInlineDetails ?? this.showInlineDetails,
@@ -742,6 +757,10 @@ class MonacoSuggestOptions {
     showTypeParameters: showTypeParameters ?? this.showTypeParameters,
     showUsers: showUsers ?? this.showUsers,
     showIssues: showIssues ?? this.showIssues,
+    shareSuggestSelections:
+        shareSuggestSelections ?? this.shareSuggestSelections,
+    matchOnWordStartOnly:
+        matchOnWordStartOnly ?? this.matchOnWordStartOnly,
   );
 
   /// Field list used by [==] and [hashCode] so a new option cannot be
@@ -784,6 +803,8 @@ class MonacoSuggestOptions {
     showTypeParameters,
     showUsers,
     showIssues,
+    shareSuggestSelections,
+    matchOnWordStartOnly,
   ];
 
   @override
@@ -1849,6 +1870,8 @@ class MonacoEditorOptions {
           'showTypeParameters': suggest.showTypeParameters,
           'showUsers': suggest.showUsers,
           'showIssues': suggest.showIssues,
+          'shareSuggestSelections': suggest.shareSuggestSelections,
+          'matchOnWordStartOnly': suggest.matchOnWordStartOnly,
         };
       case 'codeLens':
         return codeLens;

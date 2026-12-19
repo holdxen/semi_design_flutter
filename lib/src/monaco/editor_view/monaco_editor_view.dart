@@ -3434,6 +3434,11 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
                       document: widget.document,
                       metrics: widget.metrics,
                       textStyle: widget.textStyle,
+                      // `.mtkoverflow` foreground: upstream uses `button.foreground`;
+                      // `EditorLayerColors` carries no button entry, so the read-only
+                      // view falls back to the editor foreground (documented
+                      // deviation; the interactive view resolves the real key).
+                      overflowForeground: widget.colors.foreground.value,
                       layout: layout,
                       scrollOffset: Offset(
                         _scroll.scrollLeft,

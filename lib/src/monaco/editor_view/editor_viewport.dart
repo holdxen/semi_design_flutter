@@ -43,6 +43,7 @@ class EditorViewport extends StatefulWidget {
     required this.document,
     required this.metrics,
     required this.textStyle,
+    this.overflowForeground,
     this.scrollOffset = Offset.zero,
     this.overscanRows = 1,
     this.highlighter,
@@ -73,6 +74,11 @@ class EditorViewport extends StatefulWidget {
 
   /// Base text style, used for rows the highlighter does not colour.
   final TextStyle textStyle;
+
+  /// `.mtkoverflow` foreground for the `Show more` suffix (`button.foreground`
+  /// with the CSS undefined-variable fallback), or null for the plain text
+  /// style colour (premultiplied ARGB like the other layer colours).
+  final int? overflowForeground;
 
   /// Optional syntax source. When null every row renders in [textStyle].
   ///
@@ -653,7 +659,32 @@ class _EditorViewportState extends State<EditorViewport> {
       }
     }
     if (truncation != null) {
-      text = '$text${truncation.suffix}';
+      // Upstream truncates the *model line* once (`ViewLine`); a wrapped model
+      // line occupies several view rows, and the `Show more` suffix is drawn on
+      // the LAST row only. Without this check every wrapped row got its own
+      // suffix (`Show more (…)` repeated per row).
+      final ViewModel? viewModel = widget.viewModel;
+      final bool isLastRowOfModelLine = viewModel == null ||
+          row >= viewModel.viewLineCount ||
+          viewModel.getLine(row + 1).modelLineNumber != modelLine;
+      if (isLastRowOfModelLine) {
+        text = '$text${truncation.suffix}';
+        // `.mtkoverflow` styling (`longLinesHelper.dart`): the suffix is a
+        // button-coloured span — colours from the theme keys upstream uses
+        // (`button.background`/`foreground`, hover highlight + underline).
+        spans = <SyntaxSpan>[
+          ...spans,
+          SyntaxSpan(
+            start: text.length - truncation.suffix.length,
+            end: text.length,
+            foreground: (
+          widget.overflowForeground ??
+          widget.textStyle.color ??
+          const Color(0xFF000000)
+        ).value,
+          ),
+        ];
+      }
     }
     return EditorLineSlot(
       // Keyed by row, not by model line: a wrapped model line occupies several rows and

@@ -29,6 +29,7 @@ import '../language/marker_service.dart';
 import '../language/rename.dart';
 import '../language/selection_range.dart';
 import '../language/snippet_session.dart';
+import '../find/find_controller.dart';
 import '../language/tokenization/tokenization_registry.dart';
 import '../language/tokenization/tokenization_types.dart';
 import '../editor_view/bracket_matcher.dart';
@@ -244,6 +245,12 @@ abstract interface class MonacoEditorController {
   /// `LanguageTokenizationRegistry` attach it here.
   LanguageTokenizationRegistry? get tokenizationRegistry;
   set tokenizationRegistry(LanguageTokenizationRegistry? value);
+
+  /// The view-owned `FindController` (`CommonFindController.get(editor)`
+  /// upstream), or null before the view creates it. Hosts drive find
+  /// programmatically through it, like upstream's `editor.getAction(...)`.
+  FindController? get findController;
+  set findController(FindController? value);
 
   MonacoEditorOptions get options;
   set options(MonacoEditorOptions value);
@@ -937,6 +944,7 @@ class _MonacoEditorController implements MonacoEditorController {
   final MonacoClipboard? _clipboard;
   final LanguageConfigurationRegistry _languageConfigurations;
   LanguageTokenizationRegistry? _tokenizationRegistry;
+  FindController? _findController;
   final DocumentFormattingService? _formattingService;
   final DocumentRangeFormattingService? _rangeFormattingService;
   RenameService? _renameService;
@@ -1093,6 +1101,14 @@ class _MonacoEditorController implements MonacoEditorController {
   @override
   LanguageTokenizationRegistry? get tokenizationRegistry =>
       _tokenizationRegistry;
+
+  @override
+  FindController? get findController => _findController;
+
+  @override
+  set findController(FindController? value) {
+    _findController = value;
+  }
 
   @override
   set tokenizationRegistry(LanguageTokenizationRegistry? value) {
@@ -7994,6 +8010,10 @@ class _MonacoEditorController implements MonacoEditorController {
       insertSpaces: insertSpaces,
       lineCount: lineCount,
       lineContent: _document.getLineContent,
+      // Upstream `MoveLinesCommand` wraps the model so `getEnterAction`
+      // tokenizes (`moveLinesCommand.ts:49-50`); the port passes the same
+      // provider the paste path uses.
+      lineTokens: _reindentLineTokensProvider(),
     );
 
     int lineStart(int lineNumber) => _document.getOffsetAt(lineNumber, 1);

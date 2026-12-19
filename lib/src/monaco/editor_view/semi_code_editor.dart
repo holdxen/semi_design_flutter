@@ -82,6 +82,7 @@ import '../language/language_features.dart'
     show CancellationToken, CancellationTokenSource, MonacoDisposable;
 import '../language/color.dart';
 import '../language/completion.dart';
+import '../language/suggest_memory_codec.dart';
 import '../language/document_highlight.dart';
 import '../language/document_link.dart';
 import '../language/document_range_semantic_tokens.dart';
@@ -508,6 +509,8 @@ class SemiCodeEditor extends StatefulWidget {
     this.referenceService,
     this.codeActionService,
     this.renameService,
+    this.onSuggestMemorySave,
+    this.onSuggestMemoryLoad,
     this.newSymbolNameService,
     this.onOpenLocation,
     this.workspaceSymbolService,
@@ -708,6 +711,17 @@ class SemiCodeEditor extends StatefulWidget {
 
   /// Optional rename service; F2 opens a rename input (M9).
   final RenameService? renameService;
+
+  /// Host storage for accepted-suggestion memory (`editor.suggest.
+  /// shareSuggestSelections`). Upstream `SuggestMemoryService` persists the
+  /// strategy JSON to `StorageScope.PROFILE` when sharing is on and
+  /// `StorageScope.WORKSPACE` otherwise (`suggestMemory.ts:293-312`); the
+  /// port keeps the memory in widgets, so the host supplies the two halves.
+  /// [save] is called when the memory is stored for a mode and when the
+  /// widget disposes; [load] returns the stored JSON for a mode (null =
+  /// nothing stored).
+  final void Function(String mode, String json)? onSuggestMemorySave;
+  final String? Function(String mode)? onSuggestMemoryLoad;
 
   /// Optional new-symbol-name service; the rename input lists its suggestions
   /// (`renameWidget.ts` `RenameCandidateListView`).
@@ -1233,6 +1247,22 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   _suggestPrefixRecency =
       <String, ({int touch, CompletionItemKind kind, String insertText})>{};
   int _suggestTouch = 0;
+
+  /// The strategy the loaded memory belongs to (`editor.suggestSelection`).
+  /// Upstream swaps and re-loads the strategy on mode change
+  /// (`SuggestMemoryService._withStrategy`); the port does the same with its
+  /// in-memory maps.
+  String? _loadedSuggestSelectionMode;
+
+  /// `shareSuggestSelections` scope prefix (upstream `StorageScope.PROFILE`
+  /// vs `WORKSPACE`).
+  String _suggestMemoryScope() {
+    final Object? suggest = _options.optionValue('suggest');
+    final Object? share =
+        suggest is Map<String, Object?> ? suggest['shareSuggestSelections'] : false;
+    return share == true ? 'profile:' : 'workspace:';
+  }
+
   Timer? _signatureTimer;
   SignatureHelp? _signatureHelp;
   Position? _signaturePosition;
@@ -3599,6 +3629,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _unusualPromptCallbackOverridden = false;
       _findController?.dispose();
       _findController = null;
+      _controller.findController = null;
       (oldWidget.controller ?? _ownedController)?.removeListener(
         _onControllerChanged,
       );
@@ -4050,6 +4081,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (mounted) setState(() {});
   }
 
+  /// Mirrors the widget's visibility into `FindController`'s
+  /// `isRevealed`/`isReplaceRevealed` (`FindReplaceState` upstream), so the
+  /// service layer exposes the same state the view renders.
+  void _mirrorFindState() {
+    final FindController? find = _findController;
+    if (find == null) return;
+    find.setRevealed(_findVisible);
+    find.setReplaceRevealed(_findReplaceVisible);
+  }
+
   void _createFindController() {
     _hideFindOptionsWidget();
     _findController = FindController(
@@ -4064,6 +4105,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       ),
       loop: _options.find.loop,
     )..addListener(_onFindChanged);
+    // `CommonFindController.get(editor)` upstream; hosts drive find through it.
+    _controller.findController = _findController;
   }
 
   /// `CommonFindController.highlightFindOptions(ignoreWhenVisible)` —
@@ -4223,6 +4266,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _findOptionsWidgetHideTimer?.cancel();
     _findOptionsWidgetHideTimer = null;
     _quickAccessScrollController.dispose();
+    // `SuggestMemoryService` saves the strategy on dispose
+    // (`suggestMemory.ts:301-310`).
+    _saveSuggestMemory(
+      mode: _loadedSuggestSelectionMode ?? _options.suggestSelection.name,
+      replace: true,
+    );
     _commandHistory.save();
     _colorRegistrySubscription?.call();
     _colorRegistrySubscription = null;
@@ -4866,6 +4915,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _markerNavigationAnchorDeco = null;
       _findController?.dispose();
       _findController = null;
+      _controller.findController = null;
       _hideCodeLensPicker();
       _hideCodeActionPicker();
       _hideSymbolPicker();
@@ -6410,6 +6460,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _findController?.setSearchScopes(selectionRanges);
     }
     _applyFindOptions(selectFirst: seed.isNotEmpty, forceMoveCursor: true);
+    _mirrorFindState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       (focusReplace ? _replaceFocus : _findFocus).requestFocus();
@@ -6457,6 +6508,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _findGotoMatchVisible = false;
       _findGotoMatchValidation = null;
     });
+    _mirrorFindState();
     _findController?.setSearchScopes(null);
     _findFocus.unfocus();
     _focus.requestFocus();
@@ -6592,6 +6644,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (autoScope && selectionRanges.isNotEmpty) {
       _findController?.setSearchScopes(selectionRanges);
     }
+    _mirrorFindState();
     // `shouldFocus: FindStartFocusAction.NoFocusChange` — no requestFocus.
     _applyFindOptions(selectFirst: false);
     // `CommonFindController._start` disposes and recreates the find model, so
@@ -6837,6 +6890,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       find.setSearchScopes(selectionRanges);
     }
     _applyFindOptions(selectFirst: false);
+    _mirrorFindState();
     // `shouldFocus: FindStartFocusAction.FocusFindInput`.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -9961,9 +10015,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                   ),
                   _findButton(
                     _findReplaceVisible ? '▾' : '▸',
-                    () => setState(
-                      () => _findReplaceVisible = !_findReplaceVisible,
-                    ),
+                    () {
+                      setState(() => _findReplaceVisible = !_findReplaceVisible);
+                      // `isReplaceRevealed` follows the replace row exactly like
+                      // upstream's `state.change({ isReplaceRevealed }, …)`.
+                      _mirrorFindState();
+                    },
                     key: const ValueKey<String>('monaco-find-toggle-replace'),
                     semanticLabel: _findReplaceVisible ? '折叠替换' : '展开替换',
                   ),
@@ -14914,7 +14971,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     }
     final String prefix = _completionPrefix(position);
     for (final CompletionItem item in result.items) {
-      final int? score = fuzzyMatchScore(prefix, item.filterText ?? item.label);
+      final int? score = fuzzyMatchScore(
+        prefix,
+        item.filterText ?? item.label,
+        matchOnWordStartOnly: _options.suggest.matchOnWordStartOnly,
+      );
       if (score == null) continue;
       final String tail = _inlineQuickSuggestionTail(item);
       if (tail.isEmpty) return;
@@ -15106,7 +15167,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         >[];
     for (int i = 0; i < result.items.length; i++) {
       final CompletionItem item = result.items[i];
-      final int? score = fuzzyMatchScore(prefix, item.filterText ?? item.label);
+      final int? score = fuzzyMatchScore(
+        prefix,
+        item.filterText ?? item.label,
+        matchOnWordStartOnly: _options.suggest.matchOnWordStartOnly,
+      );
       if (score == null) continue;
       // `CompletionModel`: when `filterText` differs from the label the rank
       // comes from the filterText match while the highlights are recomputed
@@ -15273,6 +15338,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     }
     if (noFocus) return -1;
     final int topGroupEnd = _topScoreGroupEnd(scores);
+    _syncSuggestMemoryOnModeChange();
     switch (_options.suggestSelection) {
       case MonacoSuggestSelection.first:
         return _preselectedIndex(items, topGroupEnd);
@@ -15330,6 +15396,53 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       end++;
     }
     return end;
+  }
+
+  /// `SuggestMemoryService._withStrategy`: when `editor.suggestSelection`
+  /// changes, the old strategy is saved and the new one loaded
+  /// (`suggestMemory.ts:264-284`).
+  void _syncSuggestMemoryOnModeChange() {
+    final String mode = _options.suggestSelection.name;
+    if (_loadedSuggestSelectionMode == mode) return;
+    if (_loadedSuggestSelectionMode != null) {
+      _saveSuggestMemory(mode: _loadedSuggestSelectionMode!, replace: true);
+    }
+    _loadSuggestMemory(mode);
+    _loadedSuggestSelectionMode = mode;
+  }
+
+  /// Serialises the accepted-suggestion memory for the host
+  /// (`SuggestMemoryService._saveState`, `suggestMemory.ts:301-310`).
+  void _saveSuggestMemory({required String mode, bool replace = false}) {
+    final void Function(String, String)? save = widget.onSuggestMemorySave;
+    if (save == null) return;
+    save('${_suggestMemoryScope()}$mode', encodeSuggestMemory(_suggestRecency));
+    if (!replace) return;
+    // A strategy switch keeps only the loaded strategy's entries upstream
+    // (the old strategy is stored under its own name); the port's maps are
+    // keyed by mode, so swapping replaces wholesale.
+    _suggestRecency.clear();
+    _suggestPrefixRecency.clear();
+  }
+
+  /// Restores the memory the host stored for [mode]
+  /// (`SuggestMemoryService._withStrategy`'s `fromJSON` path).
+  void _loadSuggestMemory(String mode) {
+    final String? Function(String)? load = widget.onSuggestMemoryLoad;
+    if (load == null) return;
+    final String? raw = load('${_suggestMemoryScope()}$mode');
+    if (raw == null || raw.isEmpty) return;
+    final List<dynamic> decoded = jsonDecode(raw) as List<dynamic>;
+    final Map<String, Object?> decodedMap = <String, Object?>{
+      for (final dynamic entry in decoded)
+        (entry as Map<String, dynamic>)['key'] as String: entry,
+    };
+    _suggestRecency.clear();
+    for (final MapEntry<String, Object?> entry in decodedMap.entries) {
+      _suggestRecency[entry.key] = decodeSuggestMemoryEntry(
+        entry.value as Map<String, dynamic>,
+      );
+    }
   }
 
   /// `Memory.select` base implementation: the first item of the top-score

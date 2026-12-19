@@ -120,6 +120,15 @@ class FindController {
 
   List<FindMatch> _matches = const <FindMatch>[];
 
+  /// 1:1: `FindReplaceState.isRevealed` — the find widget is on screen. The
+  /// view owns the widget, so it mirrors its visibility here (upstream keeps
+  /// this on `FindReplaceState`, which the widget mutates).
+  bool _isRevealed = false;
+
+  /// 1:1: `FindReplaceState.isReplaceRevealed` — the replace input row is
+  /// expanded. Mirrored from the view like [isRevealed].
+  bool _isReplaceRevealed = false;
+
   /// 1:1: `FindReplaceState.matchesPosition` — one based, 0 when the editor
   /// selection is not on a match.
   int _matchesPosition = 0;
@@ -163,6 +172,27 @@ class FindController {
       : null;
 
   bool get hasMatches => _matches.isNotEmpty;
+
+  /// 1:1: `FindReplaceState.isRevealed`.
+  bool get isRevealed => _isRevealed;
+
+  /// Sets [isRevealed], notifying listeners (upstream `_state.change(
+  /// { isRevealed }, …)` fires `onFindReplaceStateChange`).
+  void setRevealed(bool value) {
+    if (_isRevealed == value) return;
+    _isRevealed = value;
+    _notify();
+  }
+
+  /// 1:1: `FindReplaceState.isReplaceRevealed`.
+  bool get isReplaceRevealed => _isReplaceRevealed;
+
+  /// Sets [isReplaceRevealed], notifying listeners.
+  void setReplaceRevealed(bool value) {
+    if (_isReplaceRevealed == value) return;
+    _isReplaceRevealed = value;
+    _notify();
+  }
 
   /// 1:1: `FindReplaceState.canNavigateBack()`.
   bool get canNavigateBack => _canNavigateInLoop() || _matchesPosition != 1;

@@ -29,7 +29,19 @@ bool _isWordBoundary(String text, int index) {
 
 /// Returns a score if [pattern] is a fuzzy subsequence of [candidate], or
 /// null when it is not. Higher is better; an empty pattern always matches.
-int? fuzzyMatchScore(String pattern, String candidate) {
+///
+/// [matchOnWordStartOnly] mirrors `editor.suggest.matchOnWordStartOnly`
+/// (`editorOptions.ts:827`): when true (the upstream default) the first typed
+/// character must match at a word start — `c` matches `Console` but not
+/// `description`. When false the first match may be weak (inside a word), so
+/// more candidates match, exactly like upstream `fuzzyScore`'s
+/// `firstMatchCanBeWeak: !matchOnWordStartOnly` (`filters.ts:686-691`;
+/// `suggestModel.ts:621` passes it).
+int? fuzzyMatchScore(
+  String pattern,
+  String candidate, {
+  bool matchOnWordStartOnly = true,
+}) {
   if (pattern.isEmpty) return 0;
   final String p = pattern.toLowerCase();
   final String c = candidate.toLowerCase();
@@ -41,8 +53,13 @@ int? fuzzyMatchScore(String pattern, String candidate) {
     // Monaco's default `suggest.matchOnWordStartOnly` rejects a match whose
     // first typed character occurs inside a word (`a` must not match only the
     // final letter of `beta`). Further pattern characters may match inside a
-    // word, which permits `fb` to match `fooBar`.
-    if (pi == 0 && !_isWordBoundary(candidate, i)) continue;
+    // word, which permits `fb` to match `fooBar`. With the option off the
+    // first match may be weak, exactly like `firstMatchCanBeWeak`.
+    if (pi == 0 &&
+        matchOnWordStartOnly &&
+        !_isWordBoundary(candidate, i)) {
+      continue;
+    }
     score += 1;
     if (i == 0) score += 12;
     if (i == lastMatch + 1) score += 6;

@@ -25,6 +25,7 @@
 //    `brackets` and `onEnterRules`; all three are read from the registered
 //    [LanguageConfiguration].
 import '../language/language_configuration.dart';
+import 'reindent_operations.dart';
 import 'editor_options.dart';
 
 /// 1:1 port of `moveLinesCommand.ts`'s indentation helpers for one move
@@ -39,6 +40,7 @@ class MoveLinesIndentSupport {
     required this.insertSpaces,
     required this.lineCount,
     required this.lineContent,
+    this.lineTokens,
   });
 
   final LanguageConfiguration? configuration;
@@ -47,6 +49,14 @@ class MoveLinesIndentSupport {
   final bool insertSpaces;
   final int lineCount;
   final String Function(int lineNumber) lineContent;
+
+  /// `ITextModel.tokenization.getLineTokens` for the lines enter rules are
+  /// evaluated against, or null when the language has no tokenizer. Upstream
+  /// `MoveLinesCommand` wraps the model so `getEnterAction` reads tokens
+  /// (`moveLinesCommand.ts:49-50`) and `IndentationContextProcessor`
+  /// strips the language's brackets from string/comment/regex regions
+  /// (`indentationLineProcessor.ts:202-227`) before `onEnter` matching.
+  final List<ReindentLineToken>? Function(int lineNumber)? lineTokens;
 
   IndentationRules? get _rules => configuration?.indentationRules;
 
@@ -282,18 +292,72 @@ class MoveLinesIndentSupport {
   // `enterAction.ts` / `supports/onEnter.ts`
   // -------------------------------------------------------------------------
 
+  /// `IndentationLineProcessor.getProcessedTokens` applied to one line: the
+  /// language's bracket pairs are removed from string/comment/regex spans so
+  /// bracket matching and enter-rule patterns see the "logical" text
+  /// (`indentationLineProcessor.ts:202-227`). Returns the raw text when the
+  /// language has no tokenizer.
+  ///
+  /// [column] splits the line into the before/after halves upstream passes to
+  /// `onEnter` (`enterAction.ts:29-31`); the split is on the *raw* coordinates
+  /// because stripping only removes characters inside those spans.
+  String _processedText(int lineNumber, int column, {bool after = false}) {
+    final String content = lineContent(lineNumber);
+    final List<ReindentLineToken>? tokens = lineTokens?.call(lineNumber);
+    if (tokens == null) {
+      return after ? content.substring(column - 1) : content.substring(0, column - 1);
+    }
+    // `bracketsNew.getBracketRegExp` matches either side of every pair.
+    final List<String> bracketChars = <String>[];
+    for (final CharacterPair pair in configuration?.brackets ?? const <CharacterPair>[]) {
+      bracketChars.add(pair.open);
+      bracketChars.add(pair.close);
+    }
+    final List<bool> keep = List<bool>.filled(content.length, true);
+    for (int i = 0; i < tokens.length; i++) {
+      final ReindentLineToken token = tokens[i];
+      if (token.tokenType != ReindentTokenType.comment &&
+          token.tokenType != ReindentTokenType.string &&
+          token.tokenType != ReindentTokenType.regex) {
+        continue;
+      }
+      // Runs extend while the type matches (upstream token streams are
+      // run-length encoded the same way).
+      int end = i + 1 < tokens.length && tokens[i + 1].tokenType == token.tokenType
+          ? tokens[i + 1].startIndex
+          : content.length;
+      for (int j = token.startIndex; j < end && j < content.length; j++) {
+        if (bracketChars.contains(content[j])) keep[j] = false;
+      }
+    }
+    final StringBuffer out = StringBuffer();
+    for (int i = after ? column - 1 : 0;
+        i < content.length && (after || i < column - 1);
+        i++) {
+      if (keep[i]) out.write(content[i]);
+    }
+    return out.toString();
+  }
+
   ({OnEnterAction action, String appendText, int removeText, String indentation})?
       _getEnterAction({
     required int lineNumber,
     required int column,
   }) {
+    // Upstream `getEnterAction` (`enterAction.ts:24-33`) evaluates the enter
+    // rules against `IndentationContextProcessor.getProcessedTokenContextAroundRange`
+    // output: string/comment/regex regions have the language's brackets
+    // stripped (`indentationLineProcessor.ts:202-227`). Without a tokenizer the
+    // port keeps the raw text (documented deviation: upstream would use
+    // `nullTokenize`'s whole-line `Other` token, which strips nothing).
     final String content = lineContent(lineNumber);
-    final int textLen = column - 1 < content.length ? column - 1 : content.length;
-    final String beforeEnterText = content.substring(0, textLen);
-    final String afterEnterText = content.substring(textLen);
     final String previousLineText = lineNumber > 1
-        ? lineContent(lineNumber - 1)
+        ? _processedText(lineNumber - 1, lineContent(lineNumber - 1).length + 1)
         : '';
+    final String beforeEnterText =
+        _processedText(lineNumber, column);
+    final String afterEnterText =
+        _processedText(lineNumber, column, after: true);
     final ({OnEnterAction action, String? appendText, int? removeText})? result =
         onEnterSupport(
       previousLineText: previousLineText,
