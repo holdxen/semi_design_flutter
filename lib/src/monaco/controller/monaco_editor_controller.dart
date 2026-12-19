@@ -372,6 +372,15 @@ abstract interface class MonacoEditorController {
   /// (and its optional delay) has settled.
   Future<void> refreshWordHighlights();
 
+  /// Mirrors `this.editor.revealRangeInCenterIfOutsideViewport(dest)` in
+  /// `WordHighlighter.moveNext` / `moveBack`: the view reveals the destination
+  /// occurrence in the middle of the viewport when it is off screen.
+  void Function(Range range)?
+  get onRevealWordHighlightInCenterIfOutsideViewport;
+  set onRevealWordHighlightInCenterIfOutsideViewport(
+    void Function(Range range)? value,
+  );
+
   // --- Linked editing (`contrib/linkedEditing`) ----------------------------
 
   /// Optional rename provider service used for `editorHasRenameProvider`.
@@ -926,6 +935,7 @@ class _MonacoEditorController implements MonacoEditorController {
   void Function(Object model, MarkerData marker)? _onOpenMarkerDocument;
   void Function(Position position)? _onRevealMarkerInCenterIfOutsideViewport;
   void Function()? _onFocusEditorAfterMarkerNavigation;
+  void Function(Range range)? _onRevealWordHighlightInCenterIfOutsideViewport;
   void Function(MarkerRelatedInformation related)?
   _onOpenMarkerRelatedInformation;
   late final MarkerNavigationController _markerNavigation;
@@ -1562,6 +1572,18 @@ class _MonacoEditorController implements MonacoEditorController {
 
   @override
   Future<void> refreshWordHighlights() => _wordHighlighter.trigger();
+
+  @override
+  void Function(Range range)?
+  get onRevealWordHighlightInCenterIfOutsideViewport =>
+      _onRevealWordHighlightInCenterIfOutsideViewport;
+
+  @override
+  set onRevealWordHighlightInCenterIfOutsideViewport(
+    void Function(Range range)? value,
+  ) {
+    _onRevealWordHighlightInCenterIfOutsideViewport = value;
+  }
 
   // ---------------------------------------------------------------------------
   // Linked editing (`contrib/linkedEditing/browser/linkedEditing.ts`)

@@ -19,6 +19,7 @@
 
 import 'package:flutter/foundation.dart' show ChangeNotifier;
 
+import '../language/tokenization/null_tokenize.dart';
 import '../language/tokenization/tokenization_types.dart';
 import '../textbuffer/document.dart';
 import '../textbuffer/range.dart';
@@ -123,7 +124,17 @@ class TextModelTokenization extends ChangeNotifier {
     final int lineCount = _lineCount();
     final int line = lineNumber.clamp(1, lineCount);
     final TokenizationSupport? support = _support;
-    if (support == null) return const ModelLineTokens(tokens: <TokenizedToken>[], endState: null);
+    if (support == null) {
+      // Upstream `safeTokenize` (`textModelTokens.ts`): a language without a
+      // registered tokenizer falls back to `nullTokenizeEncoded` and then
+      // `LineTokens.convertToEndOffset(tokens, text.length)` — one `Other`
+      // token spanning the whole line, never an empty token list.
+      final int endColumn = _lineMaxColumn(line);
+      return ModelLineTokens(
+        tokens: <TokenizedToken>[nullTokenizeToken(endColumn - 1)],
+        endState: const NullTokenizeState(),
+      );
+    }
 
     _ensureValidThrough(line);
     final ModelLineTokens? cached = _lineCache[line - 1];

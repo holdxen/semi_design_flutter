@@ -116,11 +116,25 @@ void main() {
     diff.dispose();
 
     // Tokenize / colorize / themes.
-    expect(
-      monaco.tokenize('var x = 1;', languageId: 'dart').map((t) => t.type),
-      containsAll(<String>['keyword', 'identifier', 'number', 'delimiter']),
+    // `monaco.editor.tokenize` for a language without a registered tokenizer
+    // goes through upstream `getSafeTokenizationSupport` -> `nullTokenize`
+    // (`standaloneEditor.ts` / `nullTokenize.ts`): one `Other` token per line
+    // covering the whole line (the port spells that `text`), never a regex
+    // classification. `dart` has no built-in tokenizer in this port.
+    final List<MonacoToken> nullTokens = monaco.tokenize(
+      'var x = 1;',
+      languageId: 'dart',
     );
+    expect(nullTokens, hasLength(1));
+    expect(nullTokens.single.type, 'text');
+    expect(nullTokens.single.startIndex, 0);
+    expect(nullTokens.single.endIndex, 'var x = 1;'.length);
     expect(monaco.colorize('a < b'), contains('&lt;'));
+    // `colorizeModelLine` is the *legacy* colorizer path (upstream
+    // `colorizeModelLine` -> `getColorizationSupport`, which falls back to the
+    // built-in lexical colorizer), not `tokenize`: it still classifies `void`
+    // as a keyword even though `dart` has no registered tokenizer. The
+    // null-tokenization change therefore only affects `tokenize` (above).
     expect(
       monaco.colorizeModelLine(model, 1),
       contains('<span class="mtk-keyword">void</span>'),

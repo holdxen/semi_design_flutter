@@ -221,50 +221,95 @@ void main() {
     });
   });
 
-  group('explicit fallback for unregistered languages', () {
+  // Upstream evidence for this whole group:
+  // `src/vs/editor/standalone/browser/standaloneEditor.ts`
+  // `getSafeTokenizationSupport(languageId)` returns the registered support,
+  // else `{ getInitialState: () => NullState,
+  //         tokenize: (line, hasEOL, state) => nullTokenize(languageId, state) }`,
+  // and `tokenize(text, languageId)` loops over `splitLines(text)`, so every
+  // line - including an empty one - gets exactly one token.
+  // `src/vs/editor/common/languages/nullTokenize.ts` emits
+  // `new Token(0, '', languageId)`; `LineTokens.convertToEndOffset` extends
+  // it over `[0, line.length)`. The port records upstream's empty token type
+  // `''` as `text` (StandardTokenType.Other), marks the token `isFallback`, and
+  // reports `MonacoTokenizationSource.nullTokenization`.
+  group('unregistered languages use upstream null tokenization', () {
     late Monaco monaco;
     setUp(() => monaco = Monaco());
     tearDown(() => monaco.dispose());
 
-    test('generic regex fallback is marked as fallback, never as real', () {
+    test('one text token per line, covering the whole line', () {
       final MonacoTokenizationResult result = monaco.tokenizeResult(
         'var x = 1;',
         languageId: 'dart',
       );
       expect(result.languageId, 'dart');
-      expect(result.source, MonacoTokenizationSource.fallbackRegex);
+      expect(result.source, MonacoTokenizationSource.nullTokenization);
       expect(result.usedFallback, isTrue);
-      expect(result.tokens, isNotEmpty);
-      for (final MonacoToken token in result.tokens) {
-        expect(token.isFallback, isTrue, reason: 'token ${token.type}');
-        expect(token.scope, isNull);
-        expect(token.language, isNull);
-      }
-      expect(result.tokens.map((MonacoToken t) => t.type).toList(), <String>[
-        'keyword',
-        'text',
-        'identifier',
-        'text',
-        'delimiter',
-        'text',
-        'number',
-        'delimiter',
-      ]);
-      // `tokenize` returns the same tokens and keeps the marker.
+      // `nullTokenize` returns `[new Token(0, '', languageId)]`, i.e. exactly
+      // one token per line; `convertToEndOffset` closes it at the line end.
+      expect(result.tokens, hasLength(1));
+      final MonacoToken token = result.tokens.single;
+      expect(token.text, 'var x = 1;');
+      expect(token.startIndex, 0);
+      expect(token.endIndex, 10);
+      // Upstream's empty token type `''` is recorded as `text` (Other).
+      expect(token.type, 'text');
+      expect(token.scope, isNull);
+      expect(token.language, isNull);
+      expect(token.isFallback, isTrue, reason: 'null tokenization is not real');
+
+      // `tokenize` returns the same token and keeps the marker.
       final List<MonacoToken> tokens = monaco.tokenize(
         'var x = 1;',
         languageId: 'dart',
       );
-      expect(
-        tokens.map((MonacoToken t) => t.isFallback).toList(),
-        everyElement(isTrue),
+      expect(tokens, hasLength(1));
+      expect(tokens.single.text, result.tokens.single.text);
+      expect(tokens.single.type, 'text');
+      expect(tokens.single.isFallback, isTrue);
+    });
+
+    test('empty lines still get one zero-length token (upstream splitLines)', () {
+      // `splitLines('ab\n\ncd\n')` -> ['ab', '', 'cd', ''], one token each.
+      final MonacoTokenizationResult result = monaco.tokenizeResult(
+        'ab\n\ncd\n',
+        languageId: 'dart',
       );
       expect(
-        tokens.map((MonacoToken t) => t.type).toList(),
-        result.tokens.map((MonacoToken t) => t.type).toList(),
+        result.tokens
+            .map((MonacoToken t) => (t.startIndex, t.endIndex, t.text, t.type))
+            .toList(),
+        <(int, int, String, String)>[
+          (0, 2, 'ab', 'text'),
+          (3, 3, '', 'text'),
+          (4, 6, 'cd', 'text'),
+          (7, 7, '', 'text'),
+        ],
       );
     });
 
+    test('state and type match upstream nullTokenize', () {
+      // `getSafeTokenizationSupport` starts in `NullState` and
+      // `nullTokenize` returns its input state unchanged, so every line both
+      // starts and ends in it and carries one `text` (Other) token spanning the
+      // line.
+      final TokenizedDocument document = monaco.tokenizers.safeTokenize(
+        'var x\n\n',
+        languageId: 'dart',
+      );
+      expect(document.lines, hasLength(3));
+      for (final TokenizedLine line in document.lines) {
+        expect(line.endState, isA<NullTokenizeState>());
+        expect(line.tokens, hasLength(1));
+        expect(line.tokens.single.type, 'text');
+        expect(line.tokens.single.startIndex, 0);
+        expect(line.tokens.single.endIndex, line.text.length);
+      }
+    });
+
+    // `allowFallback` is a port-only strict guard: upstream always uses the
+    // safe null tokenization and has no option to throw instead.
     test('allowFallback: false rejects unregistered languages', () {
       expect(
         () => monaco.tokenize(
@@ -302,17 +347,19 @@ void main() {
       );
     });
 
-    test('fallback colorize spans carry the mtk-fallback marker', () {
+    test('null-tokenization colorize spans carry the mtk-fallback marker', () {
+      // One `text` token per line means one escaped text span per line; the
+      // port keeps the `mtk-fallback` marker for the upstream null fallback.
       final String html = monaco.colorize('var x = 1;', languageId: 'dart');
       expect(
         html,
-        contains('<span class="mtk-keyword mtk-fallback">var</span>'),
+        '<span class="mtk-text mtk-fallback">var x = 1;</span>',
       );
       expect(
-        html,
-        contains('<span class="mtk-identifier mtk-fallback">x</span>'),
+        monaco.colorize('var x = 1;\nconst y = 2;', languageId: 'dart'),
+        '<span class="mtk-text mtk-fallback">var x = 1;</span>\n'
+        '<span class="mtk-text mtk-fallback">const y = 2;</span>',
       );
-      expect(html, contains('<span class="mtk-number mtk-fallback">1</span>'));
       // Real tokenizer output never carries the fallback marker.
       expect(
         monaco.colorize('var x = 1;', languageId: 'javascript'),
@@ -359,7 +406,7 @@ void main() {
       },
     );
 
-    test('unregisterTokenizer restores the explicit fallback', () {
+    test('unregisterTokenizer restores upstream null tokenization', () {
       monaco.registerTokenizer('shout', const _ShoutTokenizer());
       expect(monaco.unregisterTokenizer('shout'), isTrue);
       expect(monaco.unregisterTokenizer('shout'), isFalse);
@@ -369,12 +416,38 @@ void main() {
         'hi there',
         languageId: 'shout',
       );
-      expect(result.source, MonacoTokenizationSource.fallbackRegex);
-      expect(result.tokens.every((MonacoToken t) => t.isFallback), isTrue);
+      // Upstream `nullTokenize` (see the group above): one `text` token
+      // covering the whole line, not a regex classification.
+      expect(result.source, MonacoTokenizationSource.nullTokenization);
+      expect(result.tokens.single.text, 'hi there');
+      expect(result.tokens.single.type, 'text');
+      expect(result.tokens.single.isFallback, isTrue);
       expect(
         monaco.colorize('hi there', languageId: 'shout'),
         contains('mtk-fallback'),
       );
+    });
+
+    test('registering a tokenizer replaces the null fallback for that id', () {
+      // Before registering, `dart` is an unregistered language and therefore
+      // tokenized by upstream's safe null support (`getSafeTokenizationSupport`
+      // -> `nullTokenize`).
+      final MonacoTokenizationResult before = monaco.tokenizeResult(
+        'hi',
+        languageId: 'dart',
+      );
+      expect(before.source, MonacoTokenizationSource.nullTokenization);
+      expect(before.tokens.single.type, 'text');
+
+      monaco.registerTokenizer('dart', const _ShoutTokenizer());
+      final MonacoTokenizationResult after = monaco.tokenizeResult(
+        'hi',
+        languageId: 'dart',
+      );
+      expect(after.source, MonacoTokenizationSource.languageTokenizer);
+      expect(after.tokens.single.type, 'keyword');
+      expect(after.tokens.single.scope, 'keyword.shout');
+      expect(after.tokens.single.isFallback, isFalse);
     });
 
     test('the registry itself is the registration API', () {
@@ -405,9 +478,12 @@ void main() {
           'ab',
           languageId: 'json',
         );
-        expect(fallback.source, MonacoTokenizationSource.fallbackRegex);
-        // The generic regex fallback classifies `ab` as an identifier.
-        expect(fallback.tokens.single.type, 'identifier');
+        // Upstream `nullTokenize` emits `new Token(0, '', languageId)` and
+        // `convertToEndOffset` extends it over `ab`; the port records upstream's
+        // empty token type `''` as `text`.
+        expect(fallback.source, MonacoTokenizationSource.nullTokenization);
+        expect(fallback.tokens.single.type, 'text');
+        expect(fallback.tokens.single.text, 'ab');
         expect(fallback.tokens.single.isFallback, isTrue);
 
         monaco.registerTokenizer('json', const JsonTokenizer());
@@ -421,7 +497,7 @@ void main() {
       },
     );
 
-    test('unregistering plaintext makes it fall back explicitly', () {
+    test('unregistering plaintext uses upstream null tokenization', () {
       expect(
         monaco.tokenize('const x = 1;', languageId: 'plaintext').single.type,
         'text',
@@ -431,11 +507,12 @@ void main() {
         'const x = 1;',
         languageId: 'plaintext',
       );
-      expect(result.source, MonacoTokenizationSource.fallbackRegex);
-      expect(
-        result.tokens.map((MonacoToken t) => t.type).toList(),
-        containsAll(<String>['keyword', 'identifier', 'number']),
-      );
+      // Registered plaintext and upstream's null tokenizer both emit one
+      // unscoped `text` token per line; only the source marker differs.
+      expect(result.source, MonacoTokenizationSource.nullTokenization);
+      expect(result.tokens, hasLength(1));
+      expect(result.tokens.single.text, 'const x = 1;');
+      expect(result.tokens.single.type, 'text');
       monaco.registerTokenizer('plaintext', const PlaintextTokenizer());
       expect(monaco.hasTokenizer('plaintext'), isTrue);
       expect(

@@ -490,4 +490,217 @@ void main() {
       );
     });
   });
+
+  group('Show more button (upstream .mtkoverflow)', () {
+    final String longLine = List<String>.filled(200, 'x').join();
+    const ValueKey<String> buttonKey = ValueKey<String>('monaco-show-more-1');
+
+    Future<MonacoEditorController> pumpEditor(WidgetTester tester) async {
+      final MonacoEditorController controller = _controller(
+        text: '$longLine\nshort',
+        stopRenderingLineAfter: 10,
+      );
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Directionality(
+            textDirection: TextDirection.ltr,
+            child: SizedBox(
+              width: 640,
+              height: 300,
+              child: SemiCodeEditor(
+                controller: controller,
+                theme: SemiCodeTheme.vsDark,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      return controller;
+    }
+
+    RenderEditorLine rowOf(WidgetTester tester) => tester
+        .renderObject<RenderEditorLine>(
+          find.byWidget(
+            tester
+                .widgetList<EditorLineWidget>(find.byType(EditorLineWidget))
+                .firstWhere(
+                  (EditorLineWidget row) => row.line.lineNumber == 1,
+                ),
+          ),
+        );
+
+    BoxDecoration buttonDecoration(WidgetTester tester) {
+      final Container container = tester.widget<Container>(
+        find.descendant(
+          of: find.byKey(buttonKey),
+          matching: find.byType(Container),
+        ),
+      );
+      return container.decoration! as BoxDecoration;
+    }
+
+    testWidgets(
+      'renders the upstream colours, border, padding, size and semantics',
+      (WidgetTester tester) async {
+        final MonacoEditorController controller = await pumpEditor(tester);
+        final RenderEditorLine row = rowOf(tester);
+        expect(find.byKey(buttonKey), findsOneWidget);
+
+        // `viewLineRenderer` appends `Show more (…)` after the 10 rendered
+        // characters, so the button starts at display column 11 (0-based 10).
+        final double charWidth = row.localOffsetOfColumn(2);
+        final RenderedLineTruncation truncation = truncateLineForRendering(
+          longLine,
+          10,
+        )!;
+        final Size size = tester.getSize(find.byKey(buttonKey));
+        expect(size.height, moreOrLessEquals(row.size.height));
+        expect(
+          size.width,
+          moreOrLessEquals(
+            overflowingLineButtonWidth(truncation.suffix.length, charWidth),
+          ),
+        );
+        final Offset expectedOrigin = row.localToGlobal(
+          Offset(row.localOffsetOfColumn(11), 0),
+        );
+        expect(
+          tester.getTopLeft(find.byKey(buttonKey)).dx,
+          moreOrLessEquals(expectedOrigin.dx, epsilon: 0.5),
+        );
+        expect(
+          tester.getTopLeft(find.byKey(buttonKey)).dy,
+          moreOrLessEquals(expectedOrigin.dy, epsilon: 0.5),
+        );
+
+        // `.mtkoverflow` colours: button background/foreground, contrast
+        // border (falling back to `currentColor`) and 1px border radius 2.
+        final SemiCodeTheme theme = SemiCodeTheme.vsDark;
+        final BoxDecoration decoration = buttonDecoration(tester);
+        expect(
+          decoration.color,
+          theme.color(
+            kOverflowingLineBackgroundColorKey,
+            fallback: theme.colors.background,
+          ),
+        );
+        expect(
+          (decoration.border! as Border).top.width,
+          kOverflowingLineBorderWidth,
+        );
+        expect(
+          decoration.borderRadius,
+          BorderRadius.circular(kOverflowingLineBorderRadius),
+        );
+        final Container container = tester.widget<Container>(
+          find.descendant(
+            of: find.byKey(buttonKey),
+            matching: find.byType(Container),
+          ),
+        );
+        expect(
+          container.padding,
+          const EdgeInsets.symmetric(horizontal: kOverflowingLinePadding),
+        );
+
+        // The suffix text uses `button.foreground` and the accessible button
+        // role/label.
+        final Text text = tester.widget<Text>(
+          find.descendant(
+            of: find.byKey(buttonKey),
+            matching: find.byType(Text),
+          ),
+        );
+        expect(text.data, truncation.suffix);
+        expect(
+          text.style!.color,
+          theme.color(
+            kOverflowingLineForegroundColorKey,
+            fallback: theme.colors.foreground,
+          ),
+        );
+        expect(text.style!.decoration, TextDecoration.none);
+        final Iterable<Semantics> semantics = tester.widgetList<Semantics>(
+          find.descendant(
+            of: find.byKey(buttonKey),
+            matching: find.byType(Semantics),
+          ),
+        );
+        expect(
+          semantics.any(
+            (Semantics node) =>
+                node.properties.button == true &&
+                node.properties.label == truncation.suffix,
+          ),
+          isTrue,
+        );
+        expect(
+          tester
+              .widgetList<EditorLineWidget>(find.byType(EditorLineWidget))
+              .firstWhere((EditorLineWidget row) => row.line.lineNumber == 1)
+              .line
+              .text,
+          contains(truncation.suffix),
+        );
+        expect(_stopAfter(controller), 10);
+      },
+    );
+
+    testWidgets('hover highlights + underlines and click expands the line', (
+      WidgetTester tester,
+    ) async {
+      final MonacoEditorController controller = await pumpEditor(tester);
+      final SemiCodeTheme theme = SemiCodeTheme.vsDark;
+      expect(
+        buttonDecoration(tester).color,
+        theme.color(
+          kOverflowingLineBackgroundColorKey,
+          fallback: theme.colors.background,
+        ),
+      );
+
+      final TestGesture mouse = await tester.createGesture(
+        kind: PointerDeviceKind.mouse,
+      );
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(find.byKey(buttonKey)));
+      await tester.pump();
+
+      // `.mtkoverflow:hover` background + the port's underline affordance.
+      expect(
+        buttonDecoration(tester).color,
+        theme.color(
+          kOverflowingLineHoverBackgroundColorKey,
+          fallback: theme.color(
+            kOverflowingLineBackgroundColorKey,
+            fallback: theme.colors.background,
+          ),
+        ),
+      );
+      final Text hoveredText = tester.widget<Text>(
+        find.descendant(
+          of: find.byKey(buttonKey),
+          matching: find.byType(Text),
+        ),
+      );
+      expect(hoveredText.style!.decoration, TextDecoration.underline);
+
+      // The press re-renders the whole line (`stopRenderingLineAfter: -1`).
+      await tester.tap(find.byKey(buttonKey));
+      await tester.pump();
+      expect(_stopAfter(controller), -1);
+      expect(find.byKey(buttonKey), findsNothing);
+      expect(
+        tester
+            .widgetList<EditorLineWidget>(find.byType(EditorLineWidget))
+            .firstWhere((EditorLineWidget row) => row.line.lineNumber == 1)
+            .line
+            .text,
+        longLine,
+      );
+    });
+  });
 }

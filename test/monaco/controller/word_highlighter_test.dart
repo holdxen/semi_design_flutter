@@ -990,4 +990,204 @@ void main() {
       expect(controller.wordHighlighter.currentWord, isNull);
     });
   });
+
+  // `occurrencesHighlight: 'multiFile'` (wordHighlighter.ts
+  // `getOtherModelsToHighlight` + `getOccurrencesAcrossMultipleModels`): the
+  // editor that owns the query highlights the same word in the other
+  // registered editors of the same URI scheme. `singleFile`/`off` never cross.
+  group('multiFile', () {
+    MonacoEditorOptions _occurrences(String value) => MonacoEditorOptions(
+      extraOptions: <String, Object?>{'occurrencesHighlight': value},
+    );
+
+    test(
+      'multiFile highlights the same word in the other registered editors',
+      () async {
+        final MonacoEditorController first = _controller(
+          text: 'foo bar\nfoo foo',
+          options: _occurrences('multiFile'),
+        );
+        final MonacoEditorController second = _controller(
+          text: 'bar foo baz foo',
+          options: _occurrences('multiFile'),
+        );
+        addTearDown(first.dispose);
+        addTearDown(second.dispose);
+
+        first.setSelections(<Selection>[
+          Selection.collapsed(const Position(1, 2)),
+        ]);
+        await first.wordHighlighter.settled;
+
+        expect(_ranges(first), <Range>[
+          Range(1, 1, 1, 4),
+          Range(2, 1, 2, 4),
+          Range(2, 5, 2, 8),
+        ]);
+        // Upstream `renderDecorations` applies the per-model result to every
+        // editor whose model is in the map, including the link-less second one.
+        expect(_ranges(second), <Range>[
+          Range(1, 5, 1, 8),
+          Range(1, 13, 1, 16),
+        ]);
+        expect(second.wordHighlighter.currentWord, 'foo');
+        expect(second.hasWordHighlights, isTrue);
+      },
+    );
+
+    test(
+      'singleFile does not highlight the other registered editors',
+      () async {
+        final MonacoEditorController first = _controller(text: 'foo bar');
+        final MonacoEditorController second = _controller(text: 'foo baz');
+        addTearDown(first.dispose);
+        addTearDown(second.dispose);
+
+        first.setSelections(<Selection>[
+          Selection.collapsed(const Position(1, 2)),
+        ]);
+        await first.wordHighlighter.settled;
+
+        expect(_ranges(first), <Range>[Range(1, 1, 1, 4)]);
+        expect(second.wordHighlights, isEmpty);
+      },
+    );
+
+    test('off does not highlight the other registered editors', () async {
+      final MonacoEditorController first = _controller(
+        text: 'foo bar',
+        options: _occurrences('off'),
+      );
+      final MonacoEditorController second = _controller(
+        text: 'foo baz',
+        options: _occurrences('multiFile'),
+      );
+      addTearDown(first.dispose);
+      addTearDown(second.dispose);
+
+      first.setSelections(<Selection>[
+        Selection.collapsed(const Position(1, 2)),
+      ]);
+      await first.wordHighlighter.settled;
+
+      expect(first.wordHighlights, isEmpty);
+      expect(second.wordHighlights, isEmpty);
+    });
+
+    test(
+      'enabling and disabling multiFile adds and clears the other editors',
+      () async {
+        final MonacoEditorController first = _controller(text: 'foo foo');
+        final MonacoEditorController second = _controller(text: 'foo bar');
+        addTearDown(first.dispose);
+        addTearDown(second.dispose);
+
+        first.setSelections(<Selection>[
+          Selection.collapsed(const Position(1, 2)),
+        ]);
+        await first.wordHighlighter.settled;
+        expect(second.wordHighlights, isEmpty);
+
+        // Upstream `onDidChangeConfiguration` case 'multiFile': `_run(true)`.
+        first.options = first.options.copyWith(
+          extraOptions: const <String, Object?>{
+            'occurrencesHighlight': 'multiFile',
+          },
+        );
+        await first.wordHighlighter.settled;
+        expect(_ranges(first), <Range>[Range(1, 1, 1, 4), Range(1, 5, 1, 8)]);
+        expect(_ranges(second), <Range>[Range(1, 1, 1, 4)]);
+
+        // Case 'off': `_stopAll` removes the decorations of every editor.
+        first.options = first.options.copyWith(
+          extraOptions: const <String, Object?>{'occurrencesHighlight': 'off'},
+        );
+        await first.wordHighlighter.settled;
+        expect(first.wordHighlights, isEmpty);
+        expect(second.wordHighlights, isEmpty);
+        expect(second.hasWordHighlights, isFalse);
+      },
+    );
+  });
+
+  // wordHighlighter.ts `moveNext` / `moveBack`: upstream sets the position,
+  // calls `editor.revealRangeInCenterIfOutsideViewport(dest)` and announces
+  // "`${lineContent}, ${newIndex + 1} of ${highlights.length} for
+  // '${word.word}'`" through `aria.alert`.
+  group('navigation reveal and announcement', () {
+    test(
+      'next reveals the destination and announces the upstream text',
+      () async {
+        final MonacoEditorController controller = _controller(
+          text: 'foo bar\nfoo foo',
+        );
+        addTearDown(controller.dispose);
+        final List<Range> revealed = <Range>[];
+        final List<String> announced = <String>[];
+        controller.onRevealWordHighlightInCenterIfOutsideViewport =
+            revealed.add;
+        controller.addAnnouncementListener(announced.add);
+
+        controller.setSelections(<Selection>[
+          Selection.collapsed(const Position(1, 2)),
+        ]);
+        await controller.wordHighlighter.settled;
+        controller.wordHighlighter.moveNext();
+
+        expect(
+          controller.primarySelection,
+          Selection.collapsed(const Position(2, 1)),
+        );
+        expect(revealed, <Range>[Range(2, 1, 2, 4)]);
+        expect(announced, <String>["foo foo, 2 of 3 for 'foo'"]);
+      },
+    );
+
+    test('prev wraps to the last occurrence and announces its index', () async {
+      final MonacoEditorController controller = _controller(
+        text: 'foo bar\nfoo foo',
+      );
+      addTearDown(controller.dispose);
+      final List<Range> revealed = <Range>[];
+      final List<String> announced = <String>[];
+      controller.onRevealWordHighlightInCenterIfOutsideViewport = revealed.add;
+      controller.addAnnouncementListener(announced.add);
+
+      controller.setSelections(<Selection>[
+        Selection.collapsed(const Position(1, 2)),
+      ]);
+      await controller.wordHighlighter.settled;
+      controller.wordHighlighter.moveBack();
+
+      expect(
+        controller.primarySelection,
+        Selection.collapsed(const Position(2, 5)),
+      );
+      expect(revealed, <Range>[Range(2, 5, 2, 8)]);
+      expect(announced, <String>["foo foo, 3 of 3 for 'foo'"]);
+    });
+
+    test(
+      'navigation without highlights reveals and announces nothing',
+      () async {
+        final MonacoEditorController controller = _controller(text: 'bar  baz');
+        addTearDown(controller.dispose);
+        final List<Range> revealed = <Range>[];
+        final List<String> announced = <String>[];
+        controller.onRevealWordHighlightInCenterIfOutsideViewport =
+            revealed.add;
+        controller.addAnnouncementListener(announced.add);
+
+        controller.setSelections(<Selection>[
+          // The second space (column 5) is outside both words.
+          Selection.collapsed(const Position(1, 5)),
+        ]);
+        await controller.wordHighlighter.settled;
+        controller.wordHighlighter.moveNext();
+
+        expect(revealed, isEmpty);
+        expect(announced, isEmpty);
+      },
+    );
+  });
 }

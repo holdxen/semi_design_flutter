@@ -24,6 +24,67 @@ import 'dart:async';
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
 
+/// Upstream `InlineProgressWidget.getId()` base id
+/// (`editor.widget.inlineProgressWidget`), suffixed with the manager's
+/// `typeId` (`contrib/inlineProgress/browser/inlineProgress.ts`).
+const String inlineProgressWidgetBaseId = 'editor.widget.inlineProgressWidget';
+
+/// Upstream `InlineProgressWidget.getId()`: `baseId + '.' + typeId`.
+String inlineProgressWidgetId(String typeId) =>
+    '$inlineProgressWidgetBaseId.$typeId';
+
+/// The widget's height, upstream `updateSize` uses the editor's
+/// `EditorOption.lineHeight` (already zoom-scaled by the editor options).
+double inlineProgressWidgetHeight(double lineHeight) => lineHeight;
+
+/// The widget's width, upstream `updateSize`: `ceil(0.8 * lineHeight)`.
+double inlineProgressWidgetWidth(double lineHeight) =>
+    (0.8 * lineHeight).ceilToDouble();
+
+/// The spinner's codicon size: upstream `.inline-progress-widget .icon`
+/// (`font-size: 80%`) and its hover rule (`font-size: 90%`).
+double inlineProgressIconSize(double lineHeight, {bool hovered = false}) =>
+    lineHeight * (hovered ? 0.9 : 0.8);
+
+/// The codicon shown while the operation runs (`Codicon.loading` plus the
+/// `codicon-modifier-spin` class).
+const String inlineProgressCodicon = 'loading';
+
+/// The codicon shown while the pointer hovers the widget. Upstream swaps the
+/// `loading` icon for the theme icon `x` (`--vscode-icon-x-content`, the
+/// codicon `close`) so the widget reads as a click-to-cancel button.
+const String inlineProgressHoverCodicon = 'close';
+
+/// Ids and titles of the managers upstream's built-in contributions create:
+/// `dropIntoEditorController.ts` (`_dropProgressManager`,
+/// `dropIntoEditorProgress`) and `copyPasteController.ts`
+/// (`_pasteProgressManager`, `pasteIntoEditorProgress` / `resolveProcess`).
+///
+/// Hosts that port those contributions use these to stay on the upstream
+/// content-widget ids and messages.
+abstract final class BuiltInInlineProgress {
+  /// `new InlineProgressManager('dropIntoEditor', editor, ...)`.
+  static const String dropIntoEditorId = 'dropIntoEditor';
+
+  /// `localize('dropIntoEditorProgress', "Running drop handlers. Click to
+  /// cancel")`.
+  static const String dropIntoEditorTitle =
+      'Running drop handlers. Click to cancel';
+
+  /// `new InlineProgressManager('pasteIntoEditor', editor, ...)`.
+  static const String pasteIntoEditorId = 'pasteIntoEditor';
+
+  /// `localize('pasteIntoEditorProgress', "Running paste handlers. Click to
+  /// cancel and do basic paste")`.
+  static const String pasteIntoEditorTitle =
+      'Running paste handlers. Click to cancel and do basic paste';
+
+  /// `localize('resolveProcess', "Resolving paste edit for '{0}'. Click to
+  /// cancel", edit.title)`.
+  static String resolvePasteEditTitle(String editTitle) =>
+      "Resolving paste edit for '$editTitle'. Click to cancel";
+}
+
 /// The inline placeholder decoration shown while progress is visible.
 ///
 /// Upstream sets an empty range decoration at the anchor with the
@@ -47,6 +108,7 @@ class InlineProgressDecoration {
 class InlineProgressOperation {
   InlineProgressOperation._({
     required this.id,
+    required this.managerId,
     required this.position,
     required this.title,
     this.onCancel,
@@ -55,6 +117,9 @@ class InlineProgressOperation {
   /// Monotonic id from the manager's operation pool (upstream
   /// `_operationIdPool`).
   final int id;
+
+  /// Id of the manager that owns this operation (upstream `typeId`).
+  final String managerId;
 
   /// Anchor position passed to `show`.
   final Position position;
@@ -80,6 +145,10 @@ class InlineProgressOperation {
 
   /// True after [cancel] ran for this operation.
   bool get isCancelled => _cancelled;
+
+  /// Upstream content-widget id of this operation's widget:
+  /// `InlineProgressWidget.getId()` = `editor.widget.inlineProgressWidget.<id>`.
+  String get contentWidgetId => inlineProgressWidgetId(managerId);
 
   /// The inline placeholder decoration while visible; null otherwise.
   InlineProgressDecoration? get decoration =>
@@ -108,6 +177,21 @@ class InlineProgressManager {
     this.onDispose,
   });
 
+  /// The manager upstream `DropIntoEditorController` creates
+  /// (`new InlineProgressManager('dropIntoEditor', editor, ...)`).
+  InlineProgressManager.dropIntoEditor({
+    Duration showDelay = const Duration(milliseconds: 500),
+  }) : this(id: BuiltInInlineProgress.dropIntoEditorId, showDelay: showDelay);
+
+  /// The manager upstream `CopyPasteController` creates
+  /// (`new InlineProgressManager('pasteIntoEditor', editor, ...)`).
+  InlineProgressManager.pasteIntoEditor({
+    Duration showDelay = const Duration(milliseconds: 500),
+  }) : this(
+         id: BuiltInInlineProgress.pasteIntoEditorId,
+         showDelay: showDelay,
+       );
+
   /// Widget/type id; upstream `InlineProgressWidget.getId()` is
   /// `editor.widget.inlineProgressWidget.<id>`.
   final String id;
@@ -131,6 +215,10 @@ class InlineProgressManager {
   /// The current operation (shown or still waiting for the show delay).
   InlineProgressOperation? get current => _current;
 
+  /// Upstream content-widget id of the progress widget this manager renders
+  /// (`editor.widget.inlineProgressWidget.<id>`).
+  String get contentWidgetId => inlineProgressWidgetId(id);
+
   /// True once the current operation passed the show delay and is displayed.
   bool get isShowing => _current?.isVisible ?? false;
 
@@ -153,6 +241,7 @@ class InlineProgressManager {
     _checkNotDisposed();
     final InlineProgressOperation operation = InlineProgressOperation._(
       id: _operationIdPool++,
+      managerId: id,
       position: position,
       title: title,
       onCancel: onCancel,

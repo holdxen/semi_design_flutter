@@ -16,9 +16,10 @@
 //   * [TokenizedToken] carries the canonical token class (`keyword`,
 //     `delimiter.parenthesis`, `string.key`, `text`, ...) plus the upstream
 //     scope with the language postfix (`keyword.ts`, `tag.css`, ...);
-//   * [LanguageTokenizationRegistry] maps language ids to supports and knows
-//     nothing about the generic regex fallback (that lives in `Monaco` and is
-//     marked explicitly as a fallback, never as a language tokenizer).
+//   * [LanguageTokenizationRegistry] maps language ids to supports and exposes
+//     upstream's safe accessors (`safeSupportFor` / `safeTokenize`), which fall
+//     back to `nullTokenize` for an unregistered language instead of pretending
+//     a generic tokenizer is the language tokenizer.
 //
 // Built-in language definitions live under `lib/src/monaco/languages/`.
 

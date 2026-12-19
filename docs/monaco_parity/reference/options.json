@@ -829,17 +829,18 @@
         "renderFn": null
       },
       "status": "partial",
-      "note": "on/off is wired; relative, interval and render-function modes remain incomplete.",
-      "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
+      "note": "off/on/relative/interval 四模式已接线（relative 距离 0 显示真实行号；interval 每 10 行 + 光标行 + 末行）；renderFn（自定义行号函数）与 lineNumberClassName 装饰类名未接入，仍经 extraOptions。",
+      "coveredBy": "test/monaco/editor_view/line_number_modes_test.dart（off/on/relative/interval 的 label 与 gutter 接线）"
     },
     {
       "key": "lineNumbersMinChars",
       "type": "integer",
       "default": 5,
-      "status": "explicitException",
+      "status": "implemented",
       "min": 1,
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
-      "coveredBy": "—（显式例外，无需行为测试）"
+      "max": 300,
+      "note": "已接入行号区宽度：digitCount = max(行号位数, lineNumbersMinChars)，lineNumbers off 时不占宽度；行号最小宽度仍受 40px gutter 下限约束。",
+      "coveredBy": "test/monaco/editor_view/line_numbers_min_chars_gutter_test.dart（宽度 = max(行号位数, minChars)）+ test/monaco/controller/line_numbers_min_chars_test.dart（默认 5/值域 1..300/copyWith）"
     },
     {
       "key": "linkedEditing",
@@ -985,8 +986,7 @@
       "key": "occurrencesHighlight",
       "type": "string",
       "default": "singleFile",
-      "status": "partial",
-      "note": "off/singleFile 与多 provider merge 已接入 wordHighlighter；multiFile 跨编辑器/notebook 高亮未实现。",
+      "status": "implemented",
       "coveredBy": "test/monaco/controller/word_highlighter_test.dart"
     },
     {

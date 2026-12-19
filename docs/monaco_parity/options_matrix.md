@@ -91,8 +91,8 @@ behaviour is wired.
 | 81 | `lightbulb` | partial | test/monaco/editor_view/code_action_upstream_test.dart；lightbulb.enabled (off/on/onCode) 已接入自动显示；AI 灯图标与 gutter 变体未实现。 |
 | 82 | `lineDecorationsWidth` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 83 | `lineHeight` | implemented | options_registry_test.dart（defaults/clamp）； |
-| 84 | `lineNumbers` | partial | test/monaco/parity/options_registry_test.dart（默认值/值域）；on/off is wired; relative, interval and render-function modes remain incomplete. |
-| 85 | `lineNumbersMinChars` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
+| 84 | `lineNumbers` | partial | test/monaco/editor_view/line_number_modes_test.dart（off/on/relative/interval 的 label 与 gutter 接线）；off/on/relative/interval 四模式已接线（relative 距离 0 显示真实行号；interval 每 10 行 + 光标行 + 末行）；renderFn（自定义行号函数）与 lineNumberClassName 装饰类名未接入，仍经 extraOptions。 |
+| 85 | `lineNumbersMinChars` | implemented | test/monaco/editor_view/line_numbers_min_chars_gutter_test.dart（宽度 = max(行号位数, minChars)）+ test/monaco/controller/line_numbers_min_chars_test.dart（默认 5/值域 1..300/copyWith）；已接入行号区宽度：digitCount = max(行号位数, lineNumbersMinChars)，lineNumbers off 时不占宽度；行号最小宽度仍受 40px gutter 下限约束。 |
 | 86 | `linkedEditing` | implemented | test/monaco/controller/linked_editing_test.dart / test/monaco/editor_view/linked_editing_test.dart；已接入 controller linkedEditing 会话（进入/镜像同步/wordPattern/强制启动一次高亮/取消/只读与语言切换）、SemiCodeEditor 装饰渲染与 CtrlCmd+Shift+F2 键位、editorHasRenameProvider 上下文键及 provider registry 变更刷新；option 切换即时重初始化。 |
 | 87 | `links` | implemented | test/monaco/parity/options_registry_test.dart（默认值/值域）； |
 | 88 | `markdownImages` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
@@ -106,7 +106,7 @@ behaviour is wired.
 | 96 | `mouseMiddleClickAction` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 97 | `multiCursorPaste` | implemented | test/monaco/parity/options_registry_test.dart（默认值/值域）； |
 | 98 | `multiCursorLimit` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
-| 99 | `occurrencesHighlight` | partial | test/monaco/controller/word_highlighter_test.dart；off/singleFile 与多 provider merge 已接入 wordHighlighter；multiFile 跨编辑器/notebook 高亮未实现。 |
+| 99 | `occurrencesHighlight` | implemented | test/monaco/controller/word_highlighter_test.dart； |
 | 100 | `occurrencesHighlightDelay` | implemented | test/monaco/controller/word_highlighter_test.dart；已接入 wordHighlighter 的延迟渲染（毫秒）。 |
 | 101 | `occurrencesHighlightFromAllProviders` | implemented | test/monaco/controller/word_highlighter_test.dart；已作为 DocumentHighlightService.provideHighlights 的 mergeProviders 接入 wordHighlighter。 |
 | 102 | `overtypeOnPaste` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |

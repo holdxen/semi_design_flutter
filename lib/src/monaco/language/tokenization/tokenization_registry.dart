@@ -1,12 +1,47 @@
 // Registry that maps language ids to real language tokenizers.
 //
-// The registry is deliberately independent of the standalone `Monaco` facade
-// and of the generic regex fallback: a language id is either registered with
-// a [TokenizationSupport] (a real tokenizer for that language) or it is not.
-// When it is not, callers such as `Monaco.tokenize` must surface that fact
-// instead of pretending the generic regex is the language tokenizer.
+// The registry is deliberately independent of the standalone `Monaco` facade:
+// a language id is either registered with a [TokenizationSupport] (a real
+// tokenizer for that language) or it is not. When it is not, callers such as
+// `Monaco.tokenize` use upstream's null tokenization (see `null_tokenize.dart`
+// and the `safe*` accessors below) instead of pretending some generic
+// tokenizer is the language tokenizer.
+//
+// Upstream's `TokenizationRegistry.get` also returns null for such a language;
+// only the consumers are shielded from it, through the null-tokenization
+// fallbacks in `null_tokenize.dart` (`getSafeTokenizationSupport` and
+// `safeTokenize`). The `safeSupportFor`/`safeTokenizeLine`/`safeTokenize`
+// members below expose the same non-null layer, so dependents (bracket-pair
+// colorization, indentation context, tokenized documents) can tokenize
+// unconditionally instead of branching on null.
 
+import 'null_tokenize.dart';
 import 'tokenization_types.dart';
+
+/// 1:1: `ITokenizationSupportChangedEvent`.
+///
+/// Fired when a language's tokenization support is registered or removed
+/// (upstream `TokenizationRegistry.onDidChange`). Consumers re-tokenize the
+/// languages listed in [changedLanguages]; [changedColorMap] announces a theme
+/// colour map change (`setColorMap`), which this port does not model yet and
+/// therefore keeps false.
+class TokenizationSupportChangedEvent {
+  const TokenizationSupportChangedEvent({
+    required this.changedLanguages,
+    this.changedColorMap = false,
+  });
+
+  /// Language ids whose support changed.
+  final List<String> changedLanguages;
+
+  /// Whether the colour map changed too (always false in this port).
+  final bool changedColorMap;
+
+  @override
+  String toString() =>
+      'TokenizationSupportChangedEvent(${changedLanguages.join(', ')}'
+      '${changedColorMap ? ', colorMap' : ''})';
+}
 
 /// Mutable registry of language tokenizers (`languageId -> support`).
 ///
@@ -20,29 +55,116 @@ class LanguageTokenizationRegistry {
   final Map<String, TokenizationSupport> _supports =
       <String, TokenizationSupport>{};
 
+  final List<void Function(TokenizationSupportChangedEvent)> _changeListeners =
+      <void Function(TokenizationSupportChangedEvent)>[];
+
   /// Registers [support] under [languageId].
   ///
   /// [languageId] is the key callers pass to `Monaco.tokenize`; it may be an
   /// alias of `support.languageId` (for example `jsonc` pointing at the JSON
-  /// support). Throws [ArgumentError] for an empty id.
+  /// support). Throws [ArgumentError] for an empty id. Always fires
+  /// [addChangeListener] listeners for [languageId], like upstream `register`.
   void register(String languageId, TokenizationSupport support) {
     if (languageId.isEmpty) {
       throw ArgumentError.value(languageId, 'languageId', 'must not be empty');
     }
     _supports[languageId] = support;
+    handleChange(<String>[languageId]);
   }
 
   /// Removes the support registered under [languageId].
   ///
   /// Returns the removed support, or null when nothing was registered.
-  TokenizationSupport? unregister(String languageId) =>
-      _supports.remove(languageId);
+  /// Fires the [addChangeListener] listeners for [languageId] only when
+  /// something was removed, like upstream's registration disposable.
+  TokenizationSupport? unregister(String languageId) {
+    final TokenizationSupport? removed = _supports.remove(languageId);
+    if (removed != null) handleChange(<String>[languageId]);
+    return removed;
+  }
+
+  /// Registers a listener for tokenization-support changes.
+  void addChangeListener(
+    void Function(TokenizationSupportChangedEvent) listener,
+  ) {
+    _changeListeners.add(listener);
+  }
+
+  /// Removes a listener added with [addChangeListener].
+  void removeChangeListener(
+    void Function(TokenizationSupportChangedEvent) listener,
+  ) {
+    _changeListeners.remove(listener);
+  }
+
+  /// Whether any [addChangeListener] listener is attached.
+  bool get hasChangeListeners => _changeListeners.isNotEmpty;
+
+  /// 1:1: upstream `handleChange(languageIds)` — notifies the
+  /// [addChangeListener] listeners without touching the registered supports.
+  void handleChange(List<String> languageIds) {
+    final TokenizationSupportChangedEvent event =
+        TokenizationSupportChangedEvent(
+          changedLanguages: List<String>.unmodifiable(languageIds),
+        );
+    for (final void Function(TokenizationSupportChangedEvent) listener
+        in List<void Function(TokenizationSupportChangedEvent)>.of(
+          _changeListeners,
+        )) {
+      listener(event);
+    }
+  }
 
   /// Whether a real tokenizer is registered for [languageId].
   bool isRegistered(String languageId) => _supports.containsKey(languageId);
 
   /// The support registered for [languageId], or null.
   TokenizationSupport? supportFor(String languageId) => _supports[languageId];
+
+  /// 1:1: upstream `getSafeTokenizationSupport(languageId)`.
+  ///
+  /// The registered support, or a [NullTokenizationSupport] for [languageId]
+  /// whose tokenization is upstream's `nullTokenize`: one `text` token
+  /// (StandardTokenType.Other) covering the whole line, with no bracket
+  /// information. Never null, so dependents can tokenize unconditionally
+  /// instead of branching on the unregistered language.
+  TokenizationSupport safeSupportFor(String languageId) =>
+      _supports[languageId] ?? NullTokenizationSupport(languageId);
+
+  /// 1:1: upstream `safeTokenize` (the line-level consumer fallback).
+  ///
+  /// Tokenizes [line] with the registered support, else with
+  /// `nullTokenize(languageId, state)`. Never null. [state] defaults to the
+  /// support's [TokenizationSupport.initialState] ([NullTokenizeState] for the
+  /// null tokenizer), and the null tokenizer returns that state unchanged as
+  /// the line's end state, like upstream.
+  TokenizationLineResult safeTokenizeLine(
+    String line, {
+    required String languageId,
+    TokenizerState? state,
+  }) {
+    final TokenizationSupport? support = _supports[languageId];
+    if (support == null) {
+      return nullTokenize(
+        languageId,
+        state ?? const NullTokenizeState(),
+        line.length,
+      );
+    }
+    return support.tokenizeLine(line, state ?? support.initialState);
+  }
+
+  /// 1:1: `monaco.editor.tokenize(text, languageId)` with the null-tokenization
+  /// fallback: the registered document tokenizer, else one `text`/`Other`
+  /// token per line ([nullTokenizeDocument]). Never null.
+  TokenizedDocument safeTokenize(String text, {required String languageId}) {
+    final TokenizationSupport? support = _supports[languageId];
+    if (support == null) {
+      return nullTokenizeDocument(text, languageId: languageId);
+    }
+    return tokenize(text, languageId: languageId) ??
+        nullTokenizeDocument(text, languageId: languageId);
+  }
 
   /// Snapshot of all registered language ids.
   Set<String> get registeredLanguageIds =>
@@ -65,9 +187,11 @@ class LanguageTokenizationRegistry {
 
   /// Tokenizes a whole document line by line, carrying state across `\n`.
   ///
-  /// The document is split on `\n` exactly like upstream's
-  /// `monaco.editor.tokenize` and the behavior reference capture. Returns
-  /// null when [languageId] has no registered tokenizer.
+  /// The document is split on `\n` like the behavior reference capture;
+  /// upstream also splits on `\r\n`/`\r` (`base/common/strings.splitLines`),
+  /// which is a recorded deviation of this path and of `Monaco.tokenize`.
+  /// Returns null when [languageId] has no registered tokenizer; use
+  /// [safeTokenize] for the upstream null-tokenization fallback.
   TokenizedDocument? tokenize(String text, {required String languageId}) {
     final TokenizationSupport? support = _supports[languageId];
     if (support == null) return null;

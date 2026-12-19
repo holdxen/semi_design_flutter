@@ -93,10 +93,10 @@ void main() {
     bool shown(WidgetTester tester, String text) {
       final f = find.text(text);
       if (f.evaluate().isEmpty) return false;
-      // 被收起的项被布局成 0 尺寸，其内部 `Text` 也塌成 0 宽并贴回原点；
-      // 可见项宽度 > 0。
+      // 被收起的项（页签或「更多」触发器）被布局成 0 尺寸，其内部 `Text` 也
+      // 塌成 0 高/0 宽并贴回原点；可见项两个维度都 > 0。
       final r = tester.getRect(f.first);
-      return r.width > 0.5;
+      return r.width > 0.5 && r.height > 0.5;
     }
 
     const autoTabs = [

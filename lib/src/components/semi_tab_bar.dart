@@ -575,10 +575,7 @@ class _SemiTabBarState extends State<SemiTabBar> {
   ///
   /// 首次布局前 `_autoVisibleCount == null`：先按全部平铺渲染（触发器不出现），
   /// 布局回调回填后立即收敛——不会出现「先闪一下更多」。
-  Widget _buildAutoTopBar(
-    SemiResolvedTabsThemeData t,
-    SemiThemeData global,
-  ) {
+  Widget _buildAutoTopBar(SemiResolvedTabsThemeData t, SemiThemeData global) {
     // ★子节点**永远是全部页签 +（可选）触发器 +（可选）extra**，不按
     // `_autoVisibleCount` 增删：布局必须量到每个页签的真实宽度才能正确二分；
     // 若先把「上一帧判定为收起」的页签换成占位，布局就再也量不到它们的宽度，
@@ -605,12 +602,7 @@ class _SemiTabBarState extends State<SemiTabBar> {
       tabCount: items.tabList.length,
       activeIndex: activeIndex,
       onResolved: _onAutoResolved,
-      // 始终有触发器子节点（见下方 children 注释）。
       hasTrigger: true,
-      // ★触发器**永远**作为子节点传入（是否显示由布局决定，不显示时被排成
-      // 0 尺寸）。绝不能因为「上一帧判定不需要」就把它从树里去掉：一旦后续
-      // 空间变小、页签全都放不下（visible=0），触发器又不在树里，条里就什么
-      // 都画不出来——表现为一个空白的宽框（真机上的「一个 tab 都没有」）。
       children: <Widget>[
         ...tabs,
         _buildMoreTrigger(items.tabList.sublist(count), t, global),
@@ -1400,8 +1392,6 @@ class _TabItemState extends State<_TabItem> {
     );
 
     core = Transform.scale(
-      // tabs.scss `transform: scale($transform_scale-tabs_tab_*-item)`（token =
-      // scale(1,1) 恒等）。
       scaleX: transform.scaleX,
       scaleY: transform.scaleY,
       child: core,
@@ -1648,7 +1638,6 @@ class _RenderAutoOverflow extends RenderBox
   set onResolved(void Function(int visibleCount, bool showMore) value) =>
       _onResolved = value;
 
-
   bool _hasTrigger;
   set hasTrigger(bool value) {
     if (_hasTrigger == value) return;
@@ -1776,7 +1765,17 @@ class _RenderAutoOverflow extends RenderBox
     );
   }
 
-  // 绘制/命中用默认实现：被收起的子项被布局成 0 尺寸，因此不绘制、不命中。
+  /// RenderBox 不会自动绘制子节点；显式转发到容器 mixin 的绘制实现。
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    defaultPaint(context, offset);
+  }
+
+  /// 同理：`RenderBox` 基类的 `hitTestChildren` 返回 false，命中测试也须转发，
+  /// 否则页签/「更多」按钮接不到鼠标事件。
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
 }
 
 class _SaveLayerScope extends SingleChildRenderObjectWidget {

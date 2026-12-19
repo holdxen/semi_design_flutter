@@ -12,10 +12,14 @@ import 'dart:math' as math;
 import 'dart:ui' show FlutterView, SemanticsRole;
 
 import 'package:flutter/gestures.dart'
-    show PointerHoverEvent, PointerSignalEvent, kSecondaryButton;
+    show
+        PointerEnterEvent,
+        PointerExitEvent,
+        PointerHoverEvent,
+        PointerSignalEvent,
+        kSecondaryButton;
 import 'package:flutter/material.dart'
     show
-        CircularProgressIndicator,
         Icons,
         InkWell,
         InputBorder,
@@ -52,6 +56,7 @@ import '../commands/default_keybindings.dart';
 import '../commands/keybinding.dart';
 import '../commands/keybinding_label.dart';
 import '../commands/quick_access.dart';
+import '../codicon/codicon_modifier.dart';
 import '../codicon/codicon_widget.dart';
 import '../controller/clipboard.dart';
 import '../controller/cursor_movement.dart';
@@ -145,6 +150,7 @@ import 'section_headers.dart';
 import 'font_family.dart';
 import 'lib_text_metrics.dart';
 import 'line_heights.dart';
+import 'long_lines_helper.dart';
 import 'monaco_editor_view.dart';
 import 'drop_into_editor.dart';
 import 'drag_and_drop.dart';
@@ -976,6 +982,26 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       widget.dropIntoEditor ??
       (_ownedDropController ??= DropIntoEditorController());
 
+  // `contrib/inlineProgress` managers created by upstream's built-in
+  // contributions: `dropIntoEditorController.ts` owns
+  // `InlineProgressManager('dropIntoEditor')`, `copyPasteController.ts` owns
+  // `InlineProgressManager('pasteIntoEditor')`. They are editor-owned, always
+  // subscribed, and render next to the host-supplied managers.
+  final InlineProgressManager _dropProgressManager =
+      InlineProgressManager.dropIntoEditor();
+  final InlineProgressManager _pasteProgressManager =
+      InlineProgressManager.pasteIntoEditor();
+
+  /// All managers whose progress widgets this editor renders: the
+  /// host-supplied [SemiCodeEditor.inlineProgressManagers] plus the built-in
+  /// drop/paste managers.
+  List<InlineProgressManager> get _inlineProgressManagersForView =>
+      <InlineProgressManager>[
+        ...widget.inlineProgressManagers,
+        _dropProgressManager,
+        _pasteProgressManager,
+      ];
+
   /// The open post-edit chooser, mirrored from the controller's selector.
   DropPasteSelectorRequest? _dropPasteSelector;
   void Function()? _dropSelectorListener;
@@ -1589,7 +1615,6 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
   /// lineDecorationsWidth (10) + folding controls (16).
   static const double _lineNumberPadding = 26;
-  static const int _lineNumbersMinChars = 5;
   static const double _minGutterWidth = 40;
   static const String _codeLensZoneIdPrefix = 'codeLens:';
 
@@ -3217,6 +3242,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _controller.messageController.addListener(_onMessageChanged);
     _monaco.attachEditor(_controller);
     _attachMarkerNavigationHooks();
+    _attachWordHighlighterHooks();
     _registerViewCommands();
     _syncDecorationCollections();
     widget.handle?._attach(this);
@@ -3573,6 +3599,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _controller.messageController.addListener(_onMessageChanged);
       _monaco.attachEditor(_controller);
       _attachMarkerNavigationHooks();
+      _attachWordHighlighterHooks();
       _registerViewCommands();
       unawaited(_controller.refreshWordHighlights());
       _lastSelections = _controller.selections;
@@ -3869,7 +3896,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   void _syncInlineProgressManagers() {
     final Set<InlineProgressManager> next =
         Set<InlineProgressManager>.identity()
-          ..addAll(widget.inlineProgressManagers);
+          ..addAll(widget.inlineProgressManagers)
+          ..add(_dropProgressManager)
+          ..add(_pasteProgressManager);
     for (final InlineProgressManager manager
         in _inlineProgressManagers.toList()) {
       if (!next.contains(manager)) {
@@ -4049,6 +4078,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       manager.removeListener(_onInlineProgressChanged);
     }
     _inlineProgressManagers.clear();
+    // The built-in drop/paste managers are owned by this editor
+    // (`registerEditorContribution` disposables upstream).
+    _dropProgressManager.dispose();
+    _pasteProgressManager.dispose();
     for (final EditorDecorationCollection collection
         in _decorationCollections.toList()) {
       collection.removeListener(_onDecorationCollectionChanged);
@@ -6008,7 +6041,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // `contrib/inlineProgress`: the placeholder decoration shown while an
     // operation is visible. Positional only — the spinner itself is rendered
     // as an overlay at the same anchor.
-    for (final InlineProgressManager manager in widget.inlineProgressManagers) {
+    for (final InlineProgressManager manager in _inlineProgressManagersForView) {
       final InlineProgressOperation? operation = manager.current;
       if (operation == null || !operation.isVisible) continue;
       decorations.add(
@@ -8462,12 +8495,23 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         ? _controller.primarySelection.getPosition()
         : const Position(1, 1);
     _focus.requestFocus();
+    // `dropIntoEditorController.ts`: `_dropProgressManager.showWhile(position,
+    // "Running drop handlers. Click to cancel", p, {cancel: () =>
+    // p.cancel()})` — the drop widget's X cancels the resolving drop, which
+    // is the port's `DropIntoEditorController.cancelPending()`.
     unawaited(
-      _dropController.dropAt(
-        controller: _controller,
-        position: position,
-        dataTransfer: transfer,
-      ),
+      _dropProgressManager
+          .showWhile<DropOrPasteEditResult>(
+            position: position,
+            title: BuiltInInlineProgress.dropIntoEditorTitle,
+            onCancel: _dropController.cancelPending,
+            future: _dropController.dropAt(
+              controller: _controller,
+              position: position,
+              dataTransfer: transfer,
+            ),
+          )
+          .then<void>((DropOrPasteEditResult _) {}),
     );
   }
 
@@ -8497,10 +8541,22 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (!mounted) return;
     // `CopyPasteController.pasteAs`: the controller focuses the editor first.
     _focus.requestFocus();
-    await _dropController.pasteAs(
-      controller: _controller,
-      dataTransfer: transfer,
-      preference: preference,
+    // `copyPasteController.ts`: `_pasteProgressManager.showWhile(
+    // selections[0].getEndPosition(), "Running paste handlers. Click to
+    // cancel and do basic paste", p, {cancel: () => p.cancel()})` — the X
+    // cancels the resolving paste operation.
+    final Position pasteEnd = _controller.selections.isNotEmpty
+        ? _controller.primarySelection.getEndPosition()
+        : const Position(1, 1);
+    await _pasteProgressManager.showWhile<DropOrPasteEditResult>(
+      position: pasteEnd,
+      title: BuiltInInlineProgress.pasteIntoEditorTitle,
+      onCancel: _dropController.cancelPending,
+      future: _dropController.pasteAs(
+        controller: _controller,
+        dataTransfer: transfer,
+        preference: preference,
+      ),
     );
   }
 
@@ -18027,6 +18083,18 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     };
   }
 
+  /// `contrib/wordHighlighter` navigation (`editor.action.wordHighlight.next`
+  /// / `.prev`): upstream `WordHighlighter.moveNext` / `moveBack` reveal the
+  /// destination occurrence with
+  /// `editor.revealRangeInCenterIfOutsideViewport(dest)`.
+  void _attachWordHighlighterHooks() {
+    _controller.onRevealWordHighlightInCenterIfOutsideViewport =
+        (Range range) => revealRange(
+          range,
+          revealType: MonacoRevealType.centerIfOutsideViewport,
+        );
+  }
+
   /// `ReferencesController` peek overlay (`referencesWidget.ts`): the peek is
   /// anchored under the reference's line and spans the editor viewport.
   Widget _buildReferencePeekOverlay() {
@@ -18154,16 +18222,146 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   }
 
   // ---------------------------------------------------------------------------
+  // Long lines helper (`contrib/longLinesHelper`)
+  // ---------------------------------------------------------------------------
+
+  /// Effective `editor.stopRenderingLineAfter` (upstream
+  /// `EditorOption.stopRenderingLineAfter`; the port's default is 10000).
+  int get _longLinesStopAfter {
+    final Object? value = _controller.options.optionValue(
+      'stopRenderingLineAfter',
+    );
+    return value is int ? value : kDefaultStopRenderingLineAfter;
+  }
+
+  /// Colours of the `Show more` button, from the upstream `.mtkoverflow`
+  /// theme variables (`viewLines.css`). `contrastBorder` falls back to
+  /// `currentColor` (the button foreground) and `button.hoverBackground` to
+  /// the base background, like CSS' undefined-variable handling.
+  OverflowingLineStyle _overflowingLineStyle() => OverflowingLineStyle(
+    background: _theme.color(
+      kOverflowingLineBackgroundColorKey,
+      fallback: _theme.colors.background,
+    ),
+    foreground: _theme.color(
+      kOverflowingLineForegroundColorKey,
+      fallback: _theme.colors.foreground,
+    ),
+    border: _theme.color(
+      kOverflowingLineBorderColorKey,
+      fallback: _theme.colors.foreground,
+    ),
+    hoverBackground: _theme.color(
+      kOverflowingLineHoverBackgroundColorKey,
+      fallback: _theme.color(
+        kOverflowingLineBackgroundColorKey,
+        fallback: _theme.colors.background,
+      ),
+    ),
+  );
+
+  /// Upstream `LongLinesHelper`: `updateOptions({stopRenderingLineAfter: -1})`,
+  /// which re-renders the full line.
+  void _expandTruncatedLine() {
+    _controller.options = _controller.options.copyWith(
+      extraOptions: <String, Object?>{
+        ..._controller.options.extraOptions,
+        'stopRenderingLineAfter': kStopRenderingLineAfterDisabled,
+      },
+    );
+    if (mounted) setState(() {});
+  }
+
+  /// One styled `Show more` button per visible truncated row.
+  ///
+  /// Upstream renders the part as an inline `<span class="mtkoverflow">`
+  /// appended after the truncated content. The port paints the row as one
+  /// `TextPainter`, so the editable editor places the same button as an
+  /// overlay over the suffix: the upstream `.mtkoverflow` colours, border and
+  /// padding, `Semantics(button: true, label: <suffix>)` and the click-to-
+  /// expand behaviour (`stopRenderingLineAfter: -1`).
+  List<Widget> _buildLongLinesOverflowButtons() {
+    final int limit = _longLinesStopAfter;
+    if (limit < 0) return const <Widget>[];
+    final ViewLayout layout = _viewLayout();
+    final int tabSize = _controller.tabSize;
+    final double charWidth = _metrics.charWidth;
+    if (charWidth <= 0) return const <Widget>[];
+    final OverflowingLineStyle style = _overflowingLineStyle();
+    final List<Widget> buttons = <Widget>[];
+    for (
+      int viewLine = layout.firstVisibleLine;
+      viewLine <= layout.lastVisibleLine;
+      viewLine++
+    ) {
+      final ViewLine row = _viewModel.getLine(viewLine);
+      // Wrapped continuation rows show a slice of the line, so the suffix
+      // position computed from the whole line would be wrong; the wrapped
+      // view's last row carries the suffix. (Wrapping is opt-in in the port.)
+      if (viewLine > 1 &&
+          _viewModel.getLine(viewLine - 1).modelLineNumber ==
+              row.modelLineNumber) {
+        continue;
+      }
+      final RenderedLineTruncation? truncation = truncateLineForRendering(
+        row.content,
+        limit,
+      );
+      if (truncation == null) continue;
+      final int suffixColumn =
+          row.indent +
+          overflowingSuffixDisplayColumn(
+            row.content.substring(0, truncation.limit),
+            tabSize,
+          );
+      final double left = suffixColumn * charWidth - _scroll.scrollLeft;
+      final double top = layout.lineTop(viewLine) - _scroll.scrollTop;
+      final double height = layout.lineHeightFor(viewLine);
+      final double width = overflowingLineButtonWidth(
+        truncation.suffix.length,
+        charWidth,
+      );
+      if (top + height <= 0 ||
+          top >= _scroll.viewportHeight ||
+          left + width <= 0 ||
+          left >= _scroll.viewportWidth) {
+        continue;
+      }
+      buttons.add(
+        Positioned(
+          left: left,
+          top: top,
+          child: _InlineShowMoreButton(
+            lineNumber: row.modelLineNumber,
+            suffix: truncation.suffix,
+            width: width,
+            height: height,
+            style: style,
+            textStyle: _textStyle,
+            onExpand: _expandTruncatedLine,
+          ),
+        ),
+      );
+    }
+    return buttons;
+  }
+
+  // ---------------------------------------------------------------------------
   // Inline progress widget (`contrib/inlineProgress`)
   // ---------------------------------------------------------------------------
 
   /// The clickable spinner shown for a visible [InlineProgressOperation].
   ///
   /// Upstream's `InlineProgressWidget` is a `ContentWidget` anchored at the
-  /// operation's start position, sized to the line height (`width =
-  /// ceil(0.8 * lineHeight)`), with the title as tooltip and the delegate's
-  /// `cancel()` on click. Here it is an overlay so it scrolls with the text
-  /// and stays inside the editor's viewport clip.
+  /// operation's start position with
+  /// `ContentWidgetPositionPreference.EXACT`, sized to the line height
+  /// (`height = lineHeight`, `width = ceil(0.8 * lineHeight)`), showing the
+  /// codicon `loading` with the spin modifier, the title as tooltip/`role=
+  /// button` label, and the codicon `close` (theme icon `x`, 90% instead of
+  /// 80% and no spin) while hovered so the widget reads as a cancel button.
+  /// Here it is an overlay so it scrolls with the text and stays inside the
+  /// editor's viewport clip, and it consumes the press like upstream
+  /// `suppressMouseDown = true`.
   Widget _buildInlineProgressOverlay(
     InlineProgressManager manager,
     InlineProgressOperation operation,
@@ -18180,7 +18378,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         .clamp(1, math.max(1, _viewModel.viewLineCount));
     final ViewLayout layout = _viewLayout();
     final double height = layout.lineHeightFor(viewLine);
-    final double width = (0.8 * height).ceilToDouble();
+    final double width = inlineProgressWidgetWidth(height);
     final double rowTop = layout.lineTop(viewLine) - _scroll.scrollTop;
     final double left = (column - 1) * _metrics.charWidth - _scroll.scrollLeft;
     if (rowTop + height <= 0 ||
@@ -18193,38 +18391,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       'progressBar.background',
       fallback: const Color(0xFF0E70C0),
     );
-    final double iconSize = math.max(10.0, height * 0.8);
     return Positioned(
       left: left,
       top: rowTop,
-      child: Tooltip(
-        message: operation.title,
-        child: MouseRegion(
-          cursor: SystemMouseCursors.click,
-          child: GestureDetector(
-            key: ValueKey<String>('monaco-inline-progress-${manager.id}'),
-            behavior: HitTestBehavior.opaque,
-            onTap: () => manager.cancel(),
-            child: Semantics(
-              button: true,
-              label: operation.title,
-              child: SizedBox(
-                width: width,
-                height: height,
-                child: Center(
-                  child: SizedBox(
-                    width: iconSize,
-                    height: iconSize,
-                    child: CircularProgressIndicator(
-                      strokeWidth: 1.5,
-                      color: color,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
+      child: _InlineProgressButton(
+        managerId: manager.id,
+        title: operation.title,
+        lineHeight: height,
+        color: color,
+        onCancel: manager.cancel,
       ),
     );
   }
@@ -19360,9 +19535,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
   double _gutterWidth() {
     final MonacoEditorOptions options = _options;
+    // Upstream `EditorLayoutInfoComputer`: `lineNumbersWidth` stays 0 unless
+    // `renderType !== RenderLineNumbersType.Off`.
+    if (!options.lineNumbersEnabled) return 0;
     final int digits = _controller.model.getLineCount().toString().length;
-    final int digitCount = digits < _lineNumbersMinChars
-        ? _lineNumbersMinChars
+    // Upstream `EditorLayoutInfoComputer`:
+    // `digitCount = Math.max(lineNumbersDigitCount, lineNumbersMinChars)`.
+    final int digitCount = digits < options.lineNumbersMinChars
+        ? options.lineNumbersMinChars
         : digits;
     final ({String family, List<String> fallback}) resolved =
         resolveMonacoFontFamily(options.fontFamily);
@@ -19929,7 +20109,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                   lineHeights: _lineHeights,
                   viewZoneController: _mergedViewZones,
                 ),
-              if (options.lineNumbers)
+              if (options.lineNumbersEnabled)
                 EditorLineNumberGutter(
                   document: document,
                   metrics: _metrics,
@@ -19941,6 +20121,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                   viewModel: _viewModel,
                   lineHeights: _lineHeights,
                   viewZoneController: _mergedViewZones,
+                  lineNumbersMode: options.lineNumbers,
+                  // Upstream `_lastCursorModelPosition` is the primary
+                  // selection's model position, independent of
+                  // `renderLineHighlight`.
+                  cursorLine: _controller.primarySelection
+                      .getPosition()
+                      .lineNumber,
                   lineNumberColor: _theme.color(
                     'editorLineNumber.foreground',
                     fallback: _theme.colors.foreground.withValues(alpha: 0.55),
@@ -19955,6 +20142,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                   activeLineNumberColor: _theme.color(
                     'editorLineNumber.activeForeground',
                     fallback: _theme.colors.foreground,
+                  ),
+                  // Upstream `.line-numbers.active-line-number`: in `relative`
+                  // mode the cursor line (distance 0) paints the real line
+                  // number with `editorLineNumber.activeForeground`, even when
+                  // `renderLineHighlight` does not include the gutter.
+                  relativeCurrentLineColor: _theme.colorOrNull(
+                    'editorLineNumber.activeForeground',
                   ),
                   showLineHighlight:
                       options.renderLineHighlight ==
@@ -20145,6 +20339,26 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                               ),
                             ),
                           ),
+                          // `contrib/longLinesHelper` + `viewLineRenderer`'s
+                          // `mtkoverflow` part: the styled `Show more` button
+                          // over each visible truncated row.
+                          if (_longLinesStopAfter >= 0)
+                            Positioned.fill(
+                              child: ListenableBuilder(
+                                listenable: _scroll,
+                                builder: (BuildContext context, Widget? child) {
+                                  final List<Widget> buttons =
+                                      _buildLongLinesOverflowButtons();
+                                  if (buttons.isEmpty) {
+                                    return const SizedBox.shrink();
+                                  }
+                                  return Stack(
+                                    clipBehavior: Clip.hardEdge,
+                                    children: buttons,
+                                  );
+                                },
+                              ),
+                            ),
                           if (contentWidgets.isNotEmpty)
                             Positioned.fill(
                               child: ListenableBuilder(
@@ -20235,7 +20449,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                 },
                               ),
                             ),
-                          if (widget.inlineProgressManagers.any(
+                          if (_inlineProgressManagersForView.any(
                             (InlineProgressManager manager) =>
                                 manager.isShowing,
                           ))
@@ -20247,7 +20461,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                     clipBehavior: Clip.hardEdge,
                                     children: <Widget>[
                                       for (final InlineProgressManager manager
-                                          in widget.inlineProgressManagers)
+                                          in _inlineProgressManagersForView)
                                         if (manager.current != null &&
                                             manager.current!.isVisible)
                                           _buildInlineProgressOverlay(
@@ -21104,5 +21318,169 @@ String completionKindGlyph(CompletionItemKind kind) {
       return '!';
     case CompletionItemKind.text:
       return 'T';
+  }
+}
+
+// ---------------------------------------------------------------------------
+// `Show more` button (upstream `.mtkoverflow`)
+// ---------------------------------------------------------------------------
+
+/// Upstream `viewLineRenderer`'s `<span class="mtkoverflow">Show more (…)</span>`
+/// as a Flutter widget: the `.mtkoverflow` colours/border/padding, the
+/// `cursor: pointer` hover state (and the port's hover underline), the
+/// accessible button role (`Semantics(button: true, label:)`) and the click-to
+/// expand behaviour (`LongLinesHelper` sets `stopRenderingLineAfter: -1`).
+class _InlineShowMoreButton extends StatefulWidget {
+  const _InlineShowMoreButton({
+    required this.lineNumber,
+    required this.suffix,
+    required this.width,
+    required this.height,
+    required this.style,
+    required this.textStyle,
+    required this.onExpand,
+  });
+
+  final int lineNumber;
+  final String suffix;
+  final double width;
+  final double height;
+  final OverflowingLineStyle style;
+  final TextStyle textStyle;
+  final VoidCallback onExpand;
+
+  @override
+  State<_InlineShowMoreButton> createState() => _InlineShowMoreButtonState();
+}
+
+class _InlineShowMoreButtonState extends State<_InlineShowMoreButton> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (PointerEnterEvent _) => setState(() => _hovered = true),
+      onExit: (PointerExitEvent _) => setState(() => _hovered = false),
+      child: GestureDetector(
+        key: ValueKey<String>('monaco-show-more-${widget.lineNumber}'),
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onExpand,
+        child: Semantics(
+          button: true,
+          label: widget.suffix,
+          child: Container(
+            width: widget.width,
+            height: widget.height,
+            padding: const EdgeInsets.symmetric(
+              horizontal: kOverflowingLinePadding,
+            ),
+            decoration: BoxDecoration(
+              color: widget.style.backgroundFor(hovered: _hovered),
+              border: Border.all(
+                color: widget.style.border,
+                width: kOverflowingLineBorderWidth,
+              ),
+              borderRadius: BorderRadius.circular(
+                kOverflowingLineBorderRadius,
+              ),
+            ),
+            alignment: Alignment.centerLeft,
+            child: Text(
+              widget.suffix,
+              maxLines: 1,
+              softWrap: false,
+              overflow: TextOverflow.clip,
+              style: widget.textStyle.copyWith(
+                color: widget.style.foreground,
+                decoration: widget.style.decorationFor(hovered: _hovered),
+                decorationColor: widget.style.foreground,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Inline progress widget (`contrib/inlineProgress`)
+// ---------------------------------------------------------------------------
+
+/// Upstream `InlineProgressWidget` (`ContentWidget`): a click-to-cancel button
+/// rendering the codicon `loading` spinner and, while hovered, the codicon
+/// `close` (the theme icon `x` set through
+/// `--vscode-icon-x-content`) at 90% instead of the normal 80% size with the
+/// spin animation stopped (`.inline-progress-widget:hover .icon`).
+class _InlineProgressButton extends StatefulWidget {
+  const _InlineProgressButton({
+    required this.managerId,
+    required this.title,
+    required this.lineHeight,
+    required this.color,
+    required this.onCancel,
+  });
+
+  /// The manager's `typeId`; the widget key is
+  /// `monaco-inline-progress-<managerId>`.
+  final String managerId;
+
+  /// Tooltip / `role=button` label (upstream `domNode.title`).
+  final String title;
+
+  /// The editor's line height in device-independent pixels.
+  final double lineHeight;
+
+  /// Spinner colour (`progressBar.background`, upstream inherits the editor
+  /// foreground through the codicon font).
+  final Color color;
+
+  final VoidCallback onCancel;
+
+  @override
+  State<_InlineProgressButton> createState() => _InlineProgressButtonState();
+}
+
+class _InlineProgressButtonState extends State<_InlineProgressButton> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final double iconSize = inlineProgressIconSize(
+      widget.lineHeight,
+      hovered: _hovered,
+    );
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (PointerEnterEvent _) => setState(() => _hovered = true),
+      onExit: (PointerExitEvent _) => setState(() => _hovered = false),
+      child: Tooltip(
+        message: widget.title,
+        child: GestureDetector(
+          key: ValueKey<String>('monaco-inline-progress-${widget.managerId}'),
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onCancel,
+          child: Semantics(
+            button: true,
+            label: widget.title,
+            child: SizedBox(
+              width: inlineProgressWidgetWidth(widget.lineHeight),
+              height: inlineProgressWidgetHeight(widget.lineHeight),
+              child: Center(
+                child: CodiconIcon.byName(
+                  _hovered ? inlineProgressHoverCodicon : inlineProgressCodicon,
+                  size: iconSize,
+                  color: widget.color,
+                  modifier: _hovered
+                      ? CodiconModifier.none
+                      : const CodiconModifier.spin(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

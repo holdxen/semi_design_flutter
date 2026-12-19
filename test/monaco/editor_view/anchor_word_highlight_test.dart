@@ -577,6 +577,41 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     });
 
+    testWidgets('F7 reveals the destination occurrence through the view hook', (
+      WidgetTester tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      final MonacoEditorController controller = await _pumpEditor(
+        tester,
+        text: 'foo bar foo',
+      );
+      controller.setSelections(<Selection>[
+        Selection.collapsed(const Position(1, 2)),
+      ]);
+      await controller.wordHighlighter.settled;
+      await tester.pump();
+
+      // The view attaches `revealRangeInCenterIfOutsideViewport` for
+      // `WordHighlighter.moveNext` (`_attachWordHighlighterHooks`).
+      final void Function(Range)? attached =
+          controller.onRevealWordHighlightInCenterIfOutsideViewport;
+      expect(attached, isNotNull);
+      Range? revealed;
+      controller.onRevealWordHighlightInCenterIfOutsideViewport =
+          (Range range) {
+            revealed = range;
+            attached!(range);
+          };
+
+      await _sendChord(tester, key: LogicalKeyboardKey.f7);
+      expect(
+        controller.primarySelection,
+        Selection.collapsed(const Position(1, 9)),
+      );
+      expect(revealed, Range(1, 9, 1, 12));
+      debugDefaultTargetPlatformOverride = null;
+    });
+
     testWidgets('CtrlCmd+K sequences that are not anchor commands still run '
         '(comment line)', (WidgetTester tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.macOS;

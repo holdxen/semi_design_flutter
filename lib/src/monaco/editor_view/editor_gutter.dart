@@ -9,6 +9,7 @@ import 'package:flutter/services.dart'
     show HardwareKeyboard, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 
+import '../controller/editor_options.dart' show MonacoLineNumbers;
 import '../textbuffer/document.dart';
 import 'editor_line_metrics.dart';
 import 'editor_scroll_state.dart';
@@ -17,6 +18,35 @@ import 'line_heights.dart';
 import 'view_layout.dart';
 import 'view_model.dart';
 import 'view_zones.dart';
+
+/// Upstream `LineNumbersOverlay._getLineRenderLineNumber`.
+///
+/// Returns the label for [modelLineNumber] under the given mode, or `''` when
+/// the mode hides that line (`off`, and the gaps of `interval`).
+String lineNumberLabel({
+  required MonacoLineNumbers mode,
+  required int modelLineNumber,
+  required int cursorModelLineNumber,
+  required int finalModelLineNumber,
+}) {
+  switch (mode) {
+    case MonacoLineNumbers.off:
+      return '';
+    case MonacoLineNumbers.on:
+      return '$modelLineNumber';
+    case MonacoLineNumbers.relative:
+      final int distance = (cursorModelLineNumber - modelLineNumber).abs();
+      // Upstream renders the real line number (not `0`) on the cursor line.
+      return distance == 0 ? '$modelLineNumber' : '$distance';
+    case MonacoLineNumbers.interval:
+      // Upstream always shows the cursor line, every 10th line, and the last
+      // document line even when it is not a multiple of 10.
+      if (cursorModelLineNumber == modelLineNumber) return '$modelLineNumber';
+      if (modelLineNumber % 10 == 0) return '$modelLineNumber';
+      if (modelLineNumber == finalModelLineNumber) return '$modelLineNumber';
+      return '';
+  }
+}
 
 /// The line-number gutter.
 ///
@@ -38,7 +68,10 @@ class EditorLineNumberGutter extends StatelessWidget {
     this.lineNumberColor,
     this.activeLineNumber,
     this.activeLineNumberColor,
+    this.relativeCurrentLineColor,
     this.showLineHighlight = false,
+    this.lineNumbersMode = MonacoLineNumbers.on,
+    this.cursorLine,
     this.onLineTap,
     this.wheelSensitivity = 1,
     this.fastScrollSensitivity = 5,
@@ -66,9 +99,24 @@ class EditorLineNumberGutter extends StatelessWidget {
   final int? activeLineNumber;
   final Color? activeLineNumberColor;
 
+  /// `editorLineNumber.activeForeground` for the cursor line in `relative`
+  /// mode. Upstream `LineNumbersOverlay.prepareRender` adds the
+  /// `active-line-number` class to the cursor line in every mode; in `relative`
+  /// mode that is the `relative-current-line-number` span showing the real
+  /// line number. Null falls back to the normal line-number color.
+  final Color? relativeCurrentLineColor;
+
   /// `renderLineHighlight: gutter | all` — paint the active line's margin
   /// background and border behind the line number.
   final bool showLineHighlight;
+
+  /// `editor.lineNumbers`; `relative`/`interval` need [cursorLine].
+  final MonacoLineNumbers lineNumbersMode;
+
+  /// Model line of the primary cursor; upstream `_lastCursorModelPosition`
+  /// (relative mode measures from it; interval mode always shows it).
+  final int? cursorLine;
+
   final void Function(int lineNumber, {bool extend})? onLineTap;
   final double wheelSensitivity;
   final double fastScrollSensitivity;
@@ -144,7 +192,11 @@ class EditorLineNumberGutter extends StatelessWidget {
                     viewZoneController: viewZoneController,
                     activeLineNumber: activeLineNumber,
                     activeColor: activeLineNumberColor ?? numberColor,
+                    relativeCurrentLineColor:
+                        relativeCurrentLineColor ?? numberColor,
                     showLineHighlight: showLineHighlight,
+                    lineNumbersMode: lineNumbersMode,
+                    cursorLine: cursorLine,
                     highlightColor: colors.currentLine,
                     highlightBorder: colors.currentLineBorder,
                   ),
@@ -221,7 +273,10 @@ class EditorGutterPainter extends CustomPainter {
     this.viewZoneController,
     this.activeLineNumber,
     required this.activeColor,
+    this.relativeCurrentLineColor,
     this.showLineHighlight = false,
+    this.lineNumbersMode = MonacoLineNumbers.on,
+    this.cursorLine,
     required this.highlightColor,
     this.highlightBorder,
   }) : lineHeightsRevision = lineHeights?.revision,
@@ -243,13 +298,53 @@ class EditorGutterPainter extends CustomPainter {
   final int? zonesRevision;
   final int? activeLineNumber;
   final Color activeColor;
+
+  /// Color of the cursor line in `relative` mode; null uses [textStyle]'s.
+  final Color? relativeCurrentLineColor;
   final bool showLineHighlight;
+
+  /// `editor.lineNumbers`; governs which model lines paint a label.
+  final MonacoLineNumbers lineNumbersMode;
+
+  /// Model line of the primary cursor; relative/interval read it.
+  final int? cursorLine;
+
   final Color highlightColor;
   final Color? highlightBorder;
+
+  /// The label painted for [modelLineNumber] under the current mode/state.
+  ///
+  /// Mirrors upstream `_getLineRenderLineNumber`; exposed so tests can assert
+  /// the rendered labels without scraping the canvas.
+  String labelForModelLine(int modelLineNumber) => lineNumberLabel(
+    mode: lineNumbersMode,
+    modelLineNumber: modelLineNumber,
+    cursorModelLineNumber: cursorLine ?? 1,
+    finalModelLineNumber: document.getLineCount(),
+  );
+
+  /// The color painted for [modelLineNumber] under the current mode/state.
+  ///
+  /// Upstream `.monaco-editor .line-numbers.active-line-number` uses
+  /// `editorLineNumber.activeForeground`; in `relative` mode the cursor line
+  /// (distance 0, showing the real line number) is that active line, while the
+  /// surrounding relative labels keep `editorLineNumber.foreground`.
+  Color colorForModelLine(int modelLineNumber) {
+    if (activeLineNumber != null && modelLineNumber == activeLineNumber) {
+      return activeColor;
+    }
+    if (lineNumbersMode == MonacoLineNumbers.relative &&
+        cursorLine != null &&
+        modelLineNumber == cursorLine) {
+      return relativeCurrentLineColor ?? textStyle.color ?? color;
+    }
+    return textStyle.color ?? color;
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
     final ViewModel? vm = viewModel;
+    final int finalModelLineNumber = document.getLineCount();
     final ViewLayout? layout = _resolveLayout(size.height);
     final ({int startLineNumber, int endLineNumber}) range =
         layout?.visibleRowRange ??
@@ -280,12 +375,19 @@ class EditorGutterPainter extends CustomPainter {
       } else if (showLineHighlight && activeLineNumber == line) {
         _paintHighlight(canvas, size, rowTop, rowHeight);
       }
-      final String label = '$line';
-      final bool active = activeLineNumber != null && line == activeLineNumber;
+      final String label = lineNumberLabel(
+        mode: lineNumbersMode,
+        modelLineNumber: line,
+        cursorModelLineNumber: cursorLine ?? 1,
+        finalModelLineNumber: finalModelLineNumber,
+      );
+      // `off` and the hidden rows of `interval` paint no text; the line
+      // highlight above still shows for the active line.
+      if (label.isEmpty) continue;
       final TextPainter painter = TextPainter(
         text: TextSpan(
           text: label,
-          style: active ? textStyle.copyWith(color: activeColor) : textStyle,
+          style: textStyle.copyWith(color: colorForModelLine(line)),
         ),
         textDirection: TextDirection.ltr,
         maxLines: 1,
@@ -346,7 +448,10 @@ class EditorGutterPainter extends CustomPainter {
       old.color != color ||
       old.activeLineNumber != activeLineNumber ||
       old.activeColor != activeColor ||
+      old.relativeCurrentLineColor != relativeCurrentLineColor ||
       old.showLineHighlight != showLineHighlight ||
+      old.lineNumbersMode != lineNumbersMode ||
+      old.cursorLine != cursorLine ||
       old.highlightColor != highlightColor ||
       old.highlightBorder != highlightBorder ||
       old.lineHeights != lineHeights ||

@@ -29,6 +29,36 @@ import '../textbuffer/range.dart';
 import '../textbuffer/selection.dart';
 import 'monaco_editor_controller.dart';
 
+/// Minimal stand-in for upstream `ICodeEditorService.listCodeEditors()`.
+///
+/// Upstream's `WordHighlighter.renderDecorations` walks every editor and
+/// applies the decorations for the model URIs present in a multi-file result
+/// map; `_removeAllDecorations` clears the decorations of every editor. The
+/// Dart port has no editor service, so live highlighters register themselves
+/// here. `occurrencesHighlight: 'multiFile'` highlights the same word in the
+/// other registered editors that use the same URI scheme
+/// ([WordHighlighter.uriScheme]).
+class WordHighlighterRegistry {
+  WordHighlighterRegistry._();
+
+  static final List<WordHighlighter> _editors = <WordHighlighter>[];
+
+  /// The live highlighters, in registration order (upstream
+  /// `listCodeEditors()`).
+  static List<WordHighlighter> get editors =>
+      List<WordHighlighter>.unmodifiable(_editors);
+
+  /// Registers [highlighter]; the host equivalent of instantiating
+  /// `WordHighlighterContribution` on an editor.
+  static void register(WordHighlighter highlighter) {
+    if (!_editors.contains(highlighter)) _editors.add(highlighter);
+  }
+
+  static void unregister(WordHighlighter highlighter) {
+    _editors.remove(highlighter);
+  }
+}
+
 /// Upstream's word highlighter contribution, reduced to the state and
 /// navigation commands the Dart port needs.
 class WordHighlighter {
@@ -36,16 +66,25 @@ class WordHighlighter {
     required MonacoEditorController controller,
     required DocumentHighlightService Function() service,
     required void Function() onDecorationsChanged,
+    this.uriScheme = 'file',
   }) : _controller = controller,
        _service = service,
        _onDecorationsChanged = onDecorationsChanged {
     _lastEnablement = _readEnablement();
     _lastMergeProviders = _readMergeProviders();
+    WordHighlighterRegistry.register(this);
   }
 
   final MonacoEditorController _controller;
   final DocumentHighlightService Function() _service;
   final void Function() _onDecorationsChanged;
+
+  /// URI scheme of the editor's model. Upstream keys multi-file highlights by
+  /// `model.uri` and only synchronizes editors whose models belong to the same
+  /// scope; the Dart port groups the registered editors by scheme instead.
+  /// Defaults to `'file'`; the host may override it (for example for notebook
+  /// cells) before enabling `multiFile`.
+  String uriScheme;
 
   List<DocumentHighlight> _highlights = const <DocumentHighlight>[];
   String? _currentWord;
@@ -189,6 +228,9 @@ class WordHighlighter {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    // Upstream `_stopSingular` keeps the decorations a *shared* model still
+    // renders in another editor; the registry simply forgets this editor.
+    WordHighlighterRegistry.unregister(this);
     _cancelRequest();
     _highlights = const <DocumentHighlight>[];
     _currentWord = null;
@@ -223,6 +265,25 @@ class WordHighlighter {
       // Upstream's navigation sets the cursor directly and ignores the
       // resulting position-change event; the decorations stay in place.
       _controller.setSelections(<Selection>[selection]);
+      // Upstream `editor.revealRangeInCenterIfOutsideViewport(dest)`.
+      _controller.onRevealWordHighlightInCenterIfOutsideViewport?.call(
+        destination,
+      );
+      // Upstream `alert("${lineContent}, ${newIndex + 1} of
+      // ${highlights.length} for '${word.word}'")`.
+      final WordAtPosition? word = getWordAtPosition(
+        _controller.model,
+        selection.getPosition(),
+        wordPattern: _controller.languageConfiguration?.wordPattern,
+      );
+      if (word != null) {
+        final String lineContent = _controller.model.getLineContent(
+          destination.startLineNumber,
+        );
+        _controller.announceStatus(
+          "$lineContent, ${newIndex + 1} of ${sorted.length} for '${word.word}'",
+        );
+      }
     } finally {
       _ignoreSelectionChange = false;
     }
@@ -264,12 +325,68 @@ class WordHighlighter {
     final bool hadHighlights = _highlights.isNotEmpty;
     final bool hadQuery = _currentWord != null || _currentWordRange != null;
     _highlights = const <DocumentHighlight>[];
+    // Upstream `_removeAllDecorations`: a stop clears the decorations of every
+    // editor, not only the one that triggered it.
+    _clearOtherHighlighters();
     if (clearQuery) {
       _currentWord = null;
       _currentWordRange = null;
     }
     if (hadHighlights || (clearQuery && hadQuery)) {
       _onDecorationsChanged();
+    }
+  }
+
+  /// The other editors a `multiFile` query should synchronize with. Mirrors
+  /// upstream `getOtherModelsToHighlight`: `singleFile`/`off` return none, and
+  /// `multiFile` collects the other live editors' models. The Dart port groups
+  /// them by URI scheme because [Document] carries no URI.
+  List<WordHighlighter> _otherHighlighters() {
+    if (_enablement != 'multiFile') return const <WordHighlighter>[];
+    return <WordHighlighter>[
+      for (final WordHighlighter other in WordHighlighterRegistry.editors)
+        if (!identical(other, this) &&
+            !other._disposed &&
+            other.uriScheme == uriScheme)
+          other,
+    ];
+  }
+
+  /// Upstream `_removeAllDecorations`: clears the occurrence decorations of the
+  /// other editors without cancelling their own queries.
+  void _clearOtherHighlighters() {
+    for (final WordHighlighter other in List<WordHighlighter>.of(
+      WordHighlighterRegistry.editors,
+    )) {
+      if (identical(other, this)) continue;
+      other._clearRemoteHighlights();
+    }
+  }
+
+  void _clearRemoteHighlights() {
+    if (_disposed) return;
+    final bool hadHighlights = _highlights.isNotEmpty;
+    _highlights = const <DocumentHighlight>[];
+    _currentWord = null;
+    _currentWordRange = null;
+    if (hadHighlights) _onDecorationsChanged();
+  }
+
+  /// Upstream `renderDecorations`: applies the per-model highlight lists to
+  /// every registered editor whose model is present in the result map.
+  void _applyResults(
+    Map<Document, List<DocumentHighlight>> results, {
+    required String word,
+    required Range wordRange,
+  }) {
+    for (final WordHighlighter highlighter in List<WordHighlighter>.of(
+      WordHighlighterRegistry.editors,
+    )) {
+      if (highlighter._disposed) continue;
+      final List<DocumentHighlight>? highlights =
+          results[highlighter._controller.model];
+      if (highlights == null) continue;
+      highlighter._setHighlights(highlights, word: word, wordRange: wordRange);
     }
   }
 
@@ -319,14 +436,23 @@ class WordHighlighter {
       word.endColumn,
     );
     // New word (or forced re-query): upstream stops the previous request and
-    // removes its decorations before asking the providers again.
+    // removes its decorations from every editor (`_stopAll`) before asking the
+    // providers again.
     _cancelRequest();
     final bool hadHighlights = _highlights.isNotEmpty;
     _highlights = const <DocumentHighlight>[];
     _currentWord = word.word;
     _currentWordRange = wordRange;
     if (hadHighlights) _onDecorationsChanged();
+    _clearOtherHighlighters();
 
+    // Upstream `getOtherModelsToHighlight`: only `multiFile` synchronizes other
+    // editors; `singleFile` queries the primary model alone.
+    final List<MonacoEditorController> otherControllers =
+        <MonacoEditorController>[
+          for (final WordHighlighter other in _otherHighlighters())
+            other._controller,
+        ];
     final CancellationTokenSource tokenSource = CancellationTokenSource();
     final int requestId = _requestId;
     _requestToken = tokenSource;
@@ -334,16 +460,29 @@ class WordHighlighter {
     final DocumentHighlightService service = _service();
     final int delay = _readDelayMilliseconds();
     final Future<void> future = () async {
-      List<DocumentHighlight> result;
+      Map<Document, List<DocumentHighlight>> results;
       try {
-        result = await service.provideHighlights(
-          controller: _controller,
-          position: active,
-          mergeProviders: mergeProviders,
-          token: tokenSource.token,
-        );
+        if (otherControllers.isEmpty) {
+          results = <Document, List<DocumentHighlight>>{
+            model: await service.provideHighlights(
+              controller: _controller,
+              position: active,
+              mergeProviders: mergeProviders,
+              token: tokenSource.token,
+            ),
+          };
+        } else {
+          // Upstream `computeWithModel`: with other models the query goes
+          // through the multi-document providers.
+          results = await service.provideMultiModelHighlights(
+            controller: _controller,
+            position: active,
+            otherControllers: otherControllers,
+            token: tokenSource.token,
+          );
+        }
       } catch (_) {
-        result = const <DocumentHighlight>[];
+        results = <Document, List<DocumentHighlight>>{};
       }
       if (_disposed ||
           requestId != _requestId ||
@@ -358,7 +497,7 @@ class WordHighlighter {
           return;
         }
       }
-      _setHighlights(result, word: word.word, wordRange: wordRange);
+      _applyResults(results, word: word.word, wordRange: wordRange);
     }();
     _pending = future;
     return future;

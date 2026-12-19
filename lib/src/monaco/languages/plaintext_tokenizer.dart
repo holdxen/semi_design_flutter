@@ -4,7 +4,7 @@
 // `nullTokenize`, which returns a single unscoped token at offset 0 for every
 // non-empty line. The canonical form records that token as `text`.
 //
-// This is a real, registered support (not the generic regex fallback): it
+// This is a real, registered support (not the upstream null tokenization): it
 // deliberately emits no scoped tokens, so a line like `const x = 1;` stays
 // one `text` token instead of being split into keyword/identifier/number.
 

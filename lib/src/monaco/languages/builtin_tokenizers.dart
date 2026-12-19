@@ -3,9 +3,10 @@
 // These are real, language-specific tokenizers registered into
 // `Monaco.tokenizers` (a `LanguageTokenizationRegistry`). Only languages with
 // a support here are tokenized by a language tokenizer; every other language
-// id runs through `Monaco`'s generic regex fallback, whose tokens are marked
+// id runs through `Monaco`'s upstream null tokenization
+// (`getSafeTokenizationSupport` -> `nullTokenize`), whose tokens are marked
 // `MonacoToken.isFallback == true` and whose result source is
-// `MonacoTokenizationSource.fallbackRegex`. The fallback is never registered
+// `MonacoTokenizationSource.nullTokenization`. The fallback is never registered
 // here and never masquerades as a language tokenizer.
 //
 // Implemented languages:

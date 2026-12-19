@@ -11,6 +11,10 @@
 // The pure helpers live here so they can be tested without a widget and reused
 // by both `EditorViewport` (rendering) and `MonacoEditorView` (click handling).
 
+import 'package:flutter/widgets.dart' show Color, TextDecoration;
+
+import 'display_text.dart';
+
 /// Default of `editor.stopRenderingLineAfter`.
 const int kDefaultStopRenderingLineAfter = 10000;
 
@@ -81,3 +85,77 @@ bool shouldExpandLineAfterClick({
   required int stopRenderingLineAfter,
   required int column,
 }) => stopRenderingLineAfter >= 0 && column >= stopRenderingLineAfter;
+
+// ---------------------------------------------------------------------------
+// `Show more` button styling (`viewLines.css` `.mtkoverflow`)
+// ---------------------------------------------------------------------------
+
+/// `.mtkoverflow { border-width: 1px }`.
+const double kOverflowingLineBorderWidth = 1.0;
+
+/// `.mtkoverflow { border-radius: 2px }`.
+const double kOverflowingLineBorderRadius = 2.0;
+
+/// `.mtkoverflow { padding: 4px }`.
+const double kOverflowingLinePadding = 4.0;
+
+/// `.mtkoverflow { background-color: var(--vscode-button-background,
+/// var(--vscode-editor-background)) }`.
+const String kOverflowingLineBackgroundColorKey = 'button.background';
+
+/// `.mtkoverflow { color: var(--vscode-button-foreground,
+/// var(--vscode-editor-foreground)) }`.
+const String kOverflowingLineForegroundColorKey = 'button.foreground';
+
+/// `.mtkoverflow:hover { background-color: var(--vscode-button-hoverBackground)
+/// }` (a missing variable keeps the base background).
+const String kOverflowingLineHoverBackgroundColorKey = 'button.hoverBackground';
+
+/// `.mtkoverflow { border-color: var(--vscode-contrastBorder) }`; an undefined
+/// variable falls back to CSS `currentColor`, i.e. the button foreground.
+const String kOverflowingLineBorderColorKey = 'contrastBorder';
+
+/// The 0-based display column where the `Show more (…)` suffix starts.
+///
+/// Upstream truncates the raw line first and appends the suffix *after* the
+/// rendered (whitespace/tab transformed) prefix, so the column is the display
+/// width of that prefix, not its raw character count.
+int overflowingSuffixDisplayColumn(String rawPrefix, int tabSize) =>
+    visualColumnForRawIndex(rawPrefix, rawPrefix.length, tabSize);
+
+/// The `Show more` button's width: the suffix text plus `.mtkoverflow`'s
+/// horizontal padding and border.
+double overflowingLineButtonWidth(int suffixLength, double charWidth) =>
+    suffixLength * charWidth +
+    2 * (kOverflowingLinePadding + kOverflowingLineBorderWidth);
+
+/// Colours + decorations of the upstream `.mtkoverflow` button.
+class OverflowingLineStyle {
+  const OverflowingLineStyle({
+    required this.background,
+    required this.foreground,
+    required this.border,
+    required this.hoverBackground,
+  });
+
+  /// `--vscode-button-background` (fallback: editor background).
+  final Color background;
+
+  /// `--vscode-button-foreground` (fallback: editor foreground).
+  final Color foreground;
+
+  /// `--vscode-contrastBorder` (fallback: `currentColor` = [foreground]).
+  final Color border;
+
+  /// `--vscode-button-hoverBackground` (fallback: [background]).
+  final Color hoverBackground;
+
+  /// `.mtkoverflow:hover` swaps the background colour.
+  Color backgroundFor({required bool hovered}) =>
+      hovered ? hoverBackground : background;
+
+  /// The paint counterpart of `.mtkoverflow { cursor: pointer }`: the suffix is
+  /// underlined while hovered.
+  TextDecoration decorationFor({required bool hovered}) =>
+      hovered ? TextDecoration.underline : TextDecoration.none;
+}

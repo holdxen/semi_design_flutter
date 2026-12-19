@@ -319,6 +319,60 @@ enum MonacoFoldingStrategy { auto, indentation }
 /// Mirrors `editor.renderLineHighlight` (four modes).
 enum MonacoRenderLineHighlight { none, gutter, line, all }
 
+/// Mirrors upstream `RenderLineNumbersType` (`editor.lineNumbers`).
+///
+/// Upstream `editorOptions.ts` `EditorRenderLineNumbersOption.validate` maps
+/// `'off' | 'on' | 'relative' | 'interval'` to numeric render types 0..3; the
+/// `Custom` mode (a render function) has no Dart port yet.
+enum MonacoLineNumbers {
+  /// `'off'`: line numbers are not rendered (`RenderLineNumbersType.Off`).
+  off(0, 'off'),
+
+  /// `'on'`: absolute line numbers (`RenderLineNumbersType.On`).
+  on(1, 'on'),
+
+  /// `'relative'`: distance in lines to the cursor position
+  /// (`RenderLineNumbersType.Relative`).
+  relative(2, 'relative'),
+
+  /// `'interval'`: absolute line numbers every 10 lines
+  /// (`RenderLineNumbersType.Interval`).
+  interval(3, 'interval');
+
+  const MonacoLineNumbers(this.renderType, this.key);
+
+  /// Upstream `RenderLineNumbersType` numeric value.
+  final int renderType;
+
+  /// Upstream option value string.
+  final String key;
+
+  /// Whether the gutter renders line numbers at all
+  /// (upstream `renderType !== RenderLineNumbersType.Off`).
+  bool get isRendered => this != MonacoLineNumbers.off;
+
+  /// Map the port's former boolean subset (`true` -> on, `false` -> off) onto
+  /// the upstream modes.
+  static MonacoLineNumbers fromBool(bool enabled) =>
+      enabled ? MonacoLineNumbers.on : MonacoLineNumbers.off;
+
+  /// Upstream `validate` semantics, tolerant of the port's legacy boolean form:
+  /// enum values pass through, booleans use [fromBool], strings match
+  /// [key] (anything unrecognized is `off` like upstream), and `null` keeps
+  /// upstream's `'on'` default.
+  static MonacoLineNumbers fromValue(Object? value) {
+    if (value is MonacoLineNumbers) return value;
+    if (value is bool) return fromBool(value);
+    if (value is String) {
+      for (final MonacoLineNumbers option in MonacoLineNumbers.values) {
+        if (option.key == value) return option;
+      }
+      return MonacoLineNumbers.off;
+    }
+    return MonacoLineNumbers.on;
+  }
+}
+
 /// Mirrors `editor.matchBrackets`.
 enum MonacoMatchBrackets { always, never, near }
 
@@ -907,7 +961,8 @@ class MonacoEditorOptions {
     this.scrollPredominantAxis = true,
     this.scrollBeyondLastLine = true,
     this.scrollBeyondLastColumn = 4,
-    this.lineNumbers = true,
+    Object? lineNumbers = MonacoLineNumbers.on,
+    int lineNumbersMinChars = 5,
     this.showIndentGuides = true,
     bool? showCurrentLine,
     MonacoRenderLineHighlight renderLineHighlight =
@@ -983,7 +1038,9 @@ class MonacoEditorOptions {
                  : MonacoRenderLineHighlight.none),
        fontFamily = identical(fontFamily, _unset)
            ? _defaultFontFamily()
-           : fontFamily as String?;
+           : fontFamily as String?,
+       lineNumbers = MonacoLineNumbers.fromValue(lineNumbers),
+       lineNumbersMinChars = lineNumbersMinChars.clamp(1, 300);
 
   /// Default options; identical to the const constructor with no arguments.
   static final MonacoEditorOptions defaults = MonacoEditorOptions();
@@ -1087,8 +1144,20 @@ class MonacoEditorOptions {
   /// `editor.scrollBeyondLastColumn`.
   final int scrollBeyondLastColumn;
 
-  /// `editor.lineNumbers` (boolean subset for now; relative/interval later).
-  final bool lineNumbers;
+  /// `editor.lineNumbers` (upstream `'off' | 'on' | 'relative' | 'interval'`).
+  final MonacoLineNumbers lineNumbers;
+
+  /// `editor.lineNumbersMinChars` (upstream default 5, range `1..300`).
+  ///
+  /// The line-number column is at least this many digits wide, regardless of
+  /// the document's line count (upstream `EditorLayoutInfoComputer`:
+  /// `Math.max(lineNumbersDigitCount, lineNumbersMinChars)`).
+  final int lineNumbersMinChars;
+
+  /// Legacy boolean view over [lineNumbers]: `true` unless the mode is
+  /// [MonacoLineNumbers.off]. The option was a boolean subset before the four
+  /// upstream modes landed, so this getter keeps those call sites working.
+  bool get lineNumbersEnabled => lineNumbers != MonacoLineNumbers.off;
 
   /// Indentation guide rendering (M6 folds this into a nested guides option).
   final bool showIndentGuides;
@@ -1326,7 +1395,8 @@ class MonacoEditorOptions {
     bool? scrollPredominantAxis,
     bool? scrollBeyondLastLine,
     int? scrollBeyondLastColumn,
-    bool? lineNumbers,
+    Object? lineNumbers,
+    int? lineNumbersMinChars,
     bool? showIndentGuides,
     bool? showCurrentLine,
     MonacoRenderLineHighlight? renderLineHighlight,
@@ -1429,7 +1499,10 @@ class MonacoEditorOptions {
       scrollBeyondLastLine: scrollBeyondLastLine ?? this.scrollBeyondLastLine,
       scrollBeyondLastColumn:
           scrollBeyondLastColumn ?? this.scrollBeyondLastColumn,
-      lineNumbers: lineNumbers ?? this.lineNumbers,
+      lineNumbers: lineNumbers == null
+          ? this.lineNumbers
+          : MonacoLineNumbers.fromValue(lineNumbers),
+      lineNumbersMinChars: lineNumbersMinChars ?? this.lineNumbersMinChars,
       showIndentGuides: showIndentGuides ?? this.showIndentGuides,
       renderLineHighlight:
           renderLineHighlight ??
@@ -1591,9 +1664,11 @@ class MonacoEditorOptions {
         return scrollBeyondLastColumn;
       case 'lineNumbers':
         return <String, Object?>{
-          'renderType': lineNumbers ? 1 : 0,
+          'renderType': lineNumbers.renderType,
           'renderFn': null,
         };
+      case 'lineNumbersMinChars':
+        return lineNumbersMinChars;
       case 'bracketPairGuides':
         return <String, Object?>{
           ...sub('bracketPairGuides'),
@@ -1794,6 +1869,7 @@ class MonacoEditorOptions {
         other.scrollBeyondLastLine == scrollBeyondLastLine &&
         other.scrollBeyondLastColumn == scrollBeyondLastColumn &&
         other.lineNumbers == lineNumbers &&
+        other.lineNumbersMinChars == lineNumbersMinChars &&
         other.showIndentGuides == showIndentGuides &&
         other.renderLineHighlight == renderLineHighlight &&
         other.showScrollbars == showScrollbars &&
@@ -1869,6 +1945,7 @@ class MonacoEditorOptions {
     scrollBeyondLastLine,
     scrollBeyondLastColumn,
     lineNumbers,
+    lineNumbersMinChars,
     showIndentGuides,
     showCurrentLine,
     showScrollbars,
@@ -1941,6 +2018,7 @@ class MonacoEditorOptions {
       'tabSize: $tabSize, insertSpaces: $insertSpaces, wordWrap: $wordWrap, '
       'wordWrapColumn: $wordWrapColumn, '
       'scrollBeyondLastLine: $scrollBeyondLastLine, lineNumbers: $lineNumbers, '
+      'lineNumbersMinChars: $lineNumbersMinChars, '
       'scrollBeyondLastColumn: $scrollBeyondLastColumn, '
       'showIndentGuides: $showIndentGuides, '
       'showCurrentLine: $showCurrentLine, showScrollbars: $showScrollbars, '

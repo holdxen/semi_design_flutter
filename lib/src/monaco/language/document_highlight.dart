@@ -64,6 +64,25 @@ abstract interface class DocumentHighlightProvider {
 abstract interface class TextualDocumentHighlightProvider
     implements DocumentHighlightProvider {}
 
+/// Mirrors upstream `MultiDocumentHighlightProvider`: returns occurrences of
+/// the symbol under [position] for the primary model *and* the other models the
+/// editor should highlight (`occurrencesHighlight: 'multiFile'`).
+///
+/// The result is keyed by the model object (upstream's `ResourceMap` keyed by
+/// `model.uri`; the Dart `Document` has no URI, so identity stands in for it).
+/// Upstream's `TextualMultiDocumentHighlightFeature` registers the built-in
+/// textual provider in both provider registries; [DocumentHighlightService]
+/// does the same.
+abstract interface class MultiDocumentHighlightProvider {
+  Future<Map<Document, List<DocumentHighlight>>?>
+  provideMultiDocumentHighlights(
+    Document primaryModel,
+    Position position,
+    List<Document> otherModels,
+    CancellationToken token,
+  );
+}
+
 /// Upstream's default word definition (`DEFAULT_WORD_REGEXP` in
 /// `common/core/wordHelper.ts`): numbers with an optional decimal part, or a
 /// run of characters that are neither whitespace nor one of
@@ -149,7 +168,9 @@ WordAtPosition? getWordAtPosition(
 /// `model.findMatches(word.word, true, false, true, USUAL_WORD_SEPARATORS,
 /// false)`.
 class DefaultTextualDocumentHighlightProvider
-    implements TextualDocumentHighlightProvider {
+    implements
+        TextualDocumentHighlightProvider,
+        MultiDocumentHighlightProvider {
   const DefaultTextualDocumentHighlightProvider();
 
   /// 1:1: `LIMIT_FIND_COUNT` in `textModel.ts` (upstream `findMatches` default).
@@ -196,14 +217,78 @@ class DefaultTextualDocumentHighlightProvider
         DocumentHighlight(range: match.range, kind: DocumentHighlightKind.text),
     ];
   }
+
+  /// 1:1: `TextualDocumentHighlightProvider.provideMultiDocumentHighlights`:
+  /// finds the word under [position] in the primary model and in every other
+  /// model, returning one map entry per model. Entries are written even when a
+  /// model has no match (an empty highlight list is a valid answer), exactly
+  /// like upstream's `result.set(model.uri, highlights)`.
+  @override
+  Future<Map<Document, List<DocumentHighlight>>> provideMultiDocumentHighlights(
+    Document primaryModel,
+    Position position,
+    List<Document> otherModels,
+    CancellationToken token,
+  ) => provideMultiDocumentHighlightsWithWordPattern(
+    primaryModel,
+    position,
+    otherModels,
+    token,
+    wordPattern: null,
+  );
+
+  /// Same as [provideMultiDocumentHighlights], using the primary controller's
+  /// language `wordPattern` (upstream resolves the word through
+  /// `primaryModel.getWordAtPosition`, which honours the language configuration).
+  Future<Map<Document, List<DocumentHighlight>>>
+  provideMultiDocumentHighlightsWithWordPattern(
+    Document primaryModel,
+    Position position,
+    List<Document> otherModels,
+    CancellationToken token, {
+    required String? wordPattern,
+  }) async {
+    final Map<Document, List<DocumentHighlight>> result =
+        <Document, List<DocumentHighlight>>{};
+    if (token.isCancelled) return result;
+    final WordAtPosition? word = getWordAtPosition(
+      primaryModel,
+      position,
+      wordPattern: wordPattern,
+    );
+    if (word == null) return result;
+    for (final Document model in <Document>[primaryModel, ...otherModels]) {
+      if (token.isCancelled) return result;
+      final List<FindMatch> matches = TextModelSearch.findMatches(
+        model,
+        SearchParams(word.word, false, true, usualWordSeparators),
+        model.getFullModelRange(),
+        false,
+        limit,
+      );
+      result[model] = <DocumentHighlight>[
+        for (final FindMatch match in matches)
+          DocumentHighlight(
+            range: match.range,
+            kind: DocumentHighlightKind.text,
+          ),
+      ];
+    }
+    return result;
+  }
 }
 
 class DocumentHighlightService {
   DocumentHighlightService([
     LanguageFeatureRegistry<DocumentHighlightProvider>? registry,
     bool includeTextualProvider = true,
+    LanguageFeatureRegistry<MultiDocumentHighlightProvider>?
+    multiDocumentRegistry,
   ]) : registry =
-           registry ?? LanguageFeatureRegistry<DocumentHighlightProvider>() {
+           registry ?? LanguageFeatureRegistry<DocumentHighlightProvider>(),
+       multiDocumentRegistry =
+           multiDocumentRegistry ??
+           LanguageFeatureRegistry<MultiDocumentHighlightProvider>() {
     if (includeTextualProvider) {
       this.registry.register(
         selector: LanguageSelector.pattern(RegExp('.*')),
@@ -212,10 +297,23 @@ class DocumentHighlightService {
         // no answer (default mode) or when no other provider exists (merge).
         priority: -1000,
       );
+      // Upstream `TextualMultiDocumentHighlightFeature` also registers the
+      // textual provider for `multiDocumentHighlightProvider`.
+      this.multiDocumentRegistry.register(
+        selector: LanguageSelector.pattern(RegExp('.*')),
+        provider: const DefaultTextualDocumentHighlightProvider(),
+        priority: -1000,
+      );
     }
   }
 
   final LanguageFeatureRegistry<DocumentHighlightProvider> registry;
+
+  /// Upstream `multiDocumentHighlightProvider`: consulted by
+  /// `getOccurrencesAcrossMultipleModels` when `occurrencesHighlight` is
+  /// `multiFile` and other editors/models are available.
+  final LanguageFeatureRegistry<MultiDocumentHighlightProvider>
+  multiDocumentRegistry;
 
   /// Queries one provider. The built-in textual fallback receives the
   /// controller's language `wordPattern`, mirroring upstream's
@@ -315,5 +413,80 @@ class DocumentHighlightService {
       }
     }
     return result;
+  }
+
+  /// 1:1: `getOccurrencesAcrossMultipleModels` (wordHighlighter.ts): ask the
+  /// matching multi-document providers in priority order and return the first
+  /// non-null answer. An empty map is a valid answer and stops the search,
+  /// like upstream `first(...)` with a `result !== undefined && result !== null`
+  /// predicate.
+  ///
+  /// Each provider only receives the other controllers its selector matches
+  /// (`score(provider.selector, otherModel.uri, otherModel.getLanguageId(), ...)
+  /// > 0` upstream; here the equivalent registry lookup decides). The
+  /// primary model is always queried.
+  Future<Map<Document, List<DocumentHighlight>>> provideMultiModelHighlights({
+    required MonacoEditorController controller,
+    required Position position,
+    required List<MonacoEditorController> otherControllers,
+    CancellationToken? token,
+  }) async {
+    final CancellationToken effectiveToken =
+        token ?? (CancellationTokenSource()..token).token;
+    final List<MultiDocumentHighlightProvider> ordered = multiDocumentRegistry
+        .providersFor(controller.languageId);
+    for (final MultiDocumentHighlightProvider provider in ordered) {
+      if (effectiveToken.isCancelled) break;
+      final List<Document> otherModels = <Document>[
+        for (final MonacoEditorController other in otherControllers)
+          if (multiDocumentRegistry
+              .providersFor(other.languageId)
+              .contains(provider))
+            other.model,
+      ];
+      try {
+        final Map<Document, List<DocumentHighlight>>? highlights =
+            await _provideMulti(
+              provider,
+              controller,
+              position,
+              otherModels,
+              effectiveToken,
+            );
+        if (effectiveToken.isCancelled) {
+          return <Document, List<DocumentHighlight>>{};
+        }
+        if (highlights != null) return highlights;
+      } catch (_) {
+        continue;
+      }
+    }
+    return <Document, List<DocumentHighlight>>{};
+  }
+
+  /// Multi-model counterpart of [_provide]; the built-in textual provider
+  /// receives the controller's language `wordPattern`.
+  Future<Map<Document, List<DocumentHighlight>>?> _provideMulti(
+    MultiDocumentHighlightProvider provider,
+    MonacoEditorController controller,
+    Position position,
+    List<Document> otherModels,
+    CancellationToken token,
+  ) {
+    if (provider is DefaultTextualDocumentHighlightProvider) {
+      return provider.provideMultiDocumentHighlightsWithWordPattern(
+        controller.model,
+        position,
+        otherModels,
+        token,
+        wordPattern: controller.languageConfiguration?.wordPattern,
+      );
+    }
+    return provider.provideMultiDocumentHighlights(
+      controller.model,
+      position,
+      otherModels,
+      token,
+    );
   }
 }

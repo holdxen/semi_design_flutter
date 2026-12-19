@@ -187,7 +187,7 @@ void main() {
         isTrue,
         reason:
             '$id: ${input.languageId} must be registered as a real tokenizer, '
-            'not handled by the generic regex fallback',
+            'not handled by upstream null tokenization',
       );
       final MonacoTokenizationResult result = monaco.tokenizeResult(
         input.text,
@@ -196,7 +196,7 @@ void main() {
       expect(
         result.source,
         MonacoTokenizationSource.languageTokenizer,
-        reason: '$id: ${input.languageId} fell back to the generic regex',
+        reason: '$id: ${input.languageId} fell back to null tokenization',
       );
       expect(result.usedFallback, isFalse, reason: id);
       for (final MonacoToken token in result.tokens) {

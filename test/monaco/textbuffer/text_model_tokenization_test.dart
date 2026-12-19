@@ -18,6 +18,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/text_model.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/text_model_tokens.dart';
+import 'package:semi_design_flutter/src/monaco/language/tokenization/null_tokenize.dart';
 import 'package:semi_design_flutter/src/monaco/language/tokenization/tokenization_registry.dart';
 import 'package:semi_design_flutter/src/monaco/language/tokenization/tokenization_types.dart';
 import 'package:semi_design_flutter/src/monaco/languages/builtin_tokenizers.dart';
@@ -63,8 +64,28 @@ void main() {
     final TextModel model = _model('const x = 1;');
     addTearDown(model.dispose);
     expect(model.tokenization.tokenizationSupport, isNull);
-    expect(model.getLineTokens(1).tokens, isEmpty);
-    expect(model.getLineTokens(1).endState, isNull);
+    // Upstream `safeTokenize` (`textModelTokens.ts`): without a registered
+    // tokenizer the model still yields tokens — `nullTokenizeEncoded` produces
+    // one `Other` token per line, converted to the line's end offset. The
+    // former port returned an empty token list + null state, which no upstream
+    // consumer ever sees.
+    final ModelLineTokens line = model.getLineTokens(1);
+    expect(line.tokens, hasLength(1));
+    expect(line.tokens.single.startIndex, 0);
+    expect(line.tokens.single.endIndex, 'const x = 1;'.length);
+    expect(line.tokens.single.type, 'text');
+    expect(line.endState, isA<NullTokenizeState>());
+  });
+
+  test('nullTokenize matches upstream for an empty line and a multi-line doc', () {
+    final TextModel model = _model('\n\nconst y = 2;');
+    addTearDown(model.dispose);
+    // `nullTokenize` also emits one (zero-length) token for an empty line.
+    expect(model.getLineTokens(1).tokens, hasLength(1));
+    expect(model.getLineTokens(1).tokens.single.startIndex, 0);
+    expect(model.getLineTokens(1).tokens.single.endIndex, 0);
+    expect(model.getLineTokens(3).tokens, hasLength(1));
+    expect(model.getLineTokens(3).tokens.single.endIndex, 'const y = 2;'.length);
   });
 
   test('getLineTokens matches the upstream tokenizer for every line', () {
@@ -176,7 +197,9 @@ void main() {
     expect(model.getLineTokens(1).tokens, isNotEmpty);
 
     model.setTokensProvider(null);
-    expect(model.getLineTokens(1).tokens, isEmpty);
+    // Back to `nullTokenize`'s single whole-line `Other` token.
+    expect(model.getLineTokens(1).tokens, hasLength(1));
+    expect(model.getLineTokens(1).tokens.single.type, 'text');
   });
 
   test('setLanguage updates getLanguageId and invalidates tokens', () {
