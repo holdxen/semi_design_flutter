@@ -4385,6 +4385,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
   void _rebuildViewModel() {
     _viewModel = ViewModel(TextModel.wrap(_controller.model));
+    // 1:1: `TokenizerSyntaxTokenBackend` (`common/model/tokens/`): the model's
+    // tokenization part subscribes to `TokenizationRegistry.onDidChange` and
+    // re-tokenizes when the language's support is registered, replaced or
+    // removed. Without this binding the editor keeps whatever tokenizer state
+    // it captured when the view was built.
+    _viewModel.model.tokenization.bindTokenizationRegistry(_monaco.tokenizers);
     _syncSemanticRendering();
     _viewModel.setCollapsedRegions(
       // Upstream `onModelChanged` returns early when `editor.folding` is off,
