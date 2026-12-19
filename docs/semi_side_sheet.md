@@ -6,6 +6,8 @@
 
 `SemiSideSheet({visible, title, content, footer, placement: right, size: small, width, height, mask: true, maskClosable: true, closable: true, closeIcon, closeOnEsc: false, motion: true, onCancel, afterVisibleChange})`。
 
+width / height `Object?`（上游 `number | string`）：数值按 px；字符串支持 `'50%'`（相对视口宽/高）、`'300px'`、`'25vw'`、`'25vh'`（vw/vh 始终相对视口）；无法解析的字符串安全回退（left/right 宽回退 [size] 档，top/bottom 高回退 `HEIGHT: 448`）。传入其它类型（bool/Widget 等）触发 assert。motion `Object?`（上游 `boolean | MotionObject | MotionFunction`，缺省 `true`）：按 React truthiness 开关动画——`false`/`null` 关闭，`true` 与任意对象/Map/函数启用（SideSheet 的 `_cssAnimation` 仅判断真值，不消费对象属性/函数体）。
+
 title/content `Object?`（String | Widget）。footer `Widget?`（null 不渲染 footer 行）。placement `SemiSideSheetPlacement`（`strings.PLACEMENT`）、size `SemiSideSheetSize`（`strings.SIZE`）。onCancel `VoidCallback?`（关闭按钮/蒙层点击（`maskClosable`）/Esc（`closeOnEsc`）只通知，声明式不自关）。afterVisibleChange `void Function(bool)`（上游 `(isVisible: boolean) => void`：入场动画完成后 `true`、出场完成后 `false`）。locale zh 硬编码：「关闭」。
 
 ## 行为
@@ -16,11 +18,11 @@ title/content `Object?`（String | Widget）。footer `Widget?`（null 不渲染
 
 ### 结构（sideSheet.scss `.semi-sidesheet-inner` 族）
 
-内容盒：bg bg2、overflow 由 body 滚动表达、fixed 模式（`mask: false`）inner 加 `box-shadow: var(--semi-shadow-elevated)`（mask 模式无投影）。header 行（`padding: 24`、`padding-bottom: 20`、`border-bottom: 0px solid` border 色——0px 占位边）：标题（`margin: 0`、`font-size: 18`（`$font-size-header-5`）、`font-weight: bold`、`text-0` 色、`text-align: left`，RTL 翻右）+ 关闭钮（tertiary borderless small icon）。body（`padding: 0 24`、`flex: 1`、`overflow: auto`）；footer 行（`padding: 24`，footer 非空时渲染）。left/right：宽 = `width` ?? size 档、高 100%；top/bottom：宽 100%、高 = `height` ?? 448（constants.ts `HEIGHT`）。
+内容盒：bg bg2、overflow 由 body 滚动表达、fixed 模式（`mask: false`）inner 加 `box-shadow: var(--semi-shadow-elevated)`（mask 模式无投影）。header 行（`padding: 24`、`padding-bottom: 20`、`border-bottom: 0px solid` border 色——0px 占位边）：标题（`margin: 0`、`font-size: 18`（`$font-size-header-5`）、`font-weight: bold`、`text-0` 色、`text-align: left`，RTL 翻右）+ 关闭钮（tertiary borderless small icon）。body（`padding: 0 24`、`flex: 1`、`overflow: auto`）；footer 行（`padding: 24`，footer 非空时渲染）。left/right：宽 = `width`（数值或 CSS 字符串解析值，失败回退 size 档）、高 100%；top/bottom：宽 100%、高 = `height`（数值或 CSS 字符串解析值，失败回退 448，constants.ts `HEIGHT`）。百分比相对视口宽/高；`vw`/`vh` 始终相对视口宽/高。
 
 ### 动画（animation.scss keyframes）
 
-内容：四向滑入滑出——`translateY(-100%)`（top）/ `translateY(100%)`（bottom）/ `translateX(-100%)`（left）/ `translateX(100%)`（right）→ 0（show 正放 / hide 反放），180ms `cubic-bezier(0.25, 0.46, 0.45, 0.94)`；蒙层 `opacity: 0` → 1 渐显（同 180ms 同曲线——引擎主动画统一驱动，modal 蒙层独立简写先例的同值特例）。延迟槽全 0ms。
+内容：四向滑入滑出——`translateY(-100%)`（top）/ `translateY(100%)`（bottom）/ `translateX(-100%)`（left）/ `translateX(100%)`（right）→ 0（show 正放 / hide 反放），180ms `cubic-bezier(0.25, 0.46, 0.45, 0.94)`；蒙层 `opacity: 0` → 1 渐显（同 180ms 同曲线——引擎主动画统一驱动，modal 蒙层独立简写先例的同值特例）。延迟槽全 0ms。`motion` 支持 bool / 对象 / 函数：上游 `_cssAnimation` 只按 truthiness 开关动画（对象属性与函数不消费），`false`/`null` 关闭、任意对象/Map/函数与 `true` 同样启用。
 
 ## 主题（31 对账）
 
@@ -81,7 +83,7 @@ title/content `Object?`（String | Widget）。footer `Widget?`（null 不渲染
 
 - **弹层底座**：上游 Portal + `document.body` overflow 锁（`disableScroll`）→ vendored 引擎 ambient Overlay 入库（PROVENANCE.md）；蒙层吸收手势即滚动隔离（`disableScroll` 无单独开关，行为隐含）。`getPopupContainer`/`zIndex`/`keepDOM`/`direction`（RTL 走 `Directionality`）/`style`/`maskStyle`/`headerStyle`/`bodyStyle`/`className`/`canVerticalSetWidth` 未移植（层级/定位由引擎与布局层表达）。
 - **蒙层动画**：蒙层 `opacity: 0`→1 与内容滑入同 180ms 同曲线，引擎主动画统一驱动（内容四向滑移 + 时长/曲线精确消费，`animation_*-mask-*` 时长/曲线/延迟槽注释引用——同值特例）。
-- **宽度/高度字符串**：上游 `width`/`height` 支持 `'50%'` 等字符串 → 只支持数值（`double`）。
+- **宽度/高度字符串（SIDESHEET-02 已修复 2026-12-19）**：`width`/`height` 改为 `Object?`，支持数值与 CSS 长度字符串（`%` 按视口对应边、`px`、`vw`/`vh`）；无法解析的字符串回退 size 档 / `HEIGHT: 448`。`motion` 改为 `Object?`，接受 bool / 对象 / 函数并按上游 truthiness 开关动画（`false`/`null` 关闭，其它真值启用）。
 - **afterVisibleChange**：上游 onAnimationEnd 通知 → 入场完成后 `Future.delayed(180ms)` 通知 `(true)`、show Future 完成（出场动画结束）通知 `(false)`；dispose 强关不通知（上游 componentWillUnmount 语义）。
 - **fixed 模式点击**：`mask: false` 上游无 mask 节点（点击直达页面）→ 引擎 `usePenetrate: true` 点击穿透（蒙层不占位命中）。
 - **inset 阴影层由专用画师渲染**：Flutter 无 CSS inset box-shadow 对应物——drop 层进 BoxDecoration（`toDropBoxShadows()`）、inset 层（dark `--semi-shadow-elevated` 首层 `inset 0 0 0 1px`）由 `SemiInsetShadow` 画师精确绘制（贴 padding-box 的内环、零布局影响）；`toBoxShadows()` 对 inset 抛错的显式合同保留，带 blur/offset 的 inset 层构造即抛。

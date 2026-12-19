@@ -58,6 +58,24 @@ void main() {
     expect(MonacoViewCommands.toggleFindInSelection, 'toggleFindInSelection');
   });
 
+  test('the remaining upstream FIND_IDS are ported', () {
+    // `contrib/find/browser/findModel.ts` `FIND_IDS` (upstream `bfbf12b35b9`).
+    expect(MonacoViewCommands.findWithArgs, 'editor.actions.findWithArgs');
+    expect(
+      MonacoViewCommands.goToMatchFind,
+      'editor.action.goToMatchFindAction',
+    );
+    expect(
+      MonacoViewCommands.nextSelectionMatchFind,
+      'editor.action.nextSelectionMatchFindAction',
+    );
+    expect(
+      MonacoViewCommands.previousSelectionMatchFind,
+      'editor.action.previousSelectionMatchFindAction',
+    );
+    expect(MonacoViewCommands.togglePreserveCase, 'togglePreserveCase');
+  });
+
   test('find openers require editorFocus (upstream `focus || editorIsOpen`)', () {
     expect(whenOf('actions.find'), 'editorFocus');
     expect(whenOf('editor.action.startFindReplaceAction'), 'editorFocus');
@@ -74,10 +92,32 @@ void main() {
       'toggleFindWholeWord',
       'toggleFindRegex',
       'toggleFindInSelection',
+      'editor.actions.findWithArgs',
+      'editor.action.nextSelectionMatchFindAction',
+      'editor.action.previousSelectionMatchFindAction',
+      'togglePreserveCase',
     ]) {
       expect(catalog.metadataFor(id), isNotNull, reason: id);
       expect(whenOf(id), isNull, reason: id);
     }
+  });
+
+  test('goToMatchFindAction requires findWidgetVisible', () {
+    // `MoveToMatchFindAction`'s `precondition: CONTEXT_FIND_WIDGET_VISIBLE`.
+    expect(
+      catalog.metadataFor('editor.action.goToMatchFindAction'),
+      isNotNull,
+    );
+    expect(whenOf('editor.action.goToMatchFindAction'), 'findWidgetVisible');
+    expect(
+      ContextKeyService().evaluate('findWidgetVisible'),
+      isFalse,
+    );
+    expect(
+      ContextKeyService(<String, Object?>{'findWidgetVisible': true})
+          .evaluate('findWidgetVisible'),
+      isTrue,
+    );
   });
 
   test('replace/close commands require findWidgetVisible', () {
@@ -86,6 +126,7 @@ void main() {
       'editor.action.replaceAll',
       'editor.action.selectAllMatches',
       'closeFindWidget',
+      'editor.action.goToMatchFindAction',
     ]) {
       expect(catalog.metadataFor(id), isNotNull, reason: id);
       expect(whenOf(id), 'findWidgetVisible', reason: id);
@@ -98,6 +139,7 @@ void main() {
       'editor.action.replaceAll',
       'editor.action.selectAllMatches',
       'closeFindWidget',
+      'editor.action.goToMatchFindAction',
     ]) {
       final String? when = whenOf(id);
       expect(when, isNotNull, reason: id);

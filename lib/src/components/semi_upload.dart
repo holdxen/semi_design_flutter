@@ -13,13 +13,19 @@
 // HARDCODES（另列）上游片段以注释逐字留档在 `_UploadMetrics` / 调用点，
 // 生成器 HARDCODES 锚点断言这些片段出现在本文件。
 //
-// ★Flutter 侧差异（docs 详列）：浏览器 `input[type=file]` / 系统文件拖拽 /
-// 粘贴上传不可用——文件获取收敛为 [SemiUpload.onPickFiles]（应用自行打开
-// picker 并返回 [SemiUploadFile]）；`draggable` 的 OS 拖拽事件不移植，但拖拽
-// 区域 UI / 合法-非法提示仍可经 [SemiUpload.dragAreaStatus] 驱动；默认 XHR
-// 上传（`action`）收敛为 [SemiUpload.onRequest] 自定义请求。
+// ★Flutter 侧差异（docs 详列）：浏览器 `input[type=file]` 不可用——文件获取
+// 收敛为 [SemiUpload.onPickFiles]（应用自行打开 picker 并返回
+// [SemiUploadFile]）；拖拽上传经 Flutter 原生 `DragTarget` 接收应用侧
+// `Draggable<SemiUploadDragData>`（OS 外部文件拖入由应用转为载荷），拖拽进入/
+// 离开/落下的合法-非法状态与 `onDrop` 对齐上游；粘贴上传经全局 Ctrl/Cmd+V
+// 监听 + [SemiUpload.onPasteFiles]（系统剪贴板文件读取由应用提供，同
+// navigator.clipboard.read）；默认 XHR 上传（`action`）收敛为
+// [SemiUpload.onRequest] 自定义请求。
 import 'dart:async';
 
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../localization/semi_localizations.dart';
@@ -196,6 +202,30 @@ typedef SemiUploadBeforeUpload = FutureOr<Object?> Function(
 /// 文件获取（Flutter 侧替代浏览器文件选择框）。
 typedef SemiUploadPickFiles = Future<List<SemiUploadFile>> Function();
 
+/// 拖拽载荷（上游 `dataTransfer.files` 的 Flutter 对应物）：应用用
+/// `Draggable<SemiUploadDragData>` 包住文件来源，拖入拖拽区/图片墙 add 位时
+/// 由 `SemiUpload` 的 `DragTarget` 接收。
+class SemiUploadDragData {
+  const SemiUploadDragData(this.files);
+
+  final List<SemiUploadFile> files;
+}
+
+/// `onDrop` 回调签名（上游 `onDrop(e, files, fileList)`）：[event] 为
+/// Flutter [DragTargetDetails]（`data` 为载荷、`offset` 为落点全局坐标）；
+/// [files] 为本次拖入的原始文件列表（尚未 accept 过滤/补 uid，对应原始
+/// `File[]`）；[fileList] 为落点前的当前列表快照。
+typedef SemiUploadDrop = void Function(
+  DragTargetDetails<SemiUploadDragData> event,
+  List<SemiUploadFile> files,
+  List<SemiUploadFile> fileList,
+);
+
+/// 粘贴文件读取（Flutter 侧替代 `navigator.clipboard.read()`：Flutter
+/// `Clipboard` 只有文本，图片/文件剪贴板读取由应用经插件完成并返回
+/// [SemiUploadFile]）。
+typedef SemiUploadPasteFiles = Future<List<SemiUploadFile>> Function();
+
 /// renderFileItem 参数（上游 `RenderFileItemProps` 子集）。
 class SemiUploadItemProps {
   const SemiUploadItemProps({
@@ -250,6 +280,7 @@ class SemiUpload extends StatefulWidget {
     this.dragMainText,
     this.dragSubText,
     this.dragAreaStatus = SemiUploadDragAreaStatus.defaultStatus,
+    this.addOnPasting = false,
     this.listType = SemiUploadListType.list,
     this.hotSpotLocation = SemiUploadHotSpot.end,
     this.prompt,
@@ -269,6 +300,9 @@ class SemiUpload extends StatefulWidget {
     this.beforeUpload,
     this.afterUpload,
     this.onRequest,
+    this.onDrop,
+    this.onPasteFiles,
+    this.onPastingError,
     this.onChange,
     this.onProgress,
     this.onSuccess,
@@ -339,8 +373,15 @@ class SemiUpload extends StatefulWidget {
   /// 拖拽区域副文案。
   final Object? dragSubText;
 
-  /// 拖拽区域状态（合法/非法提示由使用方驱动）。
+  /// 拖拽区域状态初值/外部驱动值（上游 `state.dragAreaStatus`；`dragArea`
+  /// 开启时拖拽进入/离开/落下会按上游更新内部状态，prop 变更时重新同步）。
   final SemiUploadDragAreaStatus dragAreaStatus;
+
+  /// 启用全局粘贴上传（上游 `addOnPasting`）：`true` 且未 `disabled` 时监听
+  /// Ctrl/Cmd+V，调用 [onPasteFiles] 读取剪贴板文件并走 `handleChange`；
+  /// `disabled`/`false` 时解绑，恢复不重复注册；异步读取结束若已禁用/关闭
+  /// 则丢弃结果（foundation.ts:1101-1195 pasting lifecycle）。
+  final bool addOnPasting;
 
   /// 列表形态。
   final SemiUploadListType listType;
@@ -401,6 +442,16 @@ class SemiUpload extends StatefulWidget {
 
   /// 自定义请求（缺省不发请求：文件停在 wait）。
   final void Function(SemiUploadRequestArgs args)? onRequest;
+
+  /// 拖拽落下（上游 `onDrop`）：非 disabled 时先 `handleChange`（accept/尺寸/
+  /// limit/onExceed）→ 状态复位 default → 回调本方法。
+  final SemiUploadDrop? onDrop;
+
+  /// 粘贴读取剪贴板文件（上游 `navigator.clipboard.read()` 的回调化）。
+  final SemiUploadPasteFiles? onPasteFiles;
+
+  /// 粘贴读取失败（上游 `onPastingError`）。
+  final ValueChanged<Object?>? onPastingError;
 
   /// 列表变更。
   final ValueChanged<SemiUploadChangeInfo>? onChange;
@@ -485,11 +536,150 @@ class _SemiUploadState extends State<SemiUpload> {
   late List<SemiUploadFile> _fileList = List<SemiUploadFile>.of(
     widget.fileList ?? widget.defaultFileList,
   );
+  late SemiUploadDragAreaStatus _dragAreaStatus = widget.dragAreaStatus;
+  bool _pastingBound = false;
   int _uid = 0;
 
   List<SemiUploadFile> get _effective => widget.fileList ?? _fileList;
 
   bool get _controlled => widget.fileList != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncPastingHandler();
+  }
+
+  @override
+  void didUpdateWidget(SemiUpload oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.dragAreaStatus != oldWidget.dragAreaStatus) {
+      _dragAreaStatus = widget.dragAreaStatus;
+    }
+    if (oldWidget.addOnPasting != widget.addOnPasting ||
+        oldWidget.disabled != widget.disabled) {
+      _syncPastingHandler();
+    }
+  }
+
+  @override
+  void dispose() {
+    _unbindPastingHandler();
+    super.dispose();
+  }
+
+  // -- drag & drop / paste ----------------------------------------------------
+
+  void _setDragAreaStatus(SemiUploadDragAreaStatus status) {
+    if (_dragAreaStatus == status || !mounted) {
+      return;
+    }
+    setState(() => _dragAreaStatus = status);
+  }
+
+  /// 包一层 [DragTarget]：进入标记 legal、离开复位 default、落下走 handleDrop
+  /// （foundation.ts:982-1040 handleDragEnter/DragLeave/Drop）。
+  Widget _dropTarget(Widget child) {
+    return DragTarget<SemiUploadDragData>(
+      onWillAcceptWithDetails: (details) {
+        if (widget.disabled) {
+          return false;
+        }
+        _setDragAreaStatus(SemiUploadDragAreaStatus.legal);
+        return true;
+      },
+      onLeave: (_) {
+        _setDragAreaStatus(SemiUploadDragAreaStatus.defaultStatus);
+      },
+      onAcceptWithDetails: _handleDrop,
+      builder: (context, candidateData, rejectedData) => child,
+    );
+  }
+
+  void _handleDrop(DragTargetDetails<SemiUploadDragData> details) {
+    if (widget.disabled) {
+      return;
+    }
+    // 上游 handleDrop：fileList 快照在 handleChange 之前取；先 handleChange，
+    // 再复位拖拽状态，最后 notifyDrop(e, files, fileList)。
+    final files = List<SemiUploadFile>.of(details.data.files);
+    final before = List<SemiUploadFile>.of(_effective);
+    _handleChange(files);
+    _setDragAreaStatus(SemiUploadDragAreaStatus.defaultStatus);
+    widget.onDrop?.call(details, files, before);
+  }
+
+  /// foundation.ts:1177-1195 syncPastingHandler/bind/unbind：`addOnPasting &&
+  /// !disabled` 时绑定一次全局键盘监听，禁用/关闭/销毁时解绑且重复开关
+  /// 不产生重复监听。
+  void _syncPastingHandler() {
+    final shouldBind = widget.addOnPasting && !widget.disabled;
+    if (shouldBind && !_pastingBound) {
+      HardwareKeyboard.instance.addHandler(_handlePastingKey);
+      _pastingBound = true;
+    } else if (!shouldBind && _pastingBound) {
+      _unbindPastingHandler();
+    }
+  }
+
+  void _unbindPastingHandler() {
+    if (!_pastingBound) {
+      return;
+    }
+    HardwareKeyboard.instance.removeHandler(_handlePastingKey);
+    _pastingBound = false;
+  }
+
+  /// 上游 keydown 路径：Mac 用 Meta、其它平台用 Ctrl —— 与 `KeyV` 组合触发
+  /// `navigator.clipboard.read()`；不阻止事件传播（与原回调一致）。
+  bool _handlePastingKey(KeyEvent event) {
+    if (event is! KeyDownEvent) {
+      return false;
+    }
+    if (!widget.addOnPasting || widget.disabled) {
+      return false;
+    }
+    if (event.logicalKey != LogicalKeyboardKey.keyV) {
+      return false;
+    }
+    final isMac = defaultTargetPlatform == TargetPlatform.macOS;
+    final combine = isMac
+        ? HardwareKeyboard.instance.isMetaPressed
+        : HardwareKeyboard.instance.isControlPressed;
+    if (!combine) {
+      return false;
+    }
+    _handlePasting();
+    return false;
+  }
+
+  Future<void> _handlePasting() async {
+    if (!widget.addOnPasting || widget.disabled || !mounted) {
+      return;
+    }
+    final reader = widget.onPasteFiles;
+    if (reader == null) {
+      return;
+    }
+    final List<SemiUploadFile> files;
+    try {
+      files = await reader();
+    } catch (error) {
+      if (mounted) {
+        widget.onPastingError?.call(error);
+      }
+      return;
+    }
+    // 异步读取完成时若已禁用/关闭/卸载，丢弃结果（上游 pastingLifecycle
+    // "ignores clipboard reads that finish after disabling"）。
+    if (!mounted || widget.disabled || !widget.addOnPasting) {
+      return;
+    }
+    if (files.isEmpty) {
+      return;
+    }
+    _handleChange(files);
+  }
 
   /// 更新单个文件（找不到则忽略——异步回调可能晚于移除）。
   ///
@@ -1062,16 +1252,18 @@ class _SemiUploadState extends State<SemiUpload> {
     // 列表模式 add 触发恒渲染（上游 renderAddContent 不按 limit 隐藏；
     // limit 满后点击仍走 handleChange 的替换/截断逻辑）。picture 模式才隐藏。
     if (widget.dragArea) {
-      return _UploadDragArea(
-        key: SemiUpload.triggerKey,
-        t: t,
-        disabled: widget.disabled,
-        status: widget.dragAreaStatus,
-        icon: widget.dragIcon,
-        mainText: widget.dragMainText,
-        subText: widget.dragSubText,
-        child: widget.children,
-        onTap: () => _openPicker(),
+      return _dropTarget(
+        _UploadDragArea(
+          key: SemiUpload.triggerKey,
+          t: t,
+          disabled: widget.disabled,
+          status: _dragAreaStatus,
+          icon: widget.dragIcon,
+          mainText: widget.dragMainText,
+          subText: widget.dragSubText,
+          child: widget.children,
+          onTap: () => _openPicker(),
+        ),
       );
     }
     if (widget.children == null) {
@@ -1099,14 +1291,26 @@ class _SemiUploadState extends State<SemiUpload> {
     final limitFull = widget.limit != null && fileList.length >= widget.limit!;
     final add = limitFull
         ? null
-        : _UploadPictureAdd(
-            key: SemiUpload.triggerKey,
-            t: t,
-            width: widget.picWidth ?? t.widthUploadFilePicCard,
-            height: widget.picHeight ?? t.heightUploadFilePicCard,
-            disabled: widget.disabled,
-            onTap: () => _openPicker(),
-          );
+        : (widget.dragArea
+              ? _dropTarget(
+                  _UploadPictureAdd(
+                    key: SemiUpload.triggerKey,
+                    t: t,
+                    width: widget.picWidth ?? t.widthUploadFilePicCard,
+                    height: widget.picHeight ?? t.heightUploadFilePicCard,
+                    disabled: widget.disabled,
+                    status: _dragAreaStatus,
+                    onTap: () => _openPicker(),
+                  ),
+                )
+              : _UploadPictureAdd(
+                  key: SemiUpload.triggerKey,
+                  t: t,
+                  width: widget.picWidth ?? t.widthUploadFilePicCard,
+                  height: widget.picHeight ?? t.heightUploadFilePicCard,
+                  disabled: widget.disabled,
+                  onTap: () => _openPicker(),
+                ));
     final cards = <Widget>[
       if (add != null && widget.hotSpotLocation == SemiUploadHotSpot.start) add,
       for (var i = 0; i < fileList.length; i++)
@@ -1291,8 +1495,12 @@ class _UploadDragAreaState extends State<_UploadDragArea> {
         : legal || _hover
         ? t.colorUploadDragAreaBorderHover
         : t.colorUploadBorder;
-    final Color bg = disabled || custom
-        ? (custom ? const Color(0x00000000) : t.colorUploadDragAreaBg)
+    final Color bg = custom
+        ? (legal && !disabled
+              ? t.colorUploadDragAreaBgHover
+              : const Color(0x00000000))
+        : disabled
+        ? t.colorUploadDragAreaBg
         : legal || _hover
         ? t.colorUploadDragAreaBgHover
         : t.colorUploadDragAreaBg;
@@ -1473,6 +1681,7 @@ class _UploadPictureAdd extends StatefulWidget {
     required this.width,
     required this.height,
     required this.disabled,
+    this.status = SemiUploadDragAreaStatus.defaultStatus,
     required this.onTap,
   });
 
@@ -1480,6 +1689,7 @@ class _UploadPictureAdd extends StatefulWidget {
   final double width;
   final double height;
   final bool disabled;
+  final SemiUploadDragAreaStatus status;
   final VoidCallback onTap;
 
   @override
@@ -1493,6 +1703,8 @@ class _UploadPictureAddState extends State<_UploadPictureAdd> {
   @override
   Widget build(BuildContext context) {
     final t = widget.t;
+    final legal =
+        !widget.disabled && widget.status == SemiUploadDragAreaStatus.legal;
     final Color bg;
     if (widget.disabled) {
       bg = t.colorUploadPicAddBg;
@@ -1500,6 +1712,9 @@ class _UploadPictureAddState extends State<_UploadPictureAdd> {
       bg = t.colorUploadPicAddBgHover;
     } else if (_pressed) {
       bg = t.colorUploadPicAddBgActive;
+    } else if (legal) {
+      // `.semi-upload-drag-area-legal` 挂在图片墙 add 卡上。
+      bg = t.colorUploadDragAreaBgHover;
     } else {
       bg = t.colorUploadPicAddBg;
     }
@@ -1531,7 +1746,9 @@ class _UploadPictureAddState extends State<_UploadPictureAdd> {
               borderRadius: BorderRadius.circular(t.radiusUploadPictureAdd),
               border: Border.all(
                 width: t.widthUploadPictureAddBorder,
-                color: t.colorUploadBorder,
+                color: legal
+                    ? t.colorUploadDragAreaBorderHover
+                    : t.colorUploadBorder,
               ),
             ),
             child: SemiIconTheme(
@@ -2172,6 +2389,12 @@ abstract final class _UploadMetrics {
 
   /// zh_CN.ts:143 `replace: '替换文件'`。
   static const String localeReplace = '替换文件';
+
+  // zh_CN.ts locale 文案 provenance（实际渲染经 SemiLocalizations）：
+  // `mainText: '点击上传文件或拖拽文件到这里'`、
+  // `legalTips: '松手开始上传'`、`illegalTips: '不支持此类型文件'`、
+  // `clear: '清空'`、`selectedFiles: '已选择文件'`、
+  // `illegalSize: '文件尺寸不合法'`、`uploadFail: '上传失败'`。
 
   /// `@include font-size-regular` / `small`。
   static const double fontSizeRegular = 14;

@@ -7,7 +7,7 @@
 建立「上游测试 → Flutter 对照测试」的**逐文件证据**：只读取 `lib/`，写范围仅本目录。
 文件名格式 `<upstream_name>_upstream_test.dart`，文件头注明上游路径 + commit。
 
-<!-- common-totals: files=36 ported=3578 skipped=105 outOfScope=72 dartTests=3689 dartSkips=111 -->
+<!-- common-totals: files=36 ported=3580 skipped=103 outOfScope=72 dartTests=3689 dartSkips=107 -->
 
 上述标记由 `common_upstream_drift_test.dart` 校验（文件数、上游用例移植/跳过/超范围数、
 Dart `test(...)` 数与 `skip:` 数必须与映射表和磁盘一致）。
@@ -62,7 +62,7 @@ Dart `test(...)` 数与 `skip:` 数必须与映射表和磁盘一致）。
 | `common/viewLayout/linesLayout.test.ts` | `lines_layout_upstream_test.dart` | 2 / 10 | `editor_view/view_layout.dart`、`editor_view/view_zones.dart`、`editor_view/editor_line_metrics.dart` | 12 例中 2 个移植（LinesLayout 1 / LinesLayout Padding 的非 whitespace 部分）：`new LinesLayout(count, lineHeight, padTop, padBottom, [])`→`ViewLayout.forRowCount`；`getLinesTotalHeight`→`contentHeight`；`getVerticalOffsetForLineNumber`→`lineTop`；`insertWhitespace`→`ViewZoneSpec.afterLine(heightInPx)`。10 例 skip：2 条是「光标落在 whitespace 内」的 zone 命中偏差（缺口 18），其余依赖 whitespace 变更访问器、`findInsertionIndex`、viewportData/centeredLineNumber、`getWhitespaceViewportData`/`getWhitespaceAtVerticalOffset` |
 | `common/controller/cursorAtomicMoveOperations.test.ts` | `cursor_atomic_move_operations_upstream_test.dart` | 2 / 0 | `textbuffer/atomic_tab_move_operations.dart`、`textbuffer/indentation.dart` | 第七批：`whitespaceVisibleColumn`（8 个用例表）与 `atomicPosition`（6 个用例表 × Left/Right/Nearest）全部移植。lib 原本没有 `AtomicTabMoveOperations`，本批按 `cursorAtomicMoveOperations.ts` 逐行新增（复用已移植的 `CursorColumns.nextRenderTabStop`）；映射差异仅 `Direction` → `AtomicMoveDirection`、TS 3 元组 → `List<int>` |
 | `common/model/model.line.test.ts` | `model_line_upstream_test.dart` | 1 / 0（另 1 超范围） | `editor_view/layers/indent_guides_layer.dart` | 第七批：`ModelLine - getIndentLevel` 的 14 条 `assertIndentLevel` 预期。第九批：`computeIndentLevel` 升为与上游 `common/model/utils.ts` 同名的公开函数后，14 条预期按上游默认 `tabSize: 4` 直接断言 `-1/0/1/3/4/5/8`（缺口 19 关闭）；另加 guide 数 = `ceil(indent/tabSize)` 的对齐回归。`ModelLinesTokens` 超范围（需 token store） |
-| `common/modes/supports/onEnter.test.ts` | `on_enter_upstream_test.dart` | 2 / 2 | `controller/move_lines_indent.dart`、`language/language_configuration.dart`、`controller/editor_options.dart` | 第七批：`uses brackets`（17 行 Indent/IndentOutdent/None 表）与 `Issue #121125`（Outdent + appendText）。上游 `OnEnterSupport` 在 lib 是 `MoveLinesIndentSupport.onEnterSupport`（本批把私有 `_onEnterSupport` 升为公开方法，仅加可选 `brackets` 参数；默认值语义不变），断言对象 `(action, appendText, removeText)` 与上游 `EnterAction` 一一对应。2 个 skip 依赖未移植的 `onEnterRules.js` fixture（见缺口 20） |
+| `common/modes/supports/onEnter.test.ts` | `on_enter_upstream_test.dart` | 4 / 0 | `controller/move_lines_indent.dart`、`language/language_configuration.dart`、`controller/editor_options.dart` | 第七批：`uses brackets`（17 行 Indent/IndentOutdent/None 表）与 `Issue #121125`（Outdent + appendText）。上游 `OnEnterSupport` 在 lib 是 `MoveLinesIndentSupport.onEnterSupport`（本批把私有 `_onEnterSupport` 升为公开方法，仅加可选 `brackets` 参数；默认值语义不变），断言对象 `(action, appendText, removeText)` 与上游 `EnterAction` 一一对应。2 个 skip 依赖未移植的 `onEnterRules.js` fixture（见缺口 20（已于 wave55 关闭）） |
 | `common/model/bracketPairColorizer/brackets.test.ts` | `brackets_upstream_test.dart` | 1 / 0 | `textbuffer/bracket_tokens.dart`、`language/language_configuration.dart` | 第七批：唯一用例 `Basic` 的 17 条 `bracketsExpected`（text/length/kind/bracketId/bracketIds）经上游同形 `tokenToObject` 断言。lib 原本没有 `BracketTokens`，本批按 `brackets.ts` 的 `BracketTokens.createFromLanguage` + `LanguageAgnosticBracketTokens.getToken` 逐行新增（含 `endcase`→`[case,casez]` 的一收多开语义与大小写不敏感查找） |
 | `common/core/stringEdit.test.ts` | `string_edit_upstream_test.dart` | 3113 / 2 | `diff/string_edit.dart`、`diff/offset_range.dart` | 第七批：`StringEdit` 10 个具名用例 + `inverse`/`compose` 各 1000 个种子 + `ArrayEdit` basic + `ArrayEdit.compose` 100 个种子 + `tryRebase invariants` 1000 个种子；随机图逐行复刻上游 `getRandomEdit`/`getRandomSingleEdit`/`runTest`，并 1:1 移植上游测试工具 `common/core/random.ts` 的 `MersenneTwister`（同 seed ⇒ 同编辑序列）。lib 原本没有 `StringEdit`/`ArrayEdit`，本批按 `stringEdit.ts` + `edit.ts`(`BaseEdit`/`BaseStringEdit`) + `arrayEdit.ts` 逐行新增。2 个 `test.skip('fuzz')`（各 100 万次）保持 skip |
 | `common/model/bracketPairColorizer/beforeEditPositionMapper.test.ts` | `before_edit_position_mapper_upstream_test.dart` | 9 / 0 | `textbuffer/length.dart`、`textbuffer/before_edit_position_mapper.dart`、`diff/text_text_length.dart`、`diff/abstract_text.dart` | 第九批：9 例全部移植（Single-Line 1/2、Multi-Line Replace 1/2/3、Multi-Line Insert 1/2、Multi-Line Replace/Insert 1/2），期望是上游 `compute(...)` 的 string[] 字面量（含 `∞` 与右填充）。lib 本批新增 `length.ts` 逐行移植（`Length` 用 int 承载 `lineCount * 2^26 + columnCount` 打包值）与 `beforeEditPositionMapper.ts` 逐行移植（`TextEditInfo`/`BeforeEditPositionMapper`/`TextEditInfoCache`） |
@@ -421,7 +421,7 @@ dart analyze lib test/monaco/common    # 0 error / 0 warning
   `string_edit.dart` / `atomic_tab_move_operations.dart` / `bracket_tokens.dart` 都是
   这些文件的逐行移植）。仅记录 2 处「观测面/数据」缺口：缺口 19
   （`computeSimpleIndentGuides` 只给整 tab stop 行画 guide、并在行号越过文档末尾时
-  `break`，与上游纯 `computeIndentLevel` 的可观测面不同）与缺口 20
+  `break`，与上游纯 `computeIndentLevel` 的可观测面不同）与缺口 20（已于 wave55 关闭）
   （上游 `javascriptOnEnterRules` fixture 未移植，`onEnter` 2 例 skip）；另 1 处未取的
   上游文件记录为缺口 21（`textEdit.test.ts` 需要尚不存在的 `TextEdit` 类型）。
   第八批（`textEdit` 124 例 + 2 skip、`prefixSumComputer` 48 例，共 172 例）**未发现新的

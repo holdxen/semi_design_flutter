@@ -67,6 +67,7 @@ import '../controller/read_only_message.dart';
 import '../controller/tab_focus_mode.dart';
 import '../controller/unusual_line_terminators.dart';
 import '../find/find_controller.dart';
+import '../find/find_commands.dart';
 import '../find/find_start.dart';
 import '../input/flutter_keymap.dart';
 import '../input/tab_key_bridge.dart';
@@ -1012,6 +1013,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   bool _findMatchCase = false;
   bool _findWholeWord = false;
   bool _findRegex = false;
+  bool _findPreserveCase = false;
   bool _findInSelection = false;
   List<Range> _findSelectionSeeds = const <Range>[];
   final List<String> _findHistory = <String>[];
@@ -1481,16 +1483,20 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// Last `editor.folding` value, to re-apply the projection when it toggles.
   bool _lastFoldingEnabled = true;
 
+  /// Last `editor.foldingStrategy` value, to re-select the range provider
+  /// (upstream `onFoldingStrategyChanged`).
+  MonacoFoldingStrategy _lastFoldingStrategy = MonacoFoldingStrategy.auto;
+
   /// Upstream `foldingDecorations.ts`: expanded fold icons stay hidden until
   /// the pointer is over the gutter (`mouseover`), collapsed icons are always
   /// visible, `always` shows everything and `never` shows no icons.
   bool _foldControlsHovered = false;
 
   /// Collapsed start lines restored through
-  /// [SemiCodeEditorHandle.restoreViewState] while the provider-derived ranges
-  /// are still being computed (upstream `FoldingController.restoreViewState`
-  /// applies the memento to the folding model, which exists before the ranges
-  /// arrive). Consumed by the next provider apply.
+  /// [SemiCodeEditorHandle.restoreViewState] while the computed fold ranges are
+  /// still being produced (upstream `FoldingController.restoreViewState` applies
+  /// the memento to the folding model, which exists before the ranges arrive).
+  /// Consumed by the next computed apply.
   Set<int>? _pendingFoldingRestore;
 
   /// Upstream `FoldingController._currentModelHasFoldedImports`: whether the
@@ -2246,6 +2252,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       case MonacoViewCommands.toggleFindInSelection:
         _toggleFindInSelection();
         return true;
+      case MonacoViewCommands.findWithArgs:
+        return _findWithArgs(argument);
+      case MonacoViewCommands.goToMatchFind:
+        return _goToMatchFind(argument);
+      case MonacoViewCommands.nextSelectionMatchFind:
+        return _selectionMatchFind(next: true);
+      case MonacoViewCommands.previousSelectionMatchFind:
+        return _selectionMatchFind(next: false);
+      case MonacoViewCommands.togglePreserveCase:
+        return _togglePreserveCase();
       default:
         final int? foldLevel = _foldLevelOfCommand(id);
         if (foldLevel != null) {
@@ -2556,6 +2572,33 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       widget.foldingRangeService != null ||
       _options.foldingStrategy == MonacoFoldingStrategy.indentation;
 
+  /// Upstream `FoldingController.onFoldingStrategyChanged`: the
+  /// `editor.foldingStrategy` option re-selects `getRangeProvider`
+  /// (`SyntaxRangeProvider` vs the `IndentRangeProvider` fallback) and
+  /// re-computes the fold set.
+  ///
+  /// An explicit host range list keeps owning the model either way.
+  void _selectFoldingSource() {
+    final bool explicit =
+        widget.foldingRegions.isNotEmpty || widget.collapsedRegions.isNotEmpty;
+    final bool computed = !explicit && _computedFoldingSourceEnabled;
+    if (computed == _foldingFromComputed) return;
+    _foldingFromComputed = computed;
+    _lastComputedFoldingRanges = const <MonacoFoldingRange>[];
+    if (computed) {
+      _currentModelHasFoldedImports = false;
+      _scheduleFoldingRanges();
+      return;
+    }
+    // The host opted back into its own list (or removed the service): drop the
+    // computed ranges and return to the host model.
+    _foldingRegions = widget.collapsedRegions;
+    _viewModel.setCollapsedRegions(
+      _foldingRegions.where((FoldingRegion region) => region.isCollapsed),
+    );
+    setState(() {});
+  }
+
   /// Mirrors upstream `foldingRangeProvider.onDidChange`: a provider
   /// registration/removal re-computes the folding model for the current
   /// language.
@@ -2580,18 +2623,33 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     });
   }
 
-  /// Queries every provider for the current language and applies the result.
+  /// Computes the fold set and applies it: every provider for the current
+  /// language (upstream `SyntaxRangeProvider`), or the `IndentRangeProvider`
+  /// fallback when `editor.foldingStrategy` is `indentation` or no provider
+  /// matches (upstream `FoldingController.getRangeProvider`).
   ///
-  /// The result is guarded three ways, mirroring `SyntaxRangeProvider`'s
-  /// cancelable promise: a newer request supersedes this one, a cancelled
-  /// token drops it, and a document/language change in the meantime drops it
-  /// (`foldingRegionPromise === this.foldingRegionPromise` upstream).
+  /// Provider results are guarded three ways, mirroring
+  /// `SyntaxRangeProvider`'s cancelable promise: a newer request supersedes
+  /// this one, a cancelled token drops it, and a document/language change in
+  /// the meantime drops it (`foldingRegionPromise === this.foldingRegionPromise`
+  /// upstream).
   Future<void> _refreshFoldingRanges() async {
-    final FoldingRangeService? service = widget.foldingRangeService;
-    if (service == null || !_foldingFromComputed) return;
+    if (!_foldingFromComputed) return;
     // Upstream `onModelChanged` returns early when folding is disabled, so the
     // providers are not queried at all.
     if (!_options.folding) return;
+    final FoldingRangeService? service = widget.foldingRangeService;
+    final bool indentationStrategy =
+        _options.foldingStrategy == MonacoFoldingStrategy.indentation;
+    if (indentationStrategy ||
+        service == null ||
+        service.registry.providersFor(_controller.languageId).isEmpty) {
+      // `FoldingController.getRangeProvider`: `_useFoldingProviders` is false
+      // for `indentation`, and the `IndentRangeProvider` is also the fallback
+      // when no provider matches the model.
+      _applyIndentFoldingRanges();
+      return;
+    }
     final int request = ++_foldingRequest;
     final int version = _controller.model.getVersionId();
     final String languageId = _controller.languageId;
@@ -2619,13 +2677,31 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _applyComputedFoldingRanges(ranges);
   }
 
-  /// Applies provider ranges, mirroring upstream `FoldingModel.update` +
+  /// Upstream `IndentRangeProvider.compute`: derives the fold set from the
+  /// document's indentation (`computeIndentRanges`) and applies it through the
+  /// same merge rules as provider ranges.
+  ///
+  /// The computation is synchronous, so it also supersedes any provider answer
+  /// still in flight (`_foldingRequest` / `_foldingToken`).
+  void _applyIndentFoldingRanges() {
+    _foldingToken?.cancel();
+    _foldingToken = null;
+    _foldingRequest++;
+    final List<MonacoFoldingRange> ranges = computeIndentRanges(
+      _controller.model,
+      tabSize: _controller.tabSize,
+    );
+    _lastComputedFoldingRanges = ranges;
+    _applyComputedFoldingRanges(ranges);
+  }
+
+  /// Applies computed ranges, mirroring upstream `FoldingModel.update` +
   /// `RangesCollector.toIndentRanges`:
   ///
   ///  * `editor.foldingMaximumRegions` truncates by nesting level;
   ///  * ranges the user created manually survive the refresh (a user-defined
-  ///    range wins over provider ranges it overlaps);
-  ///  * a collapsed provider range stays collapsed unless its span changed and
+  ///    range wins over computed ranges it overlaps);
+  ///  * a collapsed computed range stays collapsed unless its span changed and
   ///    a selection now starts inside its hidden area (upstream
   ///    `sanitizeAndMerge`'s `startsInside(start + 1, end + 1)` rule).
   void _applyComputedFoldingRanges(List<MonacoFoldingRange> ranges) {
@@ -2896,7 +2972,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         Selection.collapsed(Position(selection.startLineNumber, 1)),
     ]);
     // Upstream `FoldingRegions.sanitizeAndMerge`: merge the manual ranges into
-    // the provider set, discarding provider ranges they overlap.
+    // the computed set, discarding computed ranges they overlap.
     final List<FoldingRegion> merged = <FoldingRegion>[
       for (final FoldingRegion region in _foldingRegions)
         if (!created.any(
@@ -3156,6 +3232,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _scheduleStickyModelRefresh(immediate: true);
     _lastFoldingMaximumRegions = _options.foldingMaximumRegions;
     _lastFoldingEnabled = _options.folding;
+    _lastFoldingStrategy = _options.foldingStrategy;
     if (_foldingFromComputed) _scheduleFoldingRanges();
     // `contrib/gotoError`: the editor supplies the marker service the
     // controller's navigation commands read from. Attached after the view
@@ -3717,10 +3794,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         foldingStateChanged = true;
       }
     } else if (!_foldingFromComputed || serviceChanged) {
-      // No explicit list: the provider service owns the ranges. A service
-      // swap (or a host dropping its explicit list) re-computes; an unrelated
-      // rebuild keeps the current provider-derived set.
-      _foldingFromComputed = widget.foldingRangeService != null;
+      // No explicit list: the computed source owns the ranges. A service swap
+      // (or a host dropping its explicit list) re-computes; an unrelated
+      // rebuild keeps the current computed set.
+      _foldingFromComputed = _computedFoldingSourceEnabled;
       if (_foldingFromComputed) {
         _lastComputedFoldingRanges = const <MonacoFoldingRange>[];
         _currentModelHasFoldedImports = false;
@@ -3873,6 +3950,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         matchCase: _findMatchCase,
         wholeWord: _findWholeWord,
         regex: _findRegex,
+        preserveCase: _findPreserveCase,
       ),
       loop: _options.find.loop,
     )..addListener(_onFindChanged);
@@ -4620,11 +4698,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _lastSelections = _controller.selections;
       _lastPrimary = _controller.primarySelection;
       _suggestBaseValue = _controller.value;
-      // `FoldingController.onModelChanged`: the provider-derived fold model
+      // `FoldingController.onModelChanged`: the computed fold model
       // belongs to the previous document, so drop it before the projection is
       // rebuilt (otherwise the old collapsed lines would hide new text).
-      final bool providerFolding = _foldingFromComputed;
-      if (providerFolding) {
+      final bool computedFolding = _foldingFromComputed;
+      if (computedFolding) {
         _lastComputedFoldingRanges = const <MonacoFoldingRange>[];
         _foldingRegions = const <FoldingRegion>[];
       }
@@ -4638,7 +4716,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _clearCodeLenses();
       _scheduleCodeLenses();
       _scheduleDocumentLinks();
-      if (providerFolding) {
+      if (computedFolding) {
         _scheduleFoldingRanges();
       }
     }
@@ -4721,16 +4799,21 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // `_updateLensStyle`: font/line-height changes resize the lens zone.
       if (_options.codeLens) _syncCodeLensZones();
       // Upstream `onDidChangeConfiguration`: `editor.folding` enables/disables
-      // the folding model, `editor.foldingMaximumRegions` re-runs
-      // `onModelChanged` (here: re-truncates the cached provider result), and
-      // `editor.showFoldingControls` only changes icon visibility (the view
-      // rebuilds below).
+      // the folding model, `editor.foldingStrategy` re-selects the range
+      // provider (`onFoldingStrategyChanged`), `editor.foldingMaximumRegions`
+      // re-runs `onModelChanged` (here: re-truncates the cached computed
+      // result), and `editor.showFoldingControls` only changes icon visibility
+      // (the view rebuilds below).
       final bool foldingEnabledChanged =
           _lastFoldingEnabled != _options.folding;
       final bool foldingLimitChanged =
           _lastFoldingMaximumRegions != _options.foldingMaximumRegions;
+      final bool foldingStrategyChanged =
+          _lastFoldingStrategy != _options.foldingStrategy;
       _lastFoldingEnabled = _options.folding;
       _lastFoldingMaximumRegions = _options.foldingMaximumRegions;
+      _lastFoldingStrategy = _options.foldingStrategy;
+      if (foldingStrategyChanged) _selectFoldingSource();
       if (foldingEnabledChanged) {
         _viewModel.setCollapsedRegions(
           _options.folding
@@ -4744,7 +4827,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         _currentModelHasFoldedImports = false;
       }
       if (_foldingFromComputed && _options.folding) {
-        if (foldingEnabledChanged) {
+        if (foldingEnabledChanged || foldingStrategyChanged) {
           _scheduleFoldingRanges();
         } else if (foldingLimitChanged &&
             _lastComputedFoldingRanges.isNotEmpty) {
@@ -6222,21 +6305,274 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         matchCase: _findMatchCase,
         wholeWord: _findWholeWord,
         regex: _findRegex,
+        preserveCase: _findPreserveCase,
       ),
       moveCursor: moveCursor,
     );
   }
 
-  void _findNext() {
+  /// 1:1: `matchFindAction(editor, next)` in `findController.ts` — the
+  /// implementation shared by `NextMatchFindAction` (F3, and Cmd+G on macOS)
+  /// and `PreviousMatchFindAction` (Shift+F3 / Cmd+Shift+G).
+  ///
+  /// While the find widget is revealed this only navigates the current find
+  /// state. While it is hidden, upstream's find model does not exist
+  /// (`_onStateChanged` disposes it when `isRevealed` becomes false), so
+  /// navigation cannot land and the action starts a find first: the widget is
+  /// revealed, the search string is seeded only while it is empty
+  /// (`matchFindSeedOptions`) and focus stays in the editor
+  /// (`FindStartFocusAction.NoFocusChange`). It then navigates with the fresh
+  /// find state.
+  void _findNext() => _matchFind(next: true);
+
+  void _findPrevious() => _matchFind(next: false);
+
+  void _matchFind({required bool next}) {
+    final FindController? find = _findController;
+    if (find == null) return;
     _rememberFind();
     _applyFindOptions(selectFirst: false);
-    _findController?.findNext();
+    if (!_findVisible) {
+      _startFindForMatchFind(
+        seedOptions: matchFindSeedOptions(
+          _options.find.seedSearchStringFromSelection,
+          searchStringIsEmpty: _findSearchController.text.isEmpty,
+        ),
+      );
+    }
+    // 1:1: `runMatch()`'s `landedOnMatch`: a navigation that does not change
+    // the editor selection is not a match hit, so upstream starts the find
+    // again and retries. The retry is folded into the start above (a second
+    // start with the same state cannot change anything), so the result alone
+    // decides whether the movement is a landed match.
+    final Range previousSelection = _controller.primarySelection.getRange();
+    final bool moved = next ? find.findNext() : find.findPrevious();
+    if (moved &&
+        !Range.equalsRange(
+          previousSelection,
+          _controller.primarySelection.getRange(),
+        )) {
+      _controller.pushUndoStop();
+    }
   }
 
-  void _findPrevious() {
-    _rememberFind();
+  /// The `controller.start(...)` half of `matchFindAction` /
+  /// `SelectionMatchFindAction.run`: reveal the find widget, seed its search
+  /// string from [seedOptions] (null means upstream's `'none'` — keep the
+  /// current search string) and keep editor focus.
+  void _startFindForMatchFind({FindStartSeedOptions? seedOptions}) {
+    final bool wasVisible = _findVisible;
+    final Selection selection = _controller.primarySelection;
+    final List<Range> selectionRanges = <Range>[
+      for (final Selection s in _controller.selections)
+        if (!s.getRange().isEmptyRange()) s.getRange(),
+    ];
+    final String seed = seedOptions == null
+        ? ''
+        : (seedSearchStringForFindStart(
+                _controller,
+                seedOptions,
+                isRegex: _findRegex,
+              ) ??
+              '');
+    // `FindController._start` (`editor.find.autoFindInSelection`): the option
+    // ORs its own scope update into `opts.updateSearchScope`.
+    final bool autoScope = autoFindInSelectionUpdatesScope(
+      _options.find.autoFindInSelection,
+      selection,
+    );
+    setState(() {
+      _findVisible = true;
+      // `forceRevealReplace: false` upstream: a collapsed replace row stays
+      // collapsed (`_findReplaceVisible = focusReplace || (wasVisible && ...)`).
+      _findReplaceVisible = wasVisible && _findReplaceVisible;
+      _findSelectionSeeds = selectionRanges;
+      if (autoScope && selectionRanges.isNotEmpty) _findInSelection = true;
+      if (seed.isNotEmpty) {
+        _findSearchController.value = TextEditingValue(
+          text: seed,
+          selection: TextSelection(baseOffset: 0, extentOffset: seed.length),
+        );
+      }
+    });
+    if (autoScope && selectionRanges.isNotEmpty) {
+      _findController?.setSearchScopes(selectionRanges);
+    }
+    // `shouldFocus: FindStartFocusAction.NoFocusChange` — no requestFocus.
     _applyFindOptions(selectFirst: false);
-    _findController?.findPrevious();
+    // `CommonFindController._start` disposes and recreates the find model, so
+    // its `matchesPosition` is recomputed from the current editor selection
+    // (`research(false)`). The port keeps one FindController alive while the
+    // widget is hidden, so refresh it to the same state before navigating.
+    _findController?.refresh();
+  }
+
+  /// 1:1: `SelectionMatchFindAction.run` — the shared implementation of
+  /// `NextSelectionMatchFindAction` / `PreviousSelectionMatchFindAction`
+  /// (`editor.action.nextSelectionMatchFindAction` /
+  /// `editor.action.previousSelectionMatchFindAction`; Cmd+F3 /
+  /// Cmd+Shift+F3 on macOS, Ctrl+F3 / Ctrl+Shift+F3 on Windows/Linux).
+  ///
+  /// The action first seeds the find state with
+  /// `getSelectionSearchString(editor, 'single', false)` (the selection, or
+  /// the word at a collapsed caret), then runs the match. While the widget is
+  /// hidden the upstream find model is gone, so it starts the find
+  /// (`seedSearchStringFromSelection: 'none'`, `shouldFocus: NoFocusChange`)
+  /// and runs the match again.
+  bool _selectionMatchFind({required bool next}) {
+    final FindController? find = _findController;
+    if (find == null) return false;
+    final String? selectionSearchString = getSelectionSearchString(
+      _controller,
+    );
+    if (selectionSearchString != null && selectionSearchString.isNotEmpty) {
+      // `CommonFindController.setSearchString` escapes a seeded string in
+      // regex mode; upstream the widget then shows the escaped state value.
+      find.setSearchString(selectionSearchString);
+      final String searchString = find.options.searchString;
+      if (searchString.isNotEmpty &&
+          searchString != _findSearchController.text) {
+        _findSearchController.value = TextEditingValue(
+          text: searchString,
+          selection: TextSelection(
+            baseOffset: 0,
+            extentOffset: searchString.length,
+          ),
+        );
+      }
+    }
+    bool runMatch() => next ? find.findNext() : find.findPrevious();
+    if (!_findVisible || !runMatch()) {
+      _startFindForMatchFind();
+      runMatch();
+    }
+    return true;
+  }
+
+  /// 1:1: `MoveToMatchFindAction.run` (`editor.action.goToMatchFindAction`,
+  /// precondition `findWidgetVisible`): jump to the match number given as the
+  /// command argument (1-based, negative counts from the end —
+  /// `findMatchIndexOfTerm`).
+  ///
+  /// Gaps vs upstream: the quick input box (placeholder and validation
+  /// message), its `rangeHighlight` decorations and the "No matches. Try
+  /// searching for something else." notification are not modeled; the match
+  /// number comes in as the command argument instead.
+  bool _goToMatchFind(Object? argument) {
+    final FindController? find = _findController;
+    if (find == null) return false;
+    if (find.matchesCount < 1) return true;
+    final int? index = findMatchIndexOfTerm(argument, find.matchesCount);
+    if (index == null) return true;
+    // 1:1: `CommonFindController.goToMatch(index)` → `moveToMatch(index)`.
+    find.goToMatch(index);
+    return true;
+  }
+
+  /// 1:1: `CommonFindController.togglePreserveCase()` — flip the find state's
+  /// `preserveCase` (`_state.change({ preserveCase: !preserveCase }, false)`
+  /// re-researches without moving the cursor).
+  bool _togglePreserveCase() {
+    setState(() {
+      _findPreserveCase = !_findPreserveCase;
+    });
+    _applyFindOptions(selectFirst: false);
+    return true;
+  }
+
+  /// 1:1: `StartFindWithArgsAction.run` (`editor.actions.findWithArgs`) — start
+  /// a find/replace from the optional [FindWithArgsArguments] command argument.
+  ///
+  /// Upstream fields map as follows: `searchString` / `replaceString` become
+  /// the new state's strings (`isReplaceRevealed: replaceString !== undefined`),
+  /// `isRegex` / `matchWholeWord` / `isCaseSensitive` / `preserveCase` replace
+  /// the corresponding options and `findInSelection` is ORed into
+  /// `updateSearchScope`. The search string is seeded from the selection only
+  /// when no `searchString` argument was given and the current one is empty.
+  bool _findWithArgs(Object? argument) {
+    final FindController? find = _findController;
+    if (find == null) return false;
+    final FindWithArgsArguments args =
+        FindWithArgsArguments.fromCommandArgument(argument);
+    final bool wasVisible = _findVisible;
+    final Selection selection = _controller.primarySelection;
+    final List<Range> selectionRanges = <Range>[
+      for (final Selection s in _controller.selections)
+        if (!s.getRange().isEmptyRange()) s.getRange(),
+    ];
+    // 1:1: `seedSearchStringFromSelection: args?.searchString === undefined &&
+    // controller.getState().searchString.length === 0 &&
+    // option !== 'never' ? 'single' : 'none'`.
+    final FindStartSeedOptions? seedOptions = matchFindSeedOptions(
+      _options.find.seedSearchStringFromSelection,
+      searchStringIsEmpty:
+          args.searchString == null && _findSearchController.text.isEmpty,
+    );
+    // Upstream `_start` escapes the seeded string with the *current* state's
+    // `isRegex` (before the new state is applied).
+    final String seed = seedOptions == null
+        ? ''
+        : (seedSearchStringForFindStart(
+                _controller,
+                seedOptions,
+                isRegex: _findRegex,
+              ) ??
+              '');
+    final bool isRegex = args.isRegex ?? _findRegex;
+    final bool autoScope = autoFindInSelectionUpdatesScope(
+      _options.find.autoFindInSelection,
+      selection,
+    );
+    final bool updateSearchScope =
+        (args.findInSelection ?? false) || autoScope;
+    setState(() {
+      _findVisible = true;
+      _findReplaceVisible =
+          args.replaceString != null || (wasVisible && _findReplaceVisible);
+      _findMatchCase = args.isCaseSensitive ?? _findMatchCase;
+      _findWholeWord = args.matchWholeWord ?? _findWholeWord;
+      _findRegex = isRegex;
+      _findPreserveCase = args.preserveCase ?? _findPreserveCase;
+      _findSelectionSeeds = selectionRanges;
+      if (updateSearchScope && selectionRanges.isNotEmpty) {
+        _findInSelection = true;
+      }
+      final String? searchString = args.searchString;
+      if (searchString != null) {
+        _findSearchController.value = TextEditingValue(
+          text: searchString,
+          selection: TextSelection(
+            baseOffset: 0,
+            extentOffset: searchString.length,
+          ),
+        );
+      } else if (seed.isNotEmpty) {
+        _findSearchController.value = TextEditingValue(
+          text: seed,
+          selection: TextSelection(baseOffset: 0, extentOffset: seed.length),
+        );
+      }
+      final String? replaceString = args.replaceString;
+      if (replaceString != null) {
+        _findReplaceController.value = TextEditingValue(
+          text: replaceString,
+          selection: TextSelection(
+            baseOffset: 0,
+            extentOffset: replaceString.length,
+          ),
+        );
+      }
+    });
+    if (updateSearchScope && selectionRanges.isNotEmpty) {
+      find.setSearchScopes(selectionRanges);
+    }
+    _applyFindOptions(selectFirst: false);
+    // `shouldFocus: FindStartFocusAction.FocusFindInput`.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _findFocus.requestFocus();
+    });
+    return true;
   }
 
   void _replaceCurrent() {
@@ -8872,12 +9208,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.f3) {
-      if (!_findVisible) {
-        _openFind();
-      } else if (shift) {
-        _findPrevious();
+      // `NextMatchFindAction` / `PreviousMatchFindAction` are F3 / Shift+F3;
+      // `NextSelectionMatchFindAction` / `PreviousSelectionMatchFindAction`
+      // add the primary modifier (Cmd+F3 on macOS, Ctrl+F3 elsewhere).
+      if (primary) {
+        _selectionMatchFind(next: !shift);
       } else {
-        _findNext();
+        _matchFind(next: !shift);
       }
       return KeyEventResult.handled;
     }

@@ -46,6 +46,46 @@ enum SemiSideSheetPlacement { top, right, bottom, left }
 /// 上游 `strings.SIZE`（constants.ts）。
 enum SemiSideSheetSize { small, medium, large }
 
+/// 上游 `motion?: boolean | MotionObject | MotionFunction` 的真值语义
+/// （React 侧 `_cssAnimation` 只判断 `if (motion)`，对象/函数均为 truthy）。
+bool _sideSheetMotionEnabled(Object? motion) {
+  if (motion is bool) return motion;
+  if (motion == null) return false;
+  return true;
+}
+
+/// 解析上游 `width`/`height` 的 `number | string`：
+/// - `num` → px；
+/// - 字符串 `<n>px` / `<n>%`（percentBasis 为视口对应边）/ `<n>vw` / `<n>vh`
+///   （始终相对视口宽/高）；
+/// - `'0'` → 0；其余无法识别的 CSS 字符串返回 null（调用方回退默认值）。
+double? _parseSideSheetLength(
+  Object? value, {
+  required double percentBasis,
+  required Size viewport,
+}) {
+  if (value is num) {
+    if (!value.isFinite) return null;
+    final v = value.toDouble();
+    return v < 0 ? null : v;
+  }
+  if (value is! String) return null;
+  final text = value.trim().toLowerCase();
+  if (text.isEmpty) return null;
+  if (text == '0') return 0;
+  final match = RegExp(r'^(\d+(?:\.\d+)?|\.\d+)(px|%|vw|vh)$').firstMatch(text);
+  if (match == null) return null;
+  final n = double.tryParse(match.group(1)!);
+  if (n == null || !n.isFinite) return null;
+  return switch (match.group(2)!) {
+    'px' => n,
+    '%' => percentBasis * n / 100,
+    'vw' => viewport.width * n / 100,
+    'vh' => viewport.height * n / 100,
+    _ => null,
+  };
+}
+
 /// 侧边栏（Semi SideSheet）。
 ///
 /// 声明式 API：`visible` 驱动显隐（上游 `<SideSheet visible>` 语义：
@@ -78,7 +118,14 @@ class SemiSideSheet extends StatefulWidget {
     this.onCancel,
     this.afterVisibleChange,
     this.scrollWrap,
-  });
+  }) : assert(
+         width == null || width is num || width is String,
+         'width must be a number (px) or a CSS length string',
+       ),
+       assert(
+         height == null || height is num || height is String,
+         'height must be a number (px) or a CSS length string',
+       );
 
   /// Wraps the internal scrollable, e.g. in a [SemiScrollArea] so the
   /// scrollbar takes up layout space instead of overlaying the content.
@@ -105,10 +152,16 @@ class SemiSideSheet extends StatefulWidget {
   final SemiSideSheetSize size;
 
   /// 自定义宽度（仅 left/right 生效，覆盖 [size]）。
-  final double? width;
+  ///
+  /// 上游 `number | string`：数值按 px；字符串支持 `'50%'`（相对视口宽）、
+  /// `'300px'`、`'25vw'` / `'25vh'`。无法解析时回退 [size] 档。
+  final Object? width;
 
   /// 自定义高度（仅 top/bottom 生效，缺省 `HEIGHT: 448`）。
-  final double? height;
+  ///
+  /// 上游 `number | string`：数值按 px；字符串支持 `'50%'`（相对视口高）、
+  /// `'200px'`、`'25vh'` / `'25vw'`。无法解析时回退 448。
+  final Object? height;
 
   /// 蒙层显隐（false → fixed 模式：投影 + 点击穿透）。
   final bool mask;
@@ -126,7 +179,11 @@ class SemiSideSheet extends StatefulWidget {
   final bool closeOnEsc;
 
   /// 弹层切换动效（180ms 四向滑入滑出 + 蒙层渐显，sideSheet.scss keyframes）。
-  final bool motion;
+  ///
+  /// 上游 `motion?: boolean | MotionObject | MotionFunction`。SideSheet 的
+  /// `_cssAnimation` 只按 truthiness 开关 CSS 动画（对象/函数内容不消费）：
+  /// `false`/`null` 关闭；`true` 与任意对象/函数值均启用。
+  final Object? motion;
 
   /// 关闭通知（关闭按钮/蒙层点击/Esc——声明式不自关）。
   final VoidCallback? onCancel;
@@ -144,6 +201,8 @@ class _SemiSideSheetState extends State<SemiSideSheet> {
   late final String _tag = 'semi-side-sheet-${_seq++}';
   final SmartDialogController _controller = SmartDialogController();
   bool _open = false;
+
+  bool get _motionEnabled => _sideSheetMotionEnabled(widget.motion);
 
   /// 引擎 body 动画 controller（animationBuilder 回写——内容层 SlideTransition
   /// 按自身尺寸驱动 keyframes `translateX/Y(±100%)` → 0）。
@@ -200,7 +259,7 @@ class _SemiSideSheetState extends State<SemiSideSheet> {
               ? t.colorSideSheetMaskBg
               : const Color(0x00000000),
           usePenetrate: !widget.mask,
-          useAnimation: widget.motion,
+          useAnimation: _motionEnabled,
           animationTime: t.animationDurationSideSheetInnerShow,
           // 回写 body controller 后原样返回——滑移在内容层按盒子尺寸驱动
           // （SlideTransition 包裹内容盒而非全屏定位层）。show/hide 同一
@@ -212,7 +271,7 @@ class _SemiSideSheetState extends State<SemiSideSheet> {
           // 滑出；蒙层 keyframes `opacity: 0` → 1 由引擎主动画渐显（180ms
           // 同曲线，modal 蒙层独立简写先例的同值特例）。
           animationBuilder: (controller, child, param) {
-            _bodyController = widget.motion ? controller : null;
+            _bodyController = _motionEnabled ? controller : null;
             return child;
           },
           builder: (_) => _buildContent(),
@@ -234,7 +293,7 @@ class _SemiSideSheetState extends State<SemiSideSheet> {
 
   /// 入场动画完成后通知 `(true)`（上游 onAnimationEnd → notifyVisibleChange）。
   void _notifyVisible(SemiResolvedSideSheetThemeData t) {
-    if (!widget.motion) {
+    if (!_motionEnabled) {
       widget.afterVisibleChange?.call(true);
       return;
     }
@@ -300,8 +359,8 @@ class _SideSheetContent extends StatelessWidget {
   final Widget? footer;
   final SemiSideSheetPlacement placement;
   final SemiSideSheetSize size;
-  final double? width;
-  final double? height;
+  final Object? width;
+  final Object? height;
   final bool mask;
   final bool closable;
   final Widget? closeIcon;
@@ -352,8 +411,22 @@ class _SideSheetContent extends StatelessWidget {
     final screen = MediaQuery.sizeOf(context);
     // 上游 renderContent：left/right（isVertical）宽 = width ?? size 档、
     // 高 `100%`；top/bottom 宽 `100%`、高 = height ?? `HEIGHT: 448`。
-    final sheetWidth = _isVertical ? (width ?? _sizeWidth(t)) : screen.width;
-    final sheetHeight = _isVertical ? screen.height : (height ?? 448);
+    // width/height 支持 number|string（CSS 百分比/px/vw/vh——按视口解析）；
+    // 无法解析时回退 size 档 / HEIGHT 默认值。
+    final parsedWidth = _parseSideSheetLength(
+      width,
+      percentBasis: screen.width,
+      viewport: screen,
+    );
+    final parsedHeight = _parseSideSheetLength(
+      height,
+      percentBasis: screen.height,
+      viewport: screen,
+    );
+    final sheetWidth = _isVertical
+        ? (parsedWidth ?? _sizeWidth(t))
+        : screen.width;
+    final sheetHeight = _isVertical ? screen.height : (parsedHeight ?? 448);
 
     final closer = SemiButton(
       null,

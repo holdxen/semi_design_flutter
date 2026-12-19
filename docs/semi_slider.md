@@ -6,7 +6,7 @@
 
 `SemiSlider({key, value, defaultValue, range, min, max, step, disabled, vertical, verticalReverse, included, marks, showMarkLabel, tooltipOnMark, showTooltip, tipFormatter, tooltipVisible, showArrow, showBoundary, handleDot, onChanged, onAfterChange, onMouseUp, onBlur, getAriaValueText})`。
 
-value/defaultValue `Object?`（double | List<double> 长度 2，range 时必须为后者；assert 形态校验，SemiPinCode.format 先例），非空即受控（项目惯例）：渲染 value、只发事件；**拖拽例外**：drag 期间手柄跟手（foundation.ts:552 "allow drag for controlled component"），松手回到 value 渲染，value 流回即对齐。释放控制保留最后受控值（semi_rating.dart:122-129 同款），进入控制保留内部态。range false、min 0、max 100、step 1、disabled false、vertical false、verticalReverse false、included true。marks `Map<double, String>?`（键越界隐藏）。showMarkLabel true、tooltipOnMark false。
+value/defaultValue `Object?`（double | List<double> 长度 2，range 时必须为后者；assert 形态校验，SemiPinCode.format 先例），非空即受控（项目惯例）：渲染 value、只发事件；**拖拽例外**：drag 期间手柄跟手（foundation.ts:552 "allow drag for controlled component"），松手回到 value 渲染，value 流回即对齐。释放控制保留最后受控值（semi_rating.dart:122-129 同款），进入控制保留内部态。range false、min 0、max 100（**min/max 在构造时冻结进 state，不随 props 更新**——SLIDER-01）、step 1、disabled false、vertical false、verticalReverse false、included true。marks `Map<double, String>?`（键越界隐藏）。showMarkLabel true、tooltipOnMark false。
 
 showTooltip true（上游 `tipFormatter: null` 哨兵的拆分，差异清单）；tipFormatter `Object? Function(double value)?`（String | Widget，null → 值字符串）；tooltipVisible `bool?`（true 恒显 / false 恒隐 / null 走悬停-拖拽-键盘聚焦状态机）；showArrow true；showBoundary false（wrapper 悬停且开启时显示 min/max 标签）。handleDot `Object?`（SemiSliderHandleDot | List 长度 2，range；`{size, color}` 覆盖 `$width-slider_handle_dot`/`$color-slider_handle_dot`，仅提供时渲染内点）。
 
@@ -20,11 +20,11 @@ onChanged `ValueChanged<Object?>?`（double | 升序 List<double>）。onAfterCh
 
 ### 步进吸附（★相对 0）
 
-拖拽/点击换算值先 `value = (v / step).round() * step`（仅 `step != 1`，foundation.ts:349-351）再 clamp 到 `[min, max]`——网格以 0 为原点：min=5 step=10 时落点是 0/10/20…（点击 5.95 → 10 而非 15），越界后 clamp（5 → 5）。键盘不做吸附（±step 后 clamp）。
+拖拽/点击换算值先 `value = (v / step).round() * step`（仅 `step != 1`，foundation.ts:349-351）再 clamp 到冻结 `[min, max]`（构造时 state min/max）——网格以 0 为原点：min=5 step=10 时落点是 0/10/20…（点击 5.95 → 10 而非 15），越界后 clamp（5 → 5）。键盘不做吸附（±step 后 clamp）。
 
 ### 拖拽
 
-按下手柄即开会话（upstream mousedown 无 slop，本移植用 Listener 原始指针事件复刻）：捕获指针-手柄中心偏移并全程保留（手柄不跳向光标）。move 时按偏移换算值、过 `outPutValue` 后 onChanged；受控也实时跟手。★双手柄允许交叉，越过即双双塌陷：拖 'min' 过 max → `[max, max]`，拖 'max' 过 min → `[min, min]`（foundation.ts:441 以 focusPos 为键，本移植以被动手柄为键；塌陷后拖回可恢复成对值）。松开：onMouseUp 先报，onAfterChange 带 `outPutValue(currentValue)`。★手柄层序（重叠可分离的关键）：默认 左 z=0 / 右 z=1；任意手柄被按下 → 它置顶且**松手后保持**（上游 `chooseMovePos` 按下后不复位，index.tsx:431-434/488-491 的 range `zIndex` 仅以此为键）——把左压到右后再次按压拿到的仍是左，往左拖即拉开；镜像同理。残余（上游一致）：在重叠处按到上层手柄并往**交叉方向**拖，仍塌陷卡住（拖回即恢复）。
+按下手柄即开会话（指针位置→值用冻结 min/max 换算，transPosToValue；手柄/轨道视觉百分比用实时 props min/max，getMinAndMaxPercent）（upstream mousedown 无 slop，本移植用 Listener 原始指针事件复刻）：捕获指针-手柄中心偏移并全程保留（手柄不跳向光标）。move 时按偏移换算值、过 `outPutValue` 后 onChanged；受控也实时跟手。★双手柄允许交叉，越过即双双塌陷：拖 'min' 过 max → `[max, max]`，拖 'max' 过 min → `[min, min]`（foundation.ts:441 以 focusPos 为键，本移植以被动手柄为键；塌陷后拖回可恢复成对值）。松开：onMouseUp 先报，onAfterChange 带 `outPutValue(currentValue)`。★手柄层序（重叠可分离的关键）：默认 左 z=0 / 右 z=1；任意手柄被按下 → 它置顶且**松手后保持**（上游 `chooseMovePos` 按下后不复位，index.tsx:431-434/488-491 的 range `zIndex` 仅以此为键）——把左压到右后再次按压拿到的仍是左，往左拖即拉开；镜像同理。残余（上游一致）：在重叠处按到上层手柄并往**交叉方向**拖，仍塌陷卡住（拖回即恢复）。
 
 ### 点击（rail / track / 刻度点 / 刻度标签）
 
@@ -32,7 +32,7 @@ onChanged `ValueChanged<Object?>?`（double | 升序 List<double>）。onAfterCh
 
 ### 键盘
 
-每手柄 `Focus(onKeyEvent:)`（disabled 不可聚焦）。→/↑ +step、←/↓ −step；PageUp +10×step、PageDown −10×step——★RTL（仅 horizontal）全部反转；★Home/End 不反转：单值 → min/max；range 'min'：Home → `[min, v1]`、End → `[v1, v1]`（塌陷）；'max'：Home → `[v0, v0]`、End → `[v0, max]`。range 碰撞：可相遇不可穿越（'max' 减到 v0 即停、'min' 增到 v1 即停），diff gate 使继续按键无事件。★识别键（8 个）的 KeyUp 先报 onMouseUp 再报 onAfterChange；无关键完全不响应。KeyDown/KeyRepeat → onChanged（diff-gated，受控不落地）。
+每手柄 `Focus(onKeyEvent:)`（disabled 不可聚焦）。→/↑ +step、←/↓ −step；PageUp +10×step、PageDown −10×step（边界用冻结 state min/max）——★RTL（仅 horizontal）全部反转；★Home/End 不反转：单值 → min/max；range 'min'：Home → `[min, v1]`、End → `[v1, v1]`（塌陷）；'max'：Home → `[v0, v0]`、End → `[v0, max]`。range 碰撞：可相遇不可穿越（'max' 减到 v0 即停、'min' 增到 v1 即停），diff gate 使继续按键无事件。★识别键（8 个）的 KeyUp 先报 onMouseUp 再报 onAfterChange；无关键完全不响应。KeyDown/KeyRepeat → onChanged（diff-gated，受控不落地）。
 
 ### 焦点环与按下态
 
@@ -48,7 +48,7 @@ onChanged `ValueChanged<Object?>?`（double | 升序 List<double>）。onAfterCh
 
 ### Boundary
 
-`showBoundary` 且 wrapper 悬停时显示 min/max 标签（`visibility` 切换语义）：12px（`font-size: $font-size-small` == theme.typography.fontSizeSmall）、`color-slider-text-default` 着色、top `spacing-slider_boundary-top`、min 靠左 max 靠右（RTL 互换，rtl.scss）。显示的是当前 widget.min/max（min/max 不冻结，差异清单）。
+`showBoundary` 且 wrapper 悬停时显示 min/max 标签（`visibility` 切换语义）：12px（`font-size: $font-size-small` == theme.typography.fontSizeSmall）、`color-slider-text-default` 着色、top `spacing-slider_boundary-top`、min 靠左 max 靠右（RTL 互换，rtl.scss）。显示的是构造时冻结的 state min/max（当前 `_frozenMin`/`_frozenMax`，不随 props 更新；SLIDER-01 已修复）。
 
 ### disabled
 
@@ -159,7 +159,7 @@ onChanged `ValueChanged<Object?>?`（double | 升序 List<double>）。onAfterCh
 
 偏差（不移植/调整）：
 
-- **min/max 不冻结**：上游 constructor 把 min/max 冻进 state 且此后不随 props 更新（index.tsx:116-117），本移植直接消费 widget.min/max（boundary 标签、换算同）。
+- **min/max 冻结（SLIDER-01 已修复 2026-12-19）**：initState 把初始 `widget.min/max` 冻结为 `_frozenMin/_frozenMax`（对齐 index.tsx:112-117 constructor 写入 state.min/max，NaN→0），此后不随 props 更新。冻结值用于：初始/受控 value clamp（foundation `_checkCurrentValue`/`handleValueChange`）、拖拽与点击的位置→值换算（`transPosToValue`）、键盘 Home/End/方向/Page 边界、boundary 标签；视觉百分比（手柄/轨道 `getMinAndMaxPercent`）与 marks（`isMarkActive` / `markPercent` 可见性与位置）仍按上游读取实时 `widget.min/max`。
 - **valueFormatIsCorrect bug 不移植**：上游 `typeof value[0] === 'number' && typeof value[0] === 'number'` 重复检查 value[0]（foundation.ts:220-226）；本移植以形态 assert 取代。
 - **showTooltip / tipFormatter 拆分**：上游 `tipFormatter: null` 哨兵兼任「不显示 tooltip」与格式化（`_noTooltip`，foundation.ts:749-752）；拆成 showTooltip（显隐）+ tipFormatter（纯格式化，null → `'$value'`）。
 - **受控拖拽跟手为契约覆盖**：foundation.ts:552 允许受控拖拽回调，但上游 adapter 在受控时跳过状态更新（index.tsx:250-253）导致手柄不动；本契约要求跟手、松手回渲染 value、value 流回即对齐（见 API）。

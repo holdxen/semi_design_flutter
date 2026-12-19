@@ -457,15 +457,16 @@
       "libTargets": [
         "lib/src/monaco/controller/move_lines_indent.dart",
         "lib/src/monaco/language/language_configuration.dart",
-        "lib/src/monaco/controller/editor_options.dart"
+        "lib/src/monaco/controller/editor_options.dart",
+        "test/monaco/common/on_enter_rules_fixture.dart"
       ],
       "upstreamSuites": [
         "OnEnter"
       ],
-      "upstreamCasesPorted": 2,
-      "upstreamCasesSkipped": 2,
+      "upstreamCasesPorted": 4,
+      "upstreamCasesSkipped": 0,
       "outOfScopeCases": 0,
-      "notes": "4 个上游 test 中 2 个移植：`uses brackets`（17 行 testIndentAction 表，Indent/IndentOutdent/None 三分支）与 `Issue #121125: onEnterRules with global modifier`（Outdent + appendText）。上游 OnEnterSupport 在本仓逐行移植为 move_lines_indent.dart 的 MoveLinesIndentSupport.onEnterSupport（本批把私有 _onEnterSupport 升为公开方法，仅签名扩展 brackets 可选参数、默认值语义不变），故断言对象是 (action, appendText, removeText) 记录，与上游 EnterAction 字段一一对应。2 个 skip：`uses regExpRules` 与 `issue #141816` 都依赖上游 fixture common/modes/supports/onEnterRules.js（javascriptOnEnterRules ~500 行 JS/TS 注释规则表），本仓无该 fixture。"
+      "notes": "4 个上游 test 全部移植（wave55 关闭缺口 20）：`uses brackets`、`Issue #121125`、`uses regExpRules`（55 行 testIndentAction 表：JsDoc/块注释/`*/` removeText/case-default/if-outdent 等）与 `issue #141816`。前者依赖的上游 fixture `common/modes/supports/onEnterRules.ts` 的 `javascriptOnEnterRules`（10 条规则）已逐条移植为 `test/monaco/common/on_enter_rules_fixture.dart`（字段映射：上游 beforeText→`OnEnterRule.afterPattern`、afterText→`beforePattern`、previousLineText 同名），本仓 `OnEnterSupport` 为 `move_lines_indent.dart` 的 `MoveLinesIndentSupport.onEnterSupport`，断言对象是 (action, appendText, removeText) 记录。注意 `issue #141816` 的上游 helper 把预期 `IndentAction.None` 断言为 `actual === null`（该 issue 的语义是正则字面量里的 `{` 不应触发缩进），故该用例的三行期望为 `null`。"
     },
     {
       "upstreamFile": "common/model/bracketPairColorizer/brackets.test.ts",

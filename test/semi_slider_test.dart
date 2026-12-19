@@ -2098,4 +2098,138 @@ void main() {
       },
     );
   });
+
+  group('min/max freeze (SLIDER-01)', () {
+    testWidgets('frozen min/max drive keyboard, boundary, pointer conversion; '
+        'live props still drive visual percent and marks', (tester) async {
+      final log = <Object?>[];
+      await tester.pumpWidget(
+        host(
+          boxed(
+            SemiSlider(
+              defaultValue: 50,
+              min: 0,
+              max: 100,
+              showBoundary: true,
+              marks: {10.0: 'A', 50.0: 'B'},
+              onChanged: log.add,
+            ),
+          ),
+        ),
+      );
+
+      // Change min/max props on the same State: upstream constructor froze
+      // state.min/max = [0, 100] and never updates them.
+      await tester.pumpWidget(
+        host(
+          boxed(
+            SemiSlider(
+              defaultValue: 50,
+              min: 10,
+              max: 50,
+              showBoundary: true,
+              marks: {10.0: 'A', 50.0: 'B'},
+              onChanged: log.add,
+            ),
+          ),
+        ),
+      );
+
+      // Visual percent (getMinAndMaxPercent) reads live props: value 50 is at
+      // the top of [10, 50] (fraction 1), not the middle of [0, 100].
+      final r = tester.getRect(rail());
+      expect(
+        tester.getCenter(handle(0)).dx,
+        moreOrLessEquals(valueToX(tester, 50, min: 10, max: 50)),
+      );
+      expect(tester.getCenter(handle(0)).dx, moreOrLessEquals(r.right));
+
+      // Marks (isMarkActive / markPercent) read live props too: 10 at the
+      // left edge, 50 at the right edge.
+      expect(dots(), findsNWidgets(2));
+      expect(
+        tester.getCenter(dots().at(0)).dx,
+        moreOrLessEquals(r.left, epsilon: 0.01),
+      );
+      expect(
+        tester.getCenter(dots().at(1)).dx,
+        moreOrLessEquals(r.right, epsilon: 0.01),
+      );
+
+      // Boundary labels read the frozen state min/max (0.0 / 100.0).
+      final gesture = await startMouse(tester);
+      await gesture.moveTo(r.center);
+      await tester.pump();
+      expect(find.text('0.0'), findsOneWidget);
+      expect(find.text('100.0'), findsOneWidget);
+      expect(find.text('10.0'), findsNothing);
+      expect(find.text('50.0'), findsNothing);
+
+      // Keyboard Home/End use the frozen state min/max (0 / 100), not the
+      // live props (10 / 50).
+      await focusHandle(tester, 0);
+      await tester.sendKeyEvent(LogicalKeyboardKey.end);
+      await tester.pump();
+      expect(log, [100.0]);
+      await tester.sendKeyEvent(LogicalKeyboardKey.home);
+      await tester.pump();
+      expect(log, [100.0, 0.0]);
+
+      // Pointer -> value mapping (transPosToValue) uses frozen min/max:
+      // tapping at 25% of the rail yields 25 on [0, 100] (not 20 on [10, 50]).
+      await tester.tapAt(Offset(r.left + r.width * 0.25, r.center.dy));
+      await tester.pump();
+      expect(log.last, 25.0);
+      await tester.pumpWidget(host(const SizedBox.shrink()));
+    });
+
+    testWidgets('frozen min/max clamp initial and controlled values', (
+      tester,
+    ) async {
+      // foundation._checkCurrentValue clamps the initial value to frozen
+      // state min/max: defaultValue 150 -> 100.
+      await tester.pumpWidget(
+        host(boxed(const SemiSlider(defaultValue: 150, min: 0, max: 100))),
+      );
+      expect(
+        tester.getCenter(handle(0)).dx,
+        moreOrLessEquals(valueToX(tester, 100)),
+      );
+      var node = tester.getSemantics(
+        find.descendant(
+          of: handle(0),
+          matching: find.byWidgetPredicate(
+            (w) => w is Semantics && w.properties.slider == true,
+          ),
+        ),
+      );
+      expect(node.value, '100.0');
+
+      // Controlled value change clamps via frozen state min/max (0..100)
+      // even when the widget's live min/max become [10, 200]:
+      // 250 -> 100; visual percent (live [10, 200]) then places 100 at
+      // fraction 90/190 rather than clamping the raw 250 to the right edge.
+      await tester.pumpWidget(
+        host(boxed(const SemiSlider(value: 50.0, min: 0, max: 100))),
+      );
+      await tester.pumpWidget(
+        host(boxed(const SemiSlider(value: 250.0, min: 10, max: 200))),
+      );
+      await tester.pump();
+      expect(
+        tester.getCenter(handle(0)).dx,
+        moreOrLessEquals(valueToX(tester, 100, min: 10, max: 200)),
+      );
+      node = tester.getSemantics(
+        find.descendant(
+          of: handle(0),
+          matching: find.byWidgetPredicate(
+            (w) => w is Semantics && w.properties.slider == true,
+          ),
+        ),
+      );
+      expect(node.value, '100.0');
+      await tester.pumpWidget(host(const SizedBox.shrink()));
+    });
+  });
 }

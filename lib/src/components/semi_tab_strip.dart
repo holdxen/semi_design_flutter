@@ -286,6 +286,7 @@ class _SemiTabStripState extends State<SemiTabStrip> {
         scrollWrap: widget.scrollWrap,
       ),
       collapsible: widget.collapsible,
+      diagTag: 'SemiTabStrip',
     );
   }
 }

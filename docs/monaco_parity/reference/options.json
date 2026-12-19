@@ -583,13 +583,13 @@
       "key": "foldingStrategy",
       "type": "string",
       "default": "auto",
-      "status": "explicitException",
+      "status": "implemented",
       "enumValues": [
         "auto",
         "indentation"
       ],
-      "note": "折叠区域仍由宿主提供；策略选项未生效。",
-      "coveredBy": "—（显式例外，无需行为测试）"
+      "note": "已接入：`indentation` 时只用 IndentRangeProvider（不查询 provider）；`auto` 时优先 provider、无匹配 provider 时回退 IndentRangeProvider（上游 getRangeProvider / onFoldingStrategyChanged）。缺口：未接入语言配置 foldingRules（off-side、#region markers），且无 foldingRangeService 且策略非 indentation 的编辑器不产生计算折叠（上游总是有缩进回退）。",
+      "coveredBy": "test/monaco/language/folding_range_indent_test.dart（上游 indentRangeProvider.test.ts 的缩进区）+ test/monaco/editor_view/folding_strategy_test.dart（indentation 策略不问 provider / auto 无 provider 回退 / provider 优先 / 运行期切换）"
     },
     {
       "key": "foldingHighlight",

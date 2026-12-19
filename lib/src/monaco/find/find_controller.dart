@@ -485,6 +485,15 @@ class FindController {
   bool findPrevious() =>
       _moveToPrevMatch(editor.primarySelection.getStartPosition());
 
+  /// 1:1: `CommonFindController.goToMatch(index)` →
+  /// `FindModelBoundToEditorModel.moveToMatch(index)`.
+  ///
+  /// [index] is the zero-based match index `MoveToMatchFindAction`'s quick
+  /// input computes (`toFindMatchIndex`); upstream `_moveToMatch` silently
+  /// ignores an index without a match range, which the port reports as
+  /// `false`.
+  bool goToMatch(int index) => moveToMatch(index);
+
   /// 1:1: `_moveToNextMatch(after)`.
   bool _moveToNextMatch(Position after) {
     if (_disposed || _matches.isEmpty) return false;

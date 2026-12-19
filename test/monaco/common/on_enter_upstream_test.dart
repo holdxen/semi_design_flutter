@@ -45,6 +45,8 @@ import 'package:semi_design_flutter/src/monaco/controller/editor_options.dart';
 import 'package:semi_design_flutter/src/monaco/controller/move_lines_indent.dart';
 import 'package:semi_design_flutter/src/monaco/language/language_configuration.dart';
 
+import 'on_enter_rules_fixture.dart';
+
 /// Upstream `const sup = new OnEnterSupport({ brackets })` plus
 /// `sup.onEnter(EditorAutoIndentStrategy.Advanced, '', beforeText, afterText)`.
 ///
@@ -104,6 +106,39 @@ const List<CharacterPair> _brackets = <CharacterPair>[
   CharacterPair('(', ')'),
   CharacterPair('begin', 'end'),
 ];
+
+/// Upstream `testIndentAction(previousLineText, beforeText, afterText, expected
+/// IndentAction | null, expectedAppendText | null, removeText = 0)`: the
+/// `javascriptOnEnterRules` rows (`onEnterRules.ts`) driven through the port's
+/// `OnEnterSupport`.
+void _expectRule(
+  String previousLineText,
+  String beforeText,
+  String afterText,
+  OnEnterAction? action, {
+  String? appendText,
+  int removeText = 0,
+}) {
+  final ({OnEnterAction action, String? appendText, int? removeText})? actual =
+      _onEnter(
+    beforeText,
+    afterText,
+    previousLineText: previousLineText,
+    onEnterRules: javascriptOnEnterRules,
+  );
+  if (action == null) {
+    expect(actual, isNull, reason: 'isNull:$beforeText');
+    return;
+  }
+  expect(actual != null, isTrue, reason: 'isNotNull:$beforeText');
+  expect(actual!.action, action, reason: 'indentAction:$beforeText');
+  if (appendText != null) {
+    expect(actual.appendText, appendText, reason: 'appendText:$beforeText');
+  }
+  if (removeText != 0) {
+    expect(actual.removeText, removeText, reason: 'removeText:$beforeText');
+  }
+}
 
 void main() {
   // ---------------------------------------------------------------------------
@@ -171,14 +206,71 @@ void main() {
   });
 
   test('uses regExpRules', () {
-    // Upstream fixture `javascriptOnEnterRules` (common/modes/supports/onEnterRules.js)
-    // is not ported; the 60 `testIndentAction` rows of this upstream case
-    // (BlockComment/JsDocComment rules, `removeText` handling) stay skipped.
-    fail('skip: upstream javascriptOnEnterRules fixture not ported');
-  }, skip: true);
+    _expectRule('', '\t/**', ' */', OnEnterAction.indentOutdent, appendText: ' * ');
+    _expectRule('', '\t/**', '', OnEnterAction.none, appendText: ' * ');
+    _expectRule('', '\t/** * / * / * /', '', OnEnterAction.none, appendText: ' * ');
+    _expectRule('', '\t/** /*', '', OnEnterAction.none, appendText: ' * ');
+    _expectRule('', '/**', '', OnEnterAction.none, appendText: ' * ');
+    _expectRule('', '\t/**/', '', null);
+    _expectRule('', '\t/***/', '', null);
+    _expectRule('', '\t/*******/', '', null);
+    _expectRule('', '\t/** * * * * */', '', null);
+    _expectRule('', '\t/** */', '', null);
+    _expectRule('', '\t/** asdfg */', '', null);
+    _expectRule('', '\t/* asdfg */', '', null);
+    _expectRule('', '\t/* asdfg */', '', null);
+    _expectRule('', '\t/** asdfg */', '', null);
+    _expectRule('', '*/', '', null);
+    _expectRule('', '\t/*', '', null);
+    _expectRule('', '\t*', '', null);
+    _expectRule('\t/**', '\t *', '', OnEnterAction.none, appendText: '* ');
+    _expectRule('\t * something', '\t *', '', OnEnterAction.none, appendText: '* ');
+    _expectRule('\t *', '\t *', '', OnEnterAction.none, appendText: '* ');
+    _expectRule('', '\t */', '', OnEnterAction.none, removeText: 1);
+    _expectRule('', '\t * */', '', OnEnterAction.none, removeText: 1);
+    _expectRule('', '\t * * / * / * / */', '', null);
+    _expectRule('\t/**', '\t * ', '', OnEnterAction.none, appendText: '* ');
+    _expectRule('\t * something', '\t * ', '', OnEnterAction.none, appendText: '* ');
+    _expectRule('\t *', '\t * ', '', OnEnterAction.none, appendText: '* ');
+    _expectRule('/**', ' * ', '', OnEnterAction.none, appendText: '* ');
+    _expectRule(' * something', ' * ', '', OnEnterAction.none, appendText: '* ');
+    _expectRule(' *', ' * asdfsfagadfg', '', OnEnterAction.none, appendText: '* ');
+    _expectRule('/**', ' * asdfsfagadfg * * * ', '', OnEnterAction.none, appendText: '* ');
+    _expectRule(' * something', ' * asdfsfagadfg * * * ', '', OnEnterAction.none, appendText: '* ');
+    _expectRule(' *', ' * asdfsfagadfg * * * ', '', OnEnterAction.none, appendText: '* ');
+    _expectRule('/**', ' * /*', '', OnEnterAction.none, appendText: '* ');
+    _expectRule(' * something', ' * /*', '', OnEnterAction.none, appendText: '* ');
+    _expectRule(' *', ' * /*', '', OnEnterAction.none, appendText: '* ');
+    _expectRule('/**', ' * asdfsfagadfg * / * / * /', '', OnEnterAction.none, appendText: '* ');
+    _expectRule(' * something', ' * asdfsfagadfg * / * / * /', '', OnEnterAction.none, appendText: '* ');
+    _expectRule(' *', ' * asdfsfagadfg * / * / * /', '', OnEnterAction.none, appendText: '* ');
+    _expectRule('/**', ' * asdfsfagadfg * / * / * /*', '', OnEnterAction.none, appendText: '* ');
+    _expectRule(' * something', ' * asdfsfagadfg * / * / * /*', '', OnEnterAction.none, appendText: '* ');
+    _expectRule(' *', ' * asdfsfagadfg * / * / * /*', '', OnEnterAction.none, appendText: '* ');
+    _expectRule('', ' */', '', OnEnterAction.none, removeText: 1);
+    _expectRule(' */', ' * test() {', '', OnEnterAction.indent);
+    _expectRule('', '\t */', '', OnEnterAction.none, removeText: 1);
+    _expectRule('', '\t\t */', '', OnEnterAction.none, removeText: 1);
+    _expectRule('', '   */', '', OnEnterAction.none, removeText: 1);
+    _expectRule('', '     */', '', OnEnterAction.none, removeText: 1);
+    _expectRule('', '\t     */', '', OnEnterAction.none, removeText: 1);
+    _expectRule('', ' *--------------------------------------------------------------------------------------------*/', '', OnEnterAction.none, removeText: 1);
+    _expectRule('class A {', '    * test() {', '', OnEnterAction.indent);
+    _expectRule('', '    * test() {', '', OnEnterAction.indent);
+    _expectRule('    ', '    * test() {', '', OnEnterAction.indent);
+    _expectRule('class A {', '  * test() {', '', OnEnterAction.indent);
+    _expectRule('', '  * test() {', '', OnEnterAction.indent);
+    _expectRule('  ', '  * test() {', '', OnEnterAction.indent);
+  });
 
   test('issue #141816', () {
-    // Same fixture; upstream rows ('const r = /{/;' etc.) stay skipped.
-    fail('skip: upstream javascriptOnEnterRules fixture not ported');
-  }, skip: true);
+    // Upstream's `testIndentAction` in *this* case maps the expected
+    // `IndentAction.None` to `assert.strictEqual(actual, null)`: a regex
+    // literal holding `{` must not trigger the `{`-block rule, so "no action"
+    // here means "no rule matched" (`null`), unlike the `uses regExpRules`
+    // helper where `IndentAction.None` asserts a matching rule with no indent.
+    _expectRule('', 'const r = /{/;', '', null);
+    _expectRule('', 'const r = /{[0-9]/;', '', null);
+    _expectRule('', 'const r = /[a-zA-Z]{/;', '', null);
+  });
 }

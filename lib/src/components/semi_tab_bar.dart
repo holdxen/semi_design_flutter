@@ -249,6 +249,7 @@ class SemiTabBar extends StatefulWidget {
     required this.items,
     required this.controller,
     this.collapsible = false,
+    this.diagTag,
   });
 
   /// 条的计算输入（可见项、折叠项、选中键）。
@@ -260,6 +261,9 @@ class SemiTabBar extends StatefulWidget {
   /// 横条滚动 + 两端箭头（上游 `collapsible: true | 'auto'`；`'auto'` 未移植，
   /// 二者在此等价）。
   final bool collapsible;
+
+  /// TEMP-DIAG: 诊断标签（`SemiTabStrip` / `SemiTabs` 传入），定位后删除。
+  final String? diagTag;
 
   @override
   State<SemiTabBar> createState() => _SemiTabBarState();
@@ -433,6 +437,29 @@ class _SemiTabBarState extends State<SemiTabBar> {
   Widget build(BuildContext context) {
     final t = SemiTabsTheme.resolve(context);
     final global = SemiTheme.of(context);
+    // TEMP-DIAG: 帧后打印条自身的全局矩形与可见性，用于区分「没画」「画在别处」
+    // 「被裁掉/被盖住」。定位后连同其它 TEMP-DIAG 一起删除。
+    final tag = widget.diagTag;
+    if (tag != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final box = context.findRenderObject();
+        if (box is! RenderBox || !box.hasSize) {
+          // ignore: avoid_print
+          print('[moreAuto/$tag] GEOM no-size');
+          return;
+        }
+        final topLeft = box.localToGlobal(Offset.zero);
+        final rect = topLeft & box.size;
+        // ignore: avoid_print
+        print(
+          '[moreAuto/$tag] GEOM rect=$rect '
+          'attached=${box.attached} '
+          'size=${box.size.width.toStringAsFixed(1)}x'
+          '${box.size.height.toStringAsFixed(1)}',
+        );
+      });
+    }
     return _buildBar(t, global);
   }
 
@@ -538,20 +565,35 @@ class _SemiTabBarState extends State<SemiTabBar> {
       // 条按内容取宽（`Flexible(fit: loose)`）、extra 作为兄弟节点贴右端：
       // 这样 extra 位置与原布局一致，而条在宽松约束下由内核按内容定宽，
       // 内核再用 `LayoutBuilder` 给出的整行宽与 extra 的占位算可见页签数。
+      // 在 `LayoutBuilder` 给出的**确定整行宽**下布局：条按内容取宽
+      // （`ConstrainedBox(maxWidth: 行宽)` + 左对齐），extra 贴右侧。
+      //
+      // 不能用 `Row` + `Flexible`：`Row` 布局时 `Flexible` 子节点在无界宽度
+      // 阶段会拿到 `maxWidth = infinity`，内核据此判定「父级没给可用宽」→ 全部
+      // 平铺，条宽变成所有页签之和并溢出到 extra 底下（真机上表现为条跑到面板
+      // 外面、看起来「一个 tab 都没有」）。
       final extraWidget = extra;
       return LayoutBuilder(
-        builder: (context, constraints) => Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Flexible(
-              child: _buildAutoTopBar(
-                t,
-                global,
-                maxRowWidth: constraints.maxWidth,
-              ),
+        builder: (context, constraints) => Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Flexible(
+                  fit: FlexFit.loose,
+                  child: _buildAutoTopBar(
+                    t,
+                    global,
+                    maxRowWidth: constraints.maxWidth,
+                  ),
+                ),
+                ?extraWidget,
+              ],
             ),
-            ?extraWidget,
-          ],
+          ),
         ),
       );
     }
@@ -624,6 +666,7 @@ class _SemiTabBarState extends State<SemiTabBar> {
       onResolved: _onAutoResolved,
       hasTrigger: _autoShowMore,
       availableWidth: maxRowWidth,
+      diagTag: widget.diagTag,
       children: <Widget>[
         ...tabs,
         if (_autoShowMore)
@@ -1593,6 +1636,7 @@ class SemiTabBarAutoOverflow extends MultiChildRenderObjectWidget {
     required this.onResolved,
     required this.hasTrigger,
     required this.availableWidth,
+    this.diagTag,
     required super.children,
   }) : assert(tabCount >= 0),
        assert(
@@ -1615,6 +1659,9 @@ class SemiTabBarAutoOverflow extends MultiChildRenderObjectWidget {
   /// 整行可用宽度（已由外壳用 `LayoutBuilder` 取得）；条本身按内容取宽。
   final double availableWidth;
 
+  /// TEMP-DIAG: 诊断标签，定位「moreAuto 下条为空」后删除。
+  final String? diagTag;
+
   @override
   RenderObject createRenderObject(BuildContext context) => _RenderAutoOverflow(
     tabCount: tabCount,
@@ -1622,6 +1669,7 @@ class SemiTabBarAutoOverflow extends MultiChildRenderObjectWidget {
     onResolved: onResolved,
     hasTrigger: hasTrigger,
     availableWidth: availableWidth,
+    diagTag: diagTag,
   );
 
   @override
@@ -1632,7 +1680,8 @@ class SemiTabBarAutoOverflow extends MultiChildRenderObjectWidget {
       ..activeIndex = activeIndex
       ..onResolved = onResolved
       ..hasTrigger = hasTrigger
-      ..availableWidth = availableWidth;
+      ..availableWidth = availableWidth
+      ..diagTag = diagTag;
   }
 }
 
@@ -1648,7 +1697,9 @@ class _RenderAutoOverflow extends RenderBox
     required void Function(int visibleCount, bool showMore) onResolved,
     required bool hasTrigger,
     required double availableWidth,
+    required String? diagTag,
   }) : _tabCount = tabCount,
+       _diagTag = diagTag,
        _activeIndex = activeIndex,
        _onResolved = onResolved,
        _hasTrigger = hasTrigger,
@@ -1686,6 +1737,14 @@ class _RenderAutoOverflow extends RenderBox
     markNeedsLayout();
   }
 
+  /// TEMP-DIAG: 诊断标签（来自外壳传入的调试名），定位后删除。
+  String? _diagTag;
+  set diagTag(String? value) {
+    if (_diagTag == value) return;
+    _diagTag = value;
+    markNeedsLayout();
+  }
+
   /// 上一帧算出的可见页签数与是否显示「更多」（用于「仅变化时回调」）。
   int? _lastResolved;
   bool _lastShowMore = true;
@@ -1715,6 +1774,21 @@ class _RenderAutoOverflow extends RenderBox
   @override
   void performLayout() {
     final constraints = this.constraints;
+    // TEMP-DIAG: 进入布局即打印（用于区分「没布局」与「布局了但算不出」）。
+    assert(() {
+      final tag = _diagTag;
+      if (tag != null) {
+        // ignore: avoid_print
+        print(
+          '[moreAuto/$tag] LAYOUT-IN '
+          'min=${constraints.minWidth.toStringAsFixed(1)} '
+          'max=${constraints.maxWidth.toStringAsFixed(1)} '
+          'avail=$_availableWidth tabs=$_tabCount '
+          'hasTrigger=$_hasTrigger children=$childCount',
+        );
+      }
+      return true;
+    }());
     final children = _childrenInOrder();
     if (children.isEmpty || _tabCount == 0) {
       size = constraints.constrain(Size.zero);
@@ -1793,7 +1867,57 @@ class _RenderAutoOverflow extends RenderBox
     }
     // 4) 条宽 = 可见页签 + 触发器（不显示时不占宽）+ extra。
     size = constraints.constrain(Size(x, height));
+    // TEMP-DIAG: 计算结果（extra 占位 = rowW - avail）。
+    assert(() {
+      final tag = _diagTag;
+      if (tag != null) {
+        final extraW = (constraints.maxWidth - available).clamp(
+          0.0,
+          double.infinity,
+        );
+        // ignore: avoid_print
+        print(
+          '[moreAuto/$tag] LAYOUT-OUT '
+          'rowW=${constraints.maxWidth.toStringAsFixed(1)} '
+          'extraW=${extraW.toStringAsFixed(1)} '
+          'avail=${available.toStringAsFixed(1)} '
+          'tabs=${tabWidths.map((w) => w.toStringAsFixed(1)).toList()} '
+          'trigger=${triggerWidth.toStringAsFixed(1)} '
+          'visible=$visible showTrigger=$showTrigger '
+          'size=${size.width.toStringAsFixed(1)}x${size.height.toStringAsFixed(1)}',
+        );
+      }
+      return true;
+    }());
     _maybeReport(visible, showTrigger);
+    _diagDumpChildren();
+  }
+
+  /// TEMP-DIAG: 打印每个子节点在屏幕上的全局矩形（排查「摆了但看不见」）。
+  void _diagDumpChildren() {
+    final tag = _diagTag;
+    if (tag == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!attached) return;
+      RenderBox? child = firstChild;
+      var i = 0;
+      final parts = <String>[];
+      while (child != null) {
+        final pd = child.parentData;
+        final off = pd is BoxParentData ? pd.offset : Offset.zero;
+        final global = child.localToGlobal(Offset.zero);
+        parts.add(
+          '[$i ${child.size.width.toStringAsFixed(1)}'
+          'x${child.size.height.toStringAsFixed(1)} '
+          'off=${off.dx.toStringAsFixed(1)},${off.dy.toStringAsFixed(1)} '
+          'g=${global.dx.toStringAsFixed(1)},${global.dy.toStringAsFixed(1)}]',
+        );
+        i++;
+        child = childAfter(child);
+      }
+      // ignore: avoid_print
+      print('[moreAuto/$tag] CHILDREN ${parts.join(' ')}');
+    });
   }
 
   void _maybeReport(int visible, bool showMore) {

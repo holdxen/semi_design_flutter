@@ -40,7 +40,10 @@ Widget _host({SemiSideSheetThemeData? patch}) {
   return app;
 }
 
-Future<void> pumpHost(WidgetTester tester, {SemiSideSheetThemeData? patch}) async {
+Future<void> pumpHost(
+  WidgetTester tester, {
+  SemiSideSheetThemeData? patch,
+}) async {
   addTearDown(() async {
     // 引擎的 display/least-loading 计时器要冲掉（上游 disposeSmartDialogApp
     // 双冲洗次序：存活时冲 → 卸载 → reset → 再冲）。
@@ -110,10 +113,22 @@ void main() {
       expect(t.fontSideSheetTitleFontSize, light.typography.fontSizeHeading5);
       expect(t.filterSideSheetMaskBg, 'none');
       expect(t.filterSideSheetBg, 'none');
-      expect(t.animationDurationSideSheetMaskShow, const Duration(milliseconds: 180));
-      expect(t.animationDurationSideSheetMaskHide, const Duration(milliseconds: 180));
-      expect(t.animationDurationSideSheetInnerShow, const Duration(milliseconds: 180));
-      expect(t.animationDurationSideSheetInnerHide, const Duration(milliseconds: 180));
+      expect(
+        t.animationDurationSideSheetMaskShow,
+        const Duration(milliseconds: 180),
+      );
+      expect(
+        t.animationDurationSideSheetMaskHide,
+        const Duration(milliseconds: 180),
+      );
+      expect(
+        t.animationDurationSideSheetInnerShow,
+        const Duration(milliseconds: 180),
+      );
+      expect(
+        t.animationDurationSideSheetInnerHide,
+        const Duration(milliseconds: 180),
+      );
       expect(t.animationDelaySideSheetMaskShow, Duration.zero);
       expect(t.animationDelaySideSheetMaskHide, Duration.zero);
       expect(t.animationDelaySideSheetInnerShow, Duration.zero);
@@ -376,7 +391,10 @@ void main() {
           content: Text('body'),
         ),
       );
-      expect(tester.getSize(find.byKey(box)).width, resolve().widthSideSheetSizeSmall);
+      expect(
+        tester.getSize(find.byKey(box)).width,
+        resolve().widthSideSheetSizeSmall,
+      );
       await widthOf(
         const SemiSideSheet(
           visible: true,
@@ -385,7 +403,10 @@ void main() {
           content: Text('body'),
         ),
       );
-      expect(tester.getSize(find.byKey(box)).width, resolve().widthSideSheetSizeMedium);
+      expect(
+        tester.getSize(find.byKey(box)).width,
+        resolve().widthSideSheetSizeMedium,
+      );
       await widthOf(
         const SemiSideSheet(
           visible: true,
@@ -394,7 +415,10 @@ void main() {
           content: Text('body'),
         ),
       );
-      expect(tester.getSize(find.byKey(box)).width, resolve().widthSideSheetSizeLarge);
+      expect(
+        tester.getSize(find.byKey(box)).width,
+        resolve().widthSideSheetSizeLarge,
+      );
       await widthOf(
         const SemiSideSheet(
           visible: true,
@@ -405,6 +429,203 @@ void main() {
         ),
       );
       expect(tester.getSize(find.byKey(box)).width, 300);
+      await pumpClosed(tester);
+    });
+
+    testWidgets('width/height accept numbers and CSS length strings', (
+      tester,
+    ) async {
+      await pumpHost(tester);
+      const box = ValueKey('semi-side-sheet-box');
+      Future<void> update(SemiSideSheet sheet) async {
+        await setSideSheet(tester, sheet);
+        await pumpOpen(tester);
+      }
+
+      await setSideSheet(
+        tester,
+        const SemiSideSheet(
+          visible: true,
+          motion: false,
+          width: '50%',
+          title: '标题',
+          content: Text('body'),
+        ),
+      );
+      await pumpOpen(tester);
+      expect(tester.getSize(find.byKey(box)).width, 600);
+      expect(tester.getRect(find.byKey(box)).right, 1200);
+
+      await update(
+        const SemiSideSheet(
+          visible: true,
+          motion: false,
+          width: '300px',
+          title: '标题',
+          content: Text('body'),
+        ),
+      );
+      expect(tester.getSize(find.byKey(box)).width, 300);
+
+      await update(
+        const SemiSideSheet(
+          visible: true,
+          motion: false,
+          width: 256,
+          title: '标题',
+          content: Text('body'),
+        ),
+      );
+      expect(tester.getSize(find.byKey(box)).width, 256);
+
+      await update(
+        const SemiSideSheet(
+          visible: true,
+          motion: false,
+          width: '25vw',
+          title: '标题',
+          content: Text('body'),
+        ),
+      );
+      expect(tester.getSize(find.byKey(box)).width, 300);
+
+      // Unsupported/malformed strings fall back to the size token (small).
+      await update(
+        const SemiSideSheet(
+          visible: true,
+          motion: false,
+          width: 'calc(100% - 20px)',
+          title: '标题',
+          content: Text('body'),
+        ),
+      );
+      expect(
+        tester.getSize(find.byKey(box)).width,
+        resolve().widthSideSheetSizeSmall,
+      );
+
+      // top: height '50%' / '200px' / '25vh' / int / fallback 448.
+      await update(
+        const SemiSideSheet(
+          visible: true,
+          motion: false,
+          placement: SemiSideSheetPlacement.top,
+          height: '50%',
+          title: '标题',
+          content: Text('body'),
+        ),
+      );
+      var rect = tester.getRect(find.byKey(box));
+      expect(rect.width, 1200);
+      expect(rect.height, 450);
+      expect(rect.top, 0);
+
+      await update(
+        const SemiSideSheet(
+          visible: true,
+          motion: false,
+          placement: SemiSideSheetPlacement.top,
+          height: '200px',
+          title: '标题',
+          content: Text('body'),
+        ),
+      );
+      expect(tester.getSize(find.byKey(box)).height, 200);
+
+      await update(
+        const SemiSideSheet(
+          visible: true,
+          motion: false,
+          placement: SemiSideSheetPlacement.bottom,
+          height: '25vh',
+          title: '标题',
+          content: Text('body'),
+        ),
+      );
+      rect = tester.getRect(find.byKey(box));
+      expect(rect.height, 225);
+      expect(rect.bottom, 900);
+
+      await update(
+        const SemiSideSheet(
+          visible: true,
+          motion: false,
+          placement: SemiSideSheetPlacement.bottom,
+          height: 180,
+          title: '标题',
+          content: Text('body'),
+        ),
+      );
+      expect(tester.getSize(find.byKey(box)).height, 180);
+
+      await update(
+        const SemiSideSheet(
+          visible: true,
+          motion: false,
+          placement: SemiSideSheetPlacement.top,
+          height: 'not-a-length',
+          title: '标题',
+          content: Text('body'),
+        ),
+      );
+      expect(tester.getSize(find.byKey(box)).height, 448);
+
+      expect(() => SemiSideSheet(width: true), throwsAssertionError);
+      expect(() => SemiSideSheet(height: Object()), throwsAssertionError);
+      await pumpClosed(tester);
+    });
+
+    for (final (label, motion) in <(String, Object?)>[
+      (
+        'MotionObject',
+        const <String, Object?>{'duration': 300, 'willEnter': 'ignored'},
+      ),
+      ('MotionFunction', () => <String, Object?>{'duration': 300}),
+    ]) {
+      testWidgets('motion $label is truthy and enables the animation', (
+        tester,
+      ) async {
+        await pumpHost(tester);
+        final events = <bool>[];
+        await setSideSheet(
+          tester,
+          SemiSideSheet(
+            visible: true,
+            motion: motion,
+            title: '标题',
+            content: const Text('body'),
+            afterVisibleChange: events.add,
+          ),
+        );
+        // Truthy motion object/function enables the CSS animation: the
+        // afterVisibleChange(true) notification is deferred to animation end
+        // (not emitted immediately during the zero-time pumpOpen frames).
+        await pumpOpen(tester);
+        expect(events, isEmpty);
+        await tester.pump(const Duration(milliseconds: 250));
+        expect(events, [true]);
+        await pumpClosed(tester);
+        expect(events, [true, false]);
+      });
+    }
+
+    testWidgets('motion: null is falsy and disables the animation', (
+      tester,
+    ) async {
+      await pumpHost(tester);
+      final events = <bool>[];
+      await setSideSheet(
+        tester,
+        SemiSideSheet(
+          visible: true,
+          motion: null,
+          title: '标题',
+          content: const Text('body'),
+          afterVisibleChange: events.add,
+        ),
+      );
+      await pumpOpen(tester);
+      expect(events, [true]);
       await pumpClosed(tester);
     });
 
@@ -446,7 +667,9 @@ void main() {
     });
 
     testWidgets('closeOnEsc: true notifies on Esc; maskClosable: false '
-        'ignores mask clicks; closable: false hides the closer', (tester) async {
+        'ignores mask clicks; closable: false hides the closer', (
+      tester,
+    ) async {
       var cancels = 0;
       await pumpHost(tester);
       await setSideSheet(
@@ -682,7 +905,10 @@ void main() {
         find.byKey(const ValueKey('semi-side-sheet-box')),
       );
       expect((box.decoration! as BoxDecoration).color, bg);
-      expect(tester.getSize(find.byKey(const ValueKey('semi-side-sheet-box'))).width, 500);
+      expect(
+        tester.getSize(find.byKey(const ValueKey('semi-side-sheet-box'))).width,
+        500,
+      );
       expect(t.colorSideSheetBg, bg);
       expect(
         find.ancestor(

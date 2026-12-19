@@ -1,20 +1,35 @@
 # SemiUpload
 
-上传（上游 Semi Upload 全件移植的 UI/生命周期核心）：触发区（自定义 children / 拖拽区域）+ 文件列表（`list` 行卡 / `picture` 图片墙）+ 全生命周期——accept 过滤、尺寸校验（KB）、`limit`（含 `limit === 1` 用最后文件替换整表 quirk）、`beforeUpload` 三态（bool / 对象 / Future，含 `autoRemove`）、自定义请求进度/成功/失败、重试、替换、移除、清空、`onChange` 受控/非受控。★Flutter 差异：浏览器 `input[type=file]` / OS 文件拖拽 / 粘贴上传不可用——文件获取收敛为 `onPickFiles`（应用自行打开 picker 并返回 `SemiUploadFile`）；拖拽区域 UI 保留，可用 `dragAreaStatus` 驱动合法/非法提示；默认 XHR `action` 收敛为 `onRequest` 自定义请求。主题对账 **85 = 85 FIELDS + 0 MOTION + 0 INTERNAL**（variables.scss 85 声明；本模块无 animation.scss；`$module: #{$prefix}-upload` 类名胶水不计，datePicker `223 = 220 + 3 + 0`、timePicker `20 = 14 + 6 + 0`、transfer `50 = 47 + 3 + 0`、anchor `30 = 26 + 4 + 0`、breadcrumb `20 = 16 + 4 + 0`、pagination `48 = 41 + 7 + 0`、tree `33 = 29 + 4 + 0`、steps `104 = 94 + 10 + 0` 先例）；★**3 死变量**（`$color-upload_pic_remove-bg`、`$height-upload_file_card_retry-icon` 真死零引用；`$width-upload_file_card_info_name` 唯一出现是注释掉的 `// width:`——事实死），留档不消费，docs 行标注「（上游未消费）」。
+上传（上游 Semi Upload 全件移植的 UI/生命周期核心）：触发区（自定义 children / 拖拽区域 / 图片墙 add 卡）+ 文件列表（`list` 行卡 / `picture` 图片墙）+ 全生命周期——accept 过滤、尺寸校验（KB）、`limit`（含 `limit === 1` 用最后文件替换整表 quirk）、`beforeUpload` 三态（bool / 对象 / Future，含 `autoRemove`）、自定义请求进度/成功/失败、重试、替换、移除、清空、`onChange` 受控/非受控。★Flutter 差异：浏览器 `input[type=file]` 不可用——文件获取收敛为 `onPickFiles`（应用自行打开 picker 并返回 `SemiUploadFile`）；拖拽上传经 Flutter 原生 `DragTarget<SemiUploadDragData>` 接收应用侧 `Draggable`（进入/离开/落下的合法-非法状态与 `onDrop` 对齐上游）；粘贴上传经全局 Ctrl/Cmd+V + `onPasteFiles` 回调（系统剪贴板读取由应用提供，对应 `navigator.clipboard.read`）；默认 XHR `action` 收敛为 `onRequest` 自定义请求。主题对账 **85 = 85 FIELDS + 0 MOTION + 0 INTERNAL**（variables.scss 85 声明；本模块无 animation.scss；`$module: #{$prefix}-upload` 类名胶水不计，datePicker `223 = 220 + 3 + 0`、timePicker `20 = 14 + 6 + 0`、transfer `50 = 47 + 3 + 0`、anchor `30 = 26 + 4 + 0`、breadcrumb `20 = 16 + 4 + 0`、pagination `48 = 41 + 7 + 0`、tree `33 = 29 + 4 + 0`、steps `104 = 94 + 10 + 0` 先例）；★**3 死变量**（`$color-upload_pic_remove-bg`、`$height-upload_file_card_retry-icon` 真死零引用；`$width-upload_file_card_info_name` 唯一出现是注释掉的 `// width:`——事实死），留档不消费，docs 行标注「（上游未消费）」。
 
 ## API
 
-`SemiUpload({children, action: '', accept, multiple: false, limit, maxSize, minSize, fileList, defaultFileList: const [], disabled: false, dragArea: false, dragIcon, dragMainText, dragSubText, dragAreaStatus: defaultStatus, listType: list, hotSpotLocation: end, prompt, promptPosition: right, showUploadList: true, showClear: true, showReplace: false, showRetry: true, showPicInfo: false, picWidth, picHeight, validateMessage, validateStatus: defaultStatus, fileListTitle, onPickFiles, onOpenFileDialog, beforeUpload, afterUpload, onRequest, onChange, onProgress, onSuccess, onError, onAcceptInvalid, onExceed, onSizeError, onRemove, beforeRemove, onClear, beforeClear, onRetry, onPreviewClick, renderFileItem, renderThumbnail, itemStyle, semanticsLabel})`。
+`SemiUpload({children, action: '', accept, multiple: false, limit, maxSize, minSize, fileList, defaultFileList: const [], disabled: false, dragArea: false, dragIcon, dragMainText, dragSubText, dragAreaStatus: defaultStatus, addOnPasting: false, listType: list, hotSpotLocation: end, prompt, promptPosition: right, showUploadList: true, showClear: true, showReplace: false, showRetry: true, showPicInfo: false, picWidth, picHeight, validateMessage, validateStatus: defaultStatus, fileListTitle, onPickFiles, onOpenFileDialog, beforeUpload, afterUpload, onRequest, onDrop, onPasteFiles, onPastingError, onChange, onProgress, onSuccess, onError, onAcceptInvalid, onExceed, onSizeError, onRemove, beforeRemove, onClear, beforeClear, onRetry, onPreviewClick, renderFileItem, renderThumbnail, itemStyle, semanticsLabel})`。
 
-children `Widget?`（触发内容；与 `dragArea: true` 二选一；两者皆空不渲染触发）。accept `String?`（逗号分隔；`.png` 后缀或 `image/*` 类别）。multiple `false`（选择器语义提示——由 picker 决定）。limit `int?`（★`limit == 1` 时新文件替换整表 quirk）。maxSize/minSize `double?`（KB）。fileList `List<SemiUploadFile>?`（非 null 即受控：交互只回调）。defaultFileList `const []`。disabled `false`。dragArea `false`（拖拽区域 UI；OS 拖拽未移植）。dragIcon/dragMainText/dragSubText `Object?`（Widget | String；缺省 upload 图标 / locale 主文案）。dragAreaStatus（default/legal/illegal——合法/非法提示由使用方驱动）。listType `list`（| picture）。hotSpotLocation `end`（图片墙 add 位）。prompt `Object?` + promptPosition `right`（left/right/bottom）。showUploadList `true`、showClear `true`、showReplace `false`、showRetry `true`、showPicInfo `false`。picWidth/picHeight（图片墙 96 缺省）。validateMessage `Object?` + validateStatus（根级校验，列表下方红字）。fileListTitle `Object?`（String | Widget | `(fileList, onClear, clearText) => Widget`）。onPickFiles `Future<List<SemiUploadFile>> Function()?`。onOpenFileDialog `VoidCallback?`。beforeUpload `(file, fileList) => bool | SemiUploadBeforeResult | Future`。afterUpload `(response, file, fileList) => Object?`（返回 false 不改成功态）。onRequest `void Function(SemiUploadRequestArgs)`（file/action/onProgress/onSuccess/onError）。onChange `ValueChanged<SemiUploadChangeInfo>`（fileList + currentFile）、onProgress、onSuccess、onError、onAcceptInvalid、onExceed、onSizeError、onRemove、beforeRemove（false 取消）、onClear、beforeClear、onRetry、onPreviewClick。renderFileItem `Widget Function(SemiUploadItemProps)`、renderThumbnail `Widget Function(SemiUploadFile)`、itemStyle（列表项外层）。semanticsLabel。
+children `Widget?`（触发内容；与 `dragArea: true` 二选一；两者皆空不渲染触发）。accept `String?`（逗号分隔；`.png` 后缀或 `image/*` 类别）。multiple `false`（选择器语义提示——由 picker 决定）。limit `int?`（★`limit == 1` 时新文件替换整表 quirk）。maxSize/minSize `double?`（KB）。fileList `List<SemiUploadFile>?`（非 null 即受控：交互只回调）。defaultFileList `const []`。disabled `false`。dragArea `false`（= 上游 `draggable`：列表模式渲染拖拽区域并接收 `DragTarget<SemiUploadDragData>`；图片墙模式给 add 卡挂拖拽接收；进入/离开/落下自动更新内部状态并触发 `onDrop`）。dragIcon/dragMainText/dragSubText `Object?`（Widget | String；缺省 upload 图标 / locale 主文案）。dragAreaStatus（default/legal/illegal——初始/外部驱动值；`dragArea` 的拖拽事件会更新内部状态，prop 变更时同步）。addOnPasting `false`（全局 Ctrl/Cmd+V 粘贴上传，见行为节）。listType `list`（| picture）。hotSpotLocation `end`（图片墙 add 位）。prompt `Object?` + promptPosition `right`（left/right/bottom）。showUploadList `true`、showClear `true`、showReplace `false`、showRetry `true`、showPicInfo `false`。picWidth/picHeight（图片墙 96 缺省）。validateMessage `Object?` + validateStatus（根级校验，列表下方红字）。fileListTitle `Object?`（String | Widget | `(fileList, onClear, clearText) => Widget`）。onPickFiles `Future<List<SemiUploadFile>> Function()?`。onOpenFileDialog `VoidCallback?`。beforeUpload `(file, fileList) => bool | SemiUploadBeforeResult | Future`。afterUpload `(response, file, fileList) => Object?`（返回 false 不改成功态）。onRequest `void Function(SemiUploadRequestArgs)`（file/action/onProgress/onSuccess/onError）。onDrop `void Function(DragTargetDetails<SemiUploadDragData> event, List<SemiUploadFile> files, List<SemiUploadFile> fileList)?`（`event.data` 为拖拽载荷、`event.offset` 落点全局坐标；`files` 为原始拖入文件、`fileList` 为落点前快照）。onPasteFiles `Future<List<SemiUploadFile>> Function()?`（粘贴时读取剪贴板文件，对应 `navigator.clipboard.read()`；null 时粘贴静默不动作）。onPastingError `ValueChanged<Object?>?`（粘贴读取异常）。onChange `ValueChanged<SemiUploadChangeInfo>`（fileList + currentFile）、onProgress、onSuccess、onError、onAcceptInvalid、onExceed、onSizeError、onRemove、beforeRemove（false 取消）、onClear、beforeClear、onRetry、onPreviewClick。renderFileItem `Widget Function(SemiUploadItemProps)`、renderThumbnail `Widget Function(SemiUploadFile)`、itemStyle（列表项外层）。semanticsLabel。
 
-`SemiUploadFile({uid, required name, size: 0, status: wait, percent: 0, url, thumbnail, isImage: false, validateMessage, response, shouldUpload: true})` + `copyWith`。`SemiUploadBeforeResult({shouldUpload: true, status, validateMessage, autoRemove: false})`。
+`SemiUploadFile({uid, required name, size: 0, status: wait, percent: 0, url, thumbnail, isImage: false, validateMessage, response, shouldUpload: true})` + `copyWith`。`SemiUploadBeforeResult({shouldUpload: true, status, validateMessage, autoRemove: false})`。`SemiUploadDragData(files)` 为拖拽载荷（应用以 `Draggable<SemiUploadDragData>` 提供文件）。
 
 ## 行为
 
 ### 选择与校验
 
 触发点击（或替换）→ `onOpenFileDialog` → `onPickFiles` 取文件。`handleChange`（foundation.ts:315-367）：accept 过滤（非法 → `onAcceptInvalid`；空则中止）→ 补 uid → 尺寸校验（KB；`size > maxSize*1024 || size < minSize*1024` → status `validateFail` + `onSizeError`，`validateMessage` 缺省「文件尺寸不合法」）→ 超限（`onExceed`；★`limit === 1` 用最后一个文件替换整表；否则截断到剩余名额）→ 入表（wait）+ 逐文件 `onChange`（currentFile）→ 自动上传（尺寸非法跳过）。
+
+### 拖拽与粘贴（UPLOAD-02）
+
+**拖拽（`dragArea`，= 上游 `draggable`）**：列表模式拖拽区（含 `children` 自定义内容）与图片墙模式 add 卡外包 `DragTarget<SemiUploadDragData>`。
+
+- 进入（未 disabled）：状态置 `legal` —— 拖拽区显示「松手开始上传」提示，图片墙 add 卡套用 `.semi-upload-drag-area-legal` 的 hover 底色/primary 边框；
+- 离开：状态复位 `default`（不触发 `onDrop`）；
+- 落下：`disabled` 时无动作（`onWillAccept` 返回 false，不进入 legal、不触发 `onDrop`）；否则先记录落点前列表快照，`handleChange(rawFiles)`（accept 过滤 → onAcceptInvalid、补 uid、尺寸校验、limit/onExceed、入表、逐文件 onChange、自动上传），再把状态复位 `default`，最后回调 `onDrop(event, files, fileList)`（`files` 保持原始喂入列表，包含被 accept 过滤的文件——同上游 `dataTransfer.files`；`fileList` 为落点前快照）；
+- `dragArea: false` 的列表触发区不挂 `DragTarget`（同上游非 `draggable` add 无拖拽处理器）。
+
+**粘贴（`addOnPasting`）**（foundation.ts:1101-1195 pasting lifecycle + `index.tsx:438-470`）：
+
+- `addOnPasting && !disabled` 时向 `HardwareKeyboard` 绑定全局处理器（等价 document.body 的 keydown/paste）：Mac 平台（`TargetPlatform.macOS`）识别 `Meta+V`，其它平台识别 `Ctrl+V`（对应上游 `isMac() ? metaKey : ctrlKey && code === 'KeyV'`）；不吞事件（返回 false）；
+- 触发时调用 `onPasteFiles()`（对应 `navigator.clipboard.read()`；Flutter `Clipboard` 只有文本，图片/文件读取由应用经插件提供），结果非空则走 `handleChange(files)`；空结果忽略；读取抛出异常回调 `onPastingError(error)`；
+- 生命周期：`initState`、`didUpdateWidget`（`addOnPasting`/`disabled` 变化）与 `dispose` 同步绑定/解绑；禁用/关闭后取消绑定，反复开关不会重复注册；异步 `onPasteFiles` 完成时若已 `disabled`/关闭/卸载则丢弃结果（不调用 onChange/请求）；`onPasteFiles == null` 时保持绑定语义但不产生动作。
 
 ### 上传与状态
 
@@ -150,7 +165,7 @@ children `Widget?`（触发内容；与 `dragArea: true` 二选一；两者皆�
 偏差/裁剪：
 
 7. **文件选择抽象**：`input[type=file]` 不移植——`onPickFiles` 由应用打开 picker（file_selector/file_picker 等）并返回 `SemiUploadFile`；`multiple/accept/capture/directory` 为 picker 语义提示。
-8. **OS 拖拽/粘贴不移植**：`draggable` 的 drag 事件与 `pasteUpload` 无 Flutter core 支持——拖拽区域 UI 保留，`dragAreaStatus` 供应用驱动提示；`onDrop` 不移植。
+8. **外部文件拖入/系统剪贴板读取经应用桥接**（UPLOAD-02 已修复 2026-12-19）：组件级拖拽与粘贴生命周期已移植——`dragArea`（= 上游 `draggable`）用 `DragTarget<SemiUploadDragData>` 接收应用 `Draggable`，进入/离开/落下状态与 `onDrop`、accept/limit 链路对齐上游；粘贴经全局 Ctrl/Cmd+V + `onPasteFiles` + `onPastingError`，绑定/解绑/重复开关/在途读取丢弃与 `pastingLifecycle` 一致。OS 外部文件拖入与系统剪贴板图像读取不是 Flutter core 能力，由应用经平台插件取得文件后转为 `SemiUploadDragData` 或从 `onPasteFiles` 返回（与 `onPickFiles` 同抽象）。
 9. **默认 XHR 上传不移植**：`action` 仅元数据；请求必须经 `onRequest`（无 onRequest 时停在 uploading）。
 10. **裁剪（crop）/预览弹层不移植**：`previewFile`/`onPreviewClick` 保留回调，预览 UI 由应用实现。
 11. **手动上传（uploadTrigger: custom）不移植**：仅自动触发；`insert/upload/openFileDialog` 命令式 API 无落点。
@@ -175,14 +190,34 @@ SemiUpload(
   onChange: (info) {},
 )
 
-// 拖拽区域 + 校验
+// 拖拽区域 + 校验（应用用 Draggable<SemiUploadDragData> 提供拖拽源；
+// 拖入自动切 legal 提示、落下走 accept/limit 并回调 onDrop）
+Column(
+  children: [
+    Draggable<SemiUploadDragData>(
+      data: SemiUploadDragData([SemiUploadFile(name: 'a.png', size: 1024)]),
+      feedback: const SizedBox(width: 24, height: 24),
+      child: const SemiButton('拖我'),
+    ),
+    SemiUpload(
+      dragArea: true,
+      accept: '.png,.jpg',
+      maxSize: 2048, // KB
+      limit: 3,
+      onPickFiles: picker,
+      onDrop: (event, files, fileList) {},
+      beforeUpload: (file, list) => file.name.endsWith('.png'),
+      onRequest: request,
+    ),
+  ],
+)
+
+// 粘贴上传：全局 Ctrl/Cmd+V 触发 onPasteFiles（应用经插件读剪贴板）
 SemiUpload(
-  dragArea: true,
-  accept: '.png,.jpg',
-  maxSize: 2048, // KB
-  limit: 3,
+  addOnPasting: true,
+  onPasteFiles: () async => [SemiUploadFile(name: 'upload.png', size: 10, isImage: true)],
+  onPastingError: (error) {},
   onPickFiles: picker,
-  beforeUpload: (file, list) => file.name.endsWith('.png'),
   onRequest: request,
 )
 

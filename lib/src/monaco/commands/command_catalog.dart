@@ -399,6 +399,22 @@ abstract final class MonacoViewCommands {
   static const String toggleFindWholeWord = 'toggleFindWholeWord';
   static const String toggleFindRegex = 'toggleFindRegex';
   static const String toggleFindInSelection = 'toggleFindInSelection';
+  // The find contribution's remaining command ids (`FIND_IDS` in
+  // `contrib/find/browser/findModel.ts`):
+  //   * `editor.actions.findWithArgs` (`StartFindWithArgsAction`);
+  //   * `editor.action.goToMatchFindAction` (`MoveToMatchFindAction`,
+  //     precondition `findWidgetVisible`);
+  //   * `editor.action.nextSelectionMatchFindAction` /
+  //     `editor.action.previousSelectionMatchFindAction`
+  //     (`SelectionMatchFindAction.run` family);
+  //   * `togglePreserveCase` (`TogglePreserveCaseCommand`, no precondition).
+  static const String findWithArgs = 'editor.actions.findWithArgs';
+  static const String goToMatchFind = 'editor.action.goToMatchFindAction';
+  static const String nextSelectionMatchFind =
+      'editor.action.nextSelectionMatchFindAction';
+  static const String previousSelectionMatchFind =
+      'editor.action.previousSelectionMatchFindAction';
+  static const String togglePreserveCase = 'togglePreserveCase';
 
   // `contrib/colorPicker/browser/standaloneColorPicker/
   // standaloneColorPickerActions.ts`:
@@ -480,6 +496,11 @@ abstract final class MonacoViewCommands {
     toggleFindWholeWord,
     toggleFindRegex,
     toggleFindInSelection,
+    findWithArgs,
+    goToMatchFind,
+    nextSelectionMatchFind,
+    previousSelectionMatchFind,
+    togglePreserveCase,
     showOrFocusStandaloneColorPicker,
     hideColorPicker,
     insertColorWithStandaloneColorPicker,
@@ -2994,6 +3015,37 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
       '切换在选区中查找',
       _find,
       aliases: <String>['Toggle Find in Selection', '在选区中查找'],
+    ),
+    _d(
+      MonacoViewCommands.findWithArgs,
+      '带参数查找',
+      _find,
+      aliases: <String>['Find with Arguments', '带参数查找'],
+    ),
+    _d(
+      MonacoViewCommands.goToMatchFind,
+      '跳转到匹配项',
+      _find,
+      when: 'findWidgetVisible',
+      aliases: <String>['Go to Match', 'Go to Match...', '跳转到匹配项'],
+    ),
+    _d(
+      MonacoViewCommands.nextSelectionMatchFind,
+      '查找下一个选区匹配',
+      _find,
+      aliases: <String>['Find Next Selection', '下一个选区匹配'],
+    ),
+    _d(
+      MonacoViewCommands.previousSelectionMatchFind,
+      '查找上一个选区匹配',
+      _find,
+      aliases: <String>['Find Previous Selection', '上一个选区匹配'],
+    ),
+    _d(
+      MonacoViewCommands.togglePreserveCase,
+      '切换查找保留大小写',
+      _find,
+      aliases: <String>['Toggle Find Preserve Case', '保留大小写'],
     ),
 
     // --- Quick access UI actions ----------------------------------------

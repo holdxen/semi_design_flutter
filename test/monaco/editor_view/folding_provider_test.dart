@@ -3,12 +3,13 @@
 // (`FoldingController.getRangeProvider`, `onDidChangeModelContent`,
 // `onFoldingStrategyChanged`, `SyntaxRangeProvider`, `RangesCollector`).
 //
-// The port has no indentation provider: when a host supplies a
-// `FoldingRangeService` and no explicit `foldingRegions` list, the registered
-// providers own the fold model. These tests pin that wiring: discovery, refresh
-// on content/language/provider changes, stale-result guarding, the
-// `foldingMaximumRegions` nesting-level truncation and the collapsed-state
-// merge rules of `FoldingModel.update` / `FoldingRegions.sanitizeAndMerge`.
+// When a host supplies a `FoldingRangeService` and no explicit `foldingRegions`
+// list, the registered providers own the fold model (the `IndentRangeProvider`
+// fallback used when none matches is covered by `folding_strategy_test.dart`).
+// These tests pin that wiring: discovery, refresh on content/language/provider
+// changes, stale-result guarding, the `foldingMaximumRegions` nesting-level
+// truncation and the collapsed-state merge rules of `FoldingModel.update` /
+// `FoldingRegions.sanitizeAndMerge`.
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';

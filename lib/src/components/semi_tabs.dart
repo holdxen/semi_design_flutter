@@ -311,6 +311,7 @@ class _SemiTabsState extends State<SemiTabs> {
         scrollWrap: widget.scrollWrap,
       ),
       collapsible: widget.collapsible,
+      diagTag: 'SemiTabs',
     );
     final content = _buildContent(t);
     if (widget.tabPosition == SemiTabsPosition.left) {

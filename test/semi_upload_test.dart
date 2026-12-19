@@ -7,35 +7,39 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
 
 final _hostBody = ValueNotifier<Widget>(const SizedBox.shrink());
 
-Widget host(Widget child, {TextDirection direction = TextDirection.ltr}) {
-  _hostBody.value = KeyedSubtree(key: UniqueKey(), child: child);
-  return SemiTheme(
-    data: const SemiThemeData.light(),
-    child: Directionality(
-      textDirection: direction,
-      child: MediaQuery(
-        data: const MediaQueryData(size: Size(1200, 900)),
-        child: Overlay(
-          initialEntries: [
-            OverlayEntry(
-              builder: (context) => ValueListenableBuilder<Widget>(
-                valueListenable: _hostBody,
-                builder: (context, child, _) => Center(
-                  child: SizedBox(width: 900, height: 700, child: child),
-                ),
+Widget _hostShell(TextDirection direction) => SemiTheme(
+  data: const SemiThemeData.light(),
+  child: Directionality(
+    textDirection: direction,
+    child: MediaQuery(
+      data: const MediaQueryData(size: Size(1200, 900)),
+      child: Overlay(
+        initialEntries: [
+          OverlayEntry(
+            builder: (context) => ValueListenableBuilder<Widget>(
+              valueListenable: _hostBody,
+              builder: (context, child, _) => Center(
+                child: SizedBox(width: 900, height: 700, child: child),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     ),
-  );
+  ),
+);
+
+Widget host(Widget child, {TextDirection direction = TextDirection.ltr}) {
+  _hostBody.value = KeyedSubtree(key: UniqueKey(), child: child);
+  return _hostShell(direction);
 }
 
 Future<void> pumpHost(
@@ -51,6 +55,48 @@ Future<void> settle(WidgetTester tester) async {
   for (var i = 0; i < 6; i++) {
     await tester.pump(const Duration(milliseconds: 30));
   }
+}
+
+/// Mount a host whose child is swapped via [setHosted] without remounting, so
+/// `didUpdateWidget` paths (paste listener bind/unbind) can be exercised.
+Future<void> pumpStableHost(WidgetTester tester, Widget child) async {
+  await tester.binding.setSurfaceSize(const Size(1200, 1200));
+  _hostBody.value = child;
+  await tester.pumpWidget(_hostShell(TextDirection.ltr));
+  await tester.pump();
+}
+
+Future<void> setHosted(WidgetTester tester, Widget child) async {
+  _hostBody.value = child;
+  await tester.pump();
+  await tester.pump();
+}
+
+SemiResolvedUploadThemeData resolvedUpload() =>
+    const SemiUploadThemeData().resolve(const SemiThemeData.light());
+
+/// Send Ctrl+V (or Meta+V with [meta]) through the hardware keyboard.
+Future<void> pressCtrlV(WidgetTester tester, {bool meta = false}) async {
+  final modifier = meta
+      ? LogicalKeyboardKey.metaLeft
+      : LogicalKeyboardKey.controlLeft;
+  await tester.sendKeyDownEvent(modifier);
+  await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+  await tester.sendKeyUpEvent(modifier);
+  await tester.pump();
+}
+
+/// Start dragging from the `drag-source` handle and move over [target].
+Future<TestGesture> dragOver(WidgetTester tester, Finder target) async {
+  final gesture = await tester.startGesture(
+    tester.getCenter(find.text('drag-source')),
+  );
+  await tester.pump();
+  await gesture.moveBy(const Offset(40, 0));
+  await tester.pump();
+  await gesture.moveTo(tester.getCenter(target));
+  await tester.pump();
+  return gesture;
 }
 
 SemiUpload pickable(
@@ -1296,6 +1342,432 @@ void main() {
         direction: TextDirection.rtl,
       );
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('drag & drop / paste upload (UPLOAD-02)', () {
+    testWidgets('drag over marks legal, leaving resets; drop runs handleChange '
+        'and onDrop with pre-drop snapshot', (tester) async {
+      final changes = <SemiUploadChangeInfo>[];
+      final drops = <(List<String>, List<String>)>[];
+      final invalid = <String>[];
+      await pumpStableHost(
+        tester,
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Draggable<SemiUploadDragData>(
+              data: const SemiUploadDragData([
+                SemiUploadFile(uid: 'd1', name: 'drop.png', size: 20),
+              ]),
+              feedback: const SizedBox(width: 20, height: 20),
+              child: const SizedBox(
+                width: 120,
+                height: 32,
+                child: Text('drag-source'),
+              ),
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              width: 600,
+              child: SemiUpload(
+                dragArea: true,
+                accept: '.png',
+                defaultFileList: const [
+                  SemiUploadFile(uid: 'seed', name: 'seed.png', size: 10),
+                ],
+                onPickFiles: () async => const [],
+                onRequest: (_) {},
+                onChange: changes.add,
+                onAcceptInvalid: (files) =>
+                    invalid.addAll(files.map((f) => f.name)),
+                onDrop: (event, files, fileList) => drops.add((
+                  files.map((f) => f.name).toList(),
+                  fileList.map((f) => f.name).toList(),
+                )),
+              ),
+            ),
+          ],
+        ),
+      );
+      final target = find.byKey(SemiUpload.triggerKey);
+      final gesture = await dragOver(tester, target);
+
+      // Drag enter sets state.dragAreaStatus = legal (foundation.ts:982-988):
+      // legal tips appear and onDrop has not fired yet.
+      expect(find.text('松手开始上传'), findsOneWidget);
+      expect(drops, isEmpty);
+
+      // Leaving resets to default without dropping.
+      await gesture.moveTo(const Offset(4, 4));
+      await tester.pump();
+      expect(find.text('松手开始上传'), findsNothing);
+      expect(drops, isEmpty);
+
+      // Re-enter and drop: handleChange adds the file, status resets, onDrop
+      // receives the raw files + the pre-drop fileList snapshot.
+      await gesture.moveTo(tester.getCenter(target));
+      await tester.pump();
+      expect(find.text('松手开始上传'), findsOneWidget);
+      await gesture.up();
+      await tester.pump();
+      expect(find.text('松手开始上传'), findsNothing);
+      expect(drops, hasLength(1));
+      expect(drops.single.$1, ['drop.png']);
+      expect(drops.single.$2, ['seed.png']);
+      expect(find.text('drop.png'), findsOneWidget);
+      expect(changes.map((c) => c.currentFile?.name), contains('drop.png'));
+      expect(invalid, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('drop honours accept filter and disabled blocks drops', (
+      tester,
+    ) async {
+      final drops = <List<String>>[];
+      final invalid = <String>[];
+      final changes = <String>[];
+      Widget upload({
+        required List<SemiUploadFile> files,
+        bool disabled = false,
+      }) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Draggable<SemiUploadDragData>(
+            data: SemiUploadDragData(files),
+            feedback: const SizedBox(width: 20, height: 20),
+            child: const SizedBox(
+              width: 120,
+              height: 32,
+              child: Text('drag-source'),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: 600,
+            child: SemiUpload(
+              dragArea: true,
+              disabled: disabled,
+              accept: '.png',
+              onPickFiles: () async => const [],
+              onRequest: (_) {},
+              onChange: (info) => changes.add(info.currentFile?.name ?? ''),
+              onAcceptInvalid: (files) =>
+                  invalid.addAll(files.map((f) => f.name)),
+              onDrop: (event, files, fileList) =>
+                  drops.add(files.map((f) => f.name).toList()),
+            ),
+          ),
+        ],
+      );
+
+      await pumpStableHost(
+        tester,
+        upload(
+          files: const [SemiUploadFile(uid: 'x', name: 'bad.jpg', size: 10)],
+        ),
+      );
+      final target = find.byKey(SemiUpload.triggerKey);
+      var gesture = await dragOver(tester, target);
+      await gesture.up();
+      await tester.pump();
+      // accept filters the file out, reports onAcceptInvalid, but onDrop still
+      // receives the original dropped files (foundation.handleDrop order).
+      expect(invalid, ['bad.jpg']);
+      expect(drops, [
+        ['bad.jpg'],
+      ]);
+      expect(changes, isEmpty);
+      expect(find.text('bad.jpg'), findsNothing);
+
+      // Disabled: enters rejected (no legal state) and dropping does nothing.
+      await pumpStableHost(
+        tester,
+        upload(
+          files: const [SemiUploadFile(uid: 'y', name: 'ok.png', size: 10)],
+          disabled: true,
+        ),
+      );
+      gesture = await dragOver(tester, find.byKey(SemiUpload.triggerKey));
+      expect(find.text('松手开始上传'), findsNothing);
+      await gesture.up();
+      await tester.pump();
+      expect(drops, hasLength(1));
+      expect(changes, isEmpty);
+      expect(find.text('ok.png'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('picture add card accepts drops when dragArea is enabled', (
+      tester,
+    ) async {
+      final changes = <SemiUploadChangeInfo>[];
+      final drops = <List<String>>[];
+      Widget upload({
+        required bool dragArea,
+        required List<SemiUploadFile> files,
+      }) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Draggable<SemiUploadDragData>(
+            data: SemiUploadDragData(files),
+            feedback: const SizedBox(width: 20, height: 20),
+            child: const SizedBox(
+              width: 120,
+              height: 32,
+              child: Text('drag-source'),
+            ),
+          ),
+          const SizedBox(height: 12),
+          SemiUpload(
+            listType: SemiUploadListType.picture,
+            dragArea: dragArea,
+            onPickFiles: () async => const [],
+            onRequest: (_) {},
+            onChange: changes.add,
+            onDrop: (event, files, fileList) =>
+                drops.add(files.map((f) => f.name).toList()),
+          ),
+        ],
+      );
+
+      await pumpStableHost(
+        tester,
+        upload(
+          dragArea: true,
+          files: const [
+            SemiUploadFile(uid: 'p', name: 'pic.png', size: 10, isImage: true),
+          ],
+        ),
+      );
+      final target = find.byKey(SemiUpload.triggerKey);
+      final gesture = await dragOver(tester, target);
+      // Legal state styles the add card like `.semi-upload-drag-area-legal`.
+      final box = tester.widget<Container>(
+        find.descendant(of: target, matching: find.byType(Container)).first,
+      );
+      expect(
+        (box.decoration as BoxDecoration).color,
+        resolvedUpload().colorUploadDragAreaBgHover,
+      );
+      await gesture.up();
+      await tester.pump();
+      expect(drops, [
+        ['pic.png'],
+      ]);
+      expect(changes.last.currentFile?.name, 'pic.png');
+      final changeCount = changes.length;
+
+      // Without dragArea the picture add card has no DropTarget.
+      await pumpStableHost(
+        tester,
+        upload(
+          dragArea: false,
+          files: const [
+            SemiUploadFile(uid: 'q', name: 'nope.png', size: 10, isImage: true),
+          ],
+        ),
+      );
+      final gesture2 = await dragOver(
+        tester,
+        find.byKey(SemiUpload.triggerKey),
+      );
+      await gesture2.up();
+      await tester.pump();
+      expect(drops, hasLength(1));
+      expect(changes, hasLength(changeCount));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('paste: Ctrl+V calls onPasteFiles and adds the file; no-op '
+        'without modifier or addOnPasting', (tester) async {
+      var reads = 0;
+      final changes = <SemiUploadChangeInfo>[];
+      await pumpStableHost(
+        tester,
+        SemiUpload(
+          addOnPasting: true,
+          onPasteFiles: () async {
+            reads++;
+            return const [
+              SemiUploadFile(
+                uid: 'p1',
+                name: 'upload.png',
+                size: 20,
+                isImage: true,
+              ),
+            ];
+          },
+          onRequest: (_) {},
+          onChange: changes.add,
+          children: const Text('trigger'),
+        ),
+      );
+      // Bare V without the platform modifier does nothing.
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+      await tester.pump();
+      expect(reads, 0);
+
+      await pressCtrlV(tester);
+      await settle(tester);
+      expect(reads, 1);
+      expect(changes.last.currentFile?.name, 'upload.png');
+      expect(changes.map((c) => c.currentFile?.name), contains('upload.png'));
+      expect(find.text('upload.png'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('paste listener follows addOnPasting/disabled lifecycle and '
+        'does not duplicate after toggling', (tester) async {
+      var reads = 0;
+      var requests = 0;
+      SemiUpload build({bool disabled = false, bool addOnPasting = true}) =>
+          SemiUpload(
+            addOnPasting: addOnPasting,
+            disabled: disabled,
+            onPasteFiles: () async {
+              reads++;
+              return [SemiUploadFile(name: 'paste-$reads.png', size: 10)];
+            },
+            onPickFiles: () async => const [],
+            onRequest: (_) => requests++,
+            children: const Text('trigger'),
+          );
+
+      // addOnPasting false: not bound.
+      await pumpStableHost(tester, build(addOnPasting: false));
+      await pressCtrlV(tester);
+      await tester.pump();
+      expect(reads, 0);
+
+      // Enabling addOnPasting binds and accepts.
+      await setHosted(tester, build());
+      await pressCtrlV(tester);
+      await settle(tester);
+      expect(reads, 1);
+      expect(requests, 1);
+
+      // disabled unbinds.
+      await setHosted(tester, build(disabled: true));
+      await pressCtrlV(tester);
+      await tester.pump();
+      expect(reads, 1);
+
+      // Toggle disabled repeatedly, then re-enable: a single handler remains.
+      await setHosted(tester, build());
+      await setHosted(tester, build(disabled: true));
+      await setHosted(tester, build());
+      await pressCtrlV(tester);
+      await settle(tester);
+      expect(reads, 2);
+      expect(requests, 2);
+
+      // Turning addOnPasting off unbinds again.
+      await setHosted(tester, build(addOnPasting: false));
+      await pressCtrlV(tester);
+      await tester.pump();
+      expect(reads, 2);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('paste: in-flight clipboard read finishing after disabling is '
+        'ignored', (tester) async {
+      final pending = Completer<List<SemiUploadFile>>();
+      var reads = 0;
+      var requests = 0;
+      var changes = 0;
+      SemiUpload build({bool disabled = false}) => SemiUpload(
+        addOnPasting: true,
+        disabled: disabled,
+        onPasteFiles: () {
+          reads++;
+          return pending.future;
+        },
+        onPickFiles: () async => const [],
+        onRequest: (_) => requests++,
+        onChange: (_) => changes++,
+        children: const Text('trigger'),
+      );
+
+      await pumpStableHost(tester, build());
+      await pressCtrlV(tester);
+      expect(reads, 1);
+
+      await setHosted(tester, build(disabled: true));
+      pending.complete(const [SemiUploadFile(name: 'late.png', size: 10)]);
+      await settle(tester);
+      expect(changes, 0);
+      expect(requests, 0);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('paste: errors go to onPastingError and empty results are '
+        'ignored', (tester) async {
+      final errors = <Object?>[];
+      var calls = 0;
+      var requests = 0;
+      await pumpStableHost(
+        tester,
+        SemiUpload(
+          addOnPasting: true,
+          onPickFiles: () async => const [],
+          onRequest: (_) => requests++,
+          onPastingError: errors.add,
+          onPasteFiles: () async {
+            calls++;
+            if (calls == 1) {
+              throw StateError('clipboard denied');
+            }
+            return const [];
+          },
+          children: const Text('trigger'),
+        ),
+      );
+
+      await pressCtrlV(tester);
+      await settle(tester);
+      expect(calls, 1);
+      expect(errors, hasLength(1));
+      expect(errors.single, isA<StateError>());
+      expect(requests, 0);
+
+      await pressCtrlV(tester);
+      await settle(tester);
+      expect(calls, 2);
+      expect(errors, hasLength(1));
+      expect(requests, 0);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('paste uses Meta+V on macOS and ignores Ctrl+V', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      try {
+        var reads = 0;
+        await pumpStableHost(
+          tester,
+          SemiUpload(
+            addOnPasting: true,
+            onPasteFiles: () async {
+              reads++;
+              return const [];
+            },
+            onRequest: (_) {},
+            children: const Text('trigger'),
+          ),
+        );
+
+        await pressCtrlV(tester);
+        await tester.pump();
+        expect(reads, 0);
+        await pressCtrlV(tester, meta: true);
+        await tester.pump();
+        expect(reads, 1);
+        expect(tester.takeException(), isNull);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
     });
   });
 }

@@ -203,17 +203,28 @@ class _SemiSliderState extends State<SemiSlider> {
   /// Value-axis length of the last layout (rail length).
   double _axisLen = 0;
 
+  /// ★ min/max 冻结（index.tsx:112-117 constructor 写入 state 后不随 props
+  /// 更新；`props.min || 0` / `props.max || 0`）。上游 state.min/max 用于：
+  /// 初始/受控 value 的 clamp、拖拽/点击位置→值换算（transPosToValue）、
+  /// 键盘（Home/End/步进）、boundary 标签与 aria-valuemin/max；视觉百分比
+  /// （getMinAndMaxPercent 手柄/轨道）与 marks（isMarkActive / markPercent）
+  /// 仍读取实时 props min/max（widget.min/max）。
+  late final double _frozenMin;
+  late final double _frozenMax;
+
   @override
   void initState() {
     super.initState();
+    _frozenMin = widget.min.isNaN ? 0.0 : widget.min;
+    _frozenMax = widget.max.isNaN ? 0.0 : widget.max;
     _stateValue = _initialValue();
     HardwareKeyboard.instance.addHandler(_handleHardwareKey);
   }
 
   Object _initialValue() {
     final v = widget.value ?? widget.defaultValue;
-    if (v != null) return _normalize(v);
-    return widget.range ? [0.0, 0.0] : 0.0;
+    if (v != null) return _clampFrozen(_normalize(v));
+    return _clampFrozen(widget.range ? [0.0, 0.0] : 0.0);
   }
 
   /// `double | List<double>` normalization (int literals are accepted and
@@ -241,7 +252,7 @@ class _SemiSliderState extends State<SemiSlider> {
     if (oldWidget.value != null && widget.value == null) {
       // Shape the retained value for the *current* mode: `range` may have
       // changed in the same rebuild as the controlled value disappeared.
-      final retained = _normalize(oldWidget.value!);
+      final retained = _clampFrozen(_normalize(oldWidget.value!));
       if (widget.range) {
         if (retained is List<double>) {
           _stateValue = retained;
@@ -254,7 +265,7 @@ class _SemiSliderState extends State<SemiSlider> {
       }
     }
     if (widget.value != null && !_sameValue(widget.value, oldWidget.value)) {
-      _stateValue = _normalize(widget.value!);
+      _stateValue = _clampFrozen(_normalize(widget.value!));
       // ★ index.tsx:315 quirk: external controlled `value` changes also fire
       // onAfterChange (verbatim raw value, not output-rounded). Deferred past
       // the build phase (SemiTooltip._schedulePostFrame idiom): didUpdateWidget
@@ -290,13 +301,34 @@ class _SemiSliderState extends State<SemiSlider> {
   bool get _isRtl =>
       !widget.vertical && Directionality.of(context) == TextDirection.rtl;
 
-  double get _span => widget.max - widget.min;
+  /// 视觉百分比基数（props，实时）：getMinAndMaxPercent / marks。
+  double get _liveSpan => widget.max - widget.min;
 
-  double _clampV(double v) => v < widget.min
-      ? widget.min
-      : v > widget.max
-      ? widget.max
+  /// 值域基数（state 冻结）：transPosToValue / 键盘 / clamp。
+  double get _frozenSpan => _frozenMax - _frozenMin;
+
+  /// foundation.ts:163-168 `_checkValidity` 对 state.min/max（冻结）clamp。
+  double _clampV(double v) => v < _frozenMin
+      ? _frozenMin
+      : v > _frozenMax
+      ? _frozenMax
       : v;
+
+  double _checkValidity(double v, double min, double max) => v > max
+      ? max
+      : v < min
+      ? min
+      : v;
+
+  Object _clampFrozen(Object value) {
+    if (value is List<double>) {
+      return <double>[
+        _checkValidity(value[0], _frozenMin, _frozenMax),
+        _checkValidity(value[1], _frozenMin, _frozenMax),
+      ];
+    }
+    return _checkValidity(value as double, _frozenMin, _frozenMax);
+  }
 
   /// ★ outPutValue (foundation.ts:420-447): round to the step's decimal count
   /// (multiplier = 10^decimals(step); step 1 rounds to whole numbers).
@@ -330,9 +362,7 @@ class _SemiSliderState extends State<SemiSlider> {
   /// `step != 1` — then clamp to `[min, max]`.
   double _finalize(double v) {
     final step = _step;
-    final snapped = step != 1
-        ? (v / step).roundToDouble() * step
-        : v;
+    final snapped = step != 1 ? (v / step).roundToDouble() * step : v;
     return _clampV(snapped);
   }
 
@@ -379,7 +409,9 @@ class _SemiSliderState extends State<SemiSlider> {
   /// controlled `value`, else the internal one.
   Object get _display => _dragging
       ? _stateValue
-      : (widget.value != null ? _normalize(widget.value!) : _stateValue);
+      : (widget.value != null
+            ? _clampFrozen(_normalize(widget.value!))
+            : _stateValue);
 
   double _valueOf(int index) {
     final v = _display;
@@ -387,8 +419,8 @@ class _SemiSliderState extends State<SemiSlider> {
   }
 
   double _fracOf(double value) {
-    if (_span == 0) return 0;
-    return ((value - widget.min) / _span).clamp(0.0, 1.0);
+    if (_liveSpan == 0) return 0;
+    return ((value - widget.min) / _liveSpan).clamp(0.0, 1.0);
   }
 
   /// Value fraction -> physical fraction along the rail (from the left/top
@@ -428,7 +460,7 @@ class _SemiSliderState extends State<SemiSlider> {
     setState(() {
       // Keep the live-follow buffer in sync with the display before dragging.
       _stateValue = widget.value != null
-          ? _normalize(widget.value!)
+          ? _clampFrozen(_normalize(widget.value!))
           : _stateValue;
       _dragging = true;
       _dragIndex = index;
@@ -442,7 +474,8 @@ class _SemiSliderState extends State<SemiSlider> {
     if (len <= 0) return;
     final pos = _axisPos(position) - _dragOffset;
     final frac = _fracFromPhys(pos / len);
-    final value = _finalize(frac * _span + widget.min);
+    // transPosToValue（foundation.ts:321-356）使用 state 冻结 min/max。
+    final value = _finalize(frac * _frozenSpan + _frozenMin);
     final Object out;
     if (widget.range) {
       final pair = (_display as List<double>).toList();
@@ -485,7 +518,7 @@ class _SemiSliderState extends State<SemiSlider> {
     final len = _axisLen;
     if (len <= 0) return;
     final frac = _fracFromPhys(_axisPos(global) / len);
-    final value = _finalize(frac * _span + widget.min);
+    final value = _finalize(frac * _frozenSpan + _frozenMin);
     final Object out;
     int moved = 0;
     if (widget.range) {
@@ -526,16 +559,17 @@ class _SemiSliderState extends State<SemiSlider> {
   /// Home/End are ★ NOT RTL-inverted; the 'min' End and 'max' Home forms
   /// collapse both handles.
   Object _homeEndValue(int index, {required bool home}) {
-    if (!widget.range) return home ? widget.min : widget.max;
+    // foundation.ts:661-687 `getStates()` min/max（冻结）。
+    if (!widget.range) return home ? _frozenMin : _frozenMax;
     final pair = (_display as List<double>).toList();
     if (home) {
       return index == 0
-          ? <double>[widget.min, pair[1]]
+          ? <double>[_frozenMin, pair[1]]
           : <double>[pair[0], pair[0]];
     }
     return index == 0
         ? <double>[pair[1], pair[1]]
-        : <double>[pair[0], widget.max];
+        : <double>[pair[0], _frozenMax];
   }
 
   /// Upstream `_handleValueIncreaseWithKeyBoard` /
@@ -546,8 +580,8 @@ class _SemiSliderState extends State<SemiSlider> {
     final pair = (_display as List<double>).toList();
     if (index == 0) {
       var next = pair[0] + delta;
-      next = next < widget.min
-          ? widget.min
+      next = next < _frozenMin
+          ? _frozenMin
           : next > pair[1]
           ? pair[1]
           : next;
@@ -556,8 +590,8 @@ class _SemiSliderState extends State<SemiSlider> {
     var next = pair[1] + delta;
     next = next < pair[0]
         ? pair[0]
-        : next > widget.max
-        ? widget.max
+        : next > _frozenMax
+        ? _frozenMax
         : next;
     return <double>[pair[0], next];
   }
@@ -1157,13 +1191,13 @@ class _SemiSliderState extends State<SemiSlider> {
             top: 0,
             left: minAtStart ? t.spacingSliderBoundaryMinLeft : null,
             right: minAtStart ? null : t.spacingSliderBoundaryMinLeft,
-            child: Text('${widget.min}', style: style),
+            child: Text('$_frozenMin', style: style),
           ),
           Positioned(
             top: 0,
             right: minAtStart ? t.spacingSliderBoundaryMaxRight : null,
             left: minAtStart ? null : t.spacingSliderBoundaryMaxRight,
-            child: Text('${widget.max}', style: style),
+            child: Text('$_frozenMax', style: style),
           ),
         ],
       ),
