@@ -677,11 +677,9 @@ class _EditorViewportState extends State<EditorViewport> {
           SyntaxSpan(
             start: text.length - truncation.suffix.length,
             end: text.length,
-            foreground: (
-          widget.overflowForeground ??
-          widget.textStyle.color ??
-          const Color(0xFF000000)
-        ).value,
+            foreground: widget.overflowForeground ??
+                widget.textStyle.color?.value ??
+                0xFF000000,
           ),
         ];
       }

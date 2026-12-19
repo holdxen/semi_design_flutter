@@ -9325,6 +9325,35 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     );
   }
 
+  /// One `Image.network` row per image of [contents], below the text row
+  /// (upstream renders the `<img>` inline; the port composites pixels as
+  /// their own rows because `Text.rich` cannot paint images).
+  List<Widget> _hoverImageRowsFor(String contents, TextStyle textStyle) {
+    final List<({String alt, String src})> images = _hoverImagesFor(contents);
+    if (images.isEmpty) return const <Widget>[];
+    return <Widget>[
+      for (final ({String alt, String src}) image in images)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Image.network(
+            image.src,
+            // The alt text is the accessible label (upstream `getAccessibleContent`
+            // for an image contributes the alt text).
+            semanticLabel: image.alt.isEmpty ? null : image.alt,
+            fit: BoxFit.contain,
+            errorBuilder: (BuildContext context, Object error, StackTrace? stackTrace) =>
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Text(
+                    image.alt.isEmpty ? image.src : image.alt,
+                    style: textStyle,
+                  ),
+                ),
+          ),
+        ),
+    ];
+  }
+
   /// One row of the `?` quick help provider list.
   Widget _buildQuickHelpRow(
     List<QuickAccessHelpPick> picks,
@@ -17145,6 +17174,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // `.monaco-hover { line-height: 1.5em }`.
       height: 1.5,
     );
+    // `getAccessibleHoverContentAtIndex` for the focused row, `getAccessibleContent`
+    // when nothing is focused — see [_hoverAccessibleViewContent].
+    final String? accessibleContent = _hoverAccessibleViewContent(
+      includeVerbosityActions: false,
+    );
     return Positioned(
       left: resolvedLeft,
       top: clampedTop,
@@ -17164,7 +17198,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           _hoverPointerOver = false;
           _scheduleHoverHide();
         },
-        child: Listener(
+        child: Semantics(
+          // `hoverAccessibleViews.ts`: while a hover is open its content is
+          // exposed to assistive technology through the accessible view
+          // providers (`HoverAccessibleViewProvider.provideContent` →
+          // `provideContentAtIndex(focusedIndex, false)`). The port renders the
+          // hover as ordinary widgets, so the equivalent is a `Semantics` node
+          // carrying the accessible text.
+          container: true,
+          label: accessibleContent,
+          child: Listener(
           onPointerDown: (PointerDownEvent event) {
             // The hover's own verbosity buttons must not dismiss the hover they
             // belong to: `ClickAction` on `div.verbosity-actions` runs the
@@ -17245,17 +17288,24 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                 // their target to it.
                                 onTapDown: (_) => _hoverFocusedPartIndex = i,
                                 behavior: HitTestBehavior.opaque,
-                                child: _buildHoverPartRow(
-                                  index: i,
-                                  parts: parts,
-                                  textStyle: textStyle,
-                                  codeBackground: codeBackground,
-                                  linkColor: linkColor,
-                                  topPadding: (definitionPreview || i > 0)
-                                      ? 8
-                                      : 0,
-                                  withCopyButton: true,
-                                  sidePadding: _hoverCopyButtonRowPadding,
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: <Widget>[
+                                    _buildHoverPartRow(
+                                      index: i,
+                                      parts: parts,
+                                      textStyle: textStyle,
+                                      codeBackground: codeBackground,
+                                      linkColor: linkColor,
+                                      topPadding: (definitionPreview || i > 0)
+                                          ? 8
+                                          : 0,
+                                      withCopyButton: true,
+                                      sidePadding: _hoverCopyButtonRowPadding,
+                                    ),
+                                    ..._hoverImageRowsFor(parts[i].contents, textStyle),
+                                  ],
                                 ),
                               ),
                           ],
@@ -17269,15 +17319,22 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                       // `_createListenersForPart`: see above.
                       onTapDown: (_) => _hoverFocusedPartIndex = i,
                       behavior: HitTestBehavior.opaque,
-                      child: _buildHoverPartRow(
-                        index: i,
-                        parts: parts,
-                        textStyle: textStyle,
-                        codeBackground: codeBackground,
-                        linkColor: linkColor,
-                        topPadding: (definitionPreview || i > 0) ? 8 : 0,
-                        withCopyButton: true,
-                        sidePadding: _hoverCopyButtonRowPadding,
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: <Widget>[
+                          _buildHoverPartRow(
+                            index: i,
+                            parts: parts,
+                            textStyle: textStyle,
+                            codeBackground: codeBackground,
+                            linkColor: linkColor,
+                            topPadding: (definitionPreview || i > 0) ? 8 : 0,
+                            withCopyButton: true,
+                            sidePadding: _hoverCopyButtonRowPadding,
+                          ),
+                          ..._hoverImageRowsFor(parts[i].contents, textStyle),
+                        ],
                       ),
                     ),
                 // `appendLink(uri, 'Adjust settings', …)` of the unicode
@@ -17353,6 +17410,27 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// One `.hover-row` of the hover (`MarkdownHoverParticipant._renderHoverPart`):
   /// the row's markdown. The verbosity buttons that upstream prepends to the
   /// row (`div.verbosity-actions`) are rendered by
+  /// `![alt](src)` image markdown (`marked`'s image rule; upstream renders it
+  /// as an `<img>` in the hover DOM). The port's span renderer cannot paint
+  /// pixels inline, so images are extracted here and rendered as their own
+  /// rows below the text — the alt text is the accessible label, like
+  /// upstream's `getAccessibleContent` for an image.
+  static final RegExp _hoverImageMarkdown = RegExp(
+    r'!\[([^\]\r\n]*)\]\(((?:[^()\s<>]|\([^()\s<>]*\))+)\)',
+  );
+
+  /// The images of one hover part's markdown, in order of appearance.
+  List<({String alt, String src})> _hoverImagesFor(String contents) {
+    final List<({String alt, String src})> images = <({String alt, String src})>[];
+    for (final RegExpMatch match in _hoverImageMarkdown.allMatches(contents)) {
+      images.add((
+        alt: match.group(1)!,
+        src: match.group(2)!,
+      ));
+    }
+    return images;
+  }
+
   /// [_buildHoverVerbosityRowActions] in the overlay's actions column.
   Widget _buildHoverPartRow({
     required int index,

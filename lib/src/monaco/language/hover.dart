@@ -325,6 +325,18 @@ class HoverService {
   /// hidingDelay, sticky, above and enabled from here.
   MonacoHoverOptions options = const MonacoHoverOptions();
 
+  /// `HIDE_LONG_LINE_WARNING_HOVER_ACTION_ID` (`hoverContribution.ts`): once the
+  /// user pressed "Don't Show Again" the long-line warnings stop. Upstream
+  /// persists this through `editor.hover.showLongLineWarning = false`; the port
+  /// keeps it on the service (the host can serialize it alongside the options).
+  bool _suppressLongLineWarning = false;
+
+  /// Suppresses the long-line hover warnings (the "Don't Show Again" action).
+  void hideLongLineWarning() => _suppressLongLineWarning = true;
+
+  /// Whether the long-line hover warnings are still shown.
+  bool get showsLongLineWarning => !_suppressLongLineWarning;
+
   /// 1:1: `MarkdownRenderedHoverParts._ongoingHoverOperations`
   /// (`markdownHoverParticipant.ts`): the still-running verbosity operation per
   /// provider, so a new request can cancel it and accumulate its delta.
@@ -345,6 +357,42 @@ class HoverService {
     int ordinal = 0;
     bool canIncreaseVerbosity = false;
     bool canDecreaseVerbosity = false;
+    // `MarkdownHoverParticipant.computeSync` (`markdownHoverParticipant.ts`
+    // :100-148): before any provider runs, a hover anchored on a line that
+    // `editor.stopRenderingLineAfter` truncates gets a synthetic warning part
+    // (`index = 1000`, before the provider parts) while
+    // `editor.hover.showLongLineWarning` is on.
+    if (showsLongLineWarning) {
+      final int? stopRenderingLineAfter =
+          _stopRenderingLineAfter(controller);
+      final int lineLength =
+          controller.model.getLineLength(position.lineNumber);
+      if (stopRenderingLineAfter != null &&
+          stopRenderingLineAfter >= 0 &&
+          lineLength > stopRenderingLineAfter &&
+          position.column - 1 >= stopRenderingLineAfter) {
+        parts.add(
+          MonacoHoverPart(
+            contents: 'Rendering paused for long line for performance '
+                'reasons. This can be configured via '
+                '`editor.stopRenderingLineAfter`. '
+                '[Don\'t Show Again]('
+                '${kHideLongLineWarningActionId}'
+                ')',
+            ordinal: ordinal++,
+            range: Range(
+              position.lineNumber,
+              stopRenderingLineAfter + 1,
+              position.lineNumber,
+              stopRenderingLineAfter + 2,
+            ),
+            copyContent: 'Rendering paused for long line for performance '
+                'reasons. This can be configured via '
+                '`editor.stopRenderingLineAfter`.',
+          ),
+        );
+      }
+    }
     for (final HoverProvider provider in registry.providersFor(
       controller.languageId,
     )) {
@@ -382,19 +430,38 @@ class HoverService {
         continue;
       }
     }
-    if (contents.isEmpty) return null;
+    // Upstream pushes the long-line warning *before* any provider runs, so a
+    // hover anchored on a truncated line shows the warning even when no
+    // provider returns anything. `contents` is the joined provider text; when
+    // only the synthetic warning exists it is the warning text.
+    final String joinedContents = contents.isEmpty
+        ? parts.map((MonacoHoverPart part) => part.contents).join('\n\n---\n\n')
+        : contents.join('\n\n---\n\n');
+    if (joinedContents.isEmpty && parts.isEmpty) return null;
     // Note: upstream `getHover.ts isValid` drops results without a range. This
     // port keeps the range optional so existing providers (and the documented
     // `MonacoHover` contract) keep working; [MonacoHover.highlightRange] simply
     // has no highlight for those results.
     return MonacoHover(
-      contents: contents.join('\n\n---\n\n'),
+      contents: joinedContents,
       range: range,
       parts: parts,
       canIncreaseVerbosity: canIncreaseVerbosity,
       canDecreaseVerbosity: canDecreaseVerbosity,
     );
   }
+
+  /// `editor.stopRenderingLineAfter` as the controller resolves it
+  /// (`MoveLinesCommand`/`SemiCodeEditor` read the same effective value).
+  int? _stopRenderingLineAfter(MonacoEditorController controller) {
+    final Object? value = controller.options.optionValue('stopRenderingLineAfter');
+    return value is int ? value : null;
+  }
+
+  /// `HIDE_LONG_LINE_WARNING_HOVER_ACTION_ID` (`hoverContribution.ts`): the
+  /// command the "Don't Show Again" link in the long-line warning runs.
+  static const String kHideLongLineWarningActionId =
+      'editor.contrib.hideLongLineWarning';
 
   /// Whether [hover] can run the [action] verbosity action.
   ///
