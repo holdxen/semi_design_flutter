@@ -388,6 +388,13 @@ abstract interface class MonacoEditorController {
     void Function(Range range)? value,
   );
 
+  /// `viewModel.revealTopMostCursor` / `revealBottomMostCursor` reached from
+  /// `contrib/multicursor` `InsertCursorAbove`/`Below`
+  /// (`multicursor.ts:93,147`): the view reveals the newly added cursor — the
+  /// top-most after adding above, the bottom-most after adding below.
+  void Function(Position position)? get onRevealCursor;
+  set onRevealCursor(void Function(Position position)? value);
+
   /// `CommonFindController.highlightFindOptions` as reached from
   /// `contrib/multicursor` `MultiCursorSession._highlightFindOptions()`: the
   /// view shows the Find options widget (or pulses the find bar's toggles)
@@ -965,6 +972,7 @@ class _MonacoEditorController implements MonacoEditorController {
   void Function(Position position)? _onRevealMarkerInCenterIfOutsideViewport;
   void Function()? _onFocusEditorAfterMarkerNavigation;
   void Function(Range range)? _onRevealWordHighlightInCenterIfOutsideViewport;
+  void Function(Position position)? _onRevealCursor;
   void Function()? _onHighlightFindOptions;
   bool _findSelectionMatchCase = false;
   bool _findSelectionWholeWord = false;
@@ -1625,6 +1633,14 @@ class _MonacoEditorController implements MonacoEditorController {
     void Function(Range range)? value,
   ) {
     _onRevealWordHighlightInCenterIfOutsideViewport = value;
+  }
+
+  @override
+  void Function(Position position)? get onRevealCursor => _onRevealCursor;
+
+  @override
+  set onRevealCursor(void Function(Position position)? value) {
+    _onRevealCursor = value;
   }
 
   @override
@@ -6053,6 +6069,27 @@ class _MonacoEditorController implements MonacoEditorController {
     if (!Selection.selectionsArrEqual(before, _cursors.selections)) {
       _emit(selection: true, userInitiated: true);
     }
+    // `InsertCursorAbove` → `revealTopMostCursor`, `InsertCursorBelow` →
+    // `revealBottomMostCursor` (`multicursor.ts:93,147`): reveal the extreme
+    // cursor the action created — the top-most line after adding above, the
+    // bottom-most after adding below (upstream reveals among ALL cursors).
+    Position? extreme;
+    if (up) {
+      for (final Selection selection in _cursors.selections) {
+        if (extreme == null ||
+            selection.startLineNumber < extreme.lineNumber) {
+          extreme = selection.getPosition();
+        }
+      }
+    } else {
+      for (final Selection selection in _cursors.selections) {
+        if (extreme == null ||
+            selection.startLineNumber > extreme.lineNumber) {
+          extreme = selection.getPosition();
+        }
+      }
+    }
+    if (extreme != null) _onRevealCursor?.call(extreme);
     _announceCursorChange(before, _cursors.selections);
   }
 

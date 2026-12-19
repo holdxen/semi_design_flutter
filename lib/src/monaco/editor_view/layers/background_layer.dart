@@ -134,6 +134,7 @@ class EditorLayerColors {
     this.scrollbarSliderHover,
     this.scrollbarSliderActive,
     this.minimapSlider,
+    this.buttonForeground,
   });
 
   final ui.Color background;
@@ -155,6 +156,11 @@ class EditorLayerColors {
   final ui.Color? scrollbarSliderHover;
   final ui.Color? scrollbarSliderActive;
   final ui.Color? minimapSlider;
+
+  /// `.mtkoverflow` foreground (`button.foreground` with the CSS
+  /// undefined-variable fallback). The read-only view uses it for the
+  /// `Show more` suffix span; null falls back to [foreground].
+  final ui.Color? buttonForeground;
 }
 
 /// Convenience: the current line for a caret-only selection.

@@ -694,6 +694,10 @@ class SemiCodeTheme {
             : const Color(0xFFEEEEEE),
         indentGuide: isDark ? const Color(0x29E3E4E2) : const Color(0x33333333),
         indentGuideActive: fg.withValues(alpha: isDark ? 0.34 : 0.40),
+        // `button.foreground` defaults to the foreground in the color registry
+        // when the theme does not override it; a TextMate-only theme carries no
+        // button entry, so the palette uses the resolved foreground here.
+        buttonForeground: fg,
       ),
     );
   }

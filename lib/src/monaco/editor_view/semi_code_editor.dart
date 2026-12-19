@@ -3322,6 +3322,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _wireControllerTokenization();
     _attachMarkerNavigationHooks();
     _attachFindHighlightHook();
+    _attachCursorRevealHook();
     _attachWordHighlighterHooks();
     _registerViewCommands();
     _syncDecorationCollections();
@@ -3690,6 +3691,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _wireControllerTokenization();
       _attachMarkerNavigationHooks();
       _attachFindHighlightHook();
+    _attachCursorRevealHook();
     _attachWordHighlighterHooks();
       _registerViewCommands();
       unawaited(_controller.refreshWordHighlights());
@@ -4179,6 +4181,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // the document (snippet sessions and contribution cleanup remove tracked
     // decorations, which would otherwise call setState on a defunct element).
     _detachFindHighlightHook();
+    _detachCursorRevealHook();
     _controller.removeListener(_onControllerChanged);
     _controller.removeAnnouncementListener(_onControllerAnnouncement);
     _controller.messageController.removeListener(_onMessageChanged);
@@ -16688,7 +16691,24 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
             baseStyle: const TextStyle(),
           ),
         );
-    return monacoHoverAccessibleContent(innerText);
+    // Upstream `getAccessibleContent` for an `<img>` contributes the alt text
+    // (`hoverAccessibleViews.ts` `getAccessibleContent` → `innerText` includes
+    // the alt). The port renders images as separate `Image.network` rows, so
+    // their alt text is not in [innerText]; append it here.
+    final List<({String alt, String src})> images =
+        _hoverImagesFor(parts[index].contents);
+    final String imageAlts = images
+        .map((({String alt, String src}) image) => image.alt)
+        .where((String alt) => alt.isNotEmpty)
+        .join(' ');
+    final String content = innerText.isEmpty && imageAlts.isEmpty
+        ? ''
+        : innerText.isEmpty
+            ? imageAlts
+            : imageAlts.isEmpty
+                ? innerText
+                : '$innerText $imageAlts';
+    return monacoHoverAccessibleContent(content);
   }
 
   /// `ContentHoverRendered.getAccessibleContent`: every rendered row's
@@ -17174,8 +17194,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // `.monaco-hover { line-height: 1.5em }`.
       height: 1.5,
     );
-    // `getAccessibleHoverContentAtIndex` for the focused row, `getAccessibleContent`
-    // when nothing is focused — see [_hoverAccessibleViewContent].
+    // `hoverAccessibleViews.ts`: while a hover is open its content is exposed
+    // to assistive technology through the accessible view providers
+    // (`HoverAccessibleViewProvider.provideContent` → `provideContentAtIndex(
+    // focusedIndex, false)`). The port renders the hover as ordinary widgets,
+    // so the equivalent is a `Semantics` node carrying the accessible text.
     final String? accessibleContent = _hoverAccessibleViewContent(
       includeVerbosityActions: false,
     );
@@ -17199,12 +17222,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           _scheduleHoverHide();
         },
         child: Semantics(
-          // `hoverAccessibleViews.ts`: while a hover is open its content is
-          // exposed to assistive technology through the accessible view
-          // providers (`HoverAccessibleViewProvider.provideContent` →
-          // `provideContentAtIndex(focusedIndex, false)`). The port renders the
-          // hover as ordinary widgets, so the equivalent is a `Semantics` node
-          // carrying the accessible text.
+          // `HoverAccessibleViewProvider.provideContent` — the hover's
+          // accessible text for assistive technology.
           container: true,
           label: accessibleContent,
           child: Listener(
@@ -17357,6 +17376,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
             ),
           ),
         ),
+      ),
       ),
     );
   }
@@ -18610,6 +18630,28 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
   void _detachFindHighlightHook() {
     _controller.onHighlightFindOptions = null;
+  }
+
+  /// `viewModel.revealTopMostCursor`/`revealBottomMostCursor` from
+  /// `contrib/multicursor` (`InsertCursorAbove`/`Below`): the view reveals the
+  /// newly added cursor so it is visible.
+  void _attachCursorRevealHook() {
+    _controller.onRevealCursor = _revealCursorPosition;
+  }
+
+  void _detachCursorRevealHook() {
+    _controller.onRevealCursor = null;
+  }
+
+  /// `revealTopMostCursor`/`revealBottomMostCursor` → reveal the added cursor
+  /// (`MonacoRevealType.simple`, upstream's default for these).
+  void _revealCursorPosition(Position position) {
+    if (!mounted) return;
+    revealPosition(
+      position,
+      revealType: MonacoRevealType.simple,
+      revealHorizontal: true,
+    );
   }
 
   void _attachWordHighlighterHooks() {
