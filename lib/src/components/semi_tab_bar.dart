@@ -215,8 +215,12 @@ class SemiTabBarItems {
   }) {
     final n = tabWidths.length;
     if (n == 0) return 0;
+    if (!available.isFinite) return n;
     final totalAll = tabWidths.fold<double>(0, (a, b) => a + b);
-    if (!available.isFinite || totalAll <= available) return n;
+    // 全部平铺的判据是「全部页签 + 触发器」都放得下——触发器不显示时才不占宽。
+    // 少了 `+ triggerWidth` 会让「页签勉强放得下、加上更多就超宽」的场景错误地
+    // 判成全部平铺，随后触发器被排成 0，用户就看不到「更多」了。
+    if (totalAll + triggerWidth <= available) return n;
     int lo = 0, hi = n;
     while (lo < hi) {
       final mid = (lo + hi + 1) >> 1;
@@ -464,13 +468,25 @@ class _SemiTabBarState extends State<SemiTabBar> {
       } else {
         bar = topBar;
         if (extra != null) {
-          bar = Row(
+          // 自动折叠时整行（条 + extra）锁到单行行高：`Row` 的默认 `center`
+          // 会把比 extra 矮的条竖向居中，在上下留出空白（表现为「页签换行、
+          // 上方多一行空白」）；`SizedBox` 给的是**紧高度**，条与 extra 因此
+          // 共用同一条基线，也不会被 extra 撑高。
+          final row = Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(child: bar),
               extra,
             ],
           );
+          bar = items.moreAuto
+              ? SizedBox(
+                  height: items.size == SemiTabsSize.small
+                      ? t.heightTabsBarExtraSmall
+                      : t.heightTabsBarExtraLarge,
+                  child: row,
+                )
+              : row;
         }
       }
     }
@@ -534,7 +550,20 @@ class _SemiTabBarState extends State<SemiTabBar> {
       // 剩余宽度以**紧约束**给 `Expanded(条)`，于是内核的
       // `constraints.maxWidth` 就是「extra 左边真正剩下的宽度」，既确定、
       // 又不会和 extra 抢位置。
-      return _buildAutoTopBar(t, global);
+      // 条高锁到 extra 行高：全部收起时条只有「更多」那一点高，若让 `Row`
+      // 按 crossAxisAlignment 居中，就会在条上下留出空白（看起来像「换行」、
+      // 上方多一行空白）。锁定行高后，条与 extra 始终同一基线。
+      final rowHeight = this.items.size == SemiTabsSize.small
+          ? t.heightTabsBarExtraSmall
+          : t.heightTabsBarExtraLarge;
+      // 用 `SizedBox(width: infinity)` 把**紧高度**直接传给内核（不加 `Align`：
+      // `Align` 会把紧约束松成 `0..h`，内核就按内容高摆放，页签会被顶到条底、
+      // 上方留出一整行空白）。内核内部已按「底边对齐」摆放页签与触发器。
+      return SizedBox(
+        width: double.infinity,
+        height: rowHeight,
+        child: _buildAutoTopBar(t, global),
+      );
     }
     final items = _buildBarItems(t, global);
     if (widget.collapsible) {
@@ -1353,19 +1382,24 @@ class _TabItemState extends State<_TabItem> {
             ),
           ),
           if (widget.data.closable)
-            // 关闭图标 `margin-left: 10px`（tabs.scss:124）。
-            Padding(
-              padding: const EdgeInsetsDirectional.only(start: 10),
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _disabled ? null : widget.onClose,
-                child: Semantics(
-                  button: true,
-                  label: strings.close,
-                  child: SemiIcon(
-                    SemiIcons.close,
-                    customSize: 14,
-                    color: widget.global.colors.colorText2,
+            // 关闭图标 `margin-left: 10px`（tabs.scss:124）。用 `Flexible`
+            // 包住：自动折叠把页签压到极窄时它可以被压缩，而不是让整行
+            // 抛 RenderFlex overflow（内容本身已被外层 `ClipRect` 裁掉）。
+            Flexible(
+              fit: FlexFit.loose,
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(start: 10),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _disabled ? null : widget.onClose,
+                  child: Semantics(
+                    button: true,
+                    label: strings.close,
+                    child: SemiIcon(
+                      SemiIcons.close,
+                      customSize: 14,
+                      color: widget.global.colors.colorText2,
+                    ),
                   ),
                 ),
               ),
@@ -1678,40 +1712,49 @@ class _RenderAutoOverflow extends RenderBox
       return;
     }
 
-    // 宽松约束：让每个子节点按自身内容取自然宽（不能用父约束的 loosen()，
-    // 父约束可能是紧宽，loosen 后子节点仍会被撑满）。
-    final childConstraints = BoxConstraints(
-      maxWidth: constraints.maxWidth.isFinite
-          ? constraints.maxWidth
-          : double.infinity,
-    );
-
     final tabs = children.take(_tabCount).toList();
     final triggerIndex = _tabCount;
     final trigger = _hasTrigger && children.length > triggerIndex
         ? children[triggerIndex]
         : null;
 
-    // 1) 实测每个页签与触发器、extra 的自然尺寸。
-    final tabWidths = <double>[];
-    var tabHeight = 0.0;
-    for (final tab in tabs) {
-      tab.layout(childConstraints, parentUsesSize: true);
-      tabWidths.add(tab.size.width);
-      tabHeight = math.max(tabHeight, tab.size.height);
-    }
+    // 测量顺序与约束很关键（否则极端窄时外层抛 RenderFlex overflow）：
+    // 1) 触发器先按**自然宽**量（不给它任何上限）——「更多」+ 箭头是个
+    //    `Row(min)`，被压缩时内部会 overflow；
+    // 2) 页签再按「可用宽 - 触发器自然宽」量，放不下就自己被截断；
+    // 3) 若触发器本身就比整行还宽，则触发器由外层 `Flexible`/裁剪兜底，
+    //    页签一律为 0 宽。
+    final available = constraints.maxWidth;
+    final finiteAvailable = available.isFinite && available > 0;
+
     var triggerWidth = 0.0;
     var triggerHeight = 0.0;
     if (trigger != null) {
-      trigger.layout(childConstraints, parentUsesSize: true);
+      trigger.layout(const BoxConstraints(), parentUsesSize: true);
       triggerWidth = trigger.size.width;
       triggerHeight = trigger.size.height;
     }
-    // 2) 可用宽 = 本 RenderBox 的约束宽。`_buildBar` 用
-    //    `Row[Expanded(条), extra]`，`Row` 会先排 extra（非 flex 子节点）、再把
-    //    剩余宽度以**紧约束**给 `Expanded(条)`，所以这里的 `maxWidth` 就是
-    //    「extra 左边真正剩下的宽度」。
-    final available = constraints.maxWidth;
+
+    // 页签按**自然宽度**测量（不按「可用宽 - 触发器宽」压窄），否则页签会被
+    // 压缩后仍判为「放得下」，二分结果失真（100 宽时会显示一个 32px 的残缺
+    // 页签而不是收起来）。压缩只在「确定可见」之后由摆放阶段处理。
+    final tabConstraints = BoxConstraints(
+      maxWidth: finiteAvailable ? available : double.infinity,
+      maxHeight: constraints.maxHeight.isFinite
+          ? constraints.maxHeight
+          : double.infinity,
+    );
+    final tabWidths = <double>[];
+    var tabHeight = 0.0;
+    for (final tab in tabs) {
+      tab.layout(tabConstraints, parentUsesSize: true);
+      tabWidths.add(tab.size.width);
+      tabHeight = math.max(tabHeight, tab.size.height);
+    }
+
+    // 2) 可用宽 = 本 RenderBox 的约束宽（`_buildBar` 用
+    //    `Row[Expanded(条), extra]`，`Row` 先排 extra、再把剩余宽度以紧约束
+    //    给条，所以 `maxWidth` 就是 extra 左边真正剩下的宽度）。
     final indeterminate = !available.isFinite || available <= 0;
     final visible = indeterminate
         ? tabs.length
@@ -1723,7 +1766,13 @@ class _RenderAutoOverflow extends RenderBox
 
     // 没有触发器子节点 = 放得下（外壳按上一帧结论省略了它）：全部平铺。
     final showTrigger = trigger != null && visible < tabs.length;
-    final height = math.max(tabHeight, triggerHeight);
+    // 高度取「外壳给定的行高」（紧约束）与内容高的较小者：外壳已把行高锁成
+    // extra 行高，若这里再用内容高（页签全部收起时只有触发器那点高），子节点
+    // 会按错误的高度摆放，表现为「更多」掉到条底、上方多一行空白。
+    final contentHeight = math.max(tabHeight, triggerHeight);
+    final height = constraints.hasTightHeight
+        ? constraints.maxHeight
+        : contentHeight;
 
     // 3) 摆放：可见页签左起顺序、底边对齐；收起项排成 0 尺寸。
     var x = 0.0;

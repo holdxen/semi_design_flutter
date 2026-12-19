@@ -93,10 +93,16 @@ void main() {
     bool shown(WidgetTester tester, String text) {
       final f = find.text(text);
       if (f.evaluate().isEmpty) return false;
-      // 被收起的项（页签或「更多」触发器）被布局成 0 尺寸，其内部 `Text` 也
-      // 塌成 0 高/0 宽并贴回原点；可见项两个维度都 > 0。
-      final r = tester.getRect(f.first);
-      return r.width > 0.5 && r.height > 0.5;
+      // 按**页签容器**（或触发器外层）的宽度判定：被收起时容器被布局成 0，
+      // 而内部的 `Text` 在极窄压缩下仍可能有非零尺寸，不能用 `Text` 判断。
+      final container = find.ancestor(
+        of: f.first,
+        matching: find.byType(AnimatedContainer),
+      );
+      final host = container.evaluate().isNotEmpty ? container.first : f.first;
+      final r = tester.getRect(host);
+      // 「更多」没有 AnimatedContainer，退回到自身矩形。
+      return r.width > 1 && r.height > 1;
     }
 
     const autoTabs = [
@@ -134,20 +140,36 @@ void main() {
       expect(strip.width, lessThanOrEqualTo(250.5));
     });
 
-    testWidgets('极窄时只显示「更多」，页签全部收进下拉', (tester) async {
-      // 120：连「第一个页签 + 更多」都放不下 → 全部收起、条里只有「更多」。
+    testWidgets('只够一个页签 + 「更多」时，其余收进下拉', (tester) async {
+      // 页签按**自然宽度**参与折叠（不会被压缩后仍算「放得下」）：
+      // large 尺寸下一个页签约 70、触发器约 68，200 宽只能放一个。
       await pumpHost(
         tester,
         const SemiTabStrip(tabList: autoTabs, moreAuto: true, activeKey: '1'),
-        width: 120,
+        width: 200,
+      );
+      await tester.pumpAndSettle();
+      expect(shown(tester, 'a.txt'), isTrue);
+      for (final t in autoTabs.skip(1)) {
+        expect(shown(tester, t.tab! as String), isFalse);
+      }
+      final strip = tester.getRect(find.byType(SemiTabStrip));
+      expect(strip.width, lessThanOrEqualTo(200.5));
+    });
+
+    testWidgets('连「一个页签 + 更多」都放不下时只留「更多」', (tester) async {
+      // 100 < 52 + 68：只能显示「更多」。
+      await pumpHost(
+        tester,
+        const SemiTabStrip(tabList: autoTabs, moreAuto: true, activeKey: '1'),
+        width: 100,
       );
       await tester.pumpAndSettle();
       for (final t in autoTabs) {
         expect(shown(tester, t.tab! as String), isFalse);
       }
-      // 条本身不超出可用宽度。
       final strip = tester.getRect(find.byType(SemiTabStrip));
-      expect(strip.width, lessThanOrEqualTo(120.5));
+      expect(strip.width, lessThanOrEqualTo(100.5));
     });
 
     testWidgets('选中项可被收进「更多」，但条绝不溢出', (tester) async {
