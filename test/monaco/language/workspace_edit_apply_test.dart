@@ -36,22 +36,18 @@ WorkspaceTextEdit textEdit(
 /// Records the rename hook order (`onWillRenameFile` -> `renameFile` ->
 /// `onDidRenameFile`) a workspace edit applier drives.
 class _RecordingFileHost extends WorkspaceFileOperationHost {
-  _RecordingFileHost({this.veto = false, this.perform = true});
-
-  final bool veto;
-  final bool perform;
   final List<String> events = <String>[];
 
   @override
   Future<bool> onWillRenameFile(String oldResource, String newResource) async {
     events.add('will:$oldResource->$newResource');
-    return !veto;
+    return true;
   }
 
   @override
   Future<bool> renameFile(String oldResource, String newResource) async {
     events.add('run:$oldResource->$newResource');
-    return perform;
+    return true;
   }
 
   @override
@@ -62,7 +58,7 @@ class _RecordingFileHost extends WorkspaceFileOperationHost {
   @override
   Future<bool> createFile(String resource) async {
     events.add('run:create:$resource');
-    return perform;
+    return true;
   }
 
   @override
@@ -73,13 +69,13 @@ class _RecordingFileHost extends WorkspaceFileOperationHost {
   @override
   Future<bool> onWillCreateFile(String resource) async {
     events.add('will:create:$resource');
-    return !veto;
+    return true;
   }
 
   @override
   Future<bool> deleteFile(String resource) async {
     events.add('run:delete:$resource');
-    return perform;
+    return true;
   }
 
   @override
@@ -90,7 +86,7 @@ class _RecordingFileHost extends WorkspaceFileOperationHost {
   @override
   Future<bool> onWillDeleteFile(String resource) async {
     events.add('will:delete:$resource');
-    return !veto;
+    return true;
   }
 }
 
@@ -192,7 +188,7 @@ void main() {
       // Upstream `EditorEditTask`: the editor owns the model, so the edits go
       // through `editor.executeEdits` (here: the host's apply callback).
       final BulkEditResult result = await applier.apply(
-        const WorkspaceEdit(
+        WorkspaceEdit(
           edits: <WorkspaceEditOperation>[
             WorkspaceTextEdit(
               resource: '',
@@ -245,7 +241,6 @@ void main() {
 
     test('a mixed edit applies text and file groups in list order', () async {
       final Document document = Document.create('before');
-      final List<List<MonacoTextEdit>> applied = <List<MonacoTextEdit>>[];
       final _RecordingFileHost host = _RecordingFileHost();
       final WorkspaceEditApplier applier = WorkspaceEditApplier(
         modelForResource: (String resource) =>

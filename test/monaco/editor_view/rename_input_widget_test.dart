@@ -32,6 +32,7 @@ import 'package:semi_design_flutter/src/monaco/language/formatting.dart';
 import 'package:semi_design_flutter/src/monaco/language/language_features.dart';
 import 'package:semi_design_flutter/src/monaco/language/new_symbol_name.dart';
 import 'package:semi_design_flutter/src/monaco/language/rename.dart';
+import 'package:semi_design_flutter/src/monaco/language/workspace_edit.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/document.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/position.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
@@ -234,6 +235,94 @@ Future<void> _openRename(WidgetTester tester) async {
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 50));
   await tester.pump();
+}
+
+/// A provider returning upstream's `WorkspaceEdit & Rejection`: text edits for
+/// the current document plus a resource operation (file rename).
+class _WorkspaceRenameProvider
+    implements RenameProvider, RenameWorkspaceProvider, RenamePrepareProvider {
+  _WorkspaceRenameProvider({required this.resultFor});
+
+  final RenameWorkspaceResult Function(String newName) resultFor;
+
+  @override
+  Future<List<MonacoTextEdit>?> provideRenameEdits(
+    Document model,
+    Position position,
+    String newName,
+    CancellationToken token,
+  ) async => null;
+
+  @override
+  Future<RenamePrepareResult?> prepareRename(
+    Document model,
+    Position position,
+    CancellationToken token,
+  ) async => RenamePrepareResult(
+    range: Range(1, 6, 1, 10),
+    placeholder: 'main',
+  );
+
+  @override
+  Future<RenameWorkspaceResult?> provideRenameWorkspaceEdits(
+    Document model,
+    Position position,
+    String newName,
+    CancellationToken token,
+  ) async => resultFor(newName);
+}
+
+/// Records the host-side file rename hooks the rename apply drives.
+class _WidgetRenameHost extends WorkspaceFileOperationHost {
+  final List<String> events = <String>[];
+
+  @override
+  Future<bool> onWillRenameFile(String oldResource, String newResource) async {
+    events.add('will:$oldResource->$newResource');
+    return true;
+  }
+
+  @override
+  Future<bool> renameFile(String oldResource, String newResource) async {
+    events.add('run:$oldResource->$newResource');
+    return true;
+  }
+
+  @override
+  void onDidRenameFile(String oldResource, String newResource) {
+    events.add('did:$oldResource->$newResource');
+  }
+}
+
+/// Boots an editor whose rename service answers with a full workspace edit and
+/// has a file operation host registered.
+Future<({MonacoEditorController controller, RenameService rename})>
+_pumpWorkspaceEditor(
+  WidgetTester tester, {
+  required String text,
+  required RenameProvider provider,
+  required _WidgetRenameHost host,
+}) async {
+  final MonacoEditorController controller = MonacoEditorController(
+    text: text,
+    languageId: 'dart',
+    options: MonacoEditorOptions(),
+  );
+  addTearDown(controller.dispose);
+  final RenameService rename = RenameService();
+  rename.fileOperationHost = host;
+  final MonacoDisposable registration = rename.registry.register(
+    selector: const LanguageSelector.language('dart'),
+    provider: provider,
+  );
+  addTearDown(registration);
+  await tester.pumpWidget(
+    _host(SemiCodeEditor(controller: controller, renameService: rename)),
+  );
+  await tester.pump();
+  controller.setSelections(<Selection>[Selection(1, 7, 1, 7)]);
+  await tester.pump();
+  return (controller: controller, rename: rename);
 }
 
 void main() {
@@ -811,5 +900,74 @@ void main() {
       );
       expect(find.byKey(_inputKey), findsNothing);
     });
+  });
+
+  group('rename result with a file rename', () {
+    testWidgets(
+      'routes the resource operation to the registered host and announces '
+      'the success summary',
+      (WidgetTester tester) async {
+        // Upstream `rename.ts` hands the whole `WorkspaceEdit` to
+        // `bulkEditService.apply(...)`; file edits go through the workbench
+        // working copy file service, and on success `alert(...)` announces
+        // "Successfully renamed '{0}' to '{1}'. Summary: {2}".
+        final _WidgetRenameHost host = _WidgetRenameHost();
+        final List<String> announced = <String>[];
+        final ({MonacoEditorController controller, RenameService rename})
+        editor = await _pumpWorkspaceEditor(
+          tester,
+          text: 'void main() {}',
+          host: host,
+          provider: _WorkspaceRenameProvider(
+            resultFor: (String newName) => RenameWorkspaceResult(
+              edit: WorkspaceEdit(
+                edits: <WorkspaceEditOperation>[
+                  WorkspaceTextEdit(
+                    resource: '',
+                    textEdit: MonacoTextEdit(
+                      range: Range(1, 6, 1, 10),
+                      newText: newName,
+                    ),
+                  ),
+                  const WorkspaceFileEdit(
+                    oldResource: 'file:///a.dart',
+                    newResource: 'file:///b.dart',
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        editor.controller.addAnnouncementListener(announced.add);
+        await _openRename(tester);
+        expect(find.byKey(_inputKey), findsOneWidget);
+        expect(_inputText(tester), 'main');
+        await tester.enterText(find.byKey(_inputKey), 'run');
+        await tester.pump();
+        expect(
+          editor.controller.executeCommand(
+            MonacoRenameCommands.acceptRenameInput,
+          ),
+          isTrue,
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 250));
+        await tester.pump();
+        expect(find.byKey(_inputKey), findsNothing);
+        expect(editor.controller.value, 'void run() {}');
+        expect(host.events, <String>[
+          'will:file:///a.dart->file:///b.dart',
+          'run:file:///a.dart->file:///b.dart',
+          'did:file:///a.dart->file:///b.dart',
+        ]);
+        expect(
+          announced,
+          <String>[
+            "Successfully renamed 'main' to 'run'. Summary: Made 1 text edits "
+                'in 1 files, also created or deleted 1 files',
+          ],
+        );
+      },
+    );
   });
 }

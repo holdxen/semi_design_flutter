@@ -11,7 +11,7 @@
 //   setTokensProvider(provider): void
 //   resetTokenization(): void
 //
-// The part also mirror upstream `TokenizerSyntaxTokenBackend`
+// The part also mirrors upstream `TokenizerSyntaxTokenBackend`
 // (`common/model/tokens/tokenizerSyntaxTokenBackend.ts`), which subscribes to
 // `TokenizationRegistry.onDidChange`: when the support of the model's language
 // is registered, replaced or removed, the backend calls

@@ -306,10 +306,24 @@ class RenameSkeleton {
 }
 
 class RenameService {
-  RenameService([LanguageFeatureRegistry<RenameProvider>? registry])
-    : registry = registry ?? LanguageFeatureRegistry<RenameProvider>();
+  RenameService([
+    LanguageFeatureRegistry<RenameProvider>? registry,
+    this.fileOperationHost,
+    this.modelForResource,
+  ]) : registry = registry ?? LanguageFeatureRegistry<RenameProvider>();
 
   final LanguageFeatureRegistry<RenameProvider> registry;
+
+  /// Host bridge performing the resource operations of a rename result
+  /// (upstream workbench `IWorkingCopyFileService`; see
+  /// [WorkspaceFileOperationHost]). A rename whose workspace edit contains
+  /// file edits needs it; text-only results do not.
+  WorkspaceFileOperationHost? fileOperationHost;
+
+  /// Resolves the document a text-edit resource targets (upstream
+  /// `IModelService`). The editor's own document is passed explicitly to
+  /// [applyRenameEdits], so this is only needed for multi-resource edits.
+  Document? Function(String resource)? modelForResource;
 
   /// Upstream `hasProvider(registry, model)`.
   bool hasProvider(MonacoEditorController controller) =>
@@ -422,5 +436,100 @@ class RenameService {
       placeholder: result.text.isEmpty ? null : result.text,
       rejectReason: result.rejectReason,
     );
+  }
+
+  /// Upstream `rename.ts`'s tail after `provideRenameEdits` succeeded:
+  ///
+  /// ```ts
+  /// this._bulkEditService.apply(renameResult, { editor, label, ... })
+  ///   .then(result => {
+  ///     if (result.ariaSummary) {
+  ///       alert(nls.localize('aria', "Successfully renamed '{0}' to '{1}'.
+  ///         Summary: {2}", loc.text, inputFieldResult.newName, result.ariaSummary));
+  ///     }
+  ///   }, err => {
+  ///     this._notificationService.error(nls.localize('rename.failedApply',
+  ///       "Rename failed to apply edits"));
+  ///   });
+  /// ```
+  ///
+  /// The whole `WorkspaceEdit` is handed to [WorkspaceEditApplier]: text edits
+  /// for the editor's document go through
+  /// `editor.action.applyTextEdits` (upstream `EditorEditTask`), text edits for
+  /// other resources through their `Document` (upstream `ModelEditTask`), and
+  /// file edits through [fileOperationHost] (upstream `BulkFileEdits` ->
+  /// working copy file service, whose `onWillRunWorkingCopyFileOperation` /
+  /// `onDidRunWorkingCopyFileOperation` are the port's
+  /// `onWillRenameFile`/`onDidRenameFile` pair).
+  ///
+  /// Upstream has no file-rename bar in `rename.ts`: a rename result that
+  /// renames files reaches the file system exclusively through the bulk edit
+  /// service. The port keeps that structure and exposes the hooks on the host.
+  ///
+  /// Deviations:
+  ///  * upstream's `RenameAction` carries the `writable && hasRenameProvider`
+  ///    precondition (`EditorContextKeys`), so a read-only editor never reaches
+  ///    the apply step; the port repeats that check here so a direct call
+  ///    cannot bypass it (the rename is reported as not applied);
+  ///  * upstream reports a rejected rename through
+  ///    `INotificationService.info(rejectReason)` and an apply failure through
+  ///    `INotificationService.error(...)`; the port has no notification service
+  ///    and routes both through [MonacoEditorController.announceStatus]
+  ///    (upstream's `alert(...)` equivalent), announcing the rejection reason
+  ///    verbatim.
+  Future<BulkEditResult> applyRenameEdits({
+    required MonacoEditorController controller,
+    required RenameWorkspaceResult result,
+    String? oldName,
+    String? newName,
+  }) async {
+    final String? rejectReason = result.rejectReason;
+    if (rejectReason != null) {
+      // Upstream `this._notificationService.info(renameResult.rejectReason)`.
+      controller.announceStatus(rejectReason);
+      return const BulkEditResult(
+        ariaSummary: bulkEditMadeNoEdits,
+        isApplied: false,
+      );
+    }
+    // Upstream `RenameAction`: `writable && hasRenameProvider`.
+    if (controller.readOnly) {
+      return const BulkEditResult(
+        ariaSummary: bulkEditMadeNoEdits,
+        isApplied: false,
+      );
+    }
+    final WorkspaceEditApplier applier = WorkspaceEditApplier(
+      modelForResource: modelForResource,
+      fileOperationHost: fileOperationHost,
+    );
+    final BulkEditResult applied;
+    try {
+      applied = await applier.apply(
+        result.edit,
+        editorModel: controller.model,
+        applyToEditor: (List<MonacoTextEdit> edits) {
+          controller.executeCommand('editor.action.applyTextEdits', edits);
+        },
+      );
+    } catch (_) {
+      // Upstream `this._notificationService.error(nls.localize(
+      // 'rename.failedApply', "Rename failed to apply edits"))`.
+      controller.announceStatus('Rename failed to apply edits');
+      return const BulkEditResult(
+        ariaSummary: bulkEditMadeNoEdits,
+        isApplied: false,
+      );
+    }
+    // Upstream: `if (result.ariaSummary) { alert(...) }`. The port always has a
+    // summary (an empty edit yields "Made no edits"), so only a real application
+    // announces the completion.
+    if (applied.isApplied) {
+      controller.announceStatus(
+        "Successfully renamed '${oldName ?? ''}' to '${newName ?? ''}'. "
+        'Summary: ${applied.ariaSummary}',
+      );
+    }
+    return applied;
   }
 }

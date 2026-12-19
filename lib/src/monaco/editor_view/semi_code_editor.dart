@@ -103,6 +103,7 @@ import '../language/references_model.dart'
     show OneReference, ReferenceLocation, ReferencesModel;
 import 'reference_peek_widget.dart';
 import '../language/rename.dart';
+import '../language/workspace_edit.dart' show BulkEditResult;
 import '../language/new_symbol_name.dart';
 import '../language/workspace_symbol.dart';
 import '../language/semantic_tokens.dart';
@@ -7615,19 +7616,34 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       return;
     }
     final int request = ++_renameRequest;
+    final String originalName = _renameOriginalName;
     final Position position =
         _renamePosition ?? _controller.primarySelection.getPosition();
-    final List<MonacoTextEdit>? edits = await service.provideRename(
+    // Upstream `rename.ts` requests `skeleton.provideRenameEdits(...)` and then
+    // hands the whole `WorkspaceEdit & Rejection` to `bulkEditService.apply`;
+    // the service owns that apply step (`RenameService.applyRenameEdits`), which
+    // applies text edits for this editor and for other resources and routes
+    // resource operations (file rename/delete/create) to the registered host.
+    final RenameWorkspaceResult result = await service.rawRename(
       controller: _controller,
       position: position,
       newName: name,
     );
     if (!mounted || request != _renameRequest) return;
-    if (edits == null || edits.isEmpty) {
-      setState(() => _renameError = '无法重命名');
+    final BulkEditResult applied = await service.applyRenameEdits(
+      controller: _controller,
+      result: result,
+      oldName: originalName,
+      newName: name,
+    );
+    if (!mounted || request != _renameRequest) return;
+    if (!applied.isApplied || result.edit.isEmpty) {
+      // Upstream `rename.ts`'s `renameResult.rejectReason` branch informs
+      // through `INotificationService.info` (the service announces it); the
+      // rename bar keeps showing a failure hint.
+      setState(() => _renameError = result.rejectReason ?? '无法重命名');
       return;
     }
-    _controller.executeCommand('editor.action.applyTextEdits', edits);
     _closeRename();
   }
 
