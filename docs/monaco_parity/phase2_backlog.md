@@ -97,7 +97,7 @@
 | U12 | P2 | A | Code Action 分组展示 | WP6 | open |  |  |
 | U13 | P2 | B | Go to Line 仅支持行号 | WP6 | open |  |  |
 | U14 | P2 | B | 括号匹配 `near` 与 `always` 等价；overview ruler 无括号匹配标记 | WP6 | open |  |  |
-| U15 | P2 | A | `quickSuggestions` 类型/默认语义 | WP6 | open |  |  |
+| U15 | P2 | A | `quickSuggestions` 类型/默认语义 | WP6 | verified | test/monaco/editor_view/suggest_quick_suggest_token_category_test.dart + test/monaco/editor_view/suggest_options_upstream_test.dart | 三类对象 + on/inline/off/offWhenInlineCompletions 取值已接线（wave22）；comment/string token 类别在触发时按上游 `suggestModel.ts:418-434` 判定（wave93），默认配置下注释/字符串内不再触发 quick suggest（此前端口在注释/字符串内也触发） |
 | U16 | P2 | A | 浮层文案中英文混杂 | WP6 | open |  |  |
 | O1 | P1 | B | standalone facade 与 widget/controller 基本不连通 | WP7 | in_progress | semi_code_editor_test（Monaco facade commands, keybindings, and markers reach widgets） | Global commands, dynamic keybindings, markers and model language propagate; facade model lifecycle and action disposal semantics remain |
 | O2 | P1 | B | Editor 命令式 API 与细粒度事件缺失 | WP7 | open |  |  |

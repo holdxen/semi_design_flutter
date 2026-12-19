@@ -6076,15 +6076,13 @@ class _MonacoEditorController implements MonacoEditorController {
     Position? extreme;
     if (up) {
       for (final Selection selection in _cursors.selections) {
-        if (extreme == null ||
-            selection.startLineNumber < extreme.lineNumber) {
+        if (extreme == null || selection.startLineNumber < extreme.lineNumber) {
           extreme = selection.getPosition();
         }
       }
     } else {
       for (final Selection selection in _cursors.selections) {
-        if (extreme == null ||
-            selection.startLineNumber > extreme.lineNumber) {
+        if (extreme == null || selection.startLineNumber > extreme.lineNumber) {
           extreme = selection.getPosition();
         }
       }
@@ -6184,7 +6182,8 @@ class _MonacoEditorController implements MonacoEditorController {
         MonacoSelectedTextMatchMode.findOptions) {
       _onHighlightFindOptions?.call();
     }
-    final ({bool matchCase, bool wholeWord}) options = _selectionSearchOptions();
+    final ({bool matchCase, bool wholeWord}) options =
+        _selectionSearchOptions();
     final SearchParams params = SearchParams(
       text,
       false,
@@ -11125,9 +11124,10 @@ class _PasteIndentContext {
       _rules.shouldIgnore(processedLine(lineNumber));
 
   /// Upstream `getIndentMetadata(model, lineNumber, ...)` reads the *raw* line
-  /// content, not the processed one.
+  /// content of the **real** model (not the virtual, possibly re-indented
+  /// first line and not the processed one).
   int indentMetadataOf(int lineNumber) =>
-      _rules.getIndentMetadata(line(lineNumber));
+      _rules.getIndentMetadata(model.getLineContent(lineNumber));
 
   /// `getPrecedingValidLine(model, lineNumber, processedIndentRulesSupport)`.
   int precedingValidLine(int lineNumber) {

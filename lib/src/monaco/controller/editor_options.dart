@@ -425,6 +425,7 @@ class MonacoFindOptions {
     this.cursorMoveOnType = true,
     this.loop = true,
     this.closeOnResult = false,
+    this.addExtraSpaceOnTop = true,
   });
 
   final MonacoSeedSearchStringFromSelection seedSearchStringFromSelection;
@@ -443,6 +444,14 @@ class MonacoFindOptions {
   /// (`findController.ts` `matchFindAction`'s `shouldCloseOnResult`).
   final bool closeOnResult;
 
+  /// `editor.find.addExtraSpaceOnTop` (`editorOptions.ts:1811`, default
+  /// `true`): the Find widget inserts a `FindWidgetViewZone(0)` before the
+  /// first line with its own height, so it does not cover the first lines and
+  /// the editor can scroll beyond line 1 (`findWidget.ts` `_showViewZone`);
+  /// when false the bar overlays the content and no zone is added
+  /// (`:217-227`, `_layoutViewZone`).
+  final bool addExtraSpaceOnTop;
+
   MonacoFindOptions copyWith({
     MonacoSeedSearchStringFromSelection? seedSearchStringFromSelection,
     MonacoAutoFindInSelection? autoFindInSelection,
@@ -450,6 +459,7 @@ class MonacoFindOptions {
     bool? cursorMoveOnType,
     bool? loop,
     bool? closeOnResult,
+    bool? addExtraSpaceOnTop,
   }) => MonacoFindOptions(
     seedSearchStringFromSelection:
         seedSearchStringFromSelection ?? this.seedSearchStringFromSelection,
@@ -459,6 +469,7 @@ class MonacoFindOptions {
         cursorMoveOnType ?? this.cursorMoveOnType,
     loop: loop ?? this.loop,
     closeOnResult: closeOnResult ?? this.closeOnResult,
+    addExtraSpaceOnTop: addExtraSpaceOnTop ?? this.addExtraSpaceOnTop,
   );
 
   @override
@@ -467,9 +478,10 @@ class MonacoFindOptions {
       other.seedSearchStringFromSelection == seedSearchStringFromSelection &&
       other.autoFindInSelection == autoFindInSelection &&
       other.findOnType == findOnType &&
-        other.cursorMoveOnType == cursorMoveOnType &&
+      other.cursorMoveOnType == cursorMoveOnType &&
       other.loop == loop &&
-      other.closeOnResult == closeOnResult;
+      other.closeOnResult == closeOnResult &&
+      other.addExtraSpaceOnTop == addExtraSpaceOnTop;
 
   @override
   int get hashCode => Object.hash(
@@ -479,6 +491,7 @@ class MonacoFindOptions {
     cursorMoveOnType,
     loop,
     closeOnResult,
+    addExtraSpaceOnTop,
   );
 }
 
@@ -1825,6 +1838,7 @@ class MonacoEditorOptions {
           'cursorMoveOnType': find.cursorMoveOnType,
           'loop': find.loop,
           'closeOnResult': find.closeOnResult,
+          'addExtraSpaceOnTop': find.addExtraSpaceOnTop,
         };
       case 'inlayHints':
         return <String, Object?>{

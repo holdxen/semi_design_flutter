@@ -6,6 +6,8 @@
 // the editor's own overlay pattern and exposes commands as controller metadata.
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart'
+    show CustomSemanticsAction, SemanticsHandle;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/commands/command_catalog.dart';
@@ -775,6 +777,39 @@ void main() {
     expect(find.byTooltip(quickCommandRemoveTooltip), findsOneWidget);
   });
 
+  _testLinux('recently used rows expose the remove action to semantics', (
+    WidgetTester tester,
+  ) async {
+    // `testWidgets` verifies every semantics handle was disposed before the
+    // test teardown runs.
+    final SemanticsHandle handle = tester.ensureSemantics();
+    try {
+      final CommandsHistory history = CommandsHistory()..push('undo');
+      await _pumpEditor(tester, text: 'abc', commandHistory: history);
+      await _openQuickCommand(tester);
+      await tester.enterText(find.byKey(_commandInput), '撤销');
+      await tester.pump();
+
+      // The row excludes descendant semantics, so the remove button is offered
+      // as a labelled custom action on the row node (upstream exposes it as a
+      // labelled button); other rows have no such action.
+      expect(
+        tester.getSemantics(_item('undo')),
+        isSemantics(
+          customActions: <CustomSemanticsAction>[
+            const CustomSemanticsAction(label: quickCommandRemoveTooltip),
+          ],
+        ),
+      );
+      expect(
+        tester.getSemantics(_item('cursorUndo')),
+        isSemantics(customActions: const <CustomSemanticsAction>[]),
+      );
+    } finally {
+      handle.dispose();
+    }
+  });
+
   _testLinux('the remove button drops the MRU entry without running the command', (
     WidgetTester tester,
   ) async {
@@ -995,6 +1030,49 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
     expect(find.byKey(_commandOverlay), findsNothing);
+  });
+
+  _testLinux('Escape dismisses only the error dialog and restores the filter', (
+    WidgetTester tester,
+  ) async {
+    final ({MonacoEditorController controller, FocusNode focus}) editor =
+        await _pumpEditor(tester, text: 'abc', readOnly: true);
+    editor.controller.registerCommand(
+      'custom.blocked',
+      (Object? argument) {},
+      allowReadOnly: false,
+      metadata: const MonacoCommandMetadata(
+        id: 'custom.blocked',
+        title: '自定义阻塞命令',
+        category: '扩展',
+      ),
+    );
+    await tester.pump();
+
+    await _openQuickCommand(tester);
+    await tester.enterText(find.byKey(_commandInput), '自定义阻塞');
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(find.byKey(quickCommandErrorDialogKey), findsOneWidget);
+
+    // The dialog is modal: Escape/Enter dismiss it first, keep the picker
+    // open and give the filter field its focus back.
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(quickCommandErrorDialogKey), findsNothing);
+    expect(find.byKey(_commandOverlay), findsOneWidget);
+    expect(
+      tester.widget<EditableText>(find.byKey(_commandInput)).focusNode.hasFocus,
+      isTrue,
+    );
+
+    // A second Escape now closes the picker and returns focus to the editor.
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(find.byKey(_commandOverlay), findsNothing);
+    expect(editor.focus.hasFocus, isTrue);
   });
 
   _testLinux('a command that runs does not show the error dialog', (

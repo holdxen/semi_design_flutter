@@ -37,7 +37,8 @@ import 'package:flutter/services.dart'
         KeyRepeatEvent,
         KeyUpEvent,
         LogicalKeyboardKey;
-import 'package:flutter/semantics.dart' show SemanticsService;
+import 'package:flutter/semantics.dart'
+    show CustomSemanticsAction, SemanticsService;
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:flutter/rendering.dart'
     show
@@ -118,7 +119,7 @@ import '../language/snippet_session.dart';
 import '../language/tokenization/tokenization.dart';
 import '../language/unicode_highlighter.dart';
 import '../language/unicode_highlighter_commands.dart';
-import '../standalone/monaco.dart' show Monaco, MonacoToken;
+import '../standalone/monaco.dart' show Monaco;
 import '../input/flutter_clipboard.dart';
 import '../input/text_input_bridge.dart';
 import '../textbuffer/document.dart';
@@ -156,6 +157,7 @@ import 'long_lines_helper.dart';
 import 'monaco_editor_view.dart';
 import 'drop_into_editor.dart';
 import 'drag_and_drop.dart';
+import 'find_widget_view_zone.dart';
 import 'post_edit_widget.dart';
 import 'quick_command.dart';
 import 'semi_code_view.dart' show SemiCodeTheme;
@@ -959,6 +961,11 @@ class SemiCodeEditor extends StatefulWidget {
 abstract class SemiCodeEditorStateOf extends State<SemiCodeEditor> {
   SemiCodeEditorStateOf();
 
+  /// `SuggestWidget.isFrozen()` (`suggestWidget.ts:803-805`): the widget keeps
+  /// the last completion model after typing filtered everything out of a
+  /// manually triggered session.
+  bool get suggestWidgetFrozenForTest;
+
   /// The text the hover accessible view / accessibility help presents for the
   /// open hover (`contrib/hover/browser/hoverAccessibleViews.ts`).
   ///
@@ -1233,6 +1240,24 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// `Loading...` until the providers answer.
   bool _suggestLoading = false;
   Timer? _suggestLoadingTimer;
+
+  /// `SuggestWidget.State.Empty` (`suggestWidget.ts:57-59`): `showSuggestions`
+  /// enters it when the completion model has no visible items and the trigger
+  /// was explicit (`isAuto == false`; an automatic trigger hides instead). The
+  /// widget then shows `No suggestions.` (`NO_SUGGESTIONS_MESSAGE`, `:108`).
+  bool _suggestEmpty = false;
+
+  /// `SuggestWidget.State.Frozen` (`suggestWidget.ts:61`): the widget keeps the
+  /// previous completion model visible after typing filtered every item out,
+  /// but only when IntelliSense was *manually* requested
+  /// (`suggestModel.ts:818-826`: `!this._context.triggerOptions.auto` restores
+  /// the old line context and freezes when it still has items; an automatic
+  /// trigger cancels instead).
+  bool _suggestFrozen = false;
+
+  /// Whether the visible suggestion session was started by an automatic
+  /// trigger (`triggerOptions.auto`), which decides the Empty/Frozen split.
+  bool _suggestSessionAuto = true;
 
   /// `SuggestContext.DetailsVisible` (`suggestWidget.ts`
   /// `_ctxSuggestWidgetDetailsVisible`, backed by the `expandSuggestionDocs`
@@ -2627,12 +2652,18 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// [CompletionItem.detail]/[CompletionItem.documentation] payload) or
   /// explain mode is on, and turning it off always works.
   void _toggleSuggestionDetails() {
-    if (!_suggestVisible) return;
+    // `SuggestWidget.toggleDetails` (`suggestWidget.ts:727-741`): hiding is
+    // unconditional; showing requires a focused expandable item (or explain
+    // mode) and the widget in `Open`/`Details`/`Frozen` state.
+    if (!_suggestVisible && !_suggestFrozen) return;
+    final bool openState =
+        _suggestVisible && !_suggestLoading && !_suggestEmpty;
     setState(() {
       if (_suggestDetailsVisible) {
         _suggestDetailsVisible = false;
         return;
       }
+      if (!openState && !_suggestFrozen) return;
       final CompletionItem? focused = _focusedSuggestItem;
       if (focused != null && _suggestionCanExpand(focused)) {
         _suggestDetailsVisible = true;
@@ -3420,6 +3451,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     };
     _quickAccessFocus.onKeyEvent = (FocusNode node, KeyEvent event) =>
         _handleQuickAccessKey(event);
+    // The modal error dialog owns its own focus node (so the filter can be
+    // unfocused while it is open); its keys still go through the same palette
+    // key handler.
+    _quickAccessErrorDialogFocus.onKeyEvent =
+        (FocusNode node, KeyEvent event) => _quickAccessErrorDialog != null
+        ? _handleQuickAccessKey(event)
+        : KeyEventResult.ignored;
     _quickAccessFocus.addListener(_onQuickAccessFocusChanged);
     _quickAccessKeyResolver = _buildQuickAccessKeyResolver();
     _workspaceQueryFocus.onKeyEvent = (FocusNode node, KeyEvent event) {
@@ -4208,6 +4246,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _hoverTimer?.cancel();
     _hoverHideTimer?.cancel();
     _hoverLoadingTimer?.cancel();
+    _suggestLoadingTimer?.cancel();
     _scroll.removeListener(_onScrollForHover);
     _scroll.removeListener(_onScrollForCodeLens);
     _scroll.removeListener(_onScrollForSemanticTokens);
@@ -9240,6 +9279,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final String secondary = pick.detail ?? descriptor.category;
     final String? shortcut = _quickAccessKeybindingLabel(descriptor);
     final Color foreground = selected ? _menuSelectedForeground : fg;
+    final bool isRecentlyUsed = _commandHistory.peek(descriptor.id) != null;
     return Semantics(
       button: true,
       selected: selected,
@@ -9247,6 +9287,17 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       label: shortcut == null
           ? '${descriptor.title}，${descriptor.category}'
           : '${descriptor.title}，${descriptor.category}，$shortcut',
+      // `excludeSemantics` hides the row button's own semantics; upstream's
+      // picker exposes each button as a labelled action, so the remove action
+      // is offered on the row node itself.
+      customSemanticsActions: isRecentlyUsed
+          ? <CustomSemanticsAction, VoidCallback>{
+              const CustomSemanticsAction(
+                label: quickCommandRemoveTooltip,
+              ): () =>
+                  _removeQuickAccessRecentlyUsed(descriptor.id),
+            }
+          : null,
       child: GestureDetector(
         key: ValueKey<String>('monaco-$modeKey-item-${descriptor.id}'),
         behavior: HitTestBehavior.opaque,
@@ -9292,7 +9343,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
               // Upstream `toCommandPick` appends the "Remove from Recently
               // Used" button to every pick that has a MRU entry
               // (`isInHistory`), as the last button of the row.
-              if (_commandHistory.peek(descriptor.id) != null)
+              if (isRecentlyUsed)
                 QuickCommandRemoveButton(
                   key: quickCommandRemoveButtonKey(descriptor.id),
                   color: fg.withValues(alpha: selected ? 0.85 : 0.6),
@@ -14924,27 +14975,41 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     }
     if (!userInitiated) return;
     if (insertedChar != null && !_isSuggestTriggerChar(insertedChar)) return;
-    final MonacoQuickSuggestionsOptions config = _options.quickSuggestions;
-    if (config.isAllOff) return;
+    // `isAllOff` is checked when scheduling (`:389`) and read again when the
+    // delay elapses (`:416-420`).
+    if (_options.quickSuggestions.isAllOff) return;
     // `LineContext.shouldAutoTrigger`.
     if (!_suggestShouldAutoTrigger()) return;
-    final MonacoQuickSuggestionsValue category = config.valueFor(
-      _suggestTokenTypeAtCaret(),
-    );
-    if (category == MonacoQuickSuggestionsValue.off) return;
     // `canShowQuickSuggest`: suppressed while an inline suggestion that asked
     // for suppression is visible.
     if (_suggestSuppressedByInline()) return;
     final int delay = _options.quickSuggestionsDelay.clamp(0, 5000);
-    if (category == MonacoQuickSuggestionsValue.inline) {
-      // `quickSuggestions: 'inline'`: the quick suggestion is shown as ghost
-      // text instead of the suggest widget (`suggestWidgetAdapter.ts`).
-      _suggestTimer = Timer(Duration(milliseconds: delay), () {
-        unawaited(_requestInlineQuickSuggestion());
-      });
-      return;
+    // The token category is decided when the timer fires, from the option and
+    // the token that are current then, like the `_triggerQuickSuggest` callback
+    // (`suggestModel.ts:402-455`).
+    MonacoQuickSuggestionsValue? categoryAtFireTime() {
+      final MonacoQuickSuggestionsOptions config = _options.quickSuggestions;
+      // "validate enabled now"
+      if (config.isAllOff) return null;
+      // `!QuickSuggestionsOptions.isAllOn(config)`: check the type of the token
+      // that triggered this; an all-on config never consults the token.
+      final MonacoQuickSuggestionsValue category = config.isAllOn
+          ? config.other
+          : config.valueFor(_suggestTokenTypeAtCaret());
+      if (category == MonacoQuickSuggestionsValue.off) return null;
+      return category;
     }
+
     _suggestTimer = Timer(Duration(milliseconds: delay), () {
+      final MonacoQuickSuggestionsValue? category = categoryAtFireTime();
+      if (category == null) return;
+      if (category == MonacoQuickSuggestionsValue.inline) {
+        // `quickSuggestions: 'inline'`: the quick suggestion is shown as ghost
+        // text instead of the suggest widget (`SuggestInlineCompletions`,
+        // `suggestInlineCompletions.ts:144-154` applies the same token check).
+        unawaited(_requestInlineQuickSuggestion());
+        return;
+      }
       if (category == MonacoQuickSuggestionsValue.offWhenInlineCompletions) {
         _requestSuggestWaitingForInline();
       } else {
@@ -14986,44 +15051,51 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     return position.column > word.startColumn;
   }
 
-  /// `StandardTokenType` at the caret, derived from the ported tokenizer
-  /// (`Monaco.tokenize`) when the host attached a `monaco` facade. Without a
-  /// tokenizer every position is `other`, which matches upstream for
-  /// `plaintext` (`nullTokenize`).
+  /// `StandardTokenType` of the token that triggered the quick suggestion —
+  /// what `_doTriggerQuickSuggest` reads (`suggestModel.ts:425-428`):
+  ///
+  /// ```ts
+  /// model.tokenization.tokenizeIfCheap(pos.lineNumber);
+  /// const lineTokens = model.tokenization.getLineTokens(pos.lineNumber);
+  /// const tokenType = lineTokens.getStandardTokenType(
+  ///   lineTokens.findTokenIndexAtOffset(Math.max(pos.column - 1 - 1, 0)));
+  /// ```
+  ///
+  /// The port's model tokenization is the registry the widget installs on the
+  /// controller and binds the view model to (`_wireControllerTokenization`,
+  /// `_monaco.tokenizers`), read through `safeTokenize`: a language without a
+  /// tokenizer is upstream's null tokenization, one `Other` token per line
+  /// (upstream only tokenizes when cheap; the port tokenizes synchronously).
+  /// The standard type of a Monarch token is `toStandardTokenType`
+  /// (`tokenization.ts:234,250`), and `QuickSuggestionsOptions.valueFor` maps
+  /// everything but Comment/String to `other`.
   MonacoQuickSuggestionsTokenType _suggestTokenTypeAtCaret() {
-    final MonacoQuickSuggestionsOptions config = _options.quickSuggestions;
-    if (config.comments == MonacoQuickSuggestionsValue.off &&
-        config.strings == MonacoQuickSuggestionsValue.off &&
-        config.other != MonacoQuickSuggestionsValue.off) {
-      // Fast path: only the `other` category can matter.
-      return MonacoQuickSuggestionsTokenType.other;
-    }
-    final Monaco? monaco = widget.monaco;
-    if (monaco == null) return MonacoQuickSuggestionsTokenType.other;
     final Position position = _controller.primarySelection.getPosition();
-    final int caret = _controller.model.getOffsetAt(
-      position.lineNumber,
-      position.column,
-    );
-    // Upstream probes the character before the caret
-    // (`Math.max(pos.column - 1 - 1, 0)` into the tokenized line).
-    final int probe = math.max(caret - 1, 0);
-    final List<MonacoToken> tokens = monaco.tokenize(
+    final TokenizedDocument tokenized = _monaco.tokenizers.safeTokenize(
       _controller.value,
       languageId: _controller.languageId,
     );
-    for (final MonacoToken token in tokens) {
-      if (token.startIndex <= probe && probe < token.endIndex) {
-        if (token.type.startsWith('comment')) {
-          return MonacoQuickSuggestionsTokenType.comments;
-        }
-        if (token.type.startsWith('string')) {
-          return MonacoQuickSuggestionsTokenType.strings;
-        }
-        break;
-      }
+    final TokenizedLine line = tokenized
+        .lines[position.lineNumber.clamp(1, tokenized.lines.length) - 1];
+    final List<TokenizedToken> tokens = line.tokens;
+    if (tokens.isEmpty) return MonacoQuickSuggestionsTokenType.other;
+    // `LineTokens.findIndexInTokensArray` (`lineTokens.ts`): the first token
+    // whose end offset is at or past the probe, i.e. the last token when
+    // probing beyond the line.
+    final int probe = math.max(position.column - 1 - 1, 0);
+    int index = 0;
+    while (index < tokens.length - 1 && tokens[index].endIndex < probe) {
+      index++;
     }
-    return MonacoQuickSuggestionsTokenType.other;
+    switch (toStandardTokenType(tokens[index].type)) {
+      case UnicodeHighlightTokenType.comment:
+        return MonacoQuickSuggestionsTokenType.comments;
+      case UnicodeHighlightTokenType.string:
+        return MonacoQuickSuggestionsTokenType.strings;
+      case UnicodeHighlightTokenType.regex:
+      case UnicodeHighlightTokenType.other:
+        return MonacoQuickSuggestionsTokenType.other;
+    }
   }
 
   /// `quickSuggestions: 'inline'`: request the quick suggestion and render its
@@ -15196,6 +15268,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   }) async {
     final CompletionService? service = widget.completionService;
     if (service == null || _controller.readOnly) return;
+    // `SuggestTriggerOptions.auto` of the session that opened the widget: a
+    // re-request while typing keeps the original trigger kind
+    // (`suggestModel.ts:818-826` reads `this._context.triggerOptions.auto`).
+    if (_suggestVisible && _suggestList != null) {
+      if (!auto) _suggestSessionAuto = false;
+    } else {
+      _suggestSessionAuto = auto;
+    }
     // `SuggestWidget.showTriggered(auto, delay)` (`suggestWidget.ts:540-550`):
     // an explicit trigger (`auto == false`) enters `State.Loading` after
     // `delay`; `showSuggestions` clears it again. Quick suggest (`auto`) never
@@ -15225,15 +15305,51 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (!mounted || request != _suggestRequest || tokenSource.isCancelled) {
       return;
     }
-    // `showSuggestions` clears the loading state (`_loadingTimeout.clear()`).
+    // `showSuggestions` clears the loading/empty state (`_loadingTimeout.clear()`).
     _suggestLoadingTimer?.cancel();
-    if (_suggestLoading) {
-      setState(() => _suggestLoading = false);
+    if (_suggestLoading || _suggestEmpty) {
+      setState(() {
+        _suggestLoading = false;
+        _suggestEmpty = false;
+        _suggestFrozen = false;
+      });
     }
-    if (result == null ||
+    // `showSuggestions` with an empty model: an explicit trigger shows
+    // `State.Empty` (`No suggestions.`); quick suggest hides
+    // (`isAuto ? State.Hidden : State.Empty`, `suggestWidget.ts:573-577`).
+    // The port's `CompletionService` reports an empty merge as null (it has no
+    // empty `CompletionList`), so "no items" covers both.
+    final bool noItems =
+        result == null ||
         result.items.isEmpty ||
-        _controller.primarySelection.getPosition() != position) {
-      _hideSuggest();
+        _controller.primarySelection.getPosition() != position;
+    bool showEmptyState() {
+      // `suggestModel.ts:818-826`: a manual session freezes the previous model
+      // (the old list stays visible) instead of showing Empty / hiding.
+      if (noItems && !_suggestSessionAuto && _suggestVisible) {
+        final CompletionList? current = _suggestList;
+        if (current != null && current.items.isNotEmpty) {
+          setState(() {
+            _suggestLoading = false;
+            _suggestEmpty = false;
+            _suggestFrozen = true;
+          });
+          return true;
+        }
+      }
+      if (auto || !noItems) {
+        _hideSuggest();
+        return false;
+      }
+      setState(() {
+        _suggestLoading = false;
+        _suggestEmpty = true;
+      });
+      return true;
+    }
+
+    if (noItems) {
+      showEmptyState();
       return;
     }
     final String prefix = _completionPrefix(position);
@@ -15281,7 +15397,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       ));
     }
     if (scored.isEmpty) {
-      _hideSuggest();
+      // `CompletionModel.items` is empty after filtering: same `State.Empty`
+      // rule (`isAuto ? State.Hidden : State.Empty`).
+      if (!showEmptyState()) return;
       return;
     }
     // `CompletionModel._compareCompletionItemsSnippetsUp/Down` +
@@ -15375,6 +15493,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _suggestIndex = selectedIndex;
       _suggestMatches = matches;
       _suggestVisible = true;
+      _suggestFrozen = false;
       _suggestBaseValue = _controller.value;
     });
     _hideInlineForSuggest();
@@ -15587,6 +15706,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _suggestTimer?.cancel();
     _suggestLoadingTimer?.cancel();
     _suggestLoading = false;
+    _suggestEmpty = false;
+    _suggestFrozen = false;
     // `SuggestModel.cancel`: drop the in-flight request so a late provider
     // result cannot re-open the widget.
     _suggestRequest++;
@@ -15911,7 +16032,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// Renders the label with the characters matched by the typed word
   /// highlighted (`editorSuggestWidget.highlightForeground` /
   /// `focusHighlightForeground`, upstream `IconLabel` in the suggest widget).
-  Widget _buildSuggestItemLabel(CompletionItem item, int index, bool selected) {
+  Widget _buildSuggestItemLabel(
+    CompletionItem item,
+    int index,
+    bool selected, {
+    required double fontSize,
+  }) {
     final Color baseColor = selected
         ? _suggestSelectedForeground
         : _theme.colors.foreground;
@@ -15922,7 +16048,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       return Text(
         item.label,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: baseColor, fontSize: 12),
+        style: TextStyle(color: baseColor, fontSize: fontSize),
       );
     }
     final Color highlightColor = selected
@@ -15959,7 +16085,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     return Text.rich(
       TextSpan(children: spans),
       overflow: TextOverflow.ellipsis,
-      style: TextStyle(color: baseColor, fontSize: 12),
+      style: TextStyle(color: baseColor, fontSize: fontSize),
     );
   }
 
@@ -15967,7 +16093,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     void apply() {
       if (!mounted || !_suggestScrollController.hasClients) return;
       if (_suggestIndex < 0) return;
-      const double itemExtent = 26;
+      final double itemExtent = _suggestFontMetrics.lineHeight;
       final double target = _suggestIndex * itemExtent;
       final ScrollPosition position = _suggestScrollController.position;
       final double viewport = position.viewportDimension;
@@ -15987,8 +16113,75 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     });
   }
 
+  /// `SuggestWidget` `State.Loading` (`suggestWidget.ts:488-495`): the widget
+  /// body is the localized `Loading...` message, positioned where the list will
+  /// appear (`_contentWidget.setPosition(editor.getPosition())`).
+  Widget _buildSuggestLoadingOverlay({required String message}) {
+    final Position caret = _controller.primarySelection.getPosition();
+    final int viewLine = _viewModel.modelToViewLine(
+      caret.lineNumber,
+      caret.column,
+    );
+    final ViewLayout layout = _viewLayout();
+    final double rowTop = layout.lineTop(viewLine) - _scroll.scrollTop;
+    final double belowTop = rowTop + layout.lineHeightFor(viewLine) + 2;
+    final Color foreground = _theme.colors.foreground;
+    return Positioned(
+      left: (caret.column - 1) * _metrics.charWidth - _scroll.scrollLeft,
+      top: belowTop,
+      child: Container(
+        key: ValueKey<String>(
+          message == 'Loading...'
+              ? 'monaco-suggest-loading'
+              : 'monaco-suggest-empty',
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        color: _theme.color(
+          'editorSuggestWidget.background',
+          fallback: _widgetBackground,
+        ),
+        child: Text(message, style: TextStyle(color: foreground, fontSize: 12)),
+      ),
+    );
+  }
+
+  /// `SuggestWidget.getLayoutInfo` (`suggestWidget.ts:962-976`):
+  /// `itemHeight = clamp(editor.suggestLineHeight || fontInfo.lineHeight, 8, 1000)`.
+  /// The row font is `editor.suggestFontSize || fontInfo.fontSize`
+  /// (`suggestWidgetRenderer.ts:138-139`); the inline details label is 85%
+  /// (`suggest.css:208`) and the status bar 80% (`suggest.css:53`).
+  /// Both options are `EditorIntOption`s with a 0..1000 range upstream, so the
+  /// resolved values are clamped here as well.
+  ({double fontSize, double lineHeight}) get _suggestFontMetrics {
+    final Object? rawFontSize = _options.optionValue('suggestFontSize');
+    final Object? rawLineHeight = _options.optionValue('suggestLineHeight');
+    final double configuredFontSize = rawFontSize is num
+        ? rawFontSize.toDouble()
+        : 0;
+    final double configuredLineHeight = rawLineHeight is num
+        ? rawLineHeight.toDouble()
+        : 0;
+    final double fontSize = configuredFontSize > 0
+        ? configuredFontSize.clamp(0.0, 1000.0).toDouble()
+        : _metrics.fontSize;
+    final double lineHeight =
+        (configuredLineHeight > 0 ? configuredLineHeight : _metrics.lineHeight)
+            .clamp(8.0, 1000.0)
+            .toDouble();
+    return (fontSize: fontSize, lineHeight: lineHeight);
+  }
+
   Widget _buildSuggestOverlay() {
     final CompletionList? list = _suggestList;
+    // `SuggestWidget` `State.Loading` (`suggestWidget.ts:488`): before any
+    // completion model arrives the widget shows `Loading...`
+    // (`LOADING_MESSAGE`, `:107`) at the suggestion position.
+    if (_suggestLoading && (list == null || list.items.isEmpty)) {
+      return _buildSuggestLoadingOverlay(message: 'Loading...');
+    }
+    if (_suggestEmpty) {
+      return _buildSuggestLoadingOverlay(message: 'No suggestions.');
+    }
     if (!_suggestVisible || list == null || list.items.isEmpty) {
       return const SizedBox.shrink();
     }
@@ -16000,7 +16193,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final ViewLayout layout = _viewLayout();
     final double rowTop = layout.lineTop(viewLine) - _scroll.scrollTop;
     final double belowTop = rowTop + layout.lineHeightFor(viewLine) + 2;
-    const double itemExtent = 26;
+    final ({double fontSize, double lineHeight}) suggestMetrics =
+        _suggestFontMetrics;
+    final double itemExtent = suggestMetrics.lineHeight;
+    final double fontSize = suggestMetrics.fontSize;
     final List<CompletionItem> items = list.items;
     final int selectedIndex = _suggestIndex >= 0
         ? _suggestIndex.clamp(0, items.length - 1)
@@ -16009,13 +16205,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         ? items[selectedIndex]
         : null;
     final double listHeight = math.min(items.length, 8) * itemExtent;
-    // `suggestWidget.ts` `getLayoutInfo`: `statusBarHeight` is one item height
-    // when `editor.suggest.showStatusBar` is on and the widget is neither
-    // Empty nor Loading (the port only renders a non-empty list, so the option
-    // alone decides here) — the status bar is part of the widget's height.
-    final double statusBarHeight = _options.suggest.showStatusBar
-        ? itemExtent
-        : 0.0;
+    // `suggestWidget.ts` `getLayoutInfo` (`:943-945`): `statusBarHeight` is one
+    // item height when `editor.suggest.showStatusBar` is on and the widget is
+    // neither `State.Empty` nor `State.Loading`; those two states contribute 0.
+    // `State.Frozen` keeps the status bar (it renders the list, not a message).
+    final bool messageState = _suggestLoading || _suggestEmpty;
+    final double statusBarHeight =
+        _options.suggest.showStatusBar && !messageState ? itemExtent : 0.0;
     final double panelHeight = listHeight + statusBarHeight;
     final double viewportWidth = _scroll.viewportWidth;
     final double viewportHeight = _scroll.viewportHeight;
@@ -16115,6 +16311,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                       item,
                                       i,
                                       i == selectedIndex,
+                                      fontSize: fontSize,
                                     ),
                                   ),
                                   if (items[i].detail != null &&
@@ -16124,7 +16321,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         color: fg.withValues(alpha: 0.55),
-                                        fontSize: 11,
+                                        fontSize: fontSize * 0.85,
                                       ),
                                     ),
                                 ],
@@ -16156,7 +16353,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                 selected.detail!,
                                 style: TextStyle(
                                   color: fg.withValues(alpha: 0.85),
-                                  fontSize: 12,
+                                  fontSize: fontSize,
                                 ),
                               ),
                             if (selected.documentation != null &&
@@ -16168,7 +16365,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                     selected.documentation!,
                                     baseStyle: TextStyle(
                                       color: fg.withValues(alpha: 0.7),
-                                      fontSize: 11,
+                                      fontSize: fontSize,
                                     ),
                                   ),
                                 ),
@@ -16270,17 +16467,25 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
             child: Row(
               mainAxisAlignment: MainAxisAlignment.start,
               children: <Widget>[
+                // A larger `editor.suggestFontSize` can make the 80% status
+                // bar labels wider than the widget; upstream clips the
+                // overflow (`.suggest-status-bar { overflow: hidden }`), so
+                // let each action shrink and ellipsize instead of overflowing.
                 for (int i = 0; i < left.length; i++)
-                  _buildSuggestStatusAction(
-                    key: 'monaco-suggest-status-left-$i',
-                    label: left[i].label,
-                    // The accept contributions have no `kbOpts`; their
-                    // `TextOnlyMenuEntryActionViewItem` label is therefore the
-                    // bare title (`updateLabel` falls back to the label when
-                    // the action id resolves no keybinding).
-                    keybindingLabel: null,
-                    enabled: left[i].accepts && hasSelectedItem,
-                    onTap: left[i].accepts ? () => _acceptSuggestItem() : null,
+                  Flexible(
+                    child: _buildSuggestStatusAction(
+                      key: 'monaco-suggest-status-left-$i',
+                      label: left[i].label,
+                      // The accept contributions have no `kbOpts`; their
+                      // `TextOnlyMenuEntryActionViewItem` label is therefore the
+                      // bare title (`updateLabel` falls back to the label when
+                      // the action id resolves no keybinding).
+                      keybindingLabel: null,
+                      enabled: left[i].accepts && hasSelectedItem,
+                      onTap: left[i].accepts
+                          ? () => _acceptSuggestItem()
+                          : null,
+                    ),
                   ),
               ],
             ),
@@ -16321,6 +16526,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       text: text,
       enabled: enabled,
       foreground: _suggestStatusForeground,
+      fontSize: _suggestFontMetrics.fontSize * 0.8,
       onTap: onTap,
     );
   }
@@ -16838,6 +17044,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (!includeVerbosityActions) return _hoverAccessibleContent(parts);
     return _hoverAccessibleHelpContent(parts);
   }
+
+  @override
+  bool get suggestWidgetFrozenForTest => _suggestFrozen;
 
   @override
   String? hoverAccessibleViewContentForTest({
@@ -20705,6 +20914,43 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     );
   }
 
+  /// Hosts the viewpart [content] and, while the Find widget is visible, the
+  /// Find bar itself.
+  ///
+  /// `FindWidget` adds a `FindWidgetViewZone(0)` before line 1 whose height
+  /// is the widget's own height (`findWidget.ts` `_showViewZone`), but only
+  /// while `find.addExtraSpaceOnTop` is on (`:284-286`, `:217-227`); without
+  /// the zone the bar overlays the content. Laying the bar out in the same
+  /// pass as the content keeps the band equal to the rendered bar instead of
+  /// a fixed guess.
+  Widget _findBandHost({
+    required MonacoEditorOptions options,
+    required Widget content,
+  }) {
+    if (!_findVisible) return content;
+    return CustomMultiChildLayout(
+      delegate: FindWidgetViewZoneLayout(
+        reserveBand: options.find.addExtraSpaceOnTop,
+        paddingTop: options.paddingTop,
+      ),
+      children: <Widget>[
+        LayoutId(id: FindWidgetViewZonePart.content, child: content),
+        // `findWidget.ts` `_widgetFocusTracker` tracks
+        // `CONTEXT_FIND_WIDGET_FOCUSED` on the widget's DOM node: the node
+        // joins the focus tree so `hasFocus` covers every element in the bar.
+        LayoutId(
+          id: FindWidgetViewZonePart.findBar,
+          child: Focus(
+            focusNode: _findWidgetFocus,
+            canRequestFocus: false,
+            skipTraversal: true,
+            child: _buildFindBar(),
+          ),
+        ),
+      ],
+    );
+  }
+
   /// The editor viewpart (gutter, text, minimap, overlays). It sits below the
   /// optional banner band and is sized by the enclosing [Expanded], so the
   /// banner shrinks the editing area exactly like upstream's `setBanner`.
@@ -20720,13 +20966,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   }) {
     return Stack(
       children: <Widget>[
-        Padding(
-          padding: EdgeInsets.only(
-            // CodeLens used to add a 22px top band here; lens rows are now
-            // per-line view zones inside the content itself.
-            top: _findVisible ? (_findReplaceVisible ? 80 : 40) : 0,
-          ),
-          child: Row(
+        // CodeLens used to add a 22px top band here; lens rows are now
+        // per-line view zones inside the content itself. The Find widget's
+        // band (and the bar itself) live in `_findBandHost`.
+        _findBandHost(
+          options: options,
+          content: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
               if (options.glyphMargin)
@@ -21127,7 +21372,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                 ],
                               ),
                             ),
-                          if (_suggestVisible)
+                          // `SuggestWidget` is visible in State.Loading too
+                          // (the list is not, so only its `Loading...` body
+                          // paints); upstream `showTriggered` is what makes the
+                          // widget visible before a model arrives.
+                          if (_suggestVisible ||
+                              _suggestLoading ||
+                              _suggestEmpty)
                             Positioned.fill(
                               child: Stack(
                                 children: <Widget>[_buildSuggestOverlay()],
@@ -21280,21 +21531,6 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                               top: 10,
                               right: 8,
                               child: _buildFindOptionsWidget(),
-                            ),
-                          if (_findVisible)
-                            Positioned(
-                              top: 0,
-                              right: 8,
-                              // `findWidget.ts` `_widgetFocusTracker` tracks
-                              // `CONTEXT_FIND_WIDGET_FOCUSED` on the widget's
-                              // DOM node: the node joins the focus tree so
-                              // `hasFocus` covers every element in the bar.
-                              child: Focus(
-                                focusNode: _findWidgetFocus,
-                                canRequestFocus: false,
-                                skipTraversal: true,
-                                child: _buildFindBar(),
-                              ),
                             ),
                           if (_gotoLineVisible)
                             Positioned(
@@ -21500,6 +21736,7 @@ class _SuggestStatusAction extends StatefulWidget {
     required this.text,
     required this.enabled,
     required this.foreground,
+    required this.fontSize,
     required this.onTap,
   });
 
@@ -21507,6 +21744,7 @@ class _SuggestStatusAction extends StatefulWidget {
   final String text;
   final bool enabled;
   final Color foreground;
+  final double fontSize;
   final VoidCallback? onTap;
 
   @override
@@ -21551,7 +21789,10 @@ class _SuggestStatusActionState extends State<_SuggestStatusAction> {
               widget.text,
               softWrap: false,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: widget.foreground, fontSize: 11),
+              style: TextStyle(
+                color: widget.foreground,
+                fontSize: widget.fontSize,
+              ),
             ),
           ),
         ),

@@ -561,8 +561,8 @@
         "replaceHistory": "workspace"
       },
       "status": "partial",
-      "note": "selection seeding and looping are wired; several find sub-options and history controls remain incomplete.",
-      "coveredBy": "options_behavior_test.dart（find seed modes and loop option）"
+      "note": "selection seeding, looping, findOnType/cursorMoveOnType, closeOnResult and addExtraSpaceOnTop (the Find band) are wired; globalFindClipboard only takes effect with a workbench storage service upstream and the history controls remain unwired.",
+      "coveredBy": "options_behavior_test.dart（find seed modes and loop option）、test/monaco/editor_view/find_close_on_result_test.dart、test/monaco/editor_view/find_add_extra_space_on_top_test.dart"
     },
     {
       "key": "fixedOverflowWidgets",
@@ -1493,17 +1493,17 @@
       "key": "suggestFontSize",
       "type": "integer",
       "default": 0,
-      "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
-      "coveredBy": "—（显式例外，无需行为测试）"
+      "status": "implemented",
+      "note": "接入 SuggestWidget 行文字字号：`editor.suggestFontSize || fontInfo.fontSize`；行内 detail 85%、状态栏 80% 同上游 CSS；0/越界回退。",
+      "coveredBy": "test/monaco/editor_view/suggest_font_options_test.dart（0 回退 editor fontSize / 显式字号 / 状态栏 80%）"
     },
     {
       "key": "suggestLineHeight",
       "type": "integer",
       "default": 0,
-      "status": "explicitException",
-      "note": "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。",
-      "coveredBy": "—（显式例外，无需行为测试）"
+      "status": "implemented",
+      "note": "接入 SuggestWidget `getLayoutInfo().itemHeight` / 状态栏行高：`clamp(editor.suggestLineHeight || fontInfo.lineHeight, 8, 1000)`。",
+      "coveredBy": "test/monaco/editor_view/suggest_font_options_test.dart（0 回退 editor lineHeight / 显式行高 / clamp 8..1000）"
     },
     {
       "key": "suggestOnTriggerCharacters",

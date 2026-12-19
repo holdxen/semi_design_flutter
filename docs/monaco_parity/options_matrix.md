@@ -64,7 +64,7 @@ behaviour is wired.
 | 54 | `experimentalWhitespaceRendering` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 55 | `extraEditorClassName` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 56 | `fastScrollSensitivity` | implemented | test/monaco/parity/options_registry_test.dart（默认值/值域）； |
-| 57 | `find` | partial | options_behavior_test.dart（find seed modes and loop option）；selection seeding and looping are wired; several find sub-options and history controls remain incomplete. |
+| 57 | `find` | partial | options_behavior_test.dart（find seed modes and loop option）、test/monaco/editor_view/find_close_on_result_test.dart、test/monaco/editor_view/find_add_extra_space_on_top_test.dart；selection seeding, looping, findOnType/cursorMoveOnType, closeOnResult and addExtraSpaceOnTop (the Find band) are wired; globalFindClipboard only takes effect with a workbench storage service upstream and the history controls remain unwired. |
 | 58 | `fixedOverflowWidgets` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 59 | `folding` | implemented | options_behavior_test.dart（folding options）； |
 | 60 | `foldingStrategy` | implemented | test/monaco/language/folding_range_indent_test.dart（上游 indentRangeProvider.test.ts 的缩进区）+ test/monaco/editor_view/folding_strategy_test.dart（indentation 策略不问 provider / auto 无 provider 回退 / provider 优先 / 运行期切换）；已接入：`indentation` 时只用 IndentRangeProvider（不查询 provider）；`auto` 时优先 provider、无匹配 provider 时回退 IndentRangeProvider（上游 getRangeProvider / onFoldingStrategyChanged）。缺口：未接入语言配置 foldingRules（off-side、#region markers），且无 foldingRangeService 且策略非 indentation 的编辑器不产生计算折叠（上游总是有缩进回退）。 |
@@ -154,8 +154,8 @@ behaviour is wired.
 | 144 | `suggest` | partial | semi_code_editor_test.dart（completion suggestions / allow list）、test/monaco/editor_view/suggest_options_upstream_test.dart、test/monaco/language/completion_suggest_filter_test.dart；list/acceptance + insertMode (getOverwriteInfo)、show* 类型可见性 + showDeprecated (createSuggestFilter)、showStatusBar 状态栏均已接线；剩余：preview/previewMode（上游 bfbf12b35b9 仅声明无消费者）、shareSuggestSelections（内存最近项不持久化）、matchOnWordStartOnly（打分近似）、suggestFontSize/suggestLineHeight（独立 spec）。 |
 | 145 | `inlineSuggest` | implemented | test/monaco/parity/options_registry_test.dart（默认值/值域）；provider-driven inline completions wired (ghost text, Tab accept, partial accept, mutual exclusion with suggest, provider cancellation). |
 | 146 | `inlineCompletionsAccessibilityVerbose` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
-| 147 | `suggestFontSize` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
-| 148 | `suggestLineHeight` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
+| 147 | `suggestFontSize` | implemented | test/monaco/editor_view/suggest_font_options_test.dart（0 回退 editor fontSize / 显式字号 / 状态栏 80%）；接入 SuggestWidget 行文字字号：`editor.suggestFontSize || fontInfo.fontSize`；行内 detail 85%、状态栏 80% 同上游 CSS；0/越界回退。 |
+| 148 | `suggestLineHeight` | implemented | test/monaco/editor_view/suggest_font_options_test.dart（0 回退 editor lineHeight / 显式行高 / clamp 8..1000）；接入 SuggestWidget `getLayoutInfo().itemHeight` / 状态栏行高：`clamp(editor.suggestLineHeight || fontInfo.lineHeight, 8, 1000)`。 |
 | 149 | `suggestOnTriggerCharacters` | implemented | semi_code_editor_test.dart（trigger characters and Enter policy）； |
 | 150 | `suggestSelection` | implemented | test/monaco/parity/options_registry_test.dart（默认值/值域）；preselect via Memory.select for first/recentlyUsed/recentlyUsedByPrefix. |
 | 151 | `tabCompletion` | partial | test/monaco/parity/options_registry_test.dart（默认值/值域）；on = insertBestCompletion (word-tail fallback to the tab command); onlySnippets belongs to the workbench contrib. |
