@@ -533,6 +533,35 @@
       "upstreamCasesSkipped": 0,
       "outOfScopeCases": 0,
       "notes": "第九批：`for (let seed = 0; seed < 50; seed++) test('test' + seed, () => runTest(seed))` 的 50 个用例全部移植、无 skip（上游用 for 循环生成，本文件按 drift 守卫要求逐个写成字面量 `test('testN', ...)` 声明，seed 与 helper 完全相同）。期望逐字取自上游 runTest 末尾的 `assert.deepStrictEqual(textModelS2.getValue(), textModelS0.getValue())` 与其 `throw new Error('Invalid edit: ' + value)` 守卫；getRandomEditInfos/getRandomEdit/toEdit 逐行转写，随机数用 1:1 移植的 random.ts MersenneTwister（同 seed ⇒ 同编辑序列）。lib 原本没有 combineTextEditInfos.ts，本批按上游逐行新增 lib/src/monaco/textbuffer/combine_text_edit_infos.dart（LengthMapping.splitAt、pushEdit 合并相邻、'复制剩余'哨兵）；上游 ArrayQueue 改为同序的索引游走（输出一致）。观测面映射：createTextModel→Document.create，getValue/getValueInRange/getOffsetAt(line,col)/getPositionAt/getValueLength→Document 同名/同义方法，`applyEdits([{range,text}])`→Document.applyEdits + ValidAnnotatedEditOperation(null, range, text, false, false, false)。"
+    },
+    {
+      "upstreamFile": "common/model/bracketPairColorizer/length.test.ts",
+      "dartFile": "test/monaco/common/length_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/textbuffer/length.dart",
+        "lib/src/monaco/diff/text_text_length.dart"
+      ],
+      "upstreamSuites": [
+        "Bracket Pair Colorizer - Length"
+      ],
+      "upstreamCasesPorted": 2,
+      "upstreamCasesSkipped": 0,
+      "outOfScopeCases": 0,
+      "notes": "第十批：上游 2 个 test 全部移植（Basic、lengthDiffNonNeg），逐断言照抄；断言用上游的 lengthAdd/lengthDiffNonNegative/lengthToObj，字符串形态由端口 TextLength.toString() 复现（'<lineCount>,<columnCount>'）。"
+    },
+    {
+      "upstreamFile": "common/model/bracketPairColorizer/smallImmutableSet.test.ts",
+      "dartFile": "test/monaco/common/small_immutable_set_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/textbuffer/small_immutable_set.dart"
+      ],
+      "upstreamSuites": [
+        "Bracket Pair Colorizer - ImmutableSet"
+      ],
+      "upstreamCasesPorted": 2,
+      "upstreamCasesSkipped": 0,
+      "outOfScopeCases": 0,
+      "notes": "第十一批：上游 2 例（Basic、Many Elements）逐断言移植；lib 逐行移植 smallImmutableSet.ts（含 DenseKeyProvider/identityKeyProvider），JS 32 位位操作用 0xFFFFFFFF 掩码复刻，静态缓存改为缓存 payload（Dart 泛型已实例化，缓存实例会让 `add` 的 T 参数检查失败）。移植中修复真实缺陷：`add` 依赖 JS 数组自动扩容，Dart 需显式增长。"
     }
   ]
 }

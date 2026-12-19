@@ -5,8 +5,8 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/semi_card_theme.dart';
 import '../theme/semi_card_theme_data.dart';
-import '../theme/semi_theme.dart';
 import 'semi_inset_shadow.dart';
+import 'semi_skeleton.dart';
 import 'semi_tooltip.dart';
 import 'typography/semi_text.dart';
 import 'typography/semi_title.dart';
@@ -93,8 +93,11 @@ class SemiCard extends StatelessWidget {
   /// Whether a divider line runs above the footer (upstream `footerLine`).
   final bool footerLine;
 
-  /// Replaces the body content with the skeleton placeholder while true
-  /// (upstream `Skeleton loading`, header/cover/footer untouched).
+  /// While true, the body is wrapped by the upstream
+  /// `<Skeleton placeholder loading active>` (header/cover/footer untouched):
+  /// `children &&` gate — only a present [body] is swapped for the
+  /// `SemiSkeletonTitle` + `<br />` + `SemiSkeletonParagraph(rows: 3)`
+  /// placeholder, with the 1400ms active shimmer.
   final bool loading;
 
   /// Whether the outer border is drawn (upstream `bordered`).
@@ -237,9 +240,23 @@ class SemiCard extends StatelessWidget {
   }
 
   Widget _body(BuildContext context, SemiResolvedCardThemeData theme) {
-    // `children && <Skeleton placeholder loading={loading}>` swaps the body
-    // content for the placeholder while loading.
-    final content = loading ? _placeholder(context, theme) : body;
+    // index.tsx:156-188：
+    //   {children && (
+    //     <Skeleton placeholder={<div><Skeleton.Title /><br />
+    //       <Skeleton.Paragraph rows={3} /></div>} loading={loading} active>
+    //       {children}
+    //     </Skeleton>
+    //   )}
+    // 直接使用真实的 SemiSkeleton（带 active 扫光动画与自身骨架样式），
+    // 无 body 时不渲染 placeholder（对齐 `children &&` 门控）。
+    final content = body == null
+        ? null
+        : SemiSkeleton(
+            loading: loading,
+            active: true,
+            placeholder: _loadingPlaceholder(context, theme),
+            child: body,
+          );
     final actionsBlock = actions == null
         ? null
         : Container(
@@ -294,48 +311,24 @@ class SemiCard extends StatelessWidget {
     );
   }
 
-  /// Simplified stand-in for the upstream placeholder
-  /// `<Skeleton.Title /><br /><Skeleton.Paragraph rows={3} />` rendered by
-  /// `packages/semi-ui/card/index.tsx`: a title bar, a blank line and three
-  /// paragraph blocks. Block paint follows
-  /// `background: $color-skeleton_default-bg-default` and
-  /// `border-radius: $radius-skeleton_item` of
-  /// packages/semi-foundation/skeleton/skeleton.scss — both resolve through
-  /// global tokens (`colorFill0`, `borderRadiusSmall`), not card theme fields.
-  Widget _placeholder(BuildContext context, SemiResolvedCardThemeData theme) {
-    final tokens = SemiTheme.of(context);
-    final color = tokens.colors.colorFill0;
-    final radius = BorderRadius.circular(tokens.radius.borderRadiusSmall.value);
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final maxWidth = constraints.maxWidth;
-        Widget sized(double widthFactor, double height) => SizedBox(
-          height: height,
-          width: maxWidth.isFinite ? maxWidth * widthFactor : null,
-          child: DecoratedBox(
-            decoration: BoxDecoration(color: color, borderRadius: radius),
-          ),
-        );
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Skeleton.Title
-            sized(1, _CardMetrics.loadingTitleHeight),
-            // `<br />` — one blank line box of the body line height.
-            SizedBox(height: theme.fontCardDefaultLineHeight),
-            // Skeleton.Paragraph rows={3}
-            sized(1, _CardMetrics.loadingRowHeight),
-            SizedBox(height: _CardMetrics.loadingRowGap),
-            sized(1, _CardMetrics.loadingRowHeight),
-            SizedBox(height: _CardMetrics.loadingRowGap),
-            sized(
-              _CardMetrics.loadingLastRowWidthFactor,
-              _CardMetrics.loadingRowHeight,
-            ),
-          ],
-        );
-      },
+  /// Upstream placeholder JSX (`index.tsx:160-167`):
+  /// `<div><Skeleton.Title /><br /><Skeleton.Paragraph rows={3} /></div>`.
+  /// Shapes come from the ported [SemiSkeletonTitle] / [SemiSkeletonParagraph]
+  /// (their geometry/colors/animation belong to `SemiSkeleton`); `<br />`
+  /// occupies one inherited line box (`fontCardDefaultLineHeight`).
+  Widget _loadingPlaceholder(
+    BuildContext context,
+    SemiResolvedCardThemeData theme,
+  ) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const SemiSkeletonTitle(),
+        // `<br />` — one blank line box of the body line height.
+        SizedBox(height: theme.fontCardDefaultLineHeight),
+        const SemiSkeletonParagraph(rows: 3),
+      ],
     );
   }
 }
@@ -527,9 +520,9 @@ class _CardShellState extends State<_CardShell> {
 }
 
 // Local Sass-derived metrics, not generated CSS variable tokens.
-// packages/semi-foundation/card/{variables,card}.scss,
-// packages/semi-ui/card/index.tsx and the Skeleton placeholder metrics of
-// packages/semi-foundation/skeleton/{variables,skeleton}.scss.
+// packages/semi-foundation/card/{variables,card}.scss and
+// packages/semi-ui/card/index.tsx. (The loading placeholder now composes the
+// ported SemiSkeleton shapes, so Skeleton metrics live in semi_skeleton.dart.)
 abstract final class _CardMetrics {
   /// `z-index: $z-card_hover` (`$z-card_hover: 1`) in
   /// packages/semi-foundation/card/variables.scss — raised on hover to keep
@@ -544,25 +537,4 @@ abstract final class _CardMetrics {
 
   /// `letter-spacing: 0em` in packages/semi-foundation/card/card.scss.
   static const double letterSpacing = 0;
-
-  /// `height: $height-skeleton_title` in
-  /// packages/semi-foundation/skeleton/skeleton.scss
-  /// (`$height-skeleton_title: $height-control-small`, 24px) — loading title
-  /// bar height.
-  static const double loadingTitleHeight = 24;
-
-  /// `height: $height-skeleton_li` in
-  /// packages/semi-foundation/skeleton/skeleton.scss (16px) — loading
-  /// paragraph row height.
-  static const double loadingRowHeight = 16;
-
-  /// `margin-bottom: $spacing-skeleton_li-marginBottom` in
-  /// packages/semi-foundation/skeleton/skeleton.scss (10px) — gap between
-  /// loading paragraph rows.
-  static const double loadingRowGap = 10;
-
-  /// `width: 60%` (`li:last-child`) in
-  /// packages/semi-foundation/skeleton/skeleton.scss — last loading paragraph
-  /// row width factor.
-  static const double loadingLastRowWidthFactor = 0.6;
 }

@@ -2900,10 +2900,22 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
     // The find bar and its actions live in the view; the commands are
     // registered while the editor is mounted so hosts and keybindings can
     // trigger them.
+    //
+    // Preconditions follow `findController.ts`:
+    //   * `StartFindAction` / `StartFindReplaceAction` use
+    //     `EditorContextKeys.focus || editorIsOpen`; the port is editor-local
+    //     and has no `editorIsOpen` provider, so `editorFocus` is the
+    //     equivalent condition;
+    //   * `NextMatchFindAction`, `PreviousMatchFindAction` and the toggle
+    //     commands have no precondition upstream (they start/retarget a find
+    //     even while the widget is hidden), so their `when` is null;
+    //   * `ReplaceOne`, `ReplaceAll`, `SelectAllMatches` and
+    //     `CloseFindWidget` are gated on `findWidgetVisible`.
     _d(
       MonacoViewCommands.find,
       '查找',
       _find,
+      when: 'editorFocus',
       aliases: <String>['Find', 'Find in File', '查找', '搜索'],
     ),
     _d(
@@ -2916,20 +2928,19 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
       MonacoViewCommands.startFindReplace,
       '查找和替换',
       _find,
+      when: 'editorFocus',
       aliases: <String>['Replace', 'Find and Replace', '替换', '查找替换'],
     ),
     _d(
       MonacoViewCommands.nextMatchFind,
       '查找下一个',
       _find,
-      when: 'findWidgetVisible',
       aliases: <String>['Find Next', 'Next Match', '下一个匹配'],
     ),
     _d(
       MonacoViewCommands.previousMatchFind,
       '查找上一个',
       _find,
-      when: 'findWidgetVisible',
       aliases: <String>['Find Previous', 'Previous Match', '上一个匹配'],
     ),
     _d(
@@ -2964,28 +2975,24 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
       MonacoViewCommands.toggleFindCaseSensitive,
       '切换查找区分大小写',
       _find,
-      when: 'findWidgetVisible',
       aliases: <String>['Toggle Find Case Sensitive', '区分大小写'],
     ),
     _d(
       MonacoViewCommands.toggleFindWholeWord,
       '切换查找全词匹配',
       _find,
-      when: 'findWidgetVisible',
       aliases: <String>['Toggle Find Whole Word', '全词匹配'],
     ),
     _d(
       MonacoViewCommands.toggleFindRegex,
       '切换查找正则表达式',
       _find,
-      when: 'findWidgetVisible',
       aliases: <String>['Toggle Find Regex', 'Use Regular Expression', '正则'],
     ),
     _d(
       MonacoViewCommands.toggleFindInSelection,
       '切换在选区中查找',
       _find,
-      when: 'findWidgetVisible',
       aliases: <String>['Toggle Find in Selection', '在选区中查找'],
     ),
 

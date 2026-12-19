@@ -202,13 +202,16 @@ class SemiTabBarItems {
   /// 纯函数（无渲染依赖），[SemiTabBarAutoOverflow] 与测试共用同一份口径：
   /// 1. 全部放得下（含触发器不占位）→ 全部可见；
   /// 2. 否则二分出最大的 `k` 使「前 k 个 + 触发器」≤ 可用宽；
-  /// 3. 至少覆盖当前选中项；
-  /// 4. 至少平铺第一个（宁可溢出也不显示空条）。
+  /// 3. 至少平铺第一个（宁可溢出也不显示空条）。
+  ///
+  /// **条绝不溢出**：可见数只由宽度决定，不因选中项而增加。选中项若落在被
+  /// 收起的区间，它就在「更多」下拉里（下拉行带选中态），条本身不越界。
+  /// 因此 [activeIndex] 不再参与计算（保留参数仅为兼容既有调用）。
   static int resolveAutoVisibleCount({
     required List<double> tabWidths,
     required double triggerWidth,
     required double available,
-    required int activeIndex,
+    int activeIndex = -1,
   }) {
     final n = tabWidths.length;
     if (n == 0) return 0;
@@ -224,12 +227,11 @@ class SemiTabBarItems {
         hi = mid - 1;
       }
     }
-    var visible = lo;
-    if (activeIndex >= 0 && activeIndex < n) {
-      visible = visible < activeIndex + 1 ? activeIndex + 1 : visible;
-    }
-    if (visible < 1) visible = 1;
-    return visible.clamp(0, n);
+    // `lo` 已经是「最大的可行 k」：0 表示连「第一个页签 + 更多」都放不下。
+    // 此时**只显示「更多」**（k=0），不要硬塞第一个页签——硬塞会把「更多」
+    // 挤出条外（extra 底下），表现为「条里什么都没有 / 更多 跑到别处」。
+    // 注意：放「更多」本身放得下时（triggerWidth ≤ available）k 不会为 0。
+    return lo.clamp(0, n);
   }
 }
 
@@ -272,6 +274,10 @@ class _SemiTabBarState extends State<SemiTabBar> {
   /// 自动折叠（`moreAuto`）时由 [SemiTabBarAutoOverflow] 实测回填的可见页签数。
   int? _autoVisibleCount;
 
+  /// 自动折叠时是否显示「更多」触发器（由布局实测回填；false 时**不放进树**，
+  /// 这样 `find.text('更多')`、无障碍语义里都不会出现幽灵触发器）。
+  bool _autoShowMore = true;
+
   SemiTabBarItems get items => widget.items;
   SemiTabBarController get controller => widget.controller;
 
@@ -296,9 +302,13 @@ class _SemiTabBarState extends State<SemiTabBar> {
   }
 
   /// 自动折叠布局算出可见页签数后的回填（仅变化时 setState）。
-  void _onAutoResolved(int count) {
-    if (!mounted || _autoVisibleCount == count) return;
-    setState(() => _autoVisibleCount = count);
+  void _onAutoResolved(int count, bool showMore) {
+    if (!mounted) return;
+    if (_autoVisibleCount == count && _autoShowMore == showMore) return;
+    setState(() {
+      _autoVisibleCount = count;
+      _autoShowMore = showMore;
+    });
   }
 
   @override
@@ -437,8 +447,8 @@ class _SemiTabBarState extends State<SemiTabBar> {
     if (items.position == SemiTabsPosition.left) {
       bar = _buildLeftBar(t, global, extra);
     } else {
-      final topBar = _buildTopBar(t, global);
       final middle = _buildMiddle(t);
+      final topBar = _buildTopBar(t, global);
       if (middle != null) {
         // tabs（内容宽）→ middle（撑满剩余）→ extra（贴右端）。
         //
@@ -512,13 +522,38 @@ class _SemiTabBarState extends State<SemiTabBar> {
     return null;
   }
 
-  Widget _buildTopBar(SemiResolvedTabsThemeData t, SemiThemeData global) {
+  Widget _buildTopBar(
+    SemiResolvedTabsThemeData t,
+    SemiThemeData global, {
+    Widget? extra,
+  }) {
     // 按宽度自动折叠：仅 top + line 形态（其余形态保持固定 `more` 语义）。
+    // 注意：自动折叠分支**不在这里**处理 extra——`_buildBar` 会把 extra 作为
+    // 兄弟节点放到条右侧，条按内容取宽（`Flexible`），因此这里返回的条只需
+    // 按自身可用宽折叠。extra 的占位由 `_buildBar` 的 `Flexible` 布局保证。
     if (this.items.moreAuto &&
         !widget.collapsible &&
         this.items.type == SemiTabsType.line &&
         this.items.position == SemiTabsPosition.top) {
-      return _buildAutoTopBar(t, global);
+      // 条按内容取宽（`Flexible(fit: loose)`）、extra 作为兄弟节点贴右端：
+      // 这样 extra 位置与原布局一致，而条在宽松约束下由内核按内容定宽，
+      // 内核再用 `LayoutBuilder` 给出的整行宽与 extra 的占位算可见页签数。
+      final extraWidget = extra;
+      return LayoutBuilder(
+        builder: (context, constraints) => Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            Flexible(
+              child: _buildAutoTopBar(
+                t,
+                global,
+                maxRowWidth: constraints.maxWidth,
+              ),
+            ),
+            ?extraWidget,
+          ],
+        ),
+      );
     }
     final items = _buildBarItems(t, global);
     if (widget.collapsible) {
@@ -557,20 +592,28 @@ class _SemiTabBarState extends State<SemiTabBar> {
   ///
   /// 首次布局前 `_autoVisibleCount == null`：先按全部平铺渲染（触发器不出现），
   /// 布局回调回填后立即收敛——不会出现「先闪一下更多」。
-  Widget _buildAutoTopBar(SemiResolvedTabsThemeData t, SemiThemeData global) {
-    final count = _autoVisibleCount ?? items.tabList.length;
-    final children = <Widget>[
+  Widget _buildAutoTopBar(
+    SemiResolvedTabsThemeData t,
+    SemiThemeData global, {
+    required double maxRowWidth,
+  }) {
+    // ★子节点**永远是全部页签 + 触发器**，不按 `_autoVisibleCount` 增删。
+    // 布局必须量到每个页签的真实宽度才能正确二分；若先把「上一帧判定为收起」
+    // 的页签换成占位，布局就再也量不到它们的宽度，只能沿用旧结论——一旦
+    // 误判就永远收敛不回来（表现为「明明放得下却只剩一两个页签」）。
+    //
+    // 「更多」下拉内容按上一帧实测的可见数切分；`_onAutoResolved` 回填后更新。
+    final count = (_autoVisibleCount ?? items.tabList.length).clamp(
+      0,
+      items.tabList.length,
+    );
+    final tabs = <Widget>[
       for (var i = 0; i < items.tabList.length; i++)
         _wrapItem(
           _buildBarItem(items.tabList[i], i, false, t, global),
           last: false,
           t: t,
         ),
-      _buildMoreTrigger(
-        items.tabList.sublist(count.clamp(0, items.tabList.length)),
-        t,
-        global,
-      ),
     ];
     final activeIndex = items.activeKey == null
         ? -1
@@ -579,9 +622,17 @@ class _SemiTabBarState extends State<SemiTabBar> {
       tabCount: items.tabList.length,
       activeIndex: activeIndex,
       onResolved: _onAutoResolved,
-      children: children,
+      hasTrigger: _autoShowMore,
+      availableWidth: maxRowWidth,
+      children: <Widget>[
+        ...tabs,
+        if (_autoShowMore)
+          _buildMoreTrigger(items.tabList.sublist(count), t, global),
+      ],
     );
   }
+
+
 
   Widget _buildLeftBar(
     SemiResolvedTabsThemeData t,
@@ -870,8 +921,11 @@ class _SemiTabBarState extends State<SemiTabBar> {
         height: height,
         child: SizedBox(
           height: lineHeight,
+          // `widthFactor: 1`：按内容取宽（否则无界宽约束下 `Align` 会撑满，
+          // 自动折叠量 extra 宽度时会被算成整行宽）。
           child: Align(
             alignment: AlignmentDirectional.centerStart,
+            widthFactor: 1,
             child: child,
           ),
         ),
@@ -1493,30 +1547,81 @@ class _TabItemState extends State<_TabItem> {
 ///
 /// 高度取所有子项最大高（页签 + 底部 1px 轨道线由外层 `DecoratedBox` 画），
 /// 触发器底边与页签底边对齐（对应 `_buildMoreAnchor` 的语义）。
+/// 按可用宽度自动折叠的条布局：**`CustomMultiChildLayout` + 委托**。
+///
+/// 子节点约定（由 `SemiTabBar._buildAutoTopBar` 构造，用 `LayoutId` 标记）：
+/// - `tab-0 .. tab-(n-1)`：页签项（`_TabItem`）；
+/// - `more`：「更多」触发器（`_MoreTrigger` / 自定义 `renderMoreTrigger`）；
+/// - `extra`（可选）：`tabBarExtraContent`，尾部固定、不参与折叠。
+///
+/// 委托在一次 `performLayout` 里：用宽松约束实测每个页签**真实宽度**（各页签
+/// 宽度可以不同：文件名长短、有无 close/前置图标、regular/bold 字重），
+/// `available = 约束宽 - extra 实测宽`，二分出可见页签数，再逐个 `positionChild`
+/// 摆放；被收起的页签与不显示的触发器排成 0 尺寸（不绘制、不命中）。
+///
+/// 布局规则（口径与 `SemiTabBarItems.resolveAutoVisibleCount` 一致）：
+/// 1. 全部放得下 → 全部平铺、触发器不占位；
+/// 2. 否则二分出最大的 `k` 使「前 k 个 + 触发器」≤ 可用宽；
+/// 3. 至少平铺第一个（宁可溢出也不显示空条）；
+/// 4. **条绝不溢出**：可见数只由宽度决定，选中项若被收起就在「更多」下拉里。
+/// 按可用宽度自动折叠的条布局。
+///
+/// 子节点约定（由 `SemiTabBar._buildAutoTopBar` 构造，用 `LayoutId` 标记）：
+/// - `tab-0 .. tab-(n-1)`：页签项（`_TabItem`）；
+/// - `more`：「更多」触发器（`_MoreTrigger` / 自定义 `renderMoreTrigger`）；
+/// - `extra`（可选）：`tabBarExtraContent`，尾部固定、不参与折叠。
+///
+/// **为什么不用 `MultiChildLayoutDelegate`**：它的 `getSize` 在布局前调用，
+/// 拿不到子节点尺寸，无法「按内容决定条宽」（条要窄于父约束），只能先给
+/// 父约束的尺寸、再靠下一帧纠正——会闪。这里用 [RenderBox] 在
+/// `performLayout` 里「先测量、再定尺寸」，一次布局到位。
+///
+/// 算法：用宽松约束实测每个页签的**真实宽度**（各页签可以不同：文件名长短、
+/// 有无 close/前置图标、regular/bold 字重），`available = 约束宽 - extra 宽`，
+/// 二分出可见页签数（口径见 [SemiTabBarItems.resolveAutoVisibleCount]）：
+/// 1. 全部放得下 → 全部平铺、触发器不占位；
+/// 2. 否则最大的 `k` 使「前 k 个 + 触发器」≤ 可用宽；
+/// 3. 至少平铺第一个（宁可溢出也不显示空条）；
+/// 4. **条绝不溢出**：可见数只由宽度决定，选中项若被收起就在「更多」下拉里。
+///
+/// 被收起的页签与不显示的触发器被布局成 0 尺寸（不绘制、不命中）。
 class SemiTabBarAutoOverflow extends MultiChildRenderObjectWidget {
   const SemiTabBarAutoOverflow({
     super.key,
-    required super.children,
     required this.tabCount,
     required this.activeIndex,
     required this.onResolved,
+    required this.hasTrigger,
+    required this.availableWidth,
+    required super.children,
   }) : assert(tabCount >= 0),
-       assert(children.length == tabCount + 1, '需要 tabCount 个页签 + 1 个触发器');
+       assert(
+         children.length == tabCount + (hasTrigger ? 1 : 0),
+         '需要 tabCount 个页签 +（可选）1 个触发器',
+       );
 
-  /// 页签子节点个数（最后一个子节点是「更多」触发器）。
+  /// 页签子节点个数（其后的 1 个是「更多」触发器，再往后可选 1 个 extra）。
   final int tabCount;
 
-  /// 当前选中页签的下标（-1 表示无选中）；保证它不被收进「更多」。
+  /// 当前选中页签下标（-1 表示无选中）。
   final int activeIndex;
 
-  /// 布局算出可见页签数后回调（仅变化时）；外壳据此更新「更多」下拉的内容。
-  final ValueChanged<int> onResolved;
+  /// 布局算出可见页签数后回调（仅变化时）；外壳据此更新「更多」下拉内容。
+  final void Function(int visibleCount, bool showMore) onResolved;
+
+  /// 是否有「更多」触发器子节点（全部放得下时不放入树）。
+  final bool hasTrigger;
+
+  /// 整行可用宽度（已由外壳用 `LayoutBuilder` 取得）；条本身按内容取宽。
+  final double availableWidth;
 
   @override
   RenderObject createRenderObject(BuildContext context) => _RenderAutoOverflow(
     tabCount: tabCount,
     activeIndex: activeIndex,
     onResolved: onResolved,
+    hasTrigger: hasTrigger,
+    availableWidth: availableWidth,
   );
 
   @override
@@ -1525,7 +1630,9 @@ class SemiTabBarAutoOverflow extends MultiChildRenderObjectWidget {
     ro
       ..tabCount = tabCount
       ..activeIndex = activeIndex
-      ..onResolved = onResolved;
+      ..onResolved = onResolved
+      ..hasTrigger = hasTrigger
+      ..availableWidth = availableWidth;
   }
 }
 
@@ -1533,15 +1640,19 @@ class _RenderAutoOverflow extends RenderBox
     with
         ContainerRenderObjectMixin<RenderBox, MultiChildLayoutParentData>,
         RenderBoxContainerDefaultsMixin<RenderBox, MultiChildLayoutParentData> {
-  // 刻意用普通参数 + 私有字段：三个字段都有同名 setter（布局失效用）。
+  // 三个字段都有同名 setter（布局失效用），故用普通参数 + 私有字段。
   // ignore_for_file: prefer_initializing_formals
   _RenderAutoOverflow({
     required int tabCount,
     required int activeIndex,
-    required ValueChanged<int> onResolved,
+    required void Function(int visibleCount, bool showMore) onResolved,
+    required bool hasTrigger,
+    required double availableWidth,
   }) : _tabCount = tabCount,
        _activeIndex = activeIndex,
-       _onResolved = onResolved;
+       _onResolved = onResolved,
+       _hasTrigger = hasTrigger,
+       _availableWidth = availableWidth;
 
   int _tabCount;
   set tabCount(int value) {
@@ -1557,15 +1668,28 @@ class _RenderAutoOverflow extends RenderBox
     markNeedsLayout();
   }
 
-  ValueChanged<int> _onResolved;
-  set onResolved(ValueChanged<int> value) {
-    _onResolved = value;
+  void Function(int visibleCount, bool showMore) _onResolved;
+  set onResolved(void Function(int visibleCount, bool showMore) value) =>
+      _onResolved = value;
+
+  double _availableWidth;
+  set availableWidth(double value) {
+    if (_availableWidth == value) return;
+    _availableWidth = value;
+    markNeedsLayout();
   }
 
-  /// 上一帧算出的可见页签数（用于「仅变化时回调」）。
-  int? _lastResolved;
+  bool _hasTrigger;
+  set hasTrigger(bool value) {
+    if (_hasTrigger == value) return;
+    _hasTrigger = value;
+    markNeedsLayout();
+  }
 
-  /// 子节点按 index 取（页签 0..tabCount-1，触发器在 tabCount）。
+  /// 上一帧算出的可见页签数与是否显示「更多」（用于「仅变化时回调」）。
+  int? _lastResolved;
+  bool _lastShowMore = true;
+
   List<RenderBox> _childrenInOrder() {
     final list = <RenderBox>[];
     RenderBox? child = firstChild;
@@ -1576,18 +1700,6 @@ class _RenderAutoOverflow extends RenderBox
     return list;
   }
 
-  /// 子节点按自身内容宽排：给「最大宽 + 无界高」的宽松约束，取自然宽。
-  /// 不能用父约束的 `loosen()`——父约束是紧宽（`w=1000`），loosen 后子节点
-  /// 仍会被撑满该宽度，实测宽度全部失真。
-  BoxConstraints _childConstraints(BoxConstraints outer) => BoxConstraints(
-    maxWidth: outer.maxWidth.isFinite ? outer.maxWidth : double.infinity,
-  );
-
-  double _widthOf(RenderBox child, BoxConstraints constraints) {
-    child.layout(_childConstraints(constraints), parentUsesSize: true);
-    return child.size.width;
-  }
-
   @override
   void setupParentData(RenderBox child) {
     if (child.parentData is! MultiChildLayoutParentData) {
@@ -1595,145 +1707,110 @@ class _RenderAutoOverflow extends RenderBox
     }
   }
 
+  /// 尺寸由内容决定（宽度 = 可见页签 + 触发器 + extra），**不能**由父约束
+  /// 直接决定——否则会铺满整行、子节点被撑开。
+  @override
+  bool get sizedByParent => false;
+
   @override
   void performLayout() {
     final constraints = this.constraints;
     final children = _childrenInOrder();
-    if (children.isEmpty) {
+    if (children.isEmpty || _tabCount == 0) {
       size = constraints.constrain(Size.zero);
       return;
     }
-    final tabs = children.take(_tabCount).toList();
-    final trigger = children.length > _tabCount ? children[_tabCount] : null;
 
-    // 页签按自身内容宽排（loosen 后取自然宽），高度取最大。
+    // 宽松约束：让每个子节点按自身内容取自然宽（不能用父约束的 loosen()，
+    // 父约束可能是紧宽，loosen 后子节点仍会被撑满）。
+    final childConstraints = BoxConstraints(
+      maxWidth: constraints.maxWidth.isFinite
+          ? constraints.maxWidth
+          : double.infinity,
+    );
+
+    final tabs = children.take(_tabCount).toList();
+    final trigger = _hasTrigger && children.length > _tabCount
+        ? children[_tabCount]
+        : null;
+
+
+    // 1) 实测每个页签与触发器、extra 的自然尺寸。
     final tabWidths = <double>[];
     var tabHeight = 0.0;
     for (final tab in tabs) {
-      final w = _widthOf(tab, constraints);
-      tabWidths.add(w);
+      tab.layout(childConstraints, parentUsesSize: true);
+      tabWidths.add(tab.size.width);
       tabHeight = math.max(tabHeight, tab.size.height);
     }
-    final triggerWidth = trigger == null ? 0.0 : _widthOf(trigger, constraints);
-    final triggerHeight = trigger?.size.height ?? 0.0;
+    var triggerWidth = 0.0;
+    var triggerHeight = 0.0;
+    if (trigger != null) {
+      trigger.layout(childConstraints, parentUsesSize: true);
+      triggerWidth = trigger.size.width;
+      triggerHeight = trigger.size.height;
+    }
+    // 2) 可用宽 = 约束宽 - extra 占位；父级尚未给出可用宽时不做折叠判断。
+    // 可用宽由外壳给出（整行宽 - extra 占位）；无界/为 0 时不做折叠判断。
+    final available = _availableWidth;
+    final indeterminate = !available.isFinite || available <= 0;
+    final visible = indeterminate
+        ? tabs.length
+        : SemiTabBarItems.resolveAutoVisibleCount(
+            tabWidths: tabWidths,
+            triggerWidth: triggerWidth,
+            available: available,
+          );
 
-    final available = constraints.maxWidth;
-
-    final visible = SemiTabBarItems.resolveAutoVisibleCount(
-      tabWidths: tabWidths,
-      triggerWidth: triggerWidth,
-      available: available,
-      activeIndex: _activeIndex,
-    );
-
-    final showTrigger = visible < tabs.length;
-    // 触发器与页签并排：条高取两者最大（触发器通常更高，取它以免被裁）。
+    // 没有触发器子节点 = 放得下（外壳按上一帧结论省略了它）：全部平铺。
+    final showTrigger = trigger != null && visible < tabs.length;
     final height = math.max(tabHeight, triggerHeight);
-    // 摆放页签（左起顺序）。
+
+    // 3) 摆放：可见页签左起顺序、底边对齐；收起项排成 0 尺寸。
     var x = 0.0;
     for (var i = 0; i < tabs.length; i++) {
-      final child = tabs[i];
+      final pd = tabs[i].parentData! as MultiChildLayoutParentData;
       if (i < visible) {
-        final pd = child.parentData! as MultiChildLayoutParentData;
-        // 底边对齐：页签自身高度可能小于条高（触发器更高时），贴底。
-        pd.offset = Offset(x, height - child.size.height);
+        pd.offset = Offset(x, height - tabs[i].size.height);
         x += tabWidths[i];
       } else {
-        // 被收起的页签：布局成 0 尺寸（不占宽、不绘制、不命中）。
-        child.layout(BoxConstraints.tight(Size.zero), parentUsesSize: true);
-        final pd = child.parentData! as MultiChildLayoutParentData;
+        tabs[i].layout(BoxConstraints.tight(Size.zero), parentUsesSize: true);
         pd.offset = Offset.zero;
       }
     }
     if (trigger != null) {
       final pd = trigger.parentData! as MultiChildLayoutParentData;
       if (showTrigger) {
-        // 触发器底边对齐条底（与 `_buildMoreAnchor` 一致）。
-        pd.offset = Offset(x, height - trigger.size.height);
+        pd.offset = Offset(x, height - triggerHeight);
+        x += triggerWidth;
       } else {
-        // 放得下：触发器不占位、不绘制。
-        trigger.layout(BoxConstraints.tight(Size.zero), parentUsesSize: true);
+        trigger.layout(
+          BoxConstraints.tight(Size.zero),
+          parentUsesSize: true,
+        );
         pd.offset = Offset.zero;
       }
     }
-
-    // 条宽 = 可见页签 + 触发器（触发器不显示时不占宽）。
-    final contentWidth = x + (showTrigger ? triggerWidth : 0.0);
-    size = constraints.constrain(Size(contentWidth, height));
-    _maybeReport(visible);
+    // 4) 条宽 = 可见页签 + 触发器（不显示时不占宽）+ extra。
+    size = constraints.constrain(Size(x, height));
+    _maybeReport(visible, showTrigger);
   }
 
-  void _maybeReport(int visible) {
-    if (_lastResolved == visible) return;
+  void _maybeReport(int visible, bool showMore) {
+    if (_lastResolved == visible && _lastShowMore == showMore) return;
     _lastResolved = visible;
-    // 布局阶段不能直接 setState；推到帧后回调，由外壳回填可见数。
+    _lastShowMore = showMore;
+    // 布局阶段不能直接 setState：推到帧后回调，由外壳回填。
     final callback = _onResolved;
-    WidgetsBinding.instance.addPostFrameCallback((_) => callback(visible));
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => callback(visible, showMore),
+    );
   }
 
-  // 绘制/命中用 `RenderBoxContainerDefaultsMixin` 的默认实现：它按子节点
-  // 偏移与尺寸处理；被收起的子项被布局成 0 尺寸（见 `performLayout`），
-  // 因此不会被绘制、也接不到点击。
-  //
-  // ★必须显式声明 `sizedByParent = false`：`RenderBox` 默认 `sizedByParent`
-  // 为 false，但 `RenderProxyBox`/部分 mixin 组合会把它当 true，导致
-  // `performLayout` 里写的 `size` 被忽略、子节点按父约束铺满。
-  @override
-  bool get sizedByParent => false;
+  // 绘制/命中用默认实现：被收起的子项被布局成 0 尺寸，因此不绘制、不命中。
 
-  /// 子节点按自身内容宽排（`Row` 的 `mainAxisSize: min` 语义）：本 RenderBox
-  /// 不把父约束透传给子节点，而是用「最大宽 + 无界」的宽松约束，让每个页签
-  /// 取自然宽。否则子节点会被撑满父宽，实测宽度全部失真。
-  @override
-  double computeMinIntrinsicWidth(double height) => 0;
-
-  @override
-  double computeMaxIntrinsicWidth(double height) {
-    var total = 0.0;
-    RenderBox? child = firstChild;
-    while (child != null) {
-      total += child.getMaxIntrinsicWidth(height);
-      child = childAfter(child);
-    }
-    return total;
-  }
-
-  @override
-  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
-    // ignore: avoid_print
-    print('AUTO hitTestChildren pos=$position size=$size');
-    RenderBox? child = lastChild;
-    while (child != null) {
-      final pd = child.parentData! as MultiChildLayoutParentData;
-      // ignore: avoid_print
-      print(
-        '  test child ${child.runtimeType} sz=${child.size} off=${pd.offset}',
-      );
-      final hit = result.addWithPaintOffset(
-        offset: pd.offset,
-        position: position,
-        hitTest: (r, transformed) => child!.hitTest(r, position: transformed),
-      );
-      if (hit) {
-        // ignore: avoid_print
-        print('  HIT ${child.runtimeType}');
-        return true;
-      }
-
-      child = childBefore(child);
-    }
-    return false;
-  }
-
-  @override
-  void debugFillProperties(DiagnosticPropertiesBuilder properties) {
-    super.debugFillProperties(properties);
-    properties.add(IntProperty('tabCount', _tabCount));
-    properties.add(IntProperty('activeIndex', _activeIndex));
-    properties.add(IntProperty('lastResolved', _lastResolved));
-    properties.add(DiagnosticsProperty<Size>('computedSize', size));
-  }
 }
+
 
 class _SaveLayerScope extends SingleChildRenderObjectWidget {
   const _SaveLayerScope({super.child});

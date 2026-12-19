@@ -22,7 +22,7 @@ children `List<Widget>`（轮播项）。activeIndex `int?`（非 null 即受控
 
 ### 视觉
 
-- 内容：`slide` 时当前项从 `translateX(100%)`（reverse 为 -100%）滑入、上一项滑出到 `-100%`（reverse 为 100%），其余隐藏（`visibility: hidden`）；`fade` 时当前项透明度 0→1、上一项 1→0。动画时长 `speed`、曲线 `ease`（index.tsx:214）。
+- 内容：`slide` 时当前项从 `translateX(100%)`（reverse 为 -100%）滑入、上一项滑出到 `-100%`（reverse 为 100%），两者同时播放 `animation: ease speed`（`fill-mode: forwards`）；非当前项 `visibility: hidden` 由内联 `transition: all ease speed` 过渡——离场项保持可见到 `speed` 结束才隐藏。切换中途再次切换时：新入/新出项都从各自 keyframe 起点（100% / 0）重播，更早的离场项失去 `-slide-out` 后 transform 回落 `none`（停在原位），其 visibility 过渡仍沿原 deadline 完成。`fade` 时当前项 `opacity: 1`、其余 `0`，经 `transition: opacity ease speed` 过渡；中断时从当前计算值重新开始完整 `speed` 过渡（原离场项按原时间线继续到 0）。时长 `speed`、曲线 `ease` = cubic-bezier(0.25, 0.1, 0.25, 1)（index.tsx:214）。
 - 箭头：字号 = `$width-carousel_arrow`（32）；prev 左 / next 右，垂直居中，距边 20；颜色按主题（default/hover）；`arrowType: hover` 时指针进入前整体 `opacity: 0`；RTL 交换左右、图标 `scaleX(-1)`。
 - 指示器：底部距边 32；dot 小 8 / 中 12（圆角 50%、间距 8）、line 宽 240（高 4/6、间距 4、flex 等分）、columnar 宽 4/6（高 12→20 / 20→28、间距 4）；颜色 default/hover/active 三段（dark = black 50%/70%/100%，primary = blue-6 40%/70%/100%，light = white 40%/70%/100%）；`trigger: hover` 悬停立即切换，`click` 点击切换。
 
@@ -103,7 +103,7 @@ RTL：内容方向随 `Directionality`，指示器 dot/columnar 外边距换侧�
 - **arrowProps**：上游可透传 DOM props → Flutter 仅 `prevArrowIcon`/`nextArrowIcon`（图标替换，无 tabIndex/aria 透传）。
 - **未移植 API**：`className`/`style`（外层布局承担）、`Carousel.Indicator`/`Carousel.Arrow` 独立使用（内部组件私有）。
 - **键盘**：上游 `handleKeyDown` 在 index.tsx 中未接线；Flutter 同样不提供键盘切换。
-- **动画实现**：CSS keyframes/transition → 单个 `AnimationController`（ease、speed）；`slide-out` 同时进行；切换中途再次切换会从新起点重播（上游 CSS 类同样重播）。
+- **动画实现（CAROUSEL-03 已修复 2026-12-19）**：逐项复刻 CSS keyframes/transition：每个 slide 独立 `_SlideRecord`（motion + visibility 两个 controller）；slide 入/出 keyframes 独立重播、`ease`/`speed`/`fill forwards`、visibility 离散过渡保留离场项到 `speed` 结束、移除 `-slide-out` 后回落 `none`；fade 的 opacity transition 中断时从当前计算值重开完整 `speed`；`speed: 0` 即时完成。`goTo` 以归一化目标比较 `isReverse`；外部受控改 `activeIndex` 沿用上次 `isReverse`（上游 getDerivedStateFromProps 不改 state.isReverse）。
 - **slide 非当前项**：CSS 用 `visibility: hidden` 保留布局；Flutter 在 Stack 中不挂载非当前/非出场项（视觉等价）。
 - **指示器 hover 触发**：上游 `onMouseEnter` 立即切换（无防抖）；Flutter 同（不受 400ms 影响）。
 - **RTL 指示器 left/right**：保持物理左右（上游 rtl.scss 未镜像）；箭头交换 + 图标翻转。

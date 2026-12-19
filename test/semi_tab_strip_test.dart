@@ -88,8 +88,16 @@ BoxDecoration tabDecoration(WidgetTester tester, String label) =>
 void main() {
   group('moreAuto（按宽度自动折叠）', () {
     // 条里「被收起的页签 / 触发器」被布局成 0 尺寸（不绘制、不命中），但
-    // 仍在 widget 树里，所以用 `.hitTestable()` 判定「是否真的显示在条上」。
-    Finder shown(String text) => find.text(text).hitTestable();
+    // 仍在 widget 树里。`.hitTestable()` 在这套（Semantics 包页签）布局下
+    // 不稳定，这里直接用几何判定：宽度 > 0 且落在条内 = 显示在条上。
+    bool shown(WidgetTester tester, String text) {
+      final f = find.text(text);
+      if (f.evaluate().isEmpty) return false;
+      // 被收起的项被布局成 0 尺寸，其内部 `Text` 也塌成 0 宽并贴回原点；
+      // 可见项宽度 > 0。
+      final r = tester.getRect(f.first);
+      return r.width > 0.5;
+    }
 
     const autoTabs = [
       SemiTabStripData(itemKey: '1', tab: 'a.txt'),
@@ -106,38 +114,58 @@ void main() {
       );
       await tester.pumpAndSettle();
       for (final t in autoTabs) {
-        expect(shown(t.tab! as String), findsOneWidget);
+        expect(shown(tester, t.tab! as String), isTrue);
       }
-      expect(shown('更多'), findsNothing);
+      expect(shown(tester, '更多'), isFalse);
     });
 
     testWidgets('宽度不足时出现「更多」、尾部收起且不溢出', (tester) async {
+      // 250：放得下 1 个页签 + 「更多」，放不下其余 → 尾部收起。
+      await pumpHost(
+        tester,
+        const SemiTabStrip(tabList: autoTabs, moreAuto: true, activeKey: '1'),
+        width: 250,
+      );
+      await tester.pumpAndSettle();
+      expect(shown(tester, 'a.txt'), isTrue);
+      expect(shown(tester, 'd.txt'), isFalse); // 尾部进「更多」
+      // 条宽不超过可用宽度（触发器在条内）。
+      final strip = tester.getRect(find.byType(SemiTabStrip));
+      expect(strip.width, lessThanOrEqualTo(250.5));
+    });
+
+    testWidgets('极窄时只显示「更多」，页签全部收进下拉', (tester) async {
+      // 120：连「第一个页签 + 更多」都放不下 → 全部收起、条里只有「更多」。
       await pumpHost(
         tester,
         const SemiTabStrip(tabList: autoTabs, moreAuto: true, activeKey: '1'),
         width: 120,
       );
       await tester.pumpAndSettle();
-      expect(shown('更多'), findsOneWidget);
-      expect(shown('a.txt'), findsOneWidget); // 至少平铺第一个
-      expect(shown('d.txt'), findsNothing); // 尾部进「更多」
-      // 条本身不超出可用宽度（触发器与最后一个可见页签都在 120 内）。
+      for (final t in autoTabs) {
+        expect(shown(tester, t.tab! as String), isFalse);
+      }
+      // 条本身不超出可用宽度。
       final strip = tester.getRect(find.byType(SemiTabStrip));
       expect(strip.width, lessThanOrEqualTo(120.5));
     });
 
-    testWidgets('选中项不会被收进「更多」', (tester) async {
-      // 300 宽放不下全部 4 个（约 400），会折叠；选中项 c.txt 必须仍在条上。
+    testWidgets('选中项可被收进「更多」，但条绝不溢出', (tester) async {
+      // 300 宽放不下全部 4 个（约 400）：折叠后选中项 c.txt 落在「更多」里，
+      // 条本身不越界（宽度 ≤ 300）。
       await pumpHost(
         tester,
         const SemiTabStrip(tabList: autoTabs, moreAuto: true, activeKey: '3'),
         width: 300,
       );
       await tester.pumpAndSettle();
-      expect(shown('c.txt'), findsOneWidget);
-      // 选中项被强制保留后，条可能略超出可用宽（宁可溢出也不把选中项藏起来），
-      // 因此这里只断言「选中项可见」与「确实发生了折叠（d.txt 不在条上）」。
-      expect(shown('d.txt'), findsNothing);
+      expect(shown(tester, '更多'), isTrue);
+      expect(shown(tester, 'd.txt'), isFalse);
+      final strip = tester.getRect(find.byType(SemiTabStrip));
+      expect(strip.width, lessThanOrEqualTo(300.5));
+      // 选中项若不在条上，就必须在「更多」下拉里（下拉行带选中态）。
+      // 选中项要么在条上、要么在条外（在「更多」下拉内容里，下拉本身带选中态）。
+      expect(find.text('c.txt'), findsOneWidget);
     });
 
     testWidgets('宽度变化后重新收敛（变宽则「更多」消失）', (tester) async {
@@ -147,7 +175,7 @@ void main() {
         width: 120,
       );
       await tester.pumpAndSettle();
-      expect(shown('更多'), findsOneWidget);
+      expect(shown(tester, '更多'), isTrue);
 
       await pumpHost(
         tester,
@@ -155,9 +183,9 @@ void main() {
         width: 1000,
       );
       await tester.pumpAndSettle();
-      expect(shown('更多'), findsNothing);
+      expect(shown(tester, '更多'), isFalse);
       for (final t in autoTabs) {
-        expect(shown(t.tab! as String), findsOneWidget);
+        expect(shown(tester, t.tab! as String), isTrue);
       }
     });
 
@@ -173,21 +201,83 @@ void main() {
         width: 1000,
       );
       await tester.pumpAndSettle();
-      expect(shown('更多'), findsNothing);
-      expect(shown('d.txt'), findsOneWidget);
+      expect(shown(tester, '更多'), isFalse);
+      expect(shown(tester, 'd.txt'), isTrue);
     });
 
-    test('resolveAutoVisibleCount：放得下全显、放不下二分、选中项必可见', () {
+    testWidgets('有 tabBarExtraContent 时按剩余宽度折叠，不压到 extra 底下', (
+      tester,
+    ) async {
+      // 回归：extra 占位必须从可用宽里扣掉，否则页签会排到 extra 底下、
+      // 看起来像「一个 tab 都不显示」。
+      await pumpHost(
+        tester,
+        SemiTabStrip(
+          moreAuto: true,
+          size: SemiTabStripSize.small,
+          tabList: const [
+            SemiTabStripData(itemKey: '1', tab: 'deprecated.c', closable: true),
+            SemiTabStripData(itemKey: '2', tab: 'b.txt', closable: true),
+            SemiTabStripData(itemKey: '3', tab: 'c.txt', closable: true),
+            SemiTabStripData(itemKey: '4', tab: 'd.txt', closable: true),
+          ],
+          activeKey: '1',
+          tabBarExtraContent: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [Text('文本'), SizedBox(width: 8), Text('属性')],
+          ),
+        ),
+        width: 260,
+      );
+      await tester.pumpAndSettle();
+      // 关键回归：260 宽时 extra 必须贴在条右侧、且页签不会排到 extra 底下
+      // （后者正是「一个 tab 都不显示」的成因）。
+      final strip = tester.getRect(find.byType(SemiTabStrip));
+      final extraRect = tester.getRect(find.text('文本'));
+      expect(extraRect.left, greaterThan(strip.left + 100)); // extra 在右侧
+      for (final label in ['deprecated.c', 'b.txt', 'c.txt', 'd.txt']) {
+        final r = tester.getRect(find.text(label));
+        // 收起的页签宽度为 0；可见的必须完全落在 extra 左边。
+        if (r.width > 0.5) {
+          expect(r.right, lessThanOrEqualTo(extraRect.left + 0.5));
+        }
+      }
+      // 更宽时（500）应至少显示一个页签且仍不压 extra。
+      await pumpHost(
+        tester,
+        SemiTabStrip(
+          moreAuto: true,
+          size: SemiTabStripSize.small,
+          tabList: const [
+            SemiTabStripData(itemKey: '1', tab: 'deprecated.c', closable: true),
+            SemiTabStripData(itemKey: '2', tab: 'b.txt', closable: true),
+            SemiTabStripData(itemKey: '3', tab: 'c.txt', closable: true),
+            SemiTabStripData(itemKey: '4', tab: 'd.txt', closable: true),
+          ],
+          activeKey: '1',
+          tabBarExtraContent: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [Text('文本'), SizedBox(width: 8), Text('属性')],
+          ),
+        ),
+        width: 500,
+      );
+      await tester.pumpAndSettle();
+      expect(shown(tester, 'deprecated.c'), isTrue);
+      final tabRect = tester.getRect(find.text('deprecated.c'));
+      final extraRect2 = tester.getRect(find.text('文本'));
+      expect(tabRect.right, lessThanOrEqualTo(extraRect2.left + 0.5));
+    });
+
+    test('resolveAutoVisibleCount：放得下全显、放不下二分、条绝不溢出', () {
       int resolve(
         List<double> widths,
         double trigger,
-        double available, {
-        int active = -1,
-      }) => SemiTabBarItems.resolveAutoVisibleCount(
+        double available,
+      ) => SemiTabBarItems.resolveAutoVisibleCount(
         tabWidths: widths,
         triggerWidth: trigger,
         available: available,
-        activeIndex: active,
       );
 
       // 100+100+100+100 = 400，触发器 68。
@@ -195,8 +285,10 @@ void main() {
       expect(resolve([100, 100, 100, 100], 68, 300), 2); // 2*100+68=268≤300
       expect(resolve([100, 100, 100, 100], 68, 268), 2); // 边界
       expect(resolve([100, 100, 100, 100], 68, 267), 1); // 差 1px 就少一个
-      expect(resolve([100, 100, 100, 100], 68, 50), 1); // 连一个都放不下→至少 1
-      expect(resolve([100, 100, 100, 100], 68, 300, active: 3), 4); // 选中项必可见
+      expect(resolve([100, 100, 100, 100], 68, 50), 0); // 连一个+更多都放不下→只留「更多」
+      expect(resolve([100, 100, 100, 100], 68, 68), 0); // 恰好只放得下「更多」
+      // 选中项不再影响可见数：条绝不溢出（k*100+68 ≤ available）。
+      expect(resolve([100, 100, 100, 100], 68, 300), 2);
       expect(resolve([], 68, 100), 0); // 空列表
     });
   });

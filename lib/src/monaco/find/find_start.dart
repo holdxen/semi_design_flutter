@@ -17,10 +17,37 @@ import '../controller/monaco_editor_controller.dart';
 import '../language/document_highlight.dart'
     show WordAtPosition, getWordAtPosition;
 import '../textbuffer/range.dart';
+import '../textbuffer/selection.dart';
 import '../textbuffer/strings.dart';
 
 /// 1:1: `SEARCH_STRING_MAX_LENGTH` in `findController.ts`.
 const int searchStringMaxLength = 524288;
+
+/// 1:1: the `editor.find.autoFindInSelection` switch in `FindController._start`:
+///
+/// ```
+/// case 'always':    updateSearchScope = true
+/// case 'never':     updateSearchScope = false
+/// case 'multiline': updateSearchScope =
+///     selection.startLineNumber !== selection.endLineNumber
+/// ```
+///
+/// The caller then applies upstream's `opts.updateSearchScope =
+/// opts.updateSearchScope || updateSearchScope` and turns the non-empty
+/// selections into the find scope (`CommonFindController._start`).
+bool autoFindInSelectionUpdatesScope(
+  MonacoAutoFindInSelection option,
+  Selection selection,
+) {
+  switch (option) {
+    case MonacoAutoFindInSelection.never:
+      return false;
+    case MonacoAutoFindInSelection.always:
+      return true;
+    case MonacoAutoFindInSelection.multiline:
+      return selection.startLineNumber != selection.endLineNumber;
+  }
+}
 
 /// 1:1: the `seedSearchStringFromSelection` argument union
 /// `'single' | 'multiple'` of `getSelectionSearchString`.

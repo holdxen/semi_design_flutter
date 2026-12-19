@@ -34,7 +34,7 @@ SemiCard(
 | `actions` | `List<Widget>?`，正文底部操作组（按存在性渲染，空列表也渲染空组，同上游 `Array.isArray(actions)`） | null |
 | `footer` | `Widget`，脚注 | null |
 | `footerLine` | 脚注顶部分隔线 | `false` |
-| `loading` | body 区内联灰块占位（header/cover/footer 不动），根语义标记更新中 | `false` |
+| `loading` | `body != null` 时经 `SemiSkeleton(active: true, loading: loading)` 切换：占位为 `SemiSkeletonTitle` + `<br />` 空行 + `SemiSkeletonParagraph(rows: 3)`（真实 SemiSkeleton，含 1400ms 扫光动画）；无 body 时不渲染占位（`children &&` 门控）；根语义标记更新中 | `false` |
 | `bordered` | 外描边 | `true` |
 | `shadows` | `SemiCardShadows.hover` / `SemiCardShadows.always`；null = 无阴影 | null |
 | `headerPadding` | `EdgeInsetsGeometry?`，标题行内边距 | `EdgeInsets.all(spacingCardPadding)` |
@@ -68,7 +68,9 @@ Semantics(aria-label / loading 标记)                 ← 根
          │        （`header` 存在时整体替换此行）
          ├─ cover   子项全宽包裹（bounded 拉满 / 无界自然宽）
          ├─ body    Container(padding: bodyPadding??20, 正文字色 colorCardBodyText)
-         │    ├─ 正文 / loading 占位
+         │    ├─ body != null ? SemiSkeleton(active: true, loading,
+         │    │     placeholder: Column[SemiSkeletonTitle, <br> 空行 20,
+         │    │     SemiSkeletonParagraph(rows: 3)], child: body) : null
          │    └─ actions：margin-top spacingCardMargin + padding-top spacingCardPadding
          │       + 顶边框；Wrap spacing/runSpacing 12（硬编码 INTERNAL）
          └─ footer  Container(padding: footerPadding??20, footerLine?顶边框)
@@ -90,7 +92,9 @@ CSS 边框盒模型由 Flutter `Container` 自动等价：`Container` 会把 dec
 
 ## loading 与语义
 
-`loading: true` 时 body 内容替换为对齐上游 `<Skeleton.Title /><br /><Skeleton.Paragraph rows={3} />` 的灰块简化：标题条 24（`$height-skeleton_title`）+ 空行 20（正文行高）+ 段落行 3×16（`$height-skeleton_li`，行距 10，末行 60% 宽），灰块色 `colorFill0`、圆角 `borderRadiusSmall`（即 `$color-skeleton_default-bg-default`/`$radius-skeleton_item` 的全局 token）。header/cover/footer 不动。根 `Semantics` 在 loading 时置 `role: SemanticsRole.status` 近似上游 `aria-busy`（Flutter 无 busy 语义标志，见差异清单）。
+对齐上游 `index.tsx:156-188`：`{children && <Skeleton placeholder loading={loading} active>{children}</Skeleton>}`。`body != null` 时 body 始终经真实 `SemiSkeleton` 包装：`loading: true` 渲染占位，`loading: false` 渲染 `child`（body）。
+
+占位完全复用已移植的 SemiSkeleton 形状：`SemiSkeletonTitle`（24 高全宽）+ `<br />` 空行（正文行高 20）+ `SemiSkeletonParagraph(rows: 3)`（3×16 高、行距 10、末行 60% 宽）。`active: true` 让形状走 `.semi-skeleton-active` 扫光（1400ms ease 无限循环三段渐变，见 SemiSkeleton 文档），而不是静态灰块；颜色/圆角/几何全部由 `SemiSkeletonTheme` 拥有。header/cover/footer 不动。`body == null` 时不渲染 `SemiSkeleton`/占位（对齐 `children &&` 门控），但根 `Semantics` 仍按 `loading` 置 `role: SemanticsRole.status` 近似上游根节点 `aria-busy={loading}`（Flutter 无 busy 语义标志，见差异清单）。
 
 ## 主题
 
@@ -156,13 +160,9 @@ CSS 边框盒模型由 Flutter `Container` 自动等价：`Container` 会把 dec
 | `actionsGap` | `<Space spacing={12}>`（index.tsx） | 12 |
 | `coverFullWidth` | `> * { display: block; width: 100% }`（card.scss） | 全宽 |
 | `letterSpacing` | `letter-spacing: 0em`（card.scss） | 0 |
-| `loadingTitleHeight` | `height: $height-skeleton_title`（skeleton.scss） | 24 |
-| `loadingRowHeight` | `height: $height-skeleton_li`（skeleton.scss） | 16 |
-| `loadingRowGap` | `margin-bottom: $spacing-skeleton_li-marginBottom`（skeleton.scss） | 10 |
-| `loadingLastRowWidthFactor` | `width: 60%`（`li:last-child`，skeleton.scss） | 0.6 |
-| `loadingFill` | `background: $color-skeleton_default-bg-default`（skeleton.scss） | `colorFill0` |
-| `loadingRadius` | `border-radius: $radius-skeleton_item`（skeleton.scss） | `borderRadiusSmall` |
 | `shadowsCursor` | `cursor: pointer`（card.scss） | click |
+
+> loading 占位的 Skeleton 几何（`$height-skeleton_title` 24、`$height-skeleton_li` 16、`$spacing-skeleton_li-marginBottom` 10、`li:last-child` 60%、`$color-skeleton_default-bg-default`、`$radius-skeleton_item`）不再由 Card 复写：占位直接组合 `SemiSkeletonTitle`/`SemiSkeletonParagraph`，这些值由 `SemiSkeleton` 主题（`semi_skeleton.dart` / `docs/semi_skeleton.md` 的 17 项对账）拥有。
 
 ## 差异清单
 
@@ -175,4 +175,4 @@ CSS 边框盒模型由 Flutter `Container` 自动等价：`Container` 会把 dec
 - **`aria-busy` → `SemanticsRole.status`**：Flutter 语义没有 busy 标志（SemanticsProperties/SemanticsFlags 均无），loading 时根 `Semantics` 置 `role: SemanticsRole.status` 近似"更新中"区域。
 - **inset 阴影层由专用画师渲染**：`toBoxShadows()` 对 inset 层抛 `UnsupportedError`（显式合同保留），dark 模式默认 `--semi-shadow-elevated` 首层为 `inset 0 0 0 1px`——drop 层进 BoxDecoration（`toDropBoxShadows()`）、inset 层由 `SemiInsetShadow` 画师精确绘制（贴 padding-box 的内环、零布局影响；bordered 时环在边框内侧），light 模式与 `toBoxShadows()` 完全一致；带 blur/offset 的 inset 层构造即抛。
 - **ClipRRect 在装饰盒之内**：计划文字为"根 ClipRRect + AnimatedContainer"；实现将 ClipRRect 放在 AnimatedContainer 内侧，否则 box-shadow 会被根裁剪整块裁掉。CSS `overflow: hidden` 本就不裁自身 `box-shadow`，行为对齐上游。
-- **loading 占位不设 children 门控**：上游 `children && <Skeleton ...>` 仅在 children 存在时渲染占位；此处 `loading: true` 即显示占位（body 为空也显示），header/cover/footer 不动。
+- **loading 占位（CARD-02 已修复 2026-12-19）**：已移除自绘灰块近似，改为 `body != null` 时使用真实 `SemiSkeleton(active: true, loading)` + `SemiSkeletonTitle`/`SemiSkeletonParagraph(rows: 3)`；恢复上游 `children &&` 门控（无 body 不显示占位）。

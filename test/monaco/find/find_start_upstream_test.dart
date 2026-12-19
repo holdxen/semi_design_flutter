@@ -454,4 +454,74 @@ void main() {
       expect(find.findNext(), isFalse);
     });
   });
+
+  group('autoFindInSelection (FindController._start)', () {
+    // `FindController._start` switches on `editor.find.autoFindInSelection`:
+    //   * 'always'  -> updateSearchScope = true
+    //   * 'never'   -> updateSearchScope = false
+    //   * 'multiline' -> updateSearchScope =
+    //       selection.startLineNumber !== selection.endLineNumber
+    test("'never' leaves Find in Selection off", () {
+      expect(
+        autoFindInSelectionUpdatesScope(
+          MonacoAutoFindInSelection.never,
+          Selection(1, 2, 1, 6),
+        ),
+        isFalse,
+      );
+      expect(
+        autoFindInSelectionUpdatesScope(
+          MonacoAutoFindInSelection.never,
+          Selection(1, 2, 3, 6),
+        ),
+        isFalse,
+      );
+    });
+
+    test("'always' turns Find in Selection on for any selection", () {
+      // A non-empty single-line selection.
+      expect(
+        autoFindInSelectionUpdatesScope(
+          MonacoAutoFindInSelection.always,
+          Selection(1, 2, 1, 6),
+        ),
+        isTrue,
+      );
+      // A multi-line selection.
+      expect(
+        autoFindInSelectionUpdatesScope(
+          MonacoAutoFindInSelection.always,
+          Selection(1, 2, 3, 6),
+        ),
+        isTrue,
+      );
+      // An empty selection: the scope itself is only updated when some
+      // selection is non-empty (`CommonFindController._start`), but the option
+      // still asks for a scope update.
+      expect(
+        autoFindInSelectionUpdatesScope(
+          MonacoAutoFindInSelection.always,
+          Selection.collapsed(const Position(1, 2)),
+        ),
+        isTrue,
+      );
+    });
+
+    test("'multiline' requires the selection to span more than one line", () {
+      expect(
+        autoFindInSelectionUpdatesScope(
+          MonacoAutoFindInSelection.multiline,
+          Selection(1, 2, 1, 6),
+        ),
+        isFalse,
+      );
+      expect(
+        autoFindInSelectionUpdatesScope(
+          MonacoAutoFindInSelection.multiline,
+          Selection(1, 2, 2, 6),
+        ),
+        isTrue,
+      );
+    });
+  });
 }

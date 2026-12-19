@@ -68,10 +68,10 @@ behaviour is wired.
 | 58 | `fixedOverflowWidgets` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 59 | `folding` | implemented | options_behavior_test.dart（folding options）； |
 | 60 | `foldingStrategy` | explicit exception | —（显式例外，无需行为测试）；折叠区域仍由宿主提供；策略选项未生效。 |
-| 61 | `foldingHighlight` | explicit exception | —（显式例外，无需行为测试）；折叠高亮未实现；仅存值。 |
-| 62 | `foldingImportsByDefault` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
+| 61 | `foldingHighlight` | implemented | test/monaco/editor_view/folding_highlight_test.dart（默认开启/关闭/折叠态更新/高对比度无背景）；折叠区高亮已接入：collapsed 区域经 SemiCodeEditor 装饰层绘制 editor.foldBackground（全宽、随折叠状态与选项更新；高对比度主题无该色则不绘制）。 |
+| 62 | `foldingImportsByDefault` | implemented | test/monaco/editor_view/folding_imports_by_default_test.dart（imports 类型区域默认折叠/未标注区域不受影响/一次模型内不重复折叠）；已接入 provider 折叠结果的后处理：每次计算折叠区时，若当前折叠模型尚未折叠过 imports 类型区域，则把所有 kind=imports 的区域置为 collapsed（上游 folding.ts 的 setCollapsedAllOfType(FoldingRangeKind.Imports.value, true)，每模型一次；模型/折叠开关/foldingMaximumRegions 变化时重置）。 |
 | 63 | `foldingMaximumRegions` | implemented | options_behavior_test.dart（folding options）； |
-| 64 | `unfoldOnClickAfterEndOfLine` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
+| 64 | `unfoldOnClickAfterEndOfLine` | implemented | test/monaco/editor_view/unfold_on_click_after_end_of_line_test.dart（开启展开/默认关闭/行尾条件）；已接入 MonacoEditorView 点击映射：在折叠头行文本末尾之后的空白处左键点击时展开该 collapsed 区域（仅折叠头行、x 在行尾之后、选项默认 false）。 |
 | 65 | `fontFamily` | implemented | test/monaco/parity/options_registry_test.dart（默认值/值域）； |
 | 66 | `fontInfo` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 67 | `fontLigatures2` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |

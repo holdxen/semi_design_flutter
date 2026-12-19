@@ -119,6 +119,7 @@ class MonacoEditorView extends StatefulWidget {
     this.cursorBlinking = EditorCursorBlinking.blink,
     this.cursorWidth = 2,
     this.showCurrentLine = true,
+    this.unfoldOnClickAfterEndOfLine = false,
     this.showIndentGuides = true,
     this.tabSize = 4,
     this.showScrollbars = true,
@@ -148,6 +149,7 @@ class MonacoEditorView extends StatefulWidget {
     this.onContentWidthChanged,
     this.onContextMenu,
     this.onScrollbarContextMenu,
+    this.onUnfoldFoldHeadClick,
     this.rulerMarkers = const <EditorRulerMarker>[],
     this.renderWhitespace = MonacoRenderWhitespace.none,
     this.whitespaceColor,
@@ -205,6 +207,17 @@ class MonacoEditorView extends StatefulWidget {
   final double cursorWidth;
 
   final bool showCurrentLine;
+
+  /// 1:1: `editor.unfoldOnClickAfterEndOfLine`.
+  ///
+  /// A left press in the empty content at or after the end of a **collapsed**
+  /// fold's head line unfolds that region. Upstream
+  /// `FoldingController.onEditorMouseDown` accepts `MouseTargetType.CONTENT_TEXT`
+  /// when `range.startColumn === model.getLineMaxColumn(lineNumber)` and
+  /// `CONTENT_EMPTY` when the hit is on a line (not `isAfterLines`); the
+  /// mouseup handler then toggles only a collapsed region that starts there.
+  /// Off by default, like upstream.
+  final bool unfoldOnClickAfterEndOfLine;
   final bool showIndentGuides;
   final int tabSize;
 
@@ -361,6 +374,11 @@ class MonacoEditorView extends StatefulWidget {
   /// scrollbar branch of `ContextMenuController._onContextMenu` derives the
   /// target position from the vertical offset alone.
   final ValueChanged<Offset>? onScrollbarContextMenu;
+
+  /// Called with the collapsed fold head's start line when a press matched
+  /// [unfoldOnClickAfterEndOfLine]. The host owns the folding regions, so the
+  /// view only reports the request.
+  final ValueChanged<int>? onUnfoldFoldHeadClick;
 
   /// Lightweight overview-ruler markers drawn on the vertical scrollbar.
   final List<EditorRulerMarker> rulerMarkers;
@@ -2725,6 +2743,26 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
     }
   }
 
+  /// Whether [target] sits in the empty content at or after the end of a
+  /// collapsed fold's head line.
+  ///
+  /// 1:1: `FoldingController.onEditorMouseDown` / `onEditorMouseUp`
+  /// (`contrib/folding/browser/folding.ts`): a left press on `CONTENT_TEXT`
+  /// whose column is the line's max column, or on `CONTENT_EMPTY` inside a
+  /// line, records that line; the release toggles it only when the folding
+  /// region starts there and is collapsed. Modifier variants (alt/shift/middle)
+  /// only change *which* regions toggle and stay out of the port's scope.
+  bool _isUnfoldAfterEndOfLineClick(Position target) {
+    final ViewModel? viewModel = widget.viewModel;
+    if (viewModel == null) return false;
+    for (final FoldingRegion region in viewModel.collapsedRegions) {
+      if (region.startLine != target.lineNumber) continue;
+      return target.column >=
+          widget.document.getLineMaxColumn(target.lineNumber);
+    }
+    return false;
+  }
+
   /// Converts a local tap position to a model position and reports it.
   ///
   /// The row container positions rows from the scroll offset, so the hit test has to
@@ -3072,6 +3110,35 @@ class _MonacoEditorViewState extends State<MonacoEditorView>
             _activePointerKind = event.kind;
             _pressPosition = event.localPosition;
             if (widget.focusable) _focus.requestFocus();
+            // `editor.unfoldOnClickAfterEndOfLine`: upstream records the fold
+            // head on mousedown (the caret is placed anyway) and toggles the
+            // region on mouseup. The port resolves the same click here: caret
+            // placement is unchanged and the host, which owns the folding
+            // regions, unfolds that one collapsed region.
+            if (widget.unfoldOnClickAfterEndOfLine &&
+                widget.onUnfoldFoldHeadClick != null) {
+              // `MouseTargetType.CONTENT_EMPTY` below the last line
+              // (`data.isAfterLines`) returns early upstream, so the
+              // scroll-beyond area never unfolds a fold that ends the document.
+              final ViewLayout layout = _currentLayout();
+              final int totalRows =
+                  widget.viewModel?.viewLineCount ??
+                  widget.document.getLineCount();
+              final double contentY = event.localPosition.dy + layout.scrollTop;
+              final bool afterLastLine =
+                  totalRows > 0 && contentY >= layout.lineBottom(totalRows);
+              if (!afterLastLine) {
+                final Position? unfoldTarget = _modelPositionAt(
+                  event.localPosition,
+                );
+                if (unfoldTarget != null &&
+                    _isUnfoldAfterEndOfLineClick(unfoldTarget)) {
+                  _handleTapDown(event.localPosition);
+                  widget.onUnfoldFoldHeadClick!(unfoldTarget.lineNumber);
+                  return;
+                }
+              }
+            }
             // 1:1: `_installLinkGesture().onExecute` — a trigger-modified
             // click on a label part runs its location / command before any
             // navigation or selection handling.

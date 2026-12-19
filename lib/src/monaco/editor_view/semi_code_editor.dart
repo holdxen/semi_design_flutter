@@ -67,6 +67,7 @@ import '../controller/read_only_message.dart';
 import '../controller/tab_focus_mode.dart';
 import '../controller/unusual_line_terminators.dart';
 import '../find/find_controller.dart';
+import '../find/find_start.dart';
 import '../input/flutter_keymap.dart';
 import '../input/tab_key_bridge.dart';
 import '../language/code_action.dart';
@@ -929,6 +930,12 @@ abstract class SemiCodeEditorStateOf extends State<SemiCodeEditor> {
   /// The `innerText`-equivalent of rendered hover row [index] (the text
   /// `HoverCopyButton` copies), or null when that row is not rendered.
   String? hoverRowInnerTextForTest(int index);
+
+  /// The find contribution's context keys, for tests: the values
+  /// `_buildKeyContext` publishes (`contrib/find/browser/findModel.ts`
+  /// `CONTEXT_FIND_WIDGET_VISIBLE` / `CONTEXT_FIND_INPUT_FOCUSED` /
+  /// `CONTEXT_REPLACE_INPUT_FOCUSED` / `CONTEXT_FIND_WIDGET_FOCUSED`).
+  Map<String, bool> findContextKeysForTest();
 }
 
 /// Cache key for the minimap section headers: the model version + identity, the
@@ -992,6 +999,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   final TextEditingController _findReplaceController = TextEditingController();
   final FocusNode _findFocus = FocusNode();
   final FocusNode _replaceFocus = FocusNode();
+
+  /// `findWidget.ts` `dom.trackFocus(this._domNode)` — the whole find widget,
+  /// the source of `CONTEXT_FIND_WIDGET_FOCUSED`. `FocusNode.hasFocus` is true
+  /// for an ancestor of the primary focus, so wrapping the bar in a `Focus`
+  /// with this node makes it true while any element inside the bar (either
+  /// input or a button) has focus.
+  final FocusNode _findWidgetFocus = FocusNode(debugLabel: 'monaco-find');
+
   bool _findVisible = false;
   bool _findReplaceVisible = false;
   bool _findMatchCase = false;
@@ -1474,6 +1489,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// applies the memento to the folding model, which exists before the ranges
   /// arrive). Consumed by the next provider apply.
   Set<int>? _pendingFoldingRestore;
+
+  /// Upstream `FoldingController._currentModelHasFoldedImports`: whether the
+  /// current folding model already collapsed its `imports`-typed ranges for
+  /// `editor.foldingImportsByDefault`.
+  ///
+  /// The option folds imports once per folding model: after the first pass,
+  /// a user who expands the import block keeps it open across provider
+  /// refreshes. Upstream resets the flag in `onModelChanged`, so this view
+  /// clears it wherever it rebuilds the provider fold set.
+  bool _currentModelHasFoldedImports = false;
 
   /// Index into the current sticky rows of the row under the pointer.
   ///
@@ -2641,6 +2666,23 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         ),
       );
     }
+    // Upstream `triggerFoldingModelChanged`:
+    // `if (this._foldingImportsByDefault && !this._currentModelHasFoldedImports) {
+    //   const hasChanges = foldingRanges.setCollapsedAllOfType(FoldingRangeKind.Imports.value, true); ... }`
+    // The option folds the computed `imports` ranges once per folding model; a
+    // user expanding them later keeps them open across provider refreshes.
+    if (_options.foldingImportsByDefault && !_currentModelHasFoldedImports) {
+      bool hasImports = false;
+      for (int i = 0; i < next.length; i++) {
+        final FoldingRegion region = next[i];
+        if (region.kind != FoldingRegionKind.imports) continue;
+        hasImports = true;
+        if (!region.isCollapsed) {
+          next[i] = region.copyWith(isCollapsed: true);
+        }
+      }
+      if (hasImports) _currentModelHasFoldedImports = true;
+    }
     _pendingFoldingRestore = null;
     next.addAll(manual);
     next.sort(
@@ -3670,6 +3712,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _foldingFromProviders = widget.foldingRangeService != null;
       if (_foldingFromProviders) {
         _lastProviderFoldingRanges = const <MonacoFoldingRange>[];
+        _currentModelHasFoldedImports = false;
         scheduleProviderRefresh = true;
       } else {
         _foldingRegions = widget.collapsedRegions;
@@ -3914,6 +3957,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _ownedDropController = null;
     _findFocus.dispose();
     _replaceFocus.dispose();
+    _findWidgetFocus.dispose();
     _gotoLineController.dispose();
     _gotoLineFocus.dispose();
     _quickAccessFocus.removeListener(_onQuickAccessFocusChanged);
@@ -4227,6 +4271,20 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           fold,
     ];
     _setFoldingRegions(next);
+  }
+
+  /// `editor.unfoldOnClickAfterEndOfLine` reached from the view's click mapping.
+  ///
+  /// 1:1: `FoldingController.onEditorMouseUp` -> `foldingModel.toggleCollapseState`
+  /// only for a plain click (`iconClicked || isCollapsed`), so this expands the
+  /// collapsed head it was called for and never collapses an expanded one.
+  void _unfoldFoldAtHead(int startLine) {
+    if (!_options.folding || !_options.unfoldOnClickAfterEndOfLine) return;
+    for (final FoldingRegion region in _foldingRegions) {
+      if (region.startLine != startLine || !region.isCollapsed) continue;
+      _toggleFold(region);
+      return;
+    }
   }
 
   Widget _buildFoldControls({
@@ -4559,6 +4617,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         _lastProviderFoldingRanges = const <MonacoFoldingRange>[];
         _foldingRegions = const <FoldingRegion>[];
       }
+      // `FoldingController.onModelChanged` rebuilds the folding model, which
+      // also clears the once-per-model `foldingImportsByDefault` guard.
+      _currentModelHasFoldedImports = false;
       _viewModel.dispose();
       _rebuildViewModel();
       _controller.attachMarkerService(_markerService);
@@ -4667,12 +4728,19 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                 )
               : const <FoldingRegion>[],
         );
+        // Upstream `onModelChanged` (re)builds the folding model on an
+        // `editor.folding` change, resetting the imports-folded guard.
+        _currentModelHasFoldedImports = false;
       }
       if (_foldingFromProviders && _options.folding) {
         if (foldingEnabledChanged) {
           _scheduleFoldingRanges();
         } else if (foldingLimitChanged &&
             _lastProviderFoldingRanges.isNotEmpty) {
+          // `editor.foldingMaximumRegions` changes re-run `onModelChanged`
+          // upstream, which resets the guard before the fresh range set is
+          // applied.
+          _currentModelHasFoldedImports = false;
           _applyProviderFoldingRanges(_lastProviderFoldingRanges);
         }
       }
@@ -5448,6 +5516,36 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           in widget.decorationCollections)
         ...collection.decorations,
     ];
+    // `contrib/folding` `FoldingDecorationProvider`: `editor.foldingHighlight`
+    // decides whether a *collapsed* range carries the `folded-background`
+    // decoration (`className: 'folded-background'`, `minimap: foldBackground`).
+    // The provider only picks the highlighted variants for collapsed ranges
+    // (`getDecorationOption(isCollapsed, …)`); expanded ranges never get one.
+    // The decoration covers the whole fold range, but a collapsed range hides
+    // every line after its head, so only the head line's full-width strip is
+    // visible. `editor.folding` off means there is no folding model at all.
+    if (_options.folding && _options.foldingHighlight) {
+      // `editor.foldBackground` is registered as
+      // `transparent(editorSelectionBackground, 0.3)` for light/dark and `null`
+      // for the high-contrast themes, so a theme without the key paints nothing.
+      // Legacy hand-built palettes carry no color map; derive the same value
+      // from their selection color instead (like the hover-highlight fallback).
+      final Color? foldBackground =
+          _theme.colorOrNull('editor.foldBackground') ??
+          (_theme.themeColors.isEmpty
+              ? _theme.colors.selection.withValues(alpha: 0.3)
+              : null);
+      if (foldBackground != null) {
+        for (final FoldingRegion region in _viewModel.collapsedRegions) {
+          decorations.add(
+            EditorDecoration.line(
+              range: Range(region.startLine, 1, region.endLine, 1),
+              color: foldBackground,
+            ),
+          );
+        }
+      }
+    }
     // 1:1: `RenderedContentHoverParts._createEditorDecorations`
     // (`contentHoverRendered.ts`): while the content hover is visible, every
     // hover-part range is covered by one `hoverHighlight` decoration whose
@@ -5999,10 +6097,26 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         if (!candidate.contains('\n')) seed = candidate;
       }
     }
+    // `CommonFindController._start` auto-escapes a seeded string when the
+    // find state is a regex (`issue #6149: Auto-escape highlighted text for
+    // search and replace regex mode`).
+    if (seed.isNotEmpty && _findRegex) {
+      seed = escapeRegExpCharacters(seed);
+    }
+    // `FindController._start` (`editor.find.autoFindInSelection`): decide
+    // whether the current selections become the find scope before the widget
+    // researches. Upstream then applies `opts.updateSearchScope =
+    // opts.updateSearchScope || updateSearchScope` and only sets the scope when
+    // some selection is non-empty (`CommonFindController._start`).
+    final bool autoScope = autoFindInSelectionUpdatesScope(
+      _options.find.autoFindInSelection,
+      selection,
+    );
     setState(() {
       _findVisible = true;
       _findReplaceVisible = focusReplace || (wasVisible && _findReplaceVisible);
       _findSelectionSeeds = selectionRanges;
+      if (autoScope && selectionRanges.isNotEmpty) _findInSelection = true;
       if (seed.isNotEmpty) {
         _findSearchController.value = TextEditingValue(
           text: seed,
@@ -6010,6 +6124,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         );
       }
     });
+    if (autoScope && selectionRanges.isNotEmpty) {
+      _findController?.setSearchScopes(selectionRanges);
+    }
     _applyFindOptions(selectFirst: seed.isNotEmpty, forceMoveCursor: true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -7314,9 +7431,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         'inlineSuggestionSuppressSuggestions':
             _inlineCompletion!.suppressSuggestions ||
             _options.inlineSuggest.suppressSuggestions,
-      // `contrib/find/browser/findController.ts` uses `findWidgetVisible` as a
-      // precondition for the find-next/replace/close/toggle commands.
-      'findWidgetVisible': _findVisible,
+      // `contrib/find/browser/findModel.ts` find context keys.
+      ..._findContextKeys(),
       // `editor/common/editorContextKeys.ts` `standaloneColorPickerVisible` /
       // `standaloneColorPickerFocused`, bound by
       // `StandaloneColorPickerController` and used as preconditions by
@@ -7341,6 +7457,27 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     });
     return context;
   }
+
+  /// The find contribution's context keys (`contrib/find/browser/findModel.ts`):
+  ///   * `CONTEXT_FIND_WIDGET_VISIBLE` (`findWidgetVisible`) — set by
+  ///     `findController.ts` `_onStateChanged` when the state is revealed and
+  ///     reset when the widget is hidden;
+  ///   * `CONTEXT_FIND_INPUT_FOCUSED` (`findInputFocussed`) /
+  ///     `CONTEXT_REPLACE_INPUT_FOCUSED` (`replaceInputFocussed`) — the
+  ///     `findWidget.ts` focus trackers on the two inputs. Upstream spells
+  ///     these with "Focussed" and keeps that spelling for `when` clauses;
+  ///   * `CONTEXT_FIND_WIDGET_FOCUSED` (`findWidgetFocused`) — true while any
+  ///     element within the find widget has focus.
+  ///
+  /// The values are derived from the live widget/focus state, so opening or
+  /// closing the find widget, collapsing the replace row and moving focus in or
+  /// out of either input are reflected without extra bookkeeping.
+  Map<String, bool> _findContextKeys() => <String, bool>{
+    'findWidgetVisible': _findVisible,
+    'findInputFocussed': _findFocus.hasFocus,
+    'replaceInputFocussed': _replaceFocus.hasFocus,
+    'findWidgetFocused': _findWidgetFocus.hasFocus,
+  };
 
   ContextKeyService _keyContext() =>
       _buildKeyContext(editorFocused: _focus.hasFocus);
@@ -15509,6 +15646,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   @override
   String? hoverRowInnerTextForTest(int index) => _hoverRowInnerText[index];
 
+  @override
+  Map<String, bool> findContextKeysForTest() => _findContextKeys();
+
   /// `HoverAccessibleViewProvider._getActionFor`'s run body: the accessible
   /// view's action is enabled only while the focused row supports the
   /// direction (`doesHoverAtIndexSupportVerbosityAction`), and it then runs
@@ -19296,6 +19436,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                           dragAndDropTargetColor:
                                               _dragAndDropTargetColor,
                                           scrollState: _scroll,
+                                          unfoldOnClickAfterEndOfLine: options
+                                              .unfoldOnClickAfterEndOfLine,
+                                          onUnfoldFoldHeadClick:
+                                              _unfoldFoldAtHead,
                                           showCurrentLine:
                                               options.renderLineHighlight ==
                                                   MonacoRenderLineHighlight
@@ -19691,7 +19835,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                             Positioned(
                               top: 0,
                               right: 8,
-                              child: _buildFindBar(),
+                              // `findWidget.ts` `_widgetFocusTracker` tracks
+                              // `CONTEXT_FIND_WIDGET_FOCUSED` on the widget's
+                              // DOM node: the node joins the focus tree so
+                              // `hasFocus` covers every element in the bar.
+                              child: Focus(
+                                focusNode: _findWidgetFocus,
+                                canRequestFocus: false,
+                                skipTraversal: true,
+                                child: _buildFindBar(),
+                              ),
                             ),
                           if (_gotoLineVisible)
                             Positioned(

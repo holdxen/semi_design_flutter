@@ -168,12 +168,9 @@ class SemiCarousel extends StatefulWidget {
 }
 
 class _SemiCarouselState extends State<SemiCarousel>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late int _activeIndex;
-  int _fromIndex = 0;
   bool _isReverse = false;
-  bool _isInit = true;
-  bool? _pendingReverse;
   bool _hovered = false;
   bool _forcePlay = false;
   Duration? _manualInterval;
@@ -182,30 +179,39 @@ class _SemiCarouselState extends State<SemiCarousel>
   Timer? _hoverPauseTimer;
   Timer? _hoverResumeTimer;
 
-  late final AnimationController _anim = AnimationController(
-    vsync: this,
-    duration: widget.speed > Duration.zero
-        ? widget.speed
-        : const Duration(milliseconds: 1),
-    value: 1,
-  );
+  /// 当前挂载的 slide 记录：每项对应上游一个
+  /// `.semi-carousel-content-item` 的动画/过渡状态（CSS keyframes /
+  /// transition），保留到隐藏（slide）或透明（fade）完成为止。
+  final Map<int, _SlideRecord> _slides = <int, _SlideRecord>{};
 
   int get _count => widget.children.length;
 
   bool get _controlled => widget.activeIndex != null;
 
+  bool get _isSlide => widget.animation == SemiCarouselAnimation.slide;
+
+  bool get _instant => widget.speed <= Duration.zero;
+
+  Duration get _animDuration =>
+      _instant ? const Duration(milliseconds: 1) : widget.speed;
+
   @override
   void initState() {
     super.initState();
     // Clamp here too: an out-of-range `defaultActiveIndex` would otherwise
-    // render no slide at all (`_buildContent` matches neither isCurrent nor
-    // isOutgoing), and `didUpdateWidget` only corrects later.
+    // render no slide at all (upstream renders only children whose index
+    // matches, so an out-of-range default would be blank), and
+    // `didUpdateWidget` only corrects later.
     // Clamp in both directions: JS `index % length` keeps the sign for a
     // negative index, which would also match no slide.
     final count = widget.children.length;
     final raw = widget.activeIndex ?? widget.defaultActiveIndex;
     _activeIndex = count == 0 ? 0 : ((raw % count) + count) % count;
-    _fromIndex = _activeIndex;
+    if (count > 0) {
+      final record = _createRecord(_activeIndex)..current = true;
+      // index.tsx:212 初始 isInit=true：不挂 slide-in class，首帧停在原位。
+      record.motion.value = 1;
+    }
     widget.controller?._attach(this);
     WidgetsBinding.instance.addPostFrameCallback((_) => _scheduleAutoPlay());
   }
@@ -218,30 +224,42 @@ class _SemiCarouselState extends State<SemiCarousel>
       widget.controller?._attach(this);
     }
     if (widget.speed != oldWidget.speed) {
-      _anim.duration = widget.speed > Duration.zero
-          ? widget.speed
-          : const Duration(milliseconds: 1);
+      for (final record in _slides.values) {
+        record.motion.duration = _animDuration;
+        record.visibility.duration = _animDuration;
+      }
     }
-    if (widget.activeIndex != null &&
-        widget.activeIndex != oldWidget.activeIndex) {
-      final target = widget.activeIndex!;
-      final previous = _activeIndex;
-      if (target != previous) {
-        _fromIndex = previous;
-        _isReverse = _pendingReverse ?? (previous > target);
-        _pendingReverse = null;
-        _activeIndex = target;
-        _isInit = false;
-        _anim.forward(from: 0);
+    if (widget.children.length != oldWidget.children.length) {
+      for (final record in _slides.values.toList()) {
+        if (record.index >= _count) _removeRecord(record);
+      }
+    }
+    if (_count == 0) {
+      for (final record in _slides.values.toList()) {
+        _removeRecord(record);
+      }
+      _activeIndex = 0;
+    } else {
+      if (oldWidget.animation != widget.animation || _slides.isEmpty) {
+        _resetToCurrentAtRest();
+      }
+      if (widget.activeIndex != null &&
+          widget.activeIndex != oldWidget.activeIndex) {
+        final target = _validIndex(widget.activeIndex!);
+        if (target != _activeIndex) {
+          // 上游 getDerivedStateFromProps 不改 isReverse：外部改 activeIndex
+          // 沿用上一次命令留下的方向（初始 false）。
+          _transitionTo(target, reverse: _isReverse);
+        }
+      } else if (!_controlled && _activeIndex >= _count) {
+        _activeIndex = _validIndex(_activeIndex);
+        _resetToCurrentAtRest();
       }
     }
     if (oldWidget.autoPlay != widget.autoPlay ||
         oldWidget.autoPlayInterval != widget.autoPlayInterval ||
         oldWidget.children.length != widget.children.length) {
       _scheduleAutoPlay();
-    }
-    if (!_controlled && _activeIndex >= _count && _count > 0) {
-      _activeIndex = _validIndex(_activeIndex);
     }
   }
 
@@ -250,12 +268,206 @@ class _SemiCarouselState extends State<SemiCarousel>
     _timer?.cancel();
     _hoverPauseTimer?.cancel();
     _hoverResumeTimer?.cancel();
+    for (final record in _slides.values) {
+      _disposeRecord(record);
+    }
+    _slides.clear();
     widget.controller?._detach(this);
-    _anim.dispose();
     super.dispose();
   }
 
-  int _validIndex(int index) => _count == 0 ? 0 : ((index % _count) + _count) % _count;
+  int _validIndex(int index) =>
+      _count == 0 ? 0 : ((index % _count) + _count) % _count;
+
+  // -- CSS animation / transition bookkeeping --------------------------------
+
+  _SlideRecord _createRecord(int index) {
+    final record = _SlideRecord(
+      index: index,
+      motion: AnimationController(vsync: this, duration: _animDuration),
+      visibility: AnimationController(vsync: this, duration: _animDuration),
+    );
+    record.motion.value = 1;
+    // 用 value listener 而不是 status listener：CSS 填充终点在到达动画时长的
+    // 那一帧即生效（Flutter 的 status 要到下一帧才翻到 completed）。
+    record.motion.addListener(() => _onRecordTick(record));
+    record.visibility.addListener(() => _onRecordTick(record));
+    _slides[index] = record;
+    return record;
+  }
+
+  void _disposeRecord(_SlideRecord record) {
+    record.motion.dispose();
+    record.visibility.dispose();
+  }
+
+  void _removeRecord(_SlideRecord record) {
+    if (identical(_slides.remove(record.index), record)) {
+      _disposeRecord(record);
+    }
+  }
+
+  void _onRecordTick(_SlideRecord record) {
+    if (!mounted || record.current) return;
+    final done = _isSlide
+        ? record.visibility.value >= 1.0
+        : record.opacityTo == 0 && record.motion.value >= 1.0;
+    if (!done) return;
+    if (!identical(_slides.remove(record.index), record)) return;
+    // 等当前帧结束再释放 controller，避免在自身通知回调里 dispose。
+    WidgetsBinding.instance.addPostFrameCallback((_) => _disposeRecord(record));
+    setState(() {});
+  }
+
+  /// CSS `ease` = cubic-bezier(0.25, 0.1, 0.25, 1.0)；Flutter `Curves.ease`
+  /// 是同一条曲线（index.tsx:214 transition/animation-timing-function: ease）。
+  double _eased(AnimationController controller) =>
+      Curves.ease.transform(controller.value.clamp(0.0, 1.0));
+
+  /// slide：keyframes 位移（以内容区宽度的比例表示 `translateX(%)`）。
+  double _displayedDx(_SlideRecord record) {
+    final p = _eased(record.motion);
+    return record.dxFrom + (record.dxTo - record.dxFrom) * p;
+  }
+
+  /// fade：CSS `transition: opacity ease speed`。
+  double _displayedOpacity(_SlideRecord record) {
+    final p = _eased(record.motion);
+    return (record.opacityFrom + (record.opacityTo - record.opacityFrom) * p)
+        .clamp(0.0, 1.0);
+  }
+
+  /// 只留当前项并停在静止态（初始/动画类型切换/越界回退）。
+  void _resetToCurrentAtRest() {
+    if (_count == 0) return;
+    for (final record in _slides.values.toList()) {
+      if (record.index != _activeIndex) _removeRecord(record);
+    }
+    final existing = _slides[_activeIndex];
+    if (existing == null) {
+      final record = _createRecord(_activeIndex);
+      record.current = true;
+      record.motion.value = 1;
+      return;
+    }
+    existing.current = true;
+    existing.slideOut = false;
+    existing.dxFrom = 0;
+    existing.dxTo = 0;
+    existing.opacityFrom = 1;
+    existing.opacityTo = 1;
+    existing.motion.stop();
+    existing.motion.value = 1;
+    existing.visibility.stop();
+    existing.visibility.value = 0;
+  }
+
+  /// 对齐上游 `renderChildren`（index.tsx:200-260）+ carousel.scss：
+  ///
+  /// - slide：新当前项挂 `-slide-in`（keyframes 100% → 0），旧当前项挂
+  ///   `-slide-out`（0 → -100%），二者同时播放，`animation: ease speed`。
+  ///   移除 `-slide-out` 的旧项 transform 回落 `none`；`visibility: hidden`
+  ///   经内联 `transition: all ease speed` 离散过渡，离场项保持可见到
+  ///   `speed` 结束才隐藏（因此连点切换时更早的离场项会在原 deadline 前
+  ///   仍停在原位，直到其 visibility 过渡完成）。
+  /// - fade：所有项 `opacity: 0`，当前项 `opacity: 1`，经内联
+  ///   `transition: all ease speed` 过渡；中断时从当前计算值重新开始完整
+  ///   `speed` 过渡（CSS transition 语义）。
+  void _transitionTo(int next, {required bool reverse}) {
+    final previous = _activeIndex;
+    _isReverse = reverse;
+    if (next == previous) return;
+    _activeIndex = next;
+
+    if (_instant) {
+      _finishInstant(next);
+      return;
+    }
+
+    final rev = widget.slideDirection == SemiCarouselDirection.left
+        ? reverse
+        : !reverse;
+    // 普通（非 reverse）keyframes：slide-in 100%→0，slide-out 0→-100%；
+    // reverse：slide-in -100%→0，slide-out 0→100%。
+    final inStart = rev ? -1.0 : 1.0;
+    final outEnd = rev ? 1.0 : -1.0;
+
+    for (final record in _slides.values.toList()) {
+      if (record.index == next) continue;
+      if (record.index == previous && record.current) {
+        record.current = false;
+        if (_isSlide) {
+          record.slideOut = true;
+          record.dxFrom = 0;
+          record.dxTo = outEnd;
+          record.motion.forward(from: 0);
+          // visibility 离场过渡：speed 内保持可见，结束时才隐藏。
+          record.visibility.forward(from: 0);
+        } else {
+          record.opacityFrom = _displayedOpacity(record);
+          record.opacityTo = 0;
+          record.motion.forward(from: 0);
+        }
+      } else if (_isSlide && record.slideOut) {
+        // preIndex 前移：旧出项失去 `-slide-out` → animation 移除，transform
+        // 回落 none（不动 visibility 过渡，继续到原定完成时刻）。
+        record.slideOut = false;
+        record.dxFrom = 0;
+        record.dxTo = 0;
+        record.motion.stop();
+        record.motion.value = 0;
+      }
+      // fade 的旧出项（非当前）保持 opacity→0 过渡继续，不重启。
+    }
+
+    final incoming = _slides[next];
+    if (incoming == null) {
+      final record = _createRecord(next)..current = true;
+      if (_isSlide) {
+        record.dxFrom = inStart;
+        record.dxTo = 0;
+        record.visibility.value = 0;
+        record.motion.forward(from: 0);
+      } else {
+        record.opacityFrom = 0;
+        record.opacityTo = 1;
+        record.motion.forward(from: 0);
+      }
+    } else {
+      incoming.current = true;
+      if (_isSlide) {
+        incoming.slideOut = false;
+        incoming.dxFrom = inStart;
+        incoming.dxTo = 0;
+        incoming.visibility.stop();
+        incoming.visibility.value = 0;
+        incoming.motion.forward(from: 0);
+      } else {
+        final from = _displayedOpacity(incoming);
+        incoming.opacityFrom = from;
+        incoming.opacityTo = 1;
+        incoming.motion.forward(from: 0);
+      }
+    }
+  }
+
+  /// `speed: 0`：CSS duration 0s，动画/过渡立刻完成，离场项立即隐藏/透明。
+  void _finishInstant(int next) {
+    for (final record in _slides.values.toList()) {
+      if (record.index != next) _removeRecord(record);
+    }
+    final record = _slides[next] ?? _createRecord(next);
+    record.current = true;
+    record.slideOut = false;
+    record.dxFrom = 0;
+    record.dxTo = 0;
+    record.opacityFrom = 1;
+    record.opacityTo = 1;
+    record.motion.stop();
+    record.motion.value = 1;
+    record.visibility.stop();
+    record.visibility.value = 0;
+  }
 
   /// foundation.ts:118 `getSwitchingTime()` = interval + speed。
   Duration _switchingTime() =>
@@ -274,22 +486,22 @@ class _SemiCarouselState extends State<SemiCarousel>
   }
 
   void _goTo(int index) {
-    _select(_validIndex(index), reverse: _activeIndex > index);
+    final target = _validIndex(index);
+    // foundation.ts:35-49：isReverse = 旧下标 > 归一化后的目标下标。
+    _select(target, reverse: _activeIndex > target);
   }
 
   void _select(int target, {required bool reverse, bool restartAuto = false}) {
     final previous = _activeIndex;
     if (_controlled) {
-      _pendingReverse = reverse;
+      // foundation.ts:38-49 setIsReverse 先于 onChange 落在 state 上：受控时
+      // 父级随后更新 activeIndex，didUpdateWidget 沿用这里的 _isReverse。
+      _isReverse = reverse;
       if (target != previous) widget.onChange?.call(target, previous);
     } else if (target != previous) {
       setState(() {
-        _fromIndex = previous;
-        _isReverse = reverse;
-        _activeIndex = target;
-        _isInit = false;
+        _transitionTo(target, reverse: reverse);
       });
-      _anim.forward(from: 0);
       widget.onChange?.call(target, previous);
     } else {
       _isReverse = reverse;
@@ -374,56 +586,47 @@ class _SemiCarouselState extends State<SemiCarousel>
   }
 
   Widget _buildContent(SemiResolvedCarouselThemeData theme) {
-    return AnimatedBuilder(
-      animation: _anim,
-      builder: (context, _) {
-        // index.tsx:214 `transitionTimingFunction: 'ease'`。
-        final progress = Curves.ease.transform(_anim.value);
-        final reverse = widget.slideDirection == SemiCarouselDirection.left
-            ? _isReverse
-            : !_isReverse;
-        Widget? outgoing;
-        Widget? incoming;
-        for (var i = 0; i < _count; i++) {
-          final isCurrent = i == _activeIndex;
-          final isOutgoing =
-              i == _fromIndex &&
-              !_isInit &&
-              _anim.value < 1 &&
-              i != _activeIndex;
-          if (!isCurrent && !isOutgoing) continue;
-          Widget child = widget.children[i];
-          if (widget.animation == SemiCarouselAnimation.fade) {
-            final opacity = isCurrent ? progress : 1 - progress;
-            child = Opacity(opacity: opacity.clamp(0.0, 1.0), child: child);
-          } else {
-            final double dx;
-            if (_isInit) {
-              dx = 0;
-            } else if (isCurrent) {
-              // slide-in keyframe `translateX(100%)` → 0（reverse 为 -100%）。
-              dx = (reverse ? -1 : 1) * (1 - progress);
-            } else {
-              // slide-out keyframe 0 → `translateX(-100%)`（reverse 为 100%）。
-              dx = (reverse ? 1 : -1) * progress;
-            }
-            child = FractionalTranslation(
-              translation: Offset(dx, 0),
-              child: child,
-            );
-          }
-          final positioned = Positioned.fill(child: child);
-          if (isCurrent) {
-            incoming = positioned;
-          } else {
-            outgoing = positioned;
-          }
-        }
-        final stackChildren = <Widget>[];
-        if (outgoing != null) stackChildren.add(outgoing);
-        if (incoming != null) stackChildren.add(incoming);
-        return Stack(fit: StackFit.expand, children: stackChildren);
-      },
+    final records = _slides.values.toList()
+      ..sort((a, b) {
+        // 内容项全为绝对定位；CSS 中当前项 z-index:1 在最上层，其余按 DOM
+        // 顺序叠放。
+        if (a.current != b.current) return a.current ? 1 : -1;
+        return a.index.compareTo(b.index);
+      });
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        for (final record in records)
+          if (_isSlide)
+            Positioned.fill(
+              key: ValueKey('carousel-slide-${record.index}'),
+              child: AnimatedBuilder(
+                animation: Listenable.merge([record.motion, record.visibility]),
+                builder: (context, _) {
+                  // CSS 中 slide 非当前项 visibility: hidden，不再绘制；
+                  // 记录在状态回调里由父级移除。
+                  if (!record.current && record.visibility.value >= 1) {
+                    return const SizedBox.shrink();
+                  }
+                  return FractionalTranslation(
+                    translation: Offset(_displayedDx(record), 0),
+                    child: widget.children[record.index],
+                  );
+                },
+              ),
+            )
+          else
+            Positioned.fill(
+              key: ValueKey('carousel-slide-${record.index}'),
+              child: AnimatedBuilder(
+                animation: record.motion,
+                builder: (context, _) => Opacity(
+                  opacity: _displayedOpacity(record),
+                  child: widget.children[record.index],
+                ),
+              ),
+            ),
+      ],
     );
   }
 
@@ -568,6 +771,38 @@ class _SemiCarouselState extends State<SemiCarousel>
     );
     return [prev, next];
   }
+}
+
+// -- per-slide animation record ----------------------------------------------
+
+/// 一个 slide 的 CSS 动画/过渡状态。
+///
+/// 上游用 class + 内联 `transition/animation: ease speed` 驱动：
+/// `-current` / `-slide-in` / `-slide-out` 及 `visibility` / `opacity`
+/// 各自独立过渡；本记录用 [motion]（slide=transform keyframes，fade=opacity
+/// transition）与 [visibility]（slide 的 `visibility` 过渡）复刻。
+class _SlideRecord {
+  _SlideRecord({
+    required this.index,
+    required this.motion,
+    required this.visibility,
+  });
+
+  final int index;
+
+  /// slide：当前 keyframes 位移插值（`dxFrom` → `dxTo`，单位=内容区宽度）；
+  /// fade：opacity 过渡（`opacityFrom` → `opacityTo`）。两者共用曲线 ease。
+  final AnimationController motion;
+
+  /// slide 的 `visibility` 过渡：0 可见，1 已隐藏（speed 终点）。
+  final AnimationController visibility;
+
+  bool current = false;
+  bool slideOut = false;
+  double dxFrom = 0;
+  double dxTo = 0;
+  double opacityFrom = 1;
+  double opacityTo = 1;
 }
 
 // -- indicator item ---------------------------------------------------------

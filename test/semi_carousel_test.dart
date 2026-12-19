@@ -66,6 +66,17 @@ double slideDx(WidgetTester tester, String key) => tester
     .translation
     .dx;
 
+double slideOpacity(WidgetTester tester, String key) => tester
+    .widget<Opacity>(
+      find
+          .ancestor(
+            of: find.byKey(ValueKey(key)),
+            matching: find.byType(Opacity),
+          )
+          .first,
+    )
+    .opacity;
+
 Opacity arrowOpacity(WidgetTester tester, String side) =>
     tester.widget<Opacity>(
       find
@@ -1081,6 +1092,213 @@ void main() {
         const Size(24, 24),
       );
       expect(indicatorDecoration(tester, 1).color, const Color(0xFF00FF00));
+    });
+  });
+
+  // CAROUSEL-03：逐条对齐上游 carousel.scss / index.tsx 的 CSS 动画语义。
+  group('CSS animation fidelity (CAROUSEL-03)', () {
+    test('Curves.ease equals CSS ease cubic-bezier(0.25, 0.1, 0.25, 1)', () {
+      const cssEase = Cubic(0.25, 0.1, 0.25, 1.0);
+      for (final t in [0.0, 0.1, 0.25, 0.5, 0.75, 0.9, 1.0]) {
+        expect(
+          Curves.ease.transform(t),
+          closeTo(cssEase.transform(t), 1e-12),
+          reason: 't=$t',
+        );
+      }
+    });
+
+    testWidgets(
+      'slide uses keyframes ease/speed and outgoing stays visible until speed',
+      (tester) async {
+        await pumpHost(
+          tester,
+          const SemiCarousel(
+            autoPlay: false,
+            speed: Duration(milliseconds: 400),
+            children: slides,
+          ),
+        );
+        await tester.tap(find.byKey(const ValueKey('carousel-arrow-next')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        // animationTimingFunction: ease, animationDuration: speed。
+        final p = Curves.ease.transform(0.5);
+        expect(slideDx(tester, 's2'), closeTo(1 - p, 1e-9));
+        expect(slideDx(tester, 's1'), closeTo(-p, 1e-9));
+        // visibility 的 transition 结束前（speed 内）出项仍可见。
+        expect(find.byKey(const ValueKey('s1')), findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(find.byKey(const ValueKey('s1')), findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 100));
+        // 400ms 整：slide-out 填充到 -100% 且 visibility 变为 hidden。
+        expect(find.byKey(const ValueKey('s1')), findsNothing);
+        expect(find.byKey(const ValueKey('s2')), findsOneWidget);
+        expect(slideDx(tester, 's2'), 0);
+      },
+    );
+
+    testWidgets(
+      'interrupted slide: old outgoing resets transform but keeps visibility '
+      'deadline; new pair restarts from keyframe start',
+      (tester) async {
+        await pumpHost(
+          tester,
+          const SemiCarousel(
+            autoPlay: false,
+            speed: Duration(milliseconds: 200),
+            children: slides,
+          ),
+        );
+        await tester.tap(find.byKey(const ValueKey('carousel-arrow-next')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(slideDx(tester, 's1'), lessThan(0));
+
+        // t=100ms 再次 next（0→1→2）：preIndex 变为 1。
+        await tester.tap(find.byKey(const ValueKey('carousel-arrow-next')));
+        await tester.pump();
+        // 新出项 s2 从 slide-out 起点 0 重播；新入项 s3 从 +100% 重播。
+        expect(slideDx(tester, 's2'), closeTo(0, 1e-9));
+        expect(slideDx(tester, 's3'), closeTo(1, 1e-9));
+        // 更早的出项 s1 失去 -slide-out → transform 回落 none；其 visibility
+        // 过渡从 t=0 起持续 speed，此刻仍可见并停在原位。
+        expect(find.byKey(const ValueKey('s1')), findsOneWidget);
+        expect(slideDx(tester, 's1'), 0);
+
+        await tester.pump(const Duration(milliseconds: 100));
+        // t=200ms：s1 的 visibility 过渡到点 → hidden。
+        expect(find.byKey(const ValueKey('s1')), findsNothing);
+        expect(find.byKey(const ValueKey('s2')), findsOneWidget);
+        expect(find.byKey(const ValueKey('s3')), findsOneWidget);
+        final p = Curves.ease.transform(0.5);
+        expect(slideDx(tester, 's2'), closeTo(-p, 1e-9));
+        expect(slideDx(tester, 's3'), closeTo(1 - p, 1e-9));
+
+        await tester.pump(const Duration(milliseconds: 100));
+        // t=300ms：s2 的 slide-out 完成并隐藏，只剩 s3 停在 0。
+        expect(find.byKey(const ValueKey('s2')), findsNothing);
+        expect(find.byKey(const ValueKey('s3')), findsOneWidget);
+        expect(slideDx(tester, 's3'), 0);
+      },
+    );
+
+    testWidgets(
+      'fade restarts from current computed opacity on interruption and keeps '
+      'full speed transition',
+      (tester) async {
+        await pumpHost(
+          tester,
+          const SemiCarousel(
+            autoPlay: false,
+            speed: Duration(milliseconds: 200),
+            animation: SemiCarouselAnimation.fade,
+            children: slides,
+          ),
+        );
+        await tester.tap(find.byKey(const ValueKey('carousel-arrow-next')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
+        final pMid = Curves.ease.transform(0.5);
+        expect(slideOpacity(tester, 's1'), closeTo(1 - pMid, 1e-9));
+        expect(slideOpacity(tester, 's2'), closeTo(pMid, 1e-9));
+
+        // t=100ms 再次 next：s2 从当前 opacity（pMid）开始到 0，持续完整
+        // speed；s1 保持原过渡时间线（t=200ms 到 0）；s3 从 0 开始到 1。
+        await tester.tap(find.byKey(const ValueKey('carousel-arrow-next')));
+        await tester.pump();
+        expect(slideOpacity(tester, 's1'), closeTo(1 - pMid, 1e-6));
+        expect(slideOpacity(tester, 's2'), closeTo(pMid, 1e-6));
+        expect(slideOpacity(tester, 's3'), closeTo(0, 1e-9));
+
+        await tester.pump(const Duration(milliseconds: 100));
+        // t=200ms：s1 原始 opacity 过渡结束（1→0 完成）并被移除；s2 走完
+        // 新过渡的一半（ease 0.5）；s3 同步淡入一半。
+        expect(find.byKey(const ValueKey('s1')), findsNothing);
+        expect(slideOpacity(tester, 's2'), closeTo(pMid * (1 - pMid), 1e-4));
+        expect(slideOpacity(tester, 's3'), closeTo(pMid, 1e-6));
+        expect(find.byKey(const ValueKey('s2')), findsOneWidget);
+
+        await tester.pump(const Duration(milliseconds: 100));
+        // t=300ms：s2 的完整 speed 过渡结束（opacity 0）后被移除。
+        expect(find.byKey(const ValueKey('s2')), findsNothing);
+        expect(find.byKey(const ValueKey('s3')), findsOneWidget);
+        expect(slideOpacity(tester, 's3'), 1);
+      },
+    );
+
+    testWidgets('external controlled activeIndex keeps the last isReverse', (
+      tester,
+    ) async {
+      var index = 0;
+      late StateSetter setHostState;
+      await pumpHost(
+        tester,
+        StatefulBuilder(
+          builder: (context, setState) {
+            setHostState = setState;
+            return SemiCarousel(
+              autoPlay: false,
+              activeIndex: index,
+              speed: const Duration(milliseconds: 200),
+              children: slides,
+              onChange: (next, previous) => setHostState(() => index = next),
+            );
+          },
+        ),
+      );
+      // next 命令：isReverse=false；受控父级更新 0→1。
+      await tester.tap(find.byKey(const ValueKey('carousel-arrow-next')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.byKey(const ValueKey('s2')), findsOneWidget);
+
+      // 外部直接把 activeIndex 从 1 改回 0（不经过 foundation 命令）：
+      // getDerivedStateFromProps 不改 isReverse，仍为 false → 正向滑入。
+      setHostState(() => index = 0);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(slideDx(tester, 's1'), greaterThan(0));
+      expect(slideDx(tester, 's2'), lessThan(0));
+    });
+
+    testWidgets('goTo compares against the normalised target index', (
+      tester,
+    ) async {
+      final controller = SemiCarouselController();
+      await pumpHost(
+        tester,
+        SemiCarousel(
+          autoPlay: false,
+          controller: controller,
+          speed: const Duration(milliseconds: 200),
+          children: slides,
+        ),
+      );
+      // 上游 goTo(-1)：target = 2，isReverse = 0 > 2 = false（正向滑入）。
+      controller.goTo(-1);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(slideDx(tester, 's3'), greaterThan(0));
+      expect(slideDx(tester, 's1'), lessThan(0));
+    });
+
+    testWidgets('speed 0 switches instantly like CSS duration 0s', (
+      tester,
+    ) async {
+      await pumpHost(
+        tester,
+        const SemiCarousel(
+          autoPlay: false,
+          speed: Duration.zero,
+          children: slides,
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('carousel-arrow-next')));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('s1')), findsNothing);
+      expect(find.byKey(const ValueKey('s2')), findsOneWidget);
+      expect(slideDx(tester, 's2'), 0);
     });
   });
 }

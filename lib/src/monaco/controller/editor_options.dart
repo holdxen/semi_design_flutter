@@ -318,6 +318,13 @@ enum MonacoMatchBrackets { always, never, near }
 /// Mirrors `editor.find.seedSearchStringFromSelection`.
 enum MonacoSeedSearchStringFromSelection { never, singleSelection, always }
 
+/// Mirrors `editor.find.autoFindInSelection`.
+///
+/// Upstream values are `'never' | 'always' | 'multiline'`; `multiline` turns
+/// Find in Selection on only when the primary selection spans more than one
+/// line (`findController.ts` `FindController._start`).
+enum MonacoAutoFindInSelection { never, always, multiline }
+
 /// Mirrors `editor.unusualLineTerminators`.
 ///
 /// * [auto] — remove unusual line terminators immediately;
@@ -330,21 +337,25 @@ class MonacoFindOptions {
   const MonacoFindOptions({
     this.seedSearchStringFromSelection =
         MonacoSeedSearchStringFromSelection.always,
+    this.autoFindInSelection = MonacoAutoFindInSelection.never,
     this.findOnType = true,
     this.loop = true,
   });
 
   final MonacoSeedSearchStringFromSelection seedSearchStringFromSelection;
+  final MonacoAutoFindInSelection autoFindInSelection;
   final bool findOnType;
   final bool loop;
 
   MonacoFindOptions copyWith({
     MonacoSeedSearchStringFromSelection? seedSearchStringFromSelection,
+    MonacoAutoFindInSelection? autoFindInSelection,
     bool? findOnType,
     bool? loop,
   }) => MonacoFindOptions(
     seedSearchStringFromSelection:
         seedSearchStringFromSelection ?? this.seedSearchStringFromSelection,
+    autoFindInSelection: autoFindInSelection ?? this.autoFindInSelection,
     findOnType: findOnType ?? this.findOnType,
     loop: loop ?? this.loop,
   );
@@ -353,12 +364,17 @@ class MonacoFindOptions {
   bool operator ==(Object other) =>
       other is MonacoFindOptions &&
       other.seedSearchStringFromSelection == seedSearchStringFromSelection &&
+      other.autoFindInSelection == autoFindInSelection &&
       other.findOnType == findOnType &&
       other.loop == loop;
 
   @override
-  int get hashCode =>
-      Object.hash(seedSearchStringFromSelection, findOnType, loop);
+  int get hashCode => Object.hash(
+    seedSearchStringFromSelection,
+    autoFindInSelection,
+    findOnType,
+    loop,
+  );
 }
 
 /// 1:1: `IEditorInlayHintsOptions` (`src/vs/editor/common/config/
@@ -907,8 +923,11 @@ class MonacoEditorOptions {
     this.cursorBlinking = MonacoCursorBlinking.blink,
     this.cursorWidth = 0,
     this.folding = true,
+    this.foldingHighlight = true,
+    this.unfoldOnClickAfterEndOfLine = false,
     this.showFoldingControls = MonacoShowFoldingControls.mouseover,
     this.foldingMaximumRegions = 5000,
+    this.foldingImportsByDefault = false,
     this.matchBrackets = MonacoMatchBrackets.always,
     this.find = const MonacoFindOptions(),
     this.inlayHints = const MonacoInlayHintsOptions(),
@@ -1164,11 +1183,32 @@ class MonacoEditorOptions {
   /// `editor.folding`.
   final bool folding;
 
+  /// `editor.foldingHighlight`.
+  ///
+  /// Upstream `FoldingDecorationProvider.showFoldingHighlights`: a collapsed
+  /// range carries the `folded-background` decoration (`editor.foldBackground`)
+  /// only while this is on. High-contrast themes register that color as null.
+  final bool foldingHighlight;
+
+  /// `editor.unfoldOnClickAfterEndOfLine`.
+  ///
+  /// Upstream `FoldingController._unfoldOnClickAfterEndOfLine`: clicking the
+  /// empty content after a collapsed fold's head line unfolds that region.
+  final bool unfoldOnClickAfterEndOfLine;
+
   /// `editor.showFoldingControls`.
   final MonacoShowFoldingControls showFoldingControls;
 
   /// `editor.foldingMaximumRegions`.
   final int foldingMaximumRegions;
+
+  /// `editor.foldingImportsByDefault`.
+  ///
+  /// Upstream `FoldingController.triggerFoldingModelChanged`: once per folding
+  /// model, the computed ranges typed `imports` (`FoldingRangeKind.Imports`)
+  /// are collapsed through `setCollapsedAllOfType`, so an import block starts
+  /// folded.
+  final bool foldingImportsByDefault;
 
   /// `editor.matchBrackets`.
   final MonacoMatchBrackets matchBrackets;
@@ -1293,8 +1333,11 @@ class MonacoEditorOptions {
     MonacoCursorBlinking? cursorBlinking,
     double? cursorWidth,
     bool? folding,
+    bool? foldingHighlight,
+    bool? unfoldOnClickAfterEndOfLine,
     MonacoShowFoldingControls? showFoldingControls,
     int? foldingMaximumRegions,
+    bool? foldingImportsByDefault,
     MonacoMatchBrackets? matchBrackets,
     MonacoFindOptions? find,
     MonacoInlayHintsOptions? inlayHints,
@@ -1404,9 +1447,14 @@ class MonacoEditorOptions {
       cursorBlinking: cursorBlinking ?? this.cursorBlinking,
       cursorWidth: cursorWidth ?? this.cursorWidth,
       folding: folding ?? this.folding,
+      foldingHighlight: foldingHighlight ?? this.foldingHighlight,
+      unfoldOnClickAfterEndOfLine:
+          unfoldOnClickAfterEndOfLine ?? this.unfoldOnClickAfterEndOfLine,
       showFoldingControls: showFoldingControls ?? this.showFoldingControls,
       foldingMaximumRegions:
           foldingMaximumRegions ?? this.foldingMaximumRegions,
+      foldingImportsByDefault:
+          foldingImportsByDefault ?? this.foldingImportsByDefault,
       matchBrackets: matchBrackets ?? this.matchBrackets,
       find: find ?? this.find,
       inlayHints: inlayHints ?? this.inlayHints,
@@ -1577,17 +1625,30 @@ class MonacoEditorOptions {
         return cursorWidth;
       case 'folding':
         return folding;
+      case 'foldingHighlight':
+        return foldingHighlight;
+      case 'unfoldOnClickAfterEndOfLine':
+        return unfoldOnClickAfterEndOfLine;
       case 'showFoldingControls':
         return showFoldingControls.name;
       case 'foldingMaximumRegions':
         return foldingMaximumRegions;
+      case 'foldingImportsByDefault':
+        return foldingImportsByDefault;
       case 'matchBrackets':
         return matchBrackets.name;
       case 'find':
         return <String, Object?>{
           ...sub('find'),
+          // Upstream values: `'never' | 'always' | 'selection'`; the Dart enum
+          // names the last one `singleSelection`.
           'seedSearchStringFromSelection':
-              find.seedSearchStringFromSelection.name,
+              find.seedSearchStringFromSelection ==
+                  MonacoSeedSearchStringFromSelection.singleSelection
+              ? 'selection'
+              : find.seedSearchStringFromSelection.name,
+          // Upstream values: `'never' | 'always' | 'multiline'`.
+          'autoFindInSelection': find.autoFindInSelection.name,
           'findOnType': find.findOnType,
           'loop': find.loop,
         };
@@ -1737,8 +1798,11 @@ class MonacoEditorOptions {
         other.cursorBlinking == cursorBlinking &&
         other.cursorWidth == cursorWidth &&
         other.folding == folding &&
+        other.foldingHighlight == foldingHighlight &&
+        other.unfoldOnClickAfterEndOfLine == unfoldOnClickAfterEndOfLine &&
         other.showFoldingControls == showFoldingControls &&
         other.foldingMaximumRegions == foldingMaximumRegions &&
+        other.foldingImportsByDefault == foldingImportsByDefault &&
         other.matchBrackets == matchBrackets &&
         other.find == find &&
         other.inlayHints == inlayHints &&
@@ -1811,8 +1875,11 @@ class MonacoEditorOptions {
     cursorBlinking,
     cursorWidth,
     folding,
+    foldingHighlight,
+    unfoldOnClickAfterEndOfLine,
     showFoldingControls,
     foldingMaximumRegions,
+    foldingImportsByDefault,
     matchBrackets,
     find,
     inlayHints,
