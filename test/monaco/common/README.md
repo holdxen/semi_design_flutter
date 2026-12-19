@@ -7,7 +7,7 @@
 建立「上游测试 → Flutter 对照测试」的**逐文件证据**：只读取 `lib/`，写范围仅本目录。
 文件名格式 `<upstream_name>_upstream_test.dart`，文件头注明上游路径 + commit。
 
-<!-- common-totals: files=36 ported=3580 skipped=103 outOfScope=72 dartTests=3689 dartSkips=107 -->
+<!-- common-totals: files=37 ported=3586 skipped=103 outOfScope=72 dartTests=3695 dartSkips=107 -->
 
 上述标记由 `common_upstream_drift_test.dart` 校验（文件数、上游用例移植/跳过/超范围数、
 Dart `test(...)` 数与 `skip:` 数必须与映射表和磁盘一致）。
@@ -68,22 +68,24 @@ Dart `test(...)` 数与 `skip:` 数必须与映射表和磁盘一致）。
 | `common/model/bracketPairColorizer/beforeEditPositionMapper.test.ts` | `before_edit_position_mapper_upstream_test.dart` | 9 / 0 | `textbuffer/length.dart`、`textbuffer/before_edit_position_mapper.dart`、`diff/text_text_length.dart`、`diff/abstract_text.dart` | 第九批：9 例全部移植（Single-Line 1/2、Multi-Line Replace 1/2/3、Multi-Line Insert 1/2、Multi-Line Replace/Insert 1/2），期望是上游 `compute(...)` 的 string[] 字面量（含 `∞` 与右填充）。lib 本批新增 `length.ts` 逐行移植（`Length` 用 int 承载 `lineCount * 2^26 + columnCount` 打包值）与 `beforeEditPositionMapper.ts` 逐行移植（`TextEditInfo`/`BeforeEditPositionMapper`/`TextEditInfoCache`） |
 | `common/model/bracketPairColorizer/length.test.ts` | `length_upstream_test.dart` | 2 / 0 | `textbuffer/length.dart`、`diff/text_text_length.dart` | 第十批：上游 suite `Bracket Pair Colorizer - Length` 的 2 例（`Basic`、`lengthDiffNonNeg`）逐断言移植；`toStr` = 上游 `lengthToObj(...).toString()`，端口 `TextLength.toString()` 同为 `<lineCount>,<columnCount>` |
 | `common/model/bracketPairColorizer/smallImmutableSet.test.ts` | `small_immutable_set_upstream_test.dart` | 2 / 0 | `textbuffer/small_immutable_set.dart` | 第十一批：上游 suite `Bracket Pair Colorizer - ImmutableSet` 的 2 例（`Basic`、`Many Elements`）逐断言移植；lib 新增 `smallImmutableSet.ts`/`DenseKeyProvider` 逐行移植（JS 32 位位运算用掩码复刻）。**移植中发现真实缺陷**：`add` 的 `newItems[idx] = ...` 依赖 JS 数组自动扩容，Dart 需显式增长到 `idx + 1`（初始实现抛 `RangeError`，已修复并由 `Many Elements` 100 键跨 4 个 word 覆盖） |
+| `common/model/bracketPairColorizer/concat23Trees.test.ts` | `concat23_trees_upstream_test.dart` | 6 / 0 | `textbuffer/ast.dart`、`textbuffer/concat23_trees.dart`、`textbuffer/length.dart`、`textbuffer/small_immutable_set.dart` | 第十二批：上游 suite `Bracket Pair Colorizer - mergeItems` 的 6 例（`Clone`、`Empty List`、`Same Height Lists`、`Different Height Lists 1/2/3`）逐断言移植、无 skip；`equals`/`testMerge` 两个 helper 逐行照抄（Dart 禁止引用后声明的局部变量，`equals` 从 upstream 的 `Clone` 之后前移到 group 首部）。lib 本批新增 `bracketPairsTree/concat23Trees.ts`（concat23Trees/concat23TreesOfSameHeight + heightDiff/concat/append/prepend）与 `bracketPairsTree/ast.ts` 的最小 (2,3) 树子集（AstNode/AstNodeKind/TextAstNode/ListAstNode/TwoThree/ArrayList 及 Immutable 变体）；上游 PairAstNode/BracketAstNode/InvalidBracketAstNode 与 computeMinIndentation 依赖 BracketKind/ITextModel/CursorColumns，留待 tokenizer/parser 批次（见缺口 23） |
 | `common/model/bracketPairColorizer/combineTextEditInfos.test.ts` | `combine_text_edit_infos_upstream_test.dart` | 50 / 0 | `textbuffer/combine_text_edit_infos.dart`、`textbuffer/before_edit_position_mapper.dart`、`textbuffer/length.dart`、`textbuffer/model_types.dart`、`textbuffer/document.dart` | 第九批：`test0..test49` 50 个随机种子用例全部移植（上游 for 循环，本文件写成字面量声明），断言 = 上游 `runTest` 的 `textModelS2.getValue() == textModelS0.getValue()` 与 `Invalid edit` 守卫；随机数用 1:1 的 `random.ts` MersenneTwister。lib 本批新增 `combineTextEditInfos.ts` 逐行移植（上游 `ArrayQueue` 改为同序索引游走）；观测面 `createTextModel`→`Document.create`、`getOffsetAt(pos)`→`Document.getOffsetAt(line, column)` |
 
-合计：**32 个上游测试文件、3402 个上游用例断言移植为可执行测试、103 个上游用例不移植**
-（其中 108 个在 Dart 里以 `skip:` 测试显式保留——`linesLayout` 把 2 个已移植用例里
-不成立的越界断言拆成独立的 skip 证据、`linesTextBuffer` 7 个私有 helper 用例拆成
-多行 skip 证据，故 skip 数比不移植用例多；1 个 `CursorColumns.toStatusbarColumn` 整条
+合计：**37 个上游测试文件、3586 个上游用例断言移植为可执行测试、103 个上游用例不移植**
+（其中 107 个在 Dart 里以 `skip:` 测试显式保留——`linesLayout` 把 2 个已移植用例里
+不成立的越界断言拆成独立的 skip 证据、`linesTextBuffer` 7 个私有 helper 用例写成
+skip 证据，故 skip 数比不移植用例多；1 个 `CursorColumns.toStatusbarColumn` 整条
 省略），另有 72 个上游用例因 harness 未移植或已被别处认领而不在本批范围。
 第七批新增 `stringEdit`（3113 例）、`cursorAtomicMoveOperations`（2）、`onEnter`（2）、
 `brackets`（1）、`model.line`（1）共 5 个上游文件；第九批新增
-`beforeEditPositionMapper`（9 例）、`combineTextEditInfos`（50 例）共 2 个上游文件。
+`beforeEditPositionMapper`（9 例）、`combineTextEditInfos`（50 例）共 2 个上游文件；
+第十批 `length`（2 例）、第十一批 `smallImmutableSet`（2 例）、第十二批
+`concat23Trees`（6 例）共 3 个上游文件。
 
-本目录共 **3511 个上游派生 Dart `test` 声明**（其中 `stringEdit` 的 3105 个种子用例与
+本目录共 **3695 个上游派生 Dart `test` 声明**（其中 `stringEdit` 的 3105 个种子用例与
 `combineTextEditInfos` 的 50 个种子用例按上游 `for` 循环逐条展开为字面量声明，便于防漂移
-测试计数），**3402 个执行、108 个 `skip:`**
-（`skip:` 出现次数，与标记 `dartSkips` 一致；其中 5 个是把一条上游用例拆成多行 skip
-证据的 `linesTextBuffer`/`linesLayout` 用例），另 7 个为防漂移测试。
+测试计数），对应上表 **3586 个上游用例移植、107 个 `skip:`**
+（`skip:` 出现次数，与标记 `dartSkips` 一致），另 7 个为防漂移测试。
 
 注意：`common/model/model.test.ts` 与已由 `test/monaco/textbuffer/upstream_text_model_test.dart`
 覆盖的 `common/model/textModel.test.ts` 是**两个不同的上游文件**（前者测编辑/行分隔/word
@@ -120,8 +122,9 @@ Dart `test(...)` 数与 `skip:` 数必须与映射表和磁盘一致）。
 避免「测试自造实现」的伪证据：
 `stringBuilder` / `lineTokens`（上游 `LineTokens` 是视图侧 token 容器，本仓同名类是
 TextMate 输出器）/ `tokenStore` / `tokensStore` / `bracketPairColorizer/*`
-（`beforeEditPositionMapper` / `brackets` / `combineTextEditInfos` / `concat23Trees` /
-`getBracketPairsInRange` / `length` / `smallImmutableSet` / `tokenizer`）/
+的剩余文件（`getBracketPairsInRange` / `tokenizer`；该目录的
+`beforeEditPositionMapper` / `brackets` / `combineTextEditInfos` / `concat23Trees` /
+`length` / `smallImmutableSet` 已在第七、九、十、十一、十二批移植）/
 `lineDecorations` / `inlineDecorations` / `lineBreakData` /
 `monospaceLineBreaksComputer` / `overviewZoneManager` / `richEditBrackets` /
 `electricCharacter` / `onEnter` / `linkComputer` /
@@ -369,11 +372,23 @@ vscode-textmate `theme.ts` 的 1:1 移植：颜色必须 `#rrggbb`、defaults �
     的上游覆盖来自 `README` 上表的 `textEdit.test.ts`，本批已随该文件覆盖。若后续要
     补 `TextLength`/`StringText` 的独立断言，本批新增的 `diff/text_text_length.dart` +
     `diff/abstract_text.dart` 已提供上游同名观测面。
+23. **`ast.ts` 只移植了 (2,3) 树核心（记录，非缺陷）**：第十二批为 `concat23Trees` 新增
+    `textbuffer/ast.dart` 时，只移植了参与列表树的 `AstNode`/`AstNodeKind`/`TextAstNode`/
+    `ListAstNode`（含 `TwoThreeListAstNode`/`ArrayListAstNode` 与两个 Immutable 变体）；
+    `PairAstNode`/`BracketAstNode`/`InvalidBracketAstNode` 与 `computeMinIndentation` 依赖
+    `BracketKind`（`languages/supports/languageBracketsConfiguration`）、`ITextModel` 与
+    `CursorColumns.visibleColumnFromColumn`，留到移植 `tokenizer.ts`/`parser.ts` 的批次一起补
+    （`concat23Trees.ts` 与其上游测试不需要它们，`AstNodeKind` 的五个成员仍按上游声明以便
+    测试里的 `node.kind === AstNodeKind.Pair` 可逐字转写）。同目录剩余两个 DIRECT 上游测试
+    本批未移植：`getBracketPairsInRange.test.ts`（593 行，依赖 parser + `TextModel` +
+    language service + `tokenizer.test.ts` 的 `TokenizedDocument` helper）与
+    `tokenizer.test.ts`（216 行，超过 200 行批次上限，依赖尚未移植的 `tokenizer.ts` 与
+    `TextModel`/`TokenizationRegistry`），按「不制造伪证据」原则留作后续批次。
 
 ## 验证
 
 ```
-flutter test test/monaco/common        # 3586 passed, 106 skipped, 0 failed
+flutter test test/monaco/common        # 3598 passed, 104 skipped, 0 failed
 dart analyze lib test/monaco/common    # 0 error / 0 warning
 ```
 
@@ -381,9 +396,9 @@ dart analyze lib test/monaco/common    # 0 error / 0 warning
 
 **是否具备升级证据：具备「逐文件上游派生对照」的雏形，但不足以转 VERIFIED。**
 
-- 已完成：25 个上游文件、224 个上游用例断言逐条来自上游；corpus/commit 一致性、文件存在性、
+- 已完成：37 个上游文件、3586 个上游用例断言逐条来自上游；corpus/commit 一致性、文件存在性、
   上游 suite 声明、目录内无孤儿派生文件、README 统计一致性均由防漂移测试守护。
-- 不足：CORE-21 corpus 有 **309 个 DIRECT** 文件，本批累计覆盖 25 个（约 8.1%）；
+- 不足：CORE-21 corpus 有 **309 个 DIRECT** 文件，本批累计覆盖 37 个（约 12.0%）；
   `open_issues` 要求的 72 个 common 纯逻辑文件仍有大部分没有等价 lib 实现或未移植；
   33 个 browser/DOM NEEDS_HARNESS 与 114 快照仍无 harness。
 - 反向证据：本批累计发现 4 处 lib 偏差/缺口（`brackets` 不派生 auto-closing pairs、
@@ -444,6 +459,16 @@ dart analyze lib test/monaco/common    # 0 error / 0 warning
   逐行移植（`combineTextEditInfos` 的上游 `ArrayQueue` 改为同序索引游走，输出完全一致）。
   同时**关闭缺口 19**：`computeIndentLevel` 按上游名升为公开函数，`model.line` 的 14 条预期改为
   直接断言（无新增 skip、无既有断言删除）。缺口 22（`abstractText.test.ts` 上游不存在）保持不变。
+- 第十至十二批（`length` 2 例、`smallImmutableSet` 2 例、`concat23Trees` 6 例，共 10 例）
+  **未发现新的行为偏差**：`lengthAdd`/`lengthDiffNonNegative`/`lengthToObj` 的打包值、
+  `SmallImmutableSet`（100 键跨 4 个 word 的 intersects/has）、`concat23Trees` 对同高与异高
+  列表（`Same Height Lists` 5 棵、`Different Height Lists 1/2/3` 2-5 棵）的 (2,3) 树拼接全部
+  与上游一致（比较用 `flattenLists()` 后的逐节点 `length`/`children`/
+  `missingOpeningBracketIds`/`kind`，即上游 `equals` 的同一算法）。新增的 lib 实现
+  `textbuffer/length.dart`、`textbuffer/small_immutable_set.dart`、`textbuffer/ast.dart`
+  （2,3 树核心子集）、`textbuffer/concat23_trees.dart` 均为上游逐行移植；第十一批在
+  `smallImmutableSet.add` 发现并修复真实缺陷（JS 数组自动扩容 vs Dart 显式增长），第十二批把
+  `ast.ts` 的 bracket 节点子集与 `getBracketPairsInRange`/`tokenizer` 记为缺口 23。
 - 建议状态：**PARTIAL**（保留 `UNVERIFIED` 也可，但不能升 VERIFIED）；建议优先补
   `brackets→autoClosingPairs` 派生与 scoped line tokens（可一次解开 7 个上游用例），
   再继续扩移植面。
@@ -452,7 +477,7 @@ dart analyze lib test/monaco/common    # 0 error / 0 warning
 
 ```json
 "status": "PARTIAL",
-"status_basis": "上游 common/core、common/model、common/modes、common/services、common/languages、common/viewLayout 的 25 个 DIRECT 上游测试文件已逐文件移植为 224 个上游派生用例（test/monaco/common/，237 passing / 100 documented skips）；防漂移测试校验 corpus/commit/文件存在/上游 suite/统计一致性。仍缺 284 个 DIRECT 文件与 NEEDS_HARNESS harness；已记录 6 处 lib 行为缺口/偏差（brackets 不派生 autoClosingPairs、显式空 surroundingPairs 回退、越界 offset 夹取、applyEdits 不校验代理对 range、findMatchingBrackets 不回退到闭括号、zone 内偏移行号命中语义），故不高于 PARTIAL。",
+"status_basis": "上游 common/core、common/model、common/modes、common/services、common/languages、common/viewLayout 的 37 个 DIRECT 上游测试文件已逐文件移植为 3586 个上游派生用例（test/monaco/common/，3598 passing / 104 documented skips）；防漂移测试校验 corpus/commit/文件存在/上游 suite/统计一致性。仍缺 272 个 DIRECT 文件与 NEEDS_HARNESS harness；已记录 6 处 lib 行为缺口/偏差（brackets 不派生 autoClosingPairs、显式空 surroundingPairs 回退、越界 offset 夹取、applyEdits 不校验代理对 range、findMatchingBrackets 不回退到闭括号、zone 内偏移行号命中语义），故不高于 PARTIAL。",
 "tests": {
   "existing": [],
   "upstream_derived": [

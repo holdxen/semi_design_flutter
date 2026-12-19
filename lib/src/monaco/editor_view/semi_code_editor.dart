@@ -1020,6 +1020,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   int _findHistoryIndex = -1;
   final List<String> _replaceHistory = <String>[];
   int _replaceHistoryIndex = -1;
+
+  /// `MoveToMatchFindAction.run`'s `quickInputService.createInputBox()`:
+  /// the port renders a minimal inline input box for the match number.
+  bool _findGotoMatchVisible = false;
+  String? _findGotoMatchValidation;
+  final TextEditingController _findGotoMatchController =
+      TextEditingController();
+  final FocusNode _findGotoMatchFocus = FocusNode(
+    debugLabel: 'monaco-find-goto-match',
+  );
   Offset? _contextMenuPosition;
   int _contextMenuIndex = 0;
 
@@ -3380,6 +3390,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       }
       return KeyEventResult.ignored;
     };
+    // `quickInputService.createInputBox()` closes on Esc (cancellation).
+    _findGotoMatchFocus.onKeyEvent = (FocusNode node, KeyEvent event) {
+      if (event is KeyDownEvent &&
+          event.logicalKey == LogicalKeyboardKey.escape) {
+        _closeFindGotoMatch();
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    };
     widget.colorPickerHost?.attach(
       openAt: _openColorPickerAtPosition,
       openRange: _openColorPickerForRange,
@@ -4047,6 +4066,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _findFocus.dispose();
     _replaceFocus.dispose();
     _findWidgetFocus.dispose();
+    _findGotoMatchController.dispose();
+    _findGotoMatchFocus.dispose();
     _gotoLineController.dispose();
     _gotoLineFocus.dispose();
     _quickAccessFocus.removeListener(_onQuickAccessFocusChanged);
@@ -6258,11 +6279,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
   void _closeFind() {
     if (!_findVisible) return;
+    if (_findGotoMatchVisible) {
+      _findGotoMatchFocus.unfocus();
+    }
     setState(() {
       _findVisible = false;
       _findReplaceVisible = false;
       _findInSelection = false;
       _findSelectionSeeds = const <Range>[];
+      _findGotoMatchVisible = false;
+      _findGotoMatchValidation = null;
     });
     _findController?.setSearchScopes(null);
     _findFocus.unfocus();
@@ -6322,7 +6348,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// revealed, the search string is seeded only while it is empty
   /// (`matchFindSeedOptions`) and focus stays in the editor
   /// (`FindStartFocusAction.NoFocusChange`). It then navigates with the fresh
-  /// find state.
+  /// find state. A landed match optionally hides the widget again
+  /// (`editor.find.closeOnResult`, upstream `matchFindAction`'s
+  /// `shouldCloseOnResult` branch).
   void _findNext() => _matchFind(next: true);
 
   void _findPrevious() => _matchFind(next: false);
@@ -6330,6 +6358,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   void _matchFind({required bool next}) {
     final FindController? find = _findController;
     if (find == null) return;
+    // 1:1: `matchFindAction`'s `wasFindWidgetVisible` is captured before the
+    // `controller.start(...)` reveal fallback; `closeOnResult` only closes a
+    // widget that was already revealed.
+    final bool wasFindWidgetVisible = _findVisible;
     _rememberFind();
     _applyFindOptions(selectFirst: false);
     if (!_findVisible) {
@@ -6347,12 +6379,23 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // decides whether the movement is a landed match.
     final Range previousSelection = _controller.primarySelection.getRange();
     final bool moved = next ? find.findNext() : find.findPrevious();
-    if (moved &&
+    final bool landedOnMatch =
+        moved &&
         !Range.equalsRange(
           previousSelection,
           _controller.primarySelection.getRange(),
-        )) {
+        );
+    if (landedOnMatch) {
       _controller.pushUndoStop();
+      // 1:1: `matchFindAction`'s `shouldCloseOnResult` branch —
+      // `editor.find.closeOnResult && wasFindWidgetVisible &&
+      // controller.isFindInputFocused()` (`isFindInputFocused` is the
+      // `findInputFocussed` context key, i.e. `_findFocus.hasFocus`).
+      if (_options.find.closeOnResult &&
+          wasFindWidgetVisible &&
+          _findFocus.hasFocus) {
+        _closeFind();
+      }
     }
   }
 
@@ -6450,23 +6493,102 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   }
 
   /// 1:1: `MoveToMatchFindAction.run` (`editor.action.goToMatchFindAction`,
-  /// precondition `findWidgetVisible`): jump to the match number given as the
-  /// command argument (1-based, negative counts from the end —
-  /// `findMatchIndexOfTerm`).
+  /// precondition `findWidgetVisible`): upstream always opens its quick input
+  /// (`quickInputService.createInputBox()`) and jumps to the typed match
+  /// number (1-based, negative counts from the end — `findMatchIndexOfTerm`).
   ///
-  /// Gaps vs upstream: the quick input box (placeholder and validation
-  /// message), its `rangeHighlight` decorations and the "No matches. Try
-  /// searching for something else." notification are not modeled; the match
-  /// number comes in as the command argument instead.
+  /// The port keeps the earlier direct-jump extension for a match-number
+  /// command argument; without an argument it opens the minimal input box.
+  /// Gaps vs upstream: the `rangeHighlight` decorations of the current match
+  /// are not modeled (the selection jump is).
   bool _goToMatchFind(Object? argument) {
     final FindController? find = _findController;
     if (find == null) return false;
+    if (argument == null) {
+      _openFindGotoMatch();
+      return true;
+    }
     if (find.matchesCount < 1) return true;
     final int? index = findMatchIndexOfTerm(argument, find.matchesCount);
     if (index == null) return true;
     // 1:1: `CommonFindController.goToMatch(index)` → `moveToMatch(index)`.
     find.goToMatch(index);
     return true;
+  }
+
+  /// The first half of `MoveToMatchFindAction.run`: `matchesCount < 1`
+  /// notifies ("No matches. Try searching for something else.") instead of
+  /// opening the input box; otherwise the box opens with upstream's
+  /// placeholder (`"Type a number to go to a specific match (between 1 and
+  /// {0})"`).
+  void _openFindGotoMatch() {
+    final FindController? find = _findController;
+    if (find == null) return;
+    if (find.matchesCount < 1) {
+      // Upstream `INotificationService.notify({ severity: Severity.Warning,
+      // message: findMatchAction.noResults })`; the port renders the inline
+      // message surface for notifications.
+      _controller.messageController.showMessage(
+        '无匹配项。请尝试搜索其他内容。',
+        _controller.primarySelection.getPosition(),
+      );
+      return;
+    }
+    _findGotoMatchController.value = const TextEditingValue();
+    setState(() {
+      _findGotoMatchVisible = true;
+      _findGotoMatchValidation = null;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _findGotoMatchFocus.requestFocus();
+    });
+  }
+
+  /// `updatePickerAndEditor(value)` (`MoveToMatchFindAction.run`): a valid
+  /// number clears `validationMessage` and calls `controller.goToMatch(index)`
+  /// immediately; an invalid one sets the upstream validation message
+  /// (`"Please type a number between 1 and {0}"`) and leaves the editor alone.
+  void _updateFindGotoMatch(String value) {
+    final FindController? find = _findController;
+    if (find == null) return;
+    final int count = find.matchesCount;
+    final int? index = findMatchIndexOfTerm(value, count);
+    if (index == null) {
+      setState(() {
+        _findGotoMatchValidation = '请输入 1 到 $count 之间的数字';
+      });
+      return;
+    }
+    setState(() {
+      _findGotoMatchValidation = null;
+    });
+    find.goToMatch(index);
+  }
+
+  /// Accept handler of the input box: an invalid number keeps the box open
+  /// (upstream's accept handler returns early), a valid one closes it.
+  void _submitFindGotoMatch(String value) {
+    final FindController? find = _findController;
+    if (find == null) return;
+    if (findMatchIndexOfTerm(value, find.matchesCount) == null) return;
+    _closeFindGotoMatch();
+  }
+
+  void _closeFindGotoMatch({bool restoreFindFocus = true}) {
+    if (!_findGotoMatchVisible) return;
+    setState(() {
+      _findGotoMatchVisible = false;
+      _findGotoMatchValidation = null;
+    });
+    _findGotoMatchFocus.unfocus();
+    if (restoreFindFocus) {
+      if (_findVisible) {
+        _findFocus.requestFocus();
+      } else {
+        _focus.requestFocus();
+      }
+    }
   }
 
   /// 1:1: `CommonFindController.togglePreserveCase()` — flip the find state's
@@ -9163,6 +9285,103 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     );
   }
 
+  /// Minimal `IQuickInputService.createInputBox()` for
+  /// `MoveToMatchFindAction`: placeholder + validation message. Upstream's
+  /// `inputBox.validationMessage` is the line under the input.
+  Widget _buildFindGotoMatchBar() {
+    final Color fg = _theme.colors.foreground;
+    final Color focusColor = _theme.color(
+      'focusBorder',
+      fallback: const Color(0xFF007ACC),
+    );
+    final FindController? find = _findController;
+    final int count = find?.matchesCount ?? 0;
+    final String? validation = _findGotoMatchValidation;
+    return Semantics(
+      container: true,
+      explicitChildNodes: true,
+      label: '转到匹配',
+      child: Material(
+        color: _widgetBackground,
+        elevation: 3,
+        child: Container(
+          width: 360,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+          decoration: BoxDecoration(
+            border: Border.all(color: _widgetBorder),
+            borderRadius: BorderRadius.circular(4),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Row(
+                children: <Widget>[
+                  Text(
+                    '转到匹配',
+                    style: TextStyle(
+                      color: fg.withValues(alpha: 0.65),
+                      fontSize: 12,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      key: const ValueKey<String>('monaco-find-goto-match'),
+                      controller: _findGotoMatchController,
+                      focusNode: _findGotoMatchFocus,
+                      style: TextStyle(color: fg, fontSize: 12),
+                      decoration: InputDecoration(
+                        isDense: true,
+                        border: InputBorder.none,
+                        enabledBorder: UnderlineInputBorder(
+                          borderSide: BorderSide(
+                            color: fg.withValues(alpha: 0.15),
+                          ),
+                        ),
+                        focusedBorder: UnderlineInputBorder(
+                          borderSide: BorderSide(color: focusColor, width: 1.5),
+                        ),
+                        hintText: '输入数字跳转到指定匹配（1 到 $count）',
+                        hintStyle: TextStyle(
+                          color: fg.withValues(alpha: 0.4),
+                          fontSize: 12,
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 5,
+                        ),
+                      ),
+                      onChanged: _updateFindGotoMatch,
+                      onSubmitted: _submitFindGotoMatch,
+                    ),
+                  ),
+                ],
+              ),
+              if (validation != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Text(
+                    validation,
+                    key: const ValueKey<String>(
+                      'monaco-find-goto-match-validation',
+                    ),
+                    style: TextStyle(
+                      color: _theme.color(
+                        'editorError.foreground',
+                        fallback: const Color(0xFFE51400),
+                      ),
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   KeyEventResult _handleFindKeyEvent(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
@@ -9223,6 +9442,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         _closeContextMenu();
         return KeyEventResult.handled;
       }
+      if (_findGotoMatchVisible) {
+        _closeFindGotoMatch();
+        return KeyEventResult.handled;
+      }
       if (_gotoLineVisible) {
         _closeGotoLine(restoreView: true);
         return KeyEventResult.handled;
@@ -9241,6 +9464,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     Key? key,
     bool active = false,
     String? semanticLabel,
+    Widget? icon,
+    bool? toggled,
   }) {
     final Color fg = _theme.colors.foreground;
     final Color focusColor = _theme.color(
@@ -9249,6 +9474,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     );
     return Semantics(
       button: true,
+      toggled: toggled,
       excludeSemantics: true,
       label: semanticLabel ?? label,
       child: InkWell(
@@ -9263,13 +9489,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
             color: active ? _selectedWidgetBackground : null,
             borderRadius: BorderRadius.circular(3),
           ),
-          child: Text(
-            label,
-            style: TextStyle(
-              color: fg.withValues(alpha: active ? 0.95 : 0.72),
-              fontSize: 12,
-            ),
-          ),
+          child:
+              icon ??
+              Text(
+                label,
+                style: TextStyle(
+                  color: fg.withValues(alpha: active ? 0.95 : 0.72),
+                  fontSize: 12,
+                ),
+              ),
         ),
       ),
     );
@@ -9414,6 +9642,28 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                         onChanged: (String value) =>
                             _findController?.setReplaceString(value),
                         onSubmitted: _onReplaceSubmitted,
+                      ),
+                    ),
+                    // `findWidget.ts` `_replaceInput =
+                    // ContextScopedReplaceInput(...)` -> `replaceInput.ts`
+                    // `PreserveCaseToggle` (icon `Codicon.preserveCase`,
+                    // title "Preserve Case"): the toggle lives in the replace
+                    // input's controls and flips the find state's
+                    // `preserveCase` (`onDidOptionChange` ->
+                    // `state.change({ preserveCase }, true)`).
+                    _findButton(
+                      '',
+                      _togglePreserveCase,
+                      key: const ValueKey<String>('monaco-find-preserve-case'),
+                      active: _findPreserveCase,
+                      toggled: _findPreserveCase,
+                      semanticLabel: '保留大小写',
+                      icon: CodiconIcon.byName(
+                        'preserve-case',
+                        size: 12,
+                        color: fg.withValues(
+                          alpha: _findPreserveCase ? 0.95 : 0.72,
+                        ),
                       ),
                     ),
                     _findButton('替换', _replaceCurrent, semanticLabel: '替换当前'),
@@ -20202,6 +20452,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                               child: Align(
                                 alignment: Alignment.topCenter,
                                 child: _buildGotoLineBar(),
+                              ),
+                            ),
+                          if (_findGotoMatchVisible)
+                            Positioned(
+                              top: 8,
+                              left: 0,
+                              right: 0,
+                              child: Align(
+                                alignment: Alignment.topCenter,
+                                child: _buildFindGotoMatchBar(),
                               ),
                             ),
                           if (_renameVisible)

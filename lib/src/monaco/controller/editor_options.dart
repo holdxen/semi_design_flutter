@@ -347,6 +347,7 @@ class MonacoFindOptions {
     this.autoFindInSelection = MonacoAutoFindInSelection.never,
     this.findOnType = true,
     this.loop = true,
+    this.closeOnResult = false,
   });
 
   final MonacoSeedSearchStringFromSelection seedSearchStringFromSelection;
@@ -354,17 +355,25 @@ class MonacoFindOptions {
   final bool findOnType;
   final bool loop;
 
+  /// Mirrors `editor.find.closeOnResult` (`EditorFind.defaults.
+  /// closeOnResult: false`): an explicit find navigation that lands on a
+  /// result closes the find widget while its input was focused
+  /// (`findController.ts` `matchFindAction`'s `shouldCloseOnResult`).
+  final bool closeOnResult;
+
   MonacoFindOptions copyWith({
     MonacoSeedSearchStringFromSelection? seedSearchStringFromSelection,
     MonacoAutoFindInSelection? autoFindInSelection,
     bool? findOnType,
     bool? loop,
+    bool? closeOnResult,
   }) => MonacoFindOptions(
     seedSearchStringFromSelection:
         seedSearchStringFromSelection ?? this.seedSearchStringFromSelection,
     autoFindInSelection: autoFindInSelection ?? this.autoFindInSelection,
     findOnType: findOnType ?? this.findOnType,
     loop: loop ?? this.loop,
+    closeOnResult: closeOnResult ?? this.closeOnResult,
   );
 
   @override
@@ -373,7 +382,8 @@ class MonacoFindOptions {
       other.seedSearchStringFromSelection == seedSearchStringFromSelection &&
       other.autoFindInSelection == autoFindInSelection &&
       other.findOnType == findOnType &&
-      other.loop == loop;
+      other.loop == loop &&
+      other.closeOnResult == closeOnResult;
 
   @override
   int get hashCode => Object.hash(
@@ -381,6 +391,7 @@ class MonacoFindOptions {
     autoFindInSelection,
     findOnType,
     loop,
+    closeOnResult,
   );
 }
 
@@ -1670,6 +1681,7 @@ class MonacoEditorOptions {
           'autoFindInSelection': find.autoFindInSelection.name,
           'findOnType': find.findOnType,
           'loop': find.loop,
+          'closeOnResult': find.closeOnResult,
         };
       case 'inlayHints':
         return <String, Object?>{

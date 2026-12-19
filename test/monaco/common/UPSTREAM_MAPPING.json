@@ -563,6 +563,23 @@
       "upstreamCasesSkipped": 0,
       "outOfScopeCases": 0,
       "notes": "第十一批：上游 2 例（Basic、Many Elements）逐断言移植；lib 逐行移植 smallImmutableSet.ts（含 DenseKeyProvider/identityKeyProvider），JS 32 位位操作用 0xFFFFFFFF 掩码复刻，静态缓存改为缓存 payload（Dart 泛型已实例化，缓存实例会让 `add` 的 T 参数检查失败）。移植中修复真实缺陷：`add` 依赖 JS 数组自动扩容，Dart 需显式增长。"
+    },
+    {
+      "upstreamFile": "common/model/bracketPairColorizer/concat23Trees.test.ts",
+      "dartFile": "test/monaco/common/concat23_trees_upstream_test.dart",
+      "libTargets": [
+        "lib/src/monaco/textbuffer/ast.dart",
+        "lib/src/monaco/textbuffer/concat23_trees.dart",
+        "lib/src/monaco/textbuffer/length.dart",
+        "lib/src/monaco/textbuffer/small_immutable_set.dart"
+      ],
+      "upstreamSuites": [
+        "Bracket Pair Colorizer - mergeItems"
+      ],
+      "upstreamCasesPorted": 6,
+      "upstreamCasesSkipped": 0,
+      "outOfScopeCases": 0,
+      "notes": "第十二批：上游 6 个 test（Clone、Empty List、Same Height Lists、Different Height Lists 1/2/3）全部移植、无 skip。`equals`/`testMerge` 两个测试内 helper 逐行照抄（Dart 禁止引用后声明的局部变量，故 `equals` 的声明位置由 upstream 的 'Clone 之后' 前移到 group 首部，断言文本不变）。`concat23Trees(...) || ListAstNode.create([])` 的 `||` 语义改写为 `??`；`assert.ok(x, 'merge23Trees failed')` 改写为 `expect(x, isTrue, reason: 'merge23Trees failed')`。lib 本批新增 `concat23Trees.ts` 逐行移植（concat23Trees/concat23TreesOfSameHeight + heightDiff/concat/append/prepend）与它唯一依赖的 `ast.ts` 最小子集（AstNode/AstNodeKind/TextAstNode/ListAstNode 的 2-3 树与 array 两种实现）；`ast.ts` 的 PairAstNode/BracketAstNode/InvalidBracketAstNode 与 computeMinIndentation 依赖 BracketKind/ITextModel/CursorColumns，留待 tokenizer/parser 批次，已在 lib 文件头与 README 缺口 23 记录。"
     }
   ]
 }

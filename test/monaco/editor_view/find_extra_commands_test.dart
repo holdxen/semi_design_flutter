@@ -16,8 +16,9 @@
 //     hidden widget is revealed by `controller.start` first.
 //   * `editor.action.goToMatchFindAction` — `MoveToMatchFindAction.run`: jump
 //     to a match number between 1 and `matchesCount` (negative counts from the
-//     end). The port takes that number as the command argument; the upstream
-//     quick input box is not modeled.
+//     end). The port takes that number as the command argument; without one
+//     it opens the minimal quick input box (see
+//     `find_goto_match_ui_test.dart`).
 import 'package:flutter/foundation.dart'
     show debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
