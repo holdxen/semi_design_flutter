@@ -75,6 +75,74 @@ enum MonacoCaseFirst {
   lower,
 }
 
+/// Which collation repertoire [MonacoCollator.forLocale] resolves to.
+///
+/// Upstream sorts with `safeIntl.Collator()` — `new Intl.Collator(locales,
+/// options)` with **no** `locales` argument (`sortLinesCommand.ts:16`), so the
+/// ordering follows the host's default locale. The port cannot ship ICU data,
+/// so a small, well-defined set of locales is mapped to their repertoire and
+/// anything else falls back to the captured `en-US` tables.
+enum MonacoCollationLocale {
+  /// The captured `en-US` / root ordering (`en`, `en-US`, `en-GB`, ...).
+  enUs,
+
+  /// German phonebook ordering: `ä` = `ae`, `ö` = `oe`, `ü` = `ue`, `ß` = `ss`.
+  germanPhonebook,
+
+  /// Swedish/Finnish ordering: `å`, `ä`, `ö` sort after `z`.
+  swedish,
+}
+
+/// `Intl.CollatorOptions` subset that affects line sorting, plus the locale
+/// upstream leaves to the host.
+class MonacoCollationOptions {
+  const MonacoCollationOptions({
+    this.sensitivity = MonacoCollationSensitivity.variant,
+    this.caseFirst = MonacoCaseFirst.localeDefault,
+    this.numeric = false,
+    this.ignorePunctuation = false,
+    this.locale = MonacoCollationLocale.enUs,
+  });
+
+  /// Upstream's options are the `Intl.Collator` defaults, so this is what
+  /// `safeIntl.Collator()` resolves to when the host locale is `en-US`.
+  static const MonacoCollationOptions defaults = MonacoCollationOptions();
+
+  final MonacoCollationSensitivity sensitivity;
+  final MonacoCaseFirst caseFirst;
+
+  /// `numeric: true` compares digit runs by value (`a2` < `a10`). Upstream's
+  /// default is `false`; the option exists so the comparison is explicit.
+  final bool numeric;
+
+  /// `ignorePunctuation: true` drops punctuation from the keys. Upstream's
+  /// default is `false`.
+  final bool ignorePunctuation;
+
+  final MonacoCollationLocale locale;
+
+  /// `safeIntl.Collator(locales)` — resolves a BCP 47 tag / platform locale
+  /// name to the repertoire the port implements. Unknown locales keep the
+  /// captured `en-US` ordering (documented deviation: upstream would use the
+  /// host's ICU data).
+  static MonacoCollationLocale localeFromTag(String? tag) {
+    if (tag == null) return MonacoCollationLocale.enUs;
+    final String primary = tag.toLowerCase().split(RegExp('[-_]')).first;
+    switch (primary) {
+      case 'sv':
+      case 'fi':
+        return MonacoCollationLocale.swedish;
+    }
+    // German phonebook ordering is opt-in upstream (`de-u-co-phonebk`);
+    // plain `de` uses the standard ordering, which matches `en-US` for the
+    // letters involved.
+    if (tag.toLowerCase().contains('phonebk')) {
+      return MonacoCollationLocale.germanPhonebook;
+    }
+    return MonacoCollationLocale.enUs;
+  }
+}
+
 /// `SortLinesCommand`'s `Intl.Collator().compare` approximation.
 ///
 /// The default instance reproduces Node's
@@ -84,10 +152,33 @@ class MonacoCollator {
   const MonacoCollator({
     this.sensitivity = MonacoCollationSensitivity.variant,
     this.caseFirst = MonacoCaseFirst.localeDefault,
+    this.numeric = false,
+    this.ignorePunctuation = false,
+    this.locale = MonacoCollationLocale.enUs,
   });
+
+  /// `safeIntl.Collator(options)` — builds the collator for a set of
+  /// `Intl.CollatorOptions` plus the host locale.
+  factory MonacoCollator.forOptions(MonacoCollationOptions options) =>
+      MonacoCollator(
+        sensitivity: options.sensitivity,
+        caseFirst: options.caseFirst,
+        numeric: options.numeric,
+        ignorePunctuation: options.ignorePunctuation,
+        locale: options.locale,
+      );
 
   final MonacoCollationSensitivity sensitivity;
   final MonacoCaseFirst caseFirst;
+
+  /// `numeric: true` compares digit runs numerically.
+  final bool numeric;
+
+  /// `ignorePunctuation: true` ignores punctuation-only differences.
+  final bool ignorePunctuation;
+
+  /// Locale repertoire (upstream leaves the locale to the host).
+  final MonacoCollationLocale locale;
 
   int compare(String a, String b) {
     if (a == b) return 0;
@@ -102,18 +193,82 @@ class MonacoCollator {
     }
     if (sensitivity == MonacoCollationSensitivity.variant ||
         sensitivity == MonacoCollationSensitivity.caseSensitivity) {
-      result = _compareIntLists(ka.tertiary, kb.tertiary);
-      if (result != 0) return result;
+      // A shorter key sorts first at the tertiary level too, except that a
+      // digit-run segment always weighs more than "nothing" (so `a` < `a1`
+      // while `a1` < `a2`). The run marker `_digitRunTertiary` encodes that.
+      final int common = ka.tertiary.length < kb.tertiary.length
+          ? ka.tertiary.length
+          : kb.tertiary.length;
+      for (int i = 0; i < common; i++) {
+        if (ka.tertiary[i] != kb.tertiary[i]) {
+          return ka.tertiary[i] < kb.tertiary[i] ? -1 : 1;
+        }
+      }
+      if (ka.tertiary.length != kb.tertiary.length) {
+        final List<int> longer = ka.tertiary.length > kb.tertiary.length
+            ? ka.tertiary
+            : kb.tertiary;
+        final bool aLonger = ka.tertiary.length > kb.tertiary.length;
+        // The element the shorter key is missing: a trailing digit run sorts
+        // after an end-of-string, anything else (letters) sorts before it.
+        final int missing = longer[common];
+        final bool missingIsDigitRun = missing == _digitRunTertiary;
+        if (missingIsDigitRun) return aLonger ? 1 : -1;
+        return aLonger ? -1 : 1;
+      }
+      result = 0;
     }
-    return 0;
+    return result;
   }
 
   _CollationKeys _keys(String value) {
     final List<int> primary = <int>[];
     final List<int> secondary = <int>[];
     final List<int> tertiary = <int>[];
-    for (final int codePoint in value.runes) {
-      for (final _CollationElement element in _elementsFor(codePoint)) {
+    final List<int> runes = value.runes.toList(growable: false);
+    // `numeric: true` (`Intl.Collator`'s digit-run contraction): a run of
+    // decimal digits compares by its numeric value, so `a2` < `a10`.
+    final List<int> numericRun = <int>[];
+    void flushNumericRun() {
+      if (numericRun.isEmpty) return;
+      // Leading zeros are insignificant, then compare digit count, then the
+      // digits themselves — equivalent to comparing the integer values for
+      // runs of practical length without overflowing.
+      int start = 0;
+      while (start < numericRun.length && numericRun[start] == 0x30) {
+        start++;
+      }
+      final int significant = numericRun.length - start;
+      // A run is a single element: the primary is the value marker followed by
+      // the significant digits, and the tertiary marks it as a digit segment
+      // so a trailing run ("a1") still compares after a bare prefix ("a").
+      tertiary.add(_digitRunTertiary);
+      primary.add(_numericPrimary);
+      primary.add(significant);
+      for (int i = start; i < numericRun.length; i++) {
+        primary.add(numericRun[i]);
+      }
+      numericRun.clear();
+    }
+
+    for (final int codePoint in runes) {
+      if (numeric && codePoint >= 0x30 && codePoint <= 0x39) {
+        numericRun.add(codePoint);
+        continue;
+      }
+      flushNumericRun();
+      final List<_CollationElement> elements = _elementsFor(codePoint);
+      if (ignorePunctuation &&
+          elements.every(
+            (_CollationElement element) =>
+                element.primary > 0 &&
+                element.primary < _firstDigitPrimary,
+          )) {
+        // Punctuation (and symbols) are the "ignorable" elements for
+        // `ignorePunctuation: true`.
+        continue;
+      }
+      for (final _CollationElement element in elements) {
         secondary.add(element.secondary);
         if (element.primary > 0) {
           primary.add(element.primary);
@@ -121,6 +276,7 @@ class MonacoCollator {
         }
       }
     }
+    flushNumericRun();
     return _CollationKeys(primary, secondary, tertiary);
   }
 
@@ -141,6 +297,48 @@ class MonacoCollator {
   }
 
   List<_CollationElement> _elementsFor(int codePoint) {
+    // Locale repertoires that differ from the captured `en-US` tables.
+    switch (locale) {
+      case MonacoCollationLocale.swedish:
+        // `sv`/`fi`: `å` (U+00E5/00C5), `ä` (U+00E4/00C4) and `ö` (U+00F6/00D6)
+        // are separate letters sorting after `z` — accents are *primary*
+        // differences, not secondary ones (`ä` is not `a` + diaeresis).
+        final int? swedishPrimary = _swedishPrimary[codePoint];
+        if (swedishPrimary != null) {
+          // Same shape as the `en-US` decomposition entries: one element for
+          // the letter (primary + case) and a secondary mark for the accent.
+          // Uppercase therefore differs from lowercase exactly like `en-US`
+          // (`Ä` = `A` + mark, `ä` = `a` + mark), while `å`/`ä`/`ö` still own
+          // primaries past `z`.
+          final int base = _swedishBase[codePoint]!;
+          return <_CollationElement>[
+            _CollationElement(
+              swedishPrimary,
+              0,
+              _tertiaryForCode(base),
+            ),
+            _CollationElement(0, _swedishMark[codePoint]!, 0),
+          ];
+        }
+        break;
+      case MonacoCollationLocale.germanPhonebook:
+        // `de-u-co-phonebk`: `ä` = `ae`, `ö` = `oe`, `ü` = `ue`, `ß` = `ss`.
+        final List<int>? germanExpansion = _germanPhonebookExpansions[codePoint];
+        if (germanExpansion != null) {
+          final List<_CollationElement> elements = <_CollationElement>[
+            for (int i = 0; i < germanExpansion.length; i++)
+              _CollationElement(
+                _primaryFor(germanExpansion[i]),
+                0,
+                _tertiaryForCode(germanExpansion[i]),
+              ),
+          ];
+          return elements;
+        }
+        break;
+      case MonacoCollationLocale.enUs:
+        break;
+    }
     final List<int>? decomposition = _decompositions[codePoint];
     if (decomposition != null) {
       final int base = decomposition[0];
@@ -282,6 +480,64 @@ class MonacoCollator {
     0x57: 118, 0x77: 118, 0x58: 119, 0x78: 119, 0x59: 120, 0x79: 120,
     0x5A: 121, 0x7A: 121, 0xDE: 122, 0xFE: 122, 0x149: 123, 0xB5: 124,
   };
+
+  /// Primary weight of the digit-run segment (`numeric: true`). It sorts after
+  /// every single-code-point element so a digit run always compares as one
+  /// unit against neighbouring digits.
+  static const int _numericPrimary = 0x7FFFFFF0;
+
+  /// Tertiary weight of a digit-run segment (`numeric: true`), larger than any
+  /// letter/case weight so a trailing run sorts after the bare prefix.
+  static const int _digitRunTertiary = 9;
+
+  /// First primary weight assigned to digits in the root table (`0` is 79).
+  /// Everything below it is punctuation/symbols/currency, which
+  /// `ignorePunctuation: true` drops.
+  static const int _firstDigitPrimary = 79;
+
+  /// The case-carrying base letter of each `sv`/`fi` letter.
+  static const Map<int, int> _swedishBase = <int, int>{
+    0x00E5: 0x61, // å -> a
+    0x00C5: 0x41, // Å -> A
+    0x00E4: 0x61, // ä -> a
+    0x00C4: 0x41, // Ä -> A
+    0x00F6: 0x6F, // ö -> o
+    0x00D6: 0x4F, // Ö -> O
+  };
+
+  /// The accent each `sv`/`fi` letter carries (secondary weight).
+  static const Map<int, int> _swedishMark = <int, int>{
+    0x00E5: 1000, // ring
+    0x00C5: 1000,
+    0x00E4: 1001, // diaeresis
+    0x00C4: 1001,
+    0x00F6: 1002, // diaeresis (ö)
+    0x00D6: 1002,
+  };
+
+  /// `sv`/`fi` letters that sort after `z` (`z` is 121): `å`, `ä`, `ö` (plus
+  /// uppercase forms, which share the primary and differ in the case weight).
+  static const Map<int, int> _swedishPrimary = <int, int>{
+    0x00E5: 130, // å
+    0x00C5: 130, // Å
+    0x00E4: 131, // ä
+    0x00C4: 131, // Ä
+    0x00F6: 132, // ö
+    0x00D6: 132, // Ö
+  };
+
+  /// `de-u-co-phonebk` expansions.
+  static const Map<int, List<int>> _germanPhonebookExpansions =
+      <int, List<int>>{
+        0x00E4: <int>[0x61, 0x65], // ä -> ae
+        0x00C4: <int>[0x41, 0x45], // Ä -> AE
+        0x00F6: <int>[0x6F, 0x65], // ö -> oe
+        0x00D6: <int>[0x4F, 0x45], // Ö -> OE
+        0x00FC: <int>[0x75, 0x65], // ü -> ue
+        0x00DC: <int>[0x55, 0x45], // Ü -> UE
+        0x00DF: <int>[0x73, 0x73], // ß -> ss
+        0x1E9E: <int>[0x53, 0x53], // ẞ -> SS
+      };
 
   static const Map<int, List<int>> _decompositions = <int, List<int>>{
     0xC0: <int>[0x41, 0x300], 0xC1: <int>[0x41, 0x301], 0xC2: <int>[0x41, 0x302],

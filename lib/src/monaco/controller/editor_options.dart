@@ -319,6 +319,28 @@ enum MonacoFoldingStrategy { auto, indentation }
 /// Mirrors `editor.renderLineHighlight` (four modes).
 enum MonacoRenderLineHighlight { none, gutter, line, all }
 
+/// `editor.selectedTextMatchMode` (`editorOptions.ts:658`): how occurrences of
+/// the selected text are matched for occurrence selection/highlighting.
+///
+/// * [findOptions] (default) — use the Find widget's `matchCase`/`wholeWord`.
+/// * [caseSensitive] — match case-sensitively, ignoring the Find widget.
+/// * [caseInsensitive] — match case-insensitively, ignoring the Find widget.
+enum MonacoSelectedTextMatchMode {
+  findOptions,
+  caseSensitive,
+  caseInsensitive;
+
+  /// Upstream option value string.
+  String get key => name;
+
+  static MonacoSelectedTextMatchMode fromValue(Object? value) => switch (value) {
+    final MonacoSelectedTextMatchMode mode => mode,
+    'caseSensitive' => MonacoSelectedTextMatchMode.caseSensitive,
+    'caseInsensitive' => MonacoSelectedTextMatchMode.caseInsensitive,
+    _ => MonacoSelectedTextMatchMode.findOptions,
+  };
+}
+
 /// Mirrors upstream `RenderLineNumbersType` (`editor.lineNumbers`).
 ///
 /// Upstream `editorOptions.ts` `EditorRenderLineNumbersOption.validate` maps
@@ -963,6 +985,7 @@ class MonacoEditorOptions {
     this.scrollBeyondLastColumn = 4,
     Object? lineNumbers = MonacoLineNumbers.on,
     int lineNumbersMinChars = 5,
+    Object? selectedTextMatchMode = MonacoSelectedTextMatchMode.findOptions,
     this.showIndentGuides = true,
     bool? showCurrentLine,
     MonacoRenderLineHighlight renderLineHighlight =
@@ -1040,7 +1063,10 @@ class MonacoEditorOptions {
            ? _defaultFontFamily()
            : fontFamily as String?,
        lineNumbers = MonacoLineNumbers.fromValue(lineNumbers),
-       lineNumbersMinChars = lineNumbersMinChars.clamp(1, 300);
+       lineNumbersMinChars = lineNumbersMinChars.clamp(1, 300),
+       selectedTextMatchMode = MonacoSelectedTextMatchMode.fromValue(
+         selectedTextMatchMode,
+       );
 
   /// Default options; identical to the const constructor with no arguments.
   static final MonacoEditorOptions defaults = MonacoEditorOptions();
@@ -1153,6 +1179,10 @@ class MonacoEditorOptions {
   /// the document's line count (upstream `EditorLayoutInfoComputer`:
   /// `Math.max(lineNumbersDigitCount, lineNumbersMinChars)`).
   final int lineNumbersMinChars;
+
+  /// `editor.selectedTextMatchMode`: how occurrences of the selected text are
+  /// matched (`findOptions` reuses the Find widget's matchCase/wholeWord).
+  final MonacoSelectedTextMatchMode selectedTextMatchMode;
 
   /// Legacy boolean view over [lineNumbers]: `true` unless the mode is
   /// [MonacoLineNumbers.off]. The option was a boolean subset before the four
@@ -1397,6 +1427,7 @@ class MonacoEditorOptions {
     int? scrollBeyondLastColumn,
     Object? lineNumbers,
     int? lineNumbersMinChars,
+    Object? selectedTextMatchMode,
     bool? showIndentGuides,
     bool? showCurrentLine,
     MonacoRenderLineHighlight? renderLineHighlight,
@@ -1503,6 +1534,8 @@ class MonacoEditorOptions {
           ? this.lineNumbers
           : MonacoLineNumbers.fromValue(lineNumbers),
       lineNumbersMinChars: lineNumbersMinChars ?? this.lineNumbersMinChars,
+      selectedTextMatchMode:
+          selectedTextMatchMode ?? this.selectedTextMatchMode,
       showIndentGuides: showIndentGuides ?? this.showIndentGuides,
       renderLineHighlight:
           renderLineHighlight ??
@@ -1662,6 +1695,8 @@ class MonacoEditorOptions {
         return scrollBeyondLastLine;
       case 'scrollBeyondLastColumn':
         return scrollBeyondLastColumn;
+      case 'selectedTextMatchMode':
+        return selectedTextMatchMode.key;
       case 'lineNumbers':
         return <String, Object?>{
           'renderType': lineNumbers.renderType,
@@ -1870,6 +1905,7 @@ class MonacoEditorOptions {
         other.scrollBeyondLastColumn == scrollBeyondLastColumn &&
         other.lineNumbers == lineNumbers &&
         other.lineNumbersMinChars == lineNumbersMinChars &&
+        other.selectedTextMatchMode == selectedTextMatchMode &&
         other.showIndentGuides == showIndentGuides &&
         other.renderLineHighlight == renderLineHighlight &&
         other.showScrollbars == showScrollbars &&
@@ -2019,6 +2055,7 @@ class MonacoEditorOptions {
       'wordWrapColumn: $wordWrapColumn, '
       'scrollBeyondLastLine: $scrollBeyondLastLine, lineNumbers: $lineNumbers, '
       'lineNumbersMinChars: $lineNumbersMinChars, '
+      'selectedTextMatchMode: ${selectedTextMatchMode.name}, '
       'scrollBeyondLastColumn: $scrollBeyondLastColumn, '
       'showIndentGuides: $showIndentGuides, '
       'showCurrentLine: $showCurrentLine, showScrollbars: $showScrollbars, '

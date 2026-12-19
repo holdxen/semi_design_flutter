@@ -1050,6 +1050,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   final FocusNode _findWidgetFocus = FocusNode(debugLabel: 'monaco-find');
 
   bool _findVisible = false;
+
+  /// `FindOptionsWidget` visibility (`findOptionsWidget.ts` `_revealTemporarily`):
+  /// shown for 2000ms when a multicursor action asks the Find widget which
+  /// options the occurrence search used.
+  bool _findOptionsWidgetVisible = false;
+  Timer? _findOptionsWidgetHideTimer;
   bool _findReplaceVisible = false;
   bool _findMatchCase = false;
   bool _findWholeWord = false;
@@ -3285,6 +3291,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _monaco.attachEditor(_controller);
     _wireControllerTokenization();
     _attachMarkerNavigationHooks();
+    _attachFindHighlightHook();
     _attachWordHighlighterHooks();
     _registerViewCommands();
     _syncDecorationCollections();
@@ -3651,7 +3658,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _monaco.attachEditor(_controller);
       _wireControllerTokenization();
       _attachMarkerNavigationHooks();
-      _attachWordHighlighterHooks();
+      _attachFindHighlightHook();
+    _attachWordHighlighterHooks();
       _registerViewCommands();
       unawaited(_controller.refreshWordHighlights());
       _lastSelections = _controller.selections;
@@ -4043,6 +4051,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   }
 
   void _createFindController() {
+    _hideFindOptionsWidget();
     _findController = FindController(
       _controller,
       options: FindOptions(
@@ -4055,6 +4064,56 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       ),
       loop: _options.find.loop,
     )..addListener(_onFindChanged);
+  }
+
+  /// `CommonFindController.highlightFindOptions(ignoreWhenVisible)` —
+  /// `contrib/find/browser/findController.ts:525-532`:
+  ///
+  /// ```ts
+  /// if (!this._widget) this._createFindWidget();
+  /// if (this._state.isRevealed && !ignoreWhenVisible) {
+  ///   this._widget.highlightFindOptions();      // pulse the in-widget toggles
+  /// } else {
+  ///   this._findOptionsWidget.highlightFindOptions();  // show the overlay
+  /// }
+  /// ```
+  ///
+  /// `FindOptionsWidget.highlightFindOptions` is `_revealTemporarily()`:
+  /// show the options overlay, hide it 2000ms later
+  /// (`findOptionsWidget.ts:147-156`). The port has no in-widget pulse
+  /// animation, so a revealed find bar simply keeps the overlay hidden (the
+  /// toggles are already visible there) and the overlay path matches upstream.
+  void _highlightFindOptions() {
+    if (_findVisible) return;
+    _findOptionsWidgetHideTimer?.cancel();
+    if (!mounted) {
+      _findOptionsWidgetVisible = true;
+      return;
+    }
+    setState(() => _findOptionsWidgetVisible = true);
+    _findOptionsWidgetHideTimer = Timer(const Duration(milliseconds: 2000), () {
+      if (!mounted) return;
+      setState(() => _findOptionsWidgetVisible = false);
+    });
+  }
+
+  void _hideFindOptionsWidget() {
+    _findOptionsWidgetHideTimer?.cancel();
+    _findOptionsWidgetHideTimer = null;
+    if (!mounted || !_findOptionsWidgetVisible) return;
+    setState(() => _findOptionsWidgetVisible = false);
+  }
+
+  /// `contrib/multicursor/browser/multicursor.ts:471-475`
+  /// `MultiCursorSession._highlightFindOptions`: only a session driven by the
+  /// Find widget's options tells the Find controller to highlight them
+  /// (`usesFindOptions` is true for `selectedTextMatchMode: 'findOptions'`).
+  void _highlightFindOptionsForSession() {
+    if (_options.selectedTextMatchMode !=
+        MonacoSelectedTextMatchMode.findOptions) {
+      return;
+    }
+    _highlightFindOptions();
   }
 
   void _createInputBridge() {
@@ -4076,6 +4135,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // Stop reacting to controller notifications before any teardown mutates
     // the document (snippet sessions and contribution cleanup remove tracked
     // decorations, which would otherwise call setState on a defunct element).
+    _detachFindHighlightHook();
     _controller.removeListener(_onControllerChanged);
     _controller.removeAnnouncementListener(_onControllerAnnouncement);
     _controller.messageController.removeListener(_onMessageChanged);
@@ -4160,6 +4220,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _quickAccessController.dispose();
     _quickAccessFocus.dispose();
     _quickAccessErrorDialogFocus.dispose();
+    _findOptionsWidgetHideTimer?.cancel();
+    _findOptionsWidgetHideTimer = null;
     _quickAccessScrollController.dispose();
     _commandHistory.save();
     _colorRegistrySubscription?.call();
@@ -6400,22 +6462,6 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _focus.requestFocus();
   }
 
-  /// Toggles one find option (`toggleFindCaseSensitive` / `WholeWord` /
-  /// `Regex`) and re-runs the current search, matching the find widget's
-  /// option buttons.
-  void _toggleFindOption({
-    bool matchCase = false,
-    bool wholeWord = false,
-    bool regex = false,
-  }) {
-    setState(() {
-      if (matchCase) _findMatchCase = !_findMatchCase;
-      if (wholeWord) _findWholeWord = !_findWholeWord;
-      if (regex) _findRegex = !_findRegex;
-    });
-    _applyFindOptions(selectFirst: true);
-  }
-
   void _applyFindOptions({
     required bool selectFirst,
     bool forceMoveCursor = false,
@@ -7894,7 +7940,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
   static const double _quickAccessWidth = 420;
   static const double _quickAccessItemExtent = 32;
-  static const double _quickAccessMaxListHeight = 256;
+
+  /// Upstream `quickInput.css`: the picker list is
+  /// `max-height: calc(20 * 22px)` — it scrolls only past twenty rows. The
+  /// port's rows are 32px tall, so the row budget is what is preserved (the
+  /// pixel value would show the same eight rows and silently hide matches).
+  static const double _quickAccessMaxListHeight = 20 * _quickAccessItemExtent;
 
   KeybindingResolver _buildQuickAccessKeyResolver() =>
       KeybindingResolver(<KeybindingRule>[
@@ -9701,6 +9752,88 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       }
     }
     return KeyEventResult.ignored;
+  }
+
+  /// `FindOptionsWidget` toggles call `this._state.change({ matchCase: ... },
+  /// false)` on the *shared* find state, so the multicursor session (which
+  /// reads `findState.matchCase`/`wholeWord` for `selectedTextMatchMode:
+  /// 'findOptions'`) sees the change. The port keeps the find widget on the
+  /// view, so the change is mirrored into the controller
+  /// (`setFindSelectionMatchOptions`). Also toggles one find option
+  /// (`toggleFindCaseSensitive` / `WholeWord` / `Regex`) and re-runs the
+  /// current search, matching the find widget's option buttons.
+  void _toggleFindOption({
+    bool matchCase = false,
+    bool wholeWord = false,
+    bool regex = false,
+  }) {
+    setState(() {
+      if (matchCase) _findMatchCase = !_findMatchCase;
+      if (wholeWord) _findWholeWord = !_findWholeWord;
+      if (regex) _findRegex = !_findRegex;
+    });
+    _controller.setFindSelectionMatchOptions(
+      matchCase: _findMatchCase,
+      wholeWord: _findWholeWord,
+    );
+    _applyFindOptions(selectFirst: true);
+  }
+
+  /// `FindOptionsWidget` (`contrib/find/browser/findOptionsWidget.ts`):
+  /// the case-sensitive / whole-word / regex toggles shown by
+  /// `highlightFindOptions()` for `FindOptionsWidget.POSITION` (top: 10px,
+  /// right: 8px) and styled like `.findOptionsWidget` in
+  /// `findOptionsWidget.css` (editor widget background/foreground, large
+  /// shadow, contrast border).
+  Widget _buildFindOptionsWidget() {
+    final Color fg = _theme.colors.foreground;
+    final Color background = _theme.color(
+      'editorWidget.background',
+      fallback: _widgetBackground,
+    );
+    final Color border = _theme.color(
+      'contrastBorder',
+      fallback: fg.withValues(alpha: 0.15),
+    );
+    return Material(
+      color: background,
+      elevation: 8,
+      borderRadius: BorderRadius.circular(4),
+      child: Container(
+        key: const ValueKey<String>('monaco-find-options-widget'),
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        decoration: BoxDecoration(
+          border: Border.all(color: border, width: 2),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            _findButton(
+              'Aa',
+              () => _toggleFindOption(matchCase: true),
+              key: const ValueKey<String>('monaco-find-options-case'),
+              active: _findMatchCase,
+              semanticLabel: '区分大小写',
+            ),
+            _findButton(
+              '全词',
+              () => _toggleFindOption(wholeWord: true),
+              key: const ValueKey<String>('monaco-find-options-whole-word'),
+              active: _findWholeWord,
+              semanticLabel: '全词匹配',
+            ),
+            _findButton(
+              '.*',
+              () => _toggleFindOption(regex: true),
+              key: const ValueKey<String>('monaco-find-options-regex'),
+              active: _findRegex,
+              semanticLabel: '使用正则表达式',
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _findButton(
@@ -18276,6 +18409,18 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// / `.prev`): upstream `WordHighlighter.moveNext` / `moveBack` reveal the
   /// destination occurrence with
   /// `editor.revealRangeInCenterIfOutsideViewport(dest)`.
+  /// `contrib/find/browser/findController.ts:525-532`
+  /// `MultiCursorFindController.highlightFindOptions` is reached only through
+  /// `contrib/multicursor`; the controller raises this hook and the view shows
+  /// the Find options widget (see [_highlightFindOptions]).
+  void _attachFindHighlightHook() {
+    _controller.onHighlightFindOptions = _highlightFindOptionsForSession;
+  }
+
+  void _detachFindHighlightHook() {
+    _controller.onHighlightFindOptions = null;
+  }
+
   void _attachWordHighlighterHooks() {
     _controller.onRevealWordHighlightInCenterIfOutsideViewport =
         (Range range) => revealRange(
@@ -20831,6 +20976,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                   ) => _buildPreeditOverlay(),
                                 ),
                               ),
+                            ),
+                          if (_findOptionsWidgetVisible && !_findVisible)
+                            Positioned(
+                              top: 10,
+                              right: 8,
+                              child: _buildFindOptionsWidget(),
                             ),
                           if (_findVisible)
                             Positioned(

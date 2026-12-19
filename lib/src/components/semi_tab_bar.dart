@@ -217,10 +217,10 @@ class SemiTabBarItems {
     if (n == 0) return 0;
     if (!available.isFinite) return n;
     final totalAll = tabWidths.fold<double>(0, (a, b) => a + b);
-    // 全部平铺的判据是「全部页签 + 触发器」都放得下——触发器不显示时才不占宽。
-    // 少了 `+ triggerWidth` 会让「页签勉强放得下、加上更多就超宽」的场景错误地
-    // 判成全部平铺，随后触发器被排成 0，用户就看不到「更多」了。
-    if (totalAll + triggerWidth <= available) return n;
+    // 全部平铺时「更多」**不显示、不占宽**，所以判据只看页签总宽。
+    // ★这里若再 `+ triggerWidth`，就会在「页签刚好放得下」时误判为放不下，
+    // 于是明明能显示 3 个页签却只显示 2 个 +「更多」（多出整整一个触发器的宽度）。
+    if (totalAll <= available) return n;
     int lo = 0, hi = n;
     while (lo < hi) {
       final mid = (lo + hi + 1) >> 1;
@@ -614,11 +614,17 @@ class _SemiTabBarState extends State<SemiTabBar> {
       0,
       items.tabList.length,
     );
+    // ★页签宽度里包含「右侧间距」（`_wrapItem`）。最后一个页签的间距在
+    // 「全部放得下」时不该占宽——否则明明能放下 N 个也会因为多算了 24px 而
+    // 折叠成 N-1 个 +「更多」。这里把最后一个页签标为 `last`，让它的间距
+    // 由 `_wrapItem` 省掉；中间页签仍保留间距。
+    // 页签宽度里含「右侧间距」：最后一个页签不带（与 `_buildBarItems` 一致），
+    // 这样全部平铺时不会多算一个间距而误折叠。
     final tabs = <Widget>[
       for (var i = 0; i < items.tabList.length; i++)
         _wrapItem(
           _buildBarItem(items.tabList[i], i, false, t, global),
-          last: false,
+          last: i == items.tabList.length - 1,
           t: t,
         ),
     ];
@@ -1775,6 +1781,10 @@ class _RenderAutoOverflow extends RenderBox
         : contentHeight;
 
     // 3) 摆放：可见页签左起顺序、底边对齐；收起项排成 0 尺寸。
+    //
+    // 页签测量时统一不带右侧间距（见 `_buildAutoTopBar`），相邻页签之间由
+    // 这里补 `gap`；最后一个可见页签与「更多」之间也留 gap（上游
+    // `:not(:last-of-type)` 只对页签生效，「更多」是同级节点）。
     var x = 0.0;
     for (var i = 0; i < tabs.length; i++) {
       final pd = tabs[i].parentData! as MultiChildLayoutParentData;

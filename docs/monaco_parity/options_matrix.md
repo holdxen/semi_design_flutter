@@ -141,7 +141,7 @@ behaviour is wired.
 | 131 | `selectionHighlight` | explicit exception | —（显式例外，无需行为测试）；选区相同文本高亮未实现；仅存值。 |
 | 132 | `selectionHighlightMaxLength` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 133 | `selectionHighlightMultiline` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
-| 134 | `selectedTextMatchMode` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
+| 134 | `selectedTextMatchMode` | implemented | test/monaco/parity/options_registry_test.dart（默认值/值域）； |
 | 135 | `selectOnLineNumbers` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |
 | 136 | `showFoldingControls` | partial | options_behavior_test.dart（folding options）；fold controls render; mouseover/never display semantics remain incomplete. |
 | 137 | `showUnused` | explicit exception | —（显式例外，无需行为测试）；显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。 |

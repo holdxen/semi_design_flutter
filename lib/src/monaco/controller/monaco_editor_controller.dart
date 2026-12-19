@@ -381,6 +381,27 @@ abstract interface class MonacoEditorController {
     void Function(Range range)? value,
   );
 
+  /// `CommonFindController.highlightFindOptions` as reached from
+  /// `contrib/multicursor` `MultiCursorSession._highlightFindOptions()`: the
+  /// view shows the Find options widget (or pulses the find bar's toggles)
+  /// so the user can see which options the occurrence search used.
+  void Function()? get onHighlightFindOptions;
+  set onHighlightFindOptions(void Function()? value);
+
+  /// Host locale used for `SortLinesCommand`'s collator. Upstream creates it
+  /// with `safeIntl.Collator()` — no `locales` argument, so the **host**
+  /// locale decides the repertoire (`sortLinesCommand.ts:16`). The view sets
+  /// this from the widget locale; `null` keeps the captured `en-US` tables.
+  String? get sortLinesLocale;
+  set sortLinesLocale(String? value);
+
+  /// Mirrors the view's find widget `matchCase`/`wholeWord` into the state the
+  /// multicursor session reads (`getSelectionSearchOptions`).
+  void setFindSelectionMatchOptions({
+    required bool matchCase,
+    required bool wholeWord,
+  });
+
   // --- Linked editing (`contrib/linkedEditing`) ----------------------------
 
   /// Optional rename provider service used for `editorHasRenameProvider`.
@@ -936,6 +957,11 @@ class _MonacoEditorController implements MonacoEditorController {
   void Function(Position position)? _onRevealMarkerInCenterIfOutsideViewport;
   void Function()? _onFocusEditorAfterMarkerNavigation;
   void Function(Range range)? _onRevealWordHighlightInCenterIfOutsideViewport;
+  void Function()? _onHighlightFindOptions;
+  bool _findSelectionMatchCase = false;
+  bool _findSelectionWholeWord = false;
+  String? _sortLinesLocale;
+
   void Function(MarkerRelatedInformation related)?
   _onOpenMarkerRelatedInformation;
   late final MarkerNavigationController _markerNavigation;
@@ -1583,6 +1609,35 @@ class _MonacoEditorController implements MonacoEditorController {
     void Function(Range range)? value,
   ) {
     _onRevealWordHighlightInCenterIfOutsideViewport = value;
+  }
+
+  @override
+  String? get sortLinesLocale => _sortLinesLocale;
+
+  @override
+  set sortLinesLocale(String? value) {
+    _sortLinesLocale = value;
+  }
+
+  @override
+  void Function()? get onHighlightFindOptions => _onHighlightFindOptions;
+
+  @override
+  void setFindSelectionMatchOptions({
+    required bool matchCase,
+    required bool wholeWord,
+  }) {
+    if (_findSelectionMatchCase == matchCase &&
+        _findSelectionWholeWord == wholeWord) {
+      return;
+    }
+    _findSelectionMatchCase = matchCase;
+    _findSelectionWholeWord = wholeWord;
+  }
+
+  @override
+  set onHighlightFindOptions(void Function()? value) {
+    _onHighlightFindOptions = value;
   }
 
   // ---------------------------------------------------------------------------
@@ -5923,6 +5978,44 @@ class _MonacoEditorController implements MonacoEditorController {
     _applyCursorHistoryEntry(_cursorRedoStack.removeLast());
   }
 
+  /// `contrib/multicursor/browser/multicursor.ts:32-40`
+  /// `announceCursorChange(previousCursorState, cursorState)`:
+  ///
+  /// ```ts
+  /// const cursorDiff = cursorState.filter(cs => !previousCursorState.find(pcs => pcs.equals(cs)));
+  /// if (cursorDiff.length >= 1) {
+  ///   const cursorPositions = cursorDiff.map(cs => `line ${...lineNumber} column ${...column}`).join(', ');
+  ///   const msg = cursorDiff.length === 1
+  ///     ? nls.localize('cursorAdded', "Cursor added: {0}", cursorPositions)
+  ///     : nls.localize('cursorsAdded', "Cursors added: {0}", cursorPositions);
+  ///   status(msg);   // `aria.status` -> screen reader live region
+  /// }
+  /// ```
+  ///
+  /// Compared with the port run before it. The message is announced through
+  /// [announceStatus], the port's equivalent of `aria.status`.
+  void _announceCursorChange(List<Selection> before, List<Selection> after) {
+    final List<Selection> added = <Selection>[
+      for (final Selection selection in after)
+        if (!before.any(
+          (Selection previous) => previous.equalsSelection(selection),
+        ))
+          selection,
+    ];
+    if (added.isEmpty) return;
+    final String positions = added
+        .map(
+          (Selection selection) =>
+              'line ${selection.positionLineNumber} '
+              'column ${selection.positionColumn}',
+        )
+        .join(', ');
+    final String message = added.length == 1
+        ? 'Cursor added: $positions'
+        : 'Cursors added: $positions';
+    announceStatus(message);
+  }
+
   void _addCursor({required bool up, int steps = 1}) {
     final List<Selection> before = _cursors.selections;
     final List<Position> targets = <Position>[];
@@ -5944,6 +6037,7 @@ class _MonacoEditorController implements MonacoEditorController {
     if (!Selection.selectionsArrEqual(before, _cursors.selections)) {
       _emit(selection: true, userInitiated: true);
     }
+    _announceCursorChange(before, _cursors.selections);
   }
 
   void _columnSelect({
@@ -6005,9 +6099,45 @@ class _MonacoEditorController implements MonacoEditorController {
     _emit(selection: true, userInitiated: true);
   }
 
+  /// `getSelectionSearchOptions` (`contrib/multicursor/browser/multicursor.ts`
+  /// :283-291): `selectedTextMatchMode: 'findOptions'` uses the Find widget's
+  /// matchCase/wholeWord, while `'caseSensitive'`/`'caseInsensitive'` match
+  /// independently of the Find widget (whole word off).
+  ({bool matchCase, bool wholeWord}) _selectionSearchOptions() {
+    switch (_options.selectedTextMatchMode) {
+      case MonacoSelectedTextMatchMode.findOptions:
+        // `findState.matchCase` / `findState.wholeWord`: the view mirrors its
+        // find widget/`FindOptionsWidget` toggles into
+        // [setFindSelectionMatchOptions], which is where the pre-existing
+        // initial state (`false`/`false`, upstream `FindReplaceState`'s
+        // defaults) comes from.
+        return (
+          matchCase: _findSelectionMatchCase,
+          wholeWord: _findSelectionWholeWord,
+        );
+      case MonacoSelectedTextMatchMode.caseSensitive:
+        return (matchCase: true, wholeWord: false);
+      case MonacoSelectedTextMatchMode.caseInsensitive:
+        return (matchCase: false, wholeWord: false);
+    }
+  }
+
   List<FindMatch> _findOccurrences(String text) {
     if (text.isEmpty) return const <FindMatch>[];
-    final SearchParams params = SearchParams(text, false, false, null);
+    // `MultiCursorSession._getNextMatch`/`_getPreviousMatch` call
+    // `_highlightFindOptions()` before searching (:394, :445, :462), i.e. only
+    // when the session is driven by the Find widget's options.
+    if (_options.selectedTextMatchMode ==
+        MonacoSelectedTextMatchMode.findOptions) {
+      _onHighlightFindOptions?.call();
+    }
+    final ({bool matchCase, bool wholeWord}) options = _selectionSearchOptions();
+    final SearchParams params = SearchParams(
+      text,
+      false,
+      options.matchCase,
+      options.wholeWord ? _options.wordSeparators : null,
+    );
     final int lastLine = _document.getLineCount();
     return TextModelSearch.findMatches(
       _document,
@@ -6115,6 +6245,8 @@ class _MonacoEditorController implements MonacoEditorController {
     if (candidate == null) return;
     _cursors.setSelections(<Selection>[...before, candidate]);
     _emit(selection: true, userInitiated: true);
+    // `MultiCursorSelectionControllerAction.run` (`multicursor.ts:719`).
+    _announceCursorChange(before, _cursors.selections);
   }
 
   void _selectAllOccurrences() {
@@ -6131,8 +6263,12 @@ class _MonacoEditorController implements MonacoEditorController {
           match.range.endColumn,
         ),
     ];
+    final List<Selection> before = _cursors.selections;
     _cursors.setSelections(selections);
     _emit(selection: true, userInitiated: true);
+    // `MultiCursorSelectionControllerAction.run` announces the cursors the
+    // action added (`multicursor.ts:719`).
+    _announceCursorChange(before, _cursors.selections);
   }
 
   /// `editor.action.moveSelectionToNextFindMatch` and
@@ -6173,12 +6309,18 @@ class _MonacoEditorController implements MonacoEditorController {
       final String searchText = _document
           .getValueInRange(primary.getRange())
           .replaceAll('\r\n', '\n');
-      // The default `selectedTextMatchMode: 'findOptions'` starts a Find
-      // session with matchCase/wholeWord off; only the single-empty-selection
-      // case above turns whole-word + match-case on. (`selectedTextMatchMode`
-      // itself is not exposed through `MonacoEditorOptions` yet, see the
-      // explicit exception in `options_registry.dart`.)
-      final SearchParams params = SearchParams(searchText, false, false, null);
+      // Upstream `MultiCursorSession.create` -> `getSelectionSearchOptions`:
+      // `'findOptions'` (default) uses the Find widget's matchCase/wholeWord
+      // (both off in their initial state), `'caseSensitive'` matches case
+      // independently of the Find widget, `'caseInsensitive'` ignores case.
+      final ({bool matchCase, bool wholeWord}) options =
+          _selectionSearchOptions();
+      final SearchParams params = SearchParams(
+        searchText,
+        false,
+        options.matchCase,
+        options.wholeWord ? _options.wordSeparators : null,
+      );
       final Selection lastSelection = before.last;
       final Position searchStart = forward
           ? lastSelection.getEndPosition()
@@ -6208,6 +6350,7 @@ class _MonacoEditorController implements MonacoEditorController {
     if (!Selection.selectionsArrEqual(before, _cursors.selections)) {
       _emit(selection: true, userInitiated: _userCommandActive);
     }
+    _announceCursorChange(before, _cursors.selections);
   }
 
   /// `editor.action.addCursorsToTop` / `editor.action.addCursorsToBottom`
@@ -6238,6 +6381,7 @@ class _MonacoEditorController implements MonacoEditorController {
     if (!Selection.selectionsArrEqual(before, _cursors.selections)) {
       _emit(selection: true, userInitiated: _userCommandActive);
     }
+    _announceCursorChange(before, _cursors.selections);
   }
 
   /// `editor.action.focusNextCursor` / `editor.action.focusPreviousCursor`
@@ -6973,10 +7117,16 @@ class _MonacoEditorController implements MonacoEditorController {
       ];
     }
 
-    // Upstream `SortLinesCommand` uses a default `Intl.Collator` (en-US /
-    // variant, non-numeric, punctuation significant). See
-    // `lib/src/monaco/language/collation.dart` for the supported scope.
-    const MonacoCollator collator = MonacoCollator();
+    // Upstream `SortLinesCommand` uses `safeIntl.Collator()`: `new
+    // Intl.Collator(undefined, undefined)` — the host locale, `variant`
+    // sensitivity, non-numeric, punctuation significant
+    // (`sortLinesCommand.ts:16`, `base/common/date.ts:306-314`). See
+    // `lib/src/monaco/language/collation.dart` for the supported repertoires.
+    final MonacoCollator collator = MonacoCollator.forOptions(
+      MonacoCollationOptions(
+        locale: MonacoCollationOptions.localeFromTag(_sortLinesLocale),
+      ),
+    );
 
     // `AbstractSortLinesAction.run` checks `SortLinesCommand.canRun` for every
     // selection first: if any selection is not sortable, or its lines are

@@ -160,7 +160,7 @@ const List<MonacoOptionSpec> monacoOptionSpecs = <MonacoOptionSpec>[
   MonacoOptionSpec(key: "selectionHighlight", type: "boolean", defaultValue: true, status: MonacoOptionStatus.explicitException, note: "选区相同文本高亮未实现；仅存值。"),
   MonacoOptionSpec(key: "selectionHighlightMaxLength", type: "integer", defaultValue: 200, status: MonacoOptionStatus.explicitException, note: "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"),
   MonacoOptionSpec(key: "selectionHighlightMultiline", type: "boolean", defaultValue: false, status: MonacoOptionStatus.explicitException, note: "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"),
-  MonacoOptionSpec(key: "selectedTextMatchMode", type: "string", defaultValue: "findOptions", status: MonacoOptionStatus.explicitException, note: "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"),
+  MonacoOptionSpec(key: "selectedTextMatchMode", type: "string", defaultValue: "findOptions", status: MonacoOptionStatus.implemented),
   MonacoOptionSpec(key: "selectOnLineNumbers", type: "boolean", defaultValue: true, status: MonacoOptionStatus.explicitException, note: "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"),
   MonacoOptionSpec(key: "showFoldingControls", type: "string", defaultValue: "mouseover", enumValues: const <Object?>["always", "never", "mouseover"], status: MonacoOptionStatus.partial, note: "fold controls render; mouseover/never display semantics remain incomplete."),
   MonacoOptionSpec(key: "showUnused", type: "boolean", defaultValue: true, status: MonacoOptionStatus.explicitException, note: "显式例外：仅保存/暴露默认值，行为未接入（见计划 §8）。"),

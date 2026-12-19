@@ -228,28 +228,35 @@ void main() {
     await _openQuickCommand(tester);
     await tester.enterText(find.byKey(_commandInput), '转换为');
     await tester.pump();
+    // The filter matches the '转换' category, so the indentation commands come
+    // first: they are declared before the transformations
+    // (`command_catalog.dart`'s `_d(...)` order inside the `转换` category) and
+    // the picker keeps that order, exactly like upstream `Array.prototype
+    // .sort`, which is stable.
     expect(_item('editor.action.transformToUppercase'), findsOneWidget);
     expect(_item('editor.action.transformToLowercase'), findsOneWidget);
     expect(_item('editor.action.transformToCamelcase'), findsOneWidget);
-    expect(_rowSelected(tester, 'editor.action.transformToUppercase'), isTrue);
+    expect(_rowSelected(tester, 'editor.action.indentationToTabs'), isTrue);
 
     // ArrowUp from the first row wraps to the last match; ArrowDown from the
     // last row wraps back to the first.
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
     await tester.pump();
     expect(_rowSelected(tester, 'editor.action.transformToCamelcase'), isTrue);
-    expect(_rowSelected(tester, 'editor.action.transformToUppercase'), isFalse);
+    expect(_rowSelected(tester, 'editor.action.indentationToTabs'), isFalse);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
     await tester.pump();
-    expect(_rowSelected(tester, 'editor.action.transformToUppercase'), isTrue);
+    expect(_rowSelected(tester, 'editor.action.indentationToTabs'), isTrue);
 
-    // First row is Uppercase; ArrowDown selects Lowercase.
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
-    await tester.pump();
-    expect(_rowSelected(tester, 'editor.action.transformToLowercase'), isTrue);
+    // Move down to the row that uppercases the selection.
+    for (int i = 0; i < 2; i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+    }
+    expect(_rowSelected(tester, 'editor.action.transformToUppercase'), isTrue);
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pump();
-    expect(editor.controller.value, 'abc');
+    expect(editor.controller.value, 'ABC');
     expect(find.byKey(_commandOverlay), findsNothing);
   });
 
