@@ -3276,6 +3276,31 @@ class _MonacoEditorController implements MonacoEditorController {
       (Object? _) => _reindentSelectedLines(),
       allowReadOnly: false,
     );
+    // `contrib/indentation`: the two indentation-conversion actions rewrite
+    // every line's leading whitespace and then update the model's
+    // `insertSpaces`; `DetectIndentation` re-runs `guessIndentation` from the
+    // content and has no precondition upstream.
+    _register(
+      'editor.action.indentationToSpaces',
+      (Object? _) => _convertIndentation(tabsToSpaces: true),
+      allowReadOnly: false,
+    );
+    _register(
+      'editor.action.indentationToTabs',
+      (Object? _) => _convertIndentation(tabsToSpaces: false),
+      allowReadOnly: false,
+    );
+    _register(
+      'editor.action.detectIndentation',
+      (Object? _) => _detectIndentationFromContent(),
+      allowReadOnly: true,
+    );
+    // The remaining actions in `indentation.ts` — `IndentUsingTabs`
+    // (`editor.action.indentUsingTabs`), `IndentUsingSpaces`
+    // (`editor.action.indentUsingSpaces`) and `ChangeTabDisplaySize`
+    // (`editor.action.changeTabDisplaySize`) — open an `IQuickInputService`
+    // picker for the tab size (1..8). This port has no quick-input service, so
+    // they stay unregistered and `executeCommand` returns false for them.
     _register(
       'editor.action.deleteLines',
       (Object? _) => _deleteSelectedLines(),
@@ -4074,7 +4099,12 @@ class _MonacoEditorController implements MonacoEditorController {
                 }
               }
             }
-            _applyUserEditPlans(plans);
+            final bool applied = _applyUserEditPlans(plans);
+            // `contrib/indentation`'s `AutoIndentOnPaste` listens to
+            // `editor.onDidPaste(({ range }) => this.trigger(range))`; the
+            // headless controller has no paste event, so the contribution is
+            // triggered from the paste path with the edit plan it just applied.
+            if (applied) _autoIndentOnPasteAfterPaste(plans, normalized);
           })
           .catchError((Object _) {}),
     );
@@ -8832,16 +8862,22 @@ class _MonacoEditorController implements MonacoEditorController {
     );
   }
 
-  /// `ITextModel.tokenization` for reindent: per-line standard token types from
-  /// the attached [tokenizationRegistry] (`ProcessedIndentRulesSupport` and
-  /// `doesLineStartWithString`). Null when the language has no tokenizer, which
-  /// behaves like upstream's `nullTokenize` fallback (everything `Other`).
+  /// `ITextModel.tokenization` for the indentation consumers (reindent and
+  /// `AutoIndentOnPaste`): per-line standard token types from the attached
+  /// [tokenizationRegistry] (`ProcessedIndentRulesSupport`,
+  /// `doesLineStartWithString` and `getStandardTokenTypeAtPosition`). Null when
+  /// the language has no tokenizer, which behaves like upstream's
+  /// `nullTokenize` fallback (everything `Other`).
+  ///
+  /// Uses the **safe** document tokenization API (`safeTokenize`, upstream's
+  /// `safeTokenizeLine` catch-on-throw behaviour): a throwing tokenizer falls
+  /// back to `nullTokenize` per line instead of escaping into the command.
   ReindentLineTokensProvider? _reindentLineTokensProvider() {
     final LanguageTokenizationRegistry? registry = tokenizationRegistry;
     if (registry == null || !registry.isRegistered(_languageId)) return null;
     TokenizedDocument? tokenized;
     return (int lineNumber) {
-      tokenized ??= registry.tokenize(
+      tokenized ??= registry.safeTokenize(
         _document.getValue(),
         languageId: _languageId,
       );
@@ -8937,6 +8973,279 @@ class _MonacoEditorController implements MonacoEditorController {
       _cursors.selections,
     );
     _emit(content: true, selection: selectionChanged, userInitiated: true);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Indentation conversions / detection (`IndentationToSpacesAction`,
+  // `IndentationToTabsAction`, `DetectIndentation`)
+  // ---------------------------------------------------------------------------
+
+  /// `IndentationToSpacesCommand` / `IndentationToTabsCommand`
+  /// (`contrib/indentation/browser/indentation.ts`).
+  ///
+  /// `getIndentationEditOperations` replaces each line's leading whitespace
+  /// (from column 1 to the first non-whitespace column, or the line end for a
+  /// whitespace-only line) and then the action calls
+  /// `model.updateOptions({ insertSpaces })`.
+  void _convertIndentation({required bool tabsToSpaces}) {
+    final String spaces = ' ' * tabSize;
+    final List<ReindentEdit> edits = <ReindentEdit>[];
+    // Model is empty: `getIndentationEditOperations` returns early, but the
+    // action still updates the `insertSpaces` model option.
+    if (_document.getLineCount() != 1 || _document.getLineMaxColumn(1) != 1) {
+      for (
+        int lineNumber = 1;
+        lineNumber <= _document.getLineCount();
+        lineNumber++
+      ) {
+        int lastIndentationColumn = _document.getLineFirstNonWhitespaceColumn(
+          lineNumber,
+        );
+        if (lastIndentationColumn == 0) {
+          lastIndentationColumn = _document.getLineMaxColumn(lineNumber);
+        }
+        if (lastIndentationColumn == 1) continue;
+        final String originalIndentation = _document.getValueInRange(
+          Range(lineNumber, 1, lineNumber, lastIndentationColumn),
+        );
+        final String newIndentation = tabsToSpaces
+            ? originalIndentation.replaceAll('\t', spaces)
+            : originalIndentation.replaceAll(spaces, '\t');
+        edits.add(
+          ReindentEdit(
+            lineNumber: lineNumber,
+            startColumn: 1,
+            endColumn: lastIndentationColumn,
+            text: newIndentation,
+          ),
+        );
+      }
+    }
+    if (edits.isNotEmpty) _applyReindentEdits(edits);
+    _setModelInsertSpaces(tabsToSpaces);
+  }
+
+  /// `model.updateOptions({ insertSpaces })` from the indentation actions.
+  ///
+  /// The port keeps the model's `tabSize` / `insertSpaces` on the
+  /// detected-indentation overrides (the effective values of the [tabSize] and
+  /// [insertSpaces] getters), so pinning them reproduces the model update,
+  /// including overriding a value derived from `detectIndentation` until the
+  /// options change again.
+  void _setModelInsertSpaces(bool insertSpaces) {
+    _detectedTabSize = tabSize;
+    _detectedInsertSpaces = insertSpaces;
+    _emit(options: true);
+  }
+
+  /// `DetectIndentation` action: `model.detectIndentation(insertSpaces,
+  /// tabSize)` from the creation options.
+  ///
+  /// Unlike [MonacoEditorOptions.detectIndentation], this action re-runs
+  /// `guessIndentation` regardless of the option and then updates the model
+  /// options.
+  void _detectIndentationFromContent() {
+    final ({int tabSize, bool insertSpaces}) guessed = _guessIndentation(
+      _document,
+      _options.tabSize,
+      _options.insertSpaces,
+    );
+    _detectedTabSize = guessed.tabSize;
+    _detectedInsertSpaces = guessed.insertSpaces;
+    _emit(options: true);
+  }
+
+  // ---------------------------------------------------------------------------
+  // `AutoIndentOnPaste` (`contrib/indentation/browser/indentation.ts`)
+  // ---------------------------------------------------------------------------
+
+  /// Post-paste hook for the `AutoIndentOnPaste` contribution.
+  ///
+  /// Upstream listens to `editor.onDidPaste(({ range }) => this.trigger(range))`
+  /// and returns early unless the editor has a single selection. The headless
+  /// controller has no paste event; [MonacoEditorController] calls this from
+  /// `_paste` with the edits it just applied, from which the pasted range is
+  /// recovered (a single plan's pre-edit start offset is still valid after its
+  /// own edit).
+  void _autoIndentOnPasteAfterPaste(List<_EditPlan> plans, String pastedText) {
+    if (_cursors.selections.length != 1) return;
+    if (plans.length != 1) return;
+    final _EditPlan plan = plans.first;
+    final Position start = _document.getPositionAt(plan.start);
+    final Position end = _document.getPositionAt(
+      plan.start + pastedText.length,
+    );
+    _autoIndentOnPaste(
+      Range(start.lineNumber, start.column, end.lineNumber, end.column),
+    );
+  }
+
+  /// `AutoIndentOnPaste.trigger(range)`.
+  ///
+  /// Recomputes the indentation of the pasted first line (when only whitespace
+  /// precedes the pasted text on it) and shifts every following pasted line by
+  /// the same delta, using `getGoodIndentForLine` over the language's
+  /// `indentationRules` (the full upstream per-line reindent walk is not
+  /// applied — upstream also only adjusts by the second line's delta).
+  void _autoIndentOnPaste(Range range) {
+    // `AutoIndentOnPaste.update`: disabled when the option is off or
+    // `autoIndent` is not `Full`.
+    if (_options.optionValue('autoIndentOnPaste') != true) return;
+    if (_options.autoIndent.index < MonacoAutoIndent.full.index) return;
+    final LanguageConfiguration? configuration = _languageConfigurations.get(
+      _languageId,
+    );
+    final IndentationRules? indentationRules = configuration?.indentationRules;
+    if (indentationRules == null) return;
+    if (_rangeContainsOnlyWhitespaceCharacters(range)) return;
+    // `if (!autoIndentOnPasteWithinString && isStartOrEndInString(model,
+    // range)) return;`
+    if (_options.optionValue('autoIndentOnPasteWithinString') != true &&
+        _isStartOrEndInString(range)) {
+      return;
+    }
+    // Upstream also checks `model.tokenization.isCheapToTokenize`; this port
+    // tokenizes the document synchronously, so that check has no counterpart.
+    final _PasteIndentContext context = _PasteIndentContext(
+      model: _document,
+      configuration: configuration,
+      rules: indentationRules,
+      autoIndent: _options.autoIndent,
+      tabSize: tabSize,
+      insertSpaces: insertSpaces,
+      lineTokens: _reindentLineTokensProvider(),
+      firstLineNumber: range.startLineNumber,
+      firstLineText: _document.getLineContent(range.startLineNumber),
+    );
+    final List<ReindentEdit> edits = <ReindentEdit>[];
+    int startLineNumber = range.startLineNumber;
+    String firstLineText = context.firstLineText;
+
+    // If only whitespace precedes the pasted text on its first line, the
+    // pasted content decides that line's indentation.
+    if (!_hasNonWhitespace(firstLineText.substring(0, range.startColumn - 1))) {
+      final String? indentOfFirstLine = context.goodIndentForLine(
+        startLineNumber,
+      );
+      if (indentOfFirstLine != null) {
+        final String oldIndentation = _leadingWhitespace(firstLineText);
+        final int newSpaceCnt = context.spaceCnt(indentOfFirstLine);
+        final int oldSpaceCnt = context.spaceCnt(oldIndentation);
+        if (newSpaceCnt != oldSpaceCnt) {
+          final String newIndent = context.generateIndent(newSpaceCnt);
+          edits.add(
+            ReindentEdit(
+              lineNumber: startLineNumber,
+              startColumn: 1,
+              endColumn: oldIndentation.length + 1,
+              text: newIndent,
+            ),
+          );
+          firstLineText =
+              newIndent + firstLineText.substring(oldIndentation.length);
+          context.firstLineText = firstLineText;
+        } else {
+          final int indentMetadata = context.indentMetadataOf(startLineNumber);
+          if (indentMetadata == 0 ||
+              indentMetadata == IndentConsts.unindentMask) {
+            // The first line's indentation is already correct and it does not
+            // match any indentation rule, so nothing below changes either.
+            return;
+          }
+        }
+      }
+    }
+
+    // Ignore empty or ignored lines between the first and the last pasted line.
+    while (startLineNumber < range.endLineNumber) {
+      if (!_hasNonWhitespace(_document.getLineContent(startLineNumber + 1))) {
+        startLineNumber++;
+        continue;
+      }
+      break;
+    }
+
+    if (startLineNumber != range.endLineNumber) {
+      final String? indentOfSecondLine = context.goodIndentForLine(
+        startLineNumber + 1,
+      );
+      if (indentOfSecondLine != null) {
+        final int newSpaceCntOfSecondLine = context.spaceCnt(
+          indentOfSecondLine,
+        );
+        final int oldSpaceCntOfSecondLine = context.spaceCnt(
+          _leadingWhitespace(_document.getLineContent(startLineNumber + 1)),
+        );
+        if (newSpaceCntOfSecondLine != oldSpaceCntOfSecondLine) {
+          final int spaceCntOffset =
+              newSpaceCntOfSecondLine - oldSpaceCntOfSecondLine;
+          for (int i = startLineNumber + 1; i <= range.endLineNumber; i++) {
+            final String lineContent = _document.getLineContent(i);
+            final String originalIndent = _leadingWhitespace(lineContent);
+            final String newIndent = context.generateIndent(
+              context.spaceCnt(originalIndent) + spaceCntOffset,
+            );
+            if (newIndent != originalIndent) {
+              edits.add(
+                ReindentEdit(
+                  lineNumber: i,
+                  startColumn: 1,
+                  endColumn: originalIndent.length + 1,
+                  text: newIndent,
+                ),
+              );
+            }
+          }
+        }
+      }
+    }
+
+    if (edits.isNotEmpty) _applyReindentEdits(edits);
+  }
+
+  /// `/\S/.test(text)`.
+  bool _hasNonWhitespace(String text) => RegExp(r'\S').hasMatch(text);
+
+  /// `rangeContainsOnlyWhitespaceCharacters(model, range)`.
+  bool _rangeContainsOnlyWhitespaceCharacters(Range range) {
+    final String startLine = _document.getLineContent(range.startLineNumber);
+    if (range.startLineNumber == range.endLineNumber) {
+      final int start = math.min(range.startColumn - 1, startLine.length);
+      final int end = math.min(range.endColumn - 1, startLine.length);
+      return !_hasNonWhitespace(startLine.substring(start, end));
+    }
+    for (int i = range.startLineNumber; i <= range.endLineNumber; i++) {
+      final String lineContent = _document.getLineContent(i);
+      if (i == range.startLineNumber) {
+        final int start = math.min(range.startColumn - 1, lineContent.length);
+        if (_hasNonWhitespace(lineContent.substring(start))) return false;
+      } else if (i == range.endLineNumber) {
+        final int end = math.min(range.endColumn - 1, lineContent.length);
+        if (_hasNonWhitespace(lineContent.substring(0, end))) return false;
+      } else if (_document.getLineFirstNonWhitespaceColumn(i) != 0) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  /// `isStartOrEndInString(model, range)`:
+  /// `getStandardTokenTypeAtPosition(...) === StandardTokenType.String` at
+  /// either end of the pasted range.
+  bool _isStartOrEndInString(Range range) {
+    final ReindentLineTokensProvider? provider = _reindentLineTokensProvider();
+    if (provider == null) return false;
+    bool positionInString(Position position) {
+      final List<ReindentLineToken>? tokens = provider(position.lineNumber);
+      if (tokens == null) return false;
+      return tokenTypeAt(tokens, position.column - 1) ==
+          ReindentTokenType.string;
+    }
+
+    return positionInString(
+          Position(range.startLineNumber, range.startColumn),
+        ) ||
+        positionInString(Position(range.endLineNumber, range.endColumn));
   }
 
   bool _applyUserEditPlansMappingSelections(
@@ -10478,6 +10787,336 @@ class _MoveLinesCursorPlan {
   int normalizedEndColumn = 1;
 
   final List<_EditPlan> edits = <_EditPlan>[];
+}
+
+/// Indentation context for `AutoIndentOnPaste`
+/// (`contrib/indentation/browser/indentation.ts`).
+///
+/// Ports the two helpers the contribution calls — `getInheritIndentForLine`
+/// and `getGoodIndentForLine` (`common/languages/autoIndent.ts`) — over the
+/// paste contribution's *virtual model*: the first line of the pasted range is
+/// the line whose indentation the contribution may already have changed,
+/// everything below is the real document.
+///
+/// Deviations (recorded, not hidden):
+///  * `getPrecedingValidLine` collapses the embedded-language boundary check
+///    (the port has no embedded languages) and reads blankness from the raw
+///    line like upstream.
+///  * line tokens come from the controller's [tokenizationRegistry] through
+///    the safe tokenization API; without a tokenizer every line is `Other`,
+///    which is upstream's `nullTokenize` fallback.
+class _PasteIndentContext {
+  _PasteIndentContext({
+    required this.model,
+    required this.configuration,
+    required IndentationRules rules,
+    required this.autoIndent,
+    required this.tabSize,
+    required this.insertSpaces,
+    required this.lineTokens,
+    required this.firstLineNumber,
+    required this.firstLineText,
+  }) : _rules = IndentRulesSupport(rules),
+       _brackets = bracketsOf(configuration);
+
+  final Document model;
+  final LanguageConfiguration? configuration;
+  final IndentRulesSupport _rules;
+  final List<String> _brackets;
+  final MonacoAutoIndent autoIndent;
+  final int tabSize;
+  final bool insertSpaces;
+  final ReindentLineTokensProvider? lineTokens;
+  final int firstLineNumber;
+  String firstLineText;
+
+  /// `OnEnterSupport` for the inherited line (`getGoodIndentForLine` applies
+  /// the inherited line's enter action). The support object itself only reads
+  /// the language configuration and the line content map.
+  late final MoveLinesIndentSupport _enter = MoveLinesIndentSupport(
+    configuration: configuration,
+    autoIndent: autoIndent,
+    tabSize: tabSize,
+    insertSpaces: insertSpaces,
+    lineCount: model.getLineCount(),
+    lineContent: line,
+  );
+
+  /// `virtualModel.getLineContent(lineNumber)`.
+  String line(int lineNumber) => lineNumber == firstLineNumber
+      ? firstLineText
+      : model.getLineContent(lineNumber);
+
+  String _leading(String text) {
+    int end = 0;
+    while (end < text.length &&
+        (text.codeUnitAt(end) == 0x20 || text.codeUnitAt(end) == 0x09)) {
+      end++;
+    }
+    return text.substring(0, end);
+  }
+
+  /// `ProcessedIndentRulesSupport.getProcessedLine(lineNumber)`: the line with
+  /// the configured brackets removed from string/regex/comment tokens
+  /// (`supports/indentationLineProcessor.ts`).
+  ///
+  /// For the virtual first line the real line's tokens are shifted by the
+  /// indentation delta (leading whitespace is always `Other`, so the token
+  /// types after it are unchanged).
+  String processedLine(int lineNumber) {
+    final String text = line(lineNumber);
+    List<ReindentLineToken>? tokens = lineTokens?.call(lineNumber);
+    if (tokens == null || tokens.isEmpty) return text;
+    if (lineNumber == firstLineNumber) {
+      final String original = model.getLineContent(lineNumber);
+      final int oldLeading = _leading(original).length;
+      final int newLeading = _leading(text).length;
+      if (text.substring(newLeading) == original.substring(oldLeading)) {
+        final int delta = newLeading - oldLeading;
+        tokens = <ReindentLineToken>[
+          for (final ReindentLineToken token in tokens)
+            ReindentLineToken(
+              token.startIndex < oldLeading
+                  ? token.startIndex
+                  : token.startIndex + delta,
+              token.tokenType,
+            ),
+        ];
+      }
+    }
+    final StringBuffer result = StringBuffer();
+    int index = 0;
+    while (index < text.length) {
+      final int tokenType = tokenTypeAt(tokens, index);
+      int end = index + 1;
+      while (end < text.length && tokenTypeAt(tokens, end) == tokenType) {
+        end++;
+      }
+      final String tokenText = text.substring(index, end);
+      result.write(
+        tokenType == ReindentTokenType.string ||
+                tokenType == ReindentTokenType.regex ||
+                tokenType == ReindentTokenType.comment
+            ? stripBrackets(tokenText, _brackets)
+            : tokenText,
+      );
+      index = end;
+    }
+    return result.toString();
+  }
+
+  bool shouldIncrease(int lineNumber) =>
+      _rules.shouldIncrease(processedLine(lineNumber));
+
+  bool shouldDecrease(int lineNumber) =>
+      _rules.shouldDecrease(processedLine(lineNumber));
+
+  bool shouldIndentNextLine(int lineNumber) =>
+      _rules.shouldIndentNextLine(processedLine(lineNumber));
+
+  bool shouldIgnore(int lineNumber) =>
+      _rules.shouldIgnore(processedLine(lineNumber));
+
+  /// Upstream `getIndentMetadata(model, lineNumber, ...)` reads the *raw* line
+  /// content, not the processed one.
+  int indentMetadataOf(int lineNumber) =>
+      _rules.getIndentMetadata(line(lineNumber));
+
+  /// `getPrecedingValidLine(model, lineNumber, processedIndentRulesSupport)`.
+  int precedingValidLine(int lineNumber) {
+    for (
+      int lastLineNumber = lineNumber - 1;
+      lastLineNumber >= 1;
+      lastLineNumber--
+    ) {
+      final String text = line(lastLineNumber);
+      if (shouldIgnore(lastLineNumber) ||
+          RegExp(r'^\s+$').hasMatch(text) ||
+          text.isEmpty) {
+        continue;
+      }
+      return lastLineNumber;
+    }
+    return -1;
+  }
+
+  /// `getInheritIndentForLine(autoIndent, model, lineNumber, undefined, ...)`.
+  ({String indentation, bool indentAction, int? line})? inheritIndentForLine(
+    int lineNumber,
+  ) {
+    if (autoIndent.index < MonacoAutoIndent.full.index) return null;
+    if (lineNumber <= 1) {
+      return (indentation: '', indentAction: false, line: null);
+    }
+    // Use no indent if this is the first non-blank line.
+    for (
+      int priorLineNumber = lineNumber - 1;
+      priorLineNumber > 0;
+      priorLineNumber--
+    ) {
+      if (line(priorLineNumber).isNotEmpty) break;
+      if (priorLineNumber == 1) {
+        return (indentation: '', indentAction: false, line: null);
+      }
+    }
+    final int precedingUnIgnoredLine = precedingValidLine(lineNumber);
+    if (precedingUnIgnoredLine < 0) return null;
+    if (precedingUnIgnoredLine < 1) {
+      return (indentation: '', indentAction: false, line: null);
+    }
+    final String precedingIndent = _leading(line(precedingUnIgnoredLine));
+    if (shouldIncrease(precedingUnIgnoredLine) ||
+        shouldIndentNextLine(precedingUnIgnoredLine)) {
+      return (
+        indentation: precedingIndent,
+        indentAction: true,
+        line: precedingUnIgnoredLine,
+      );
+    }
+    if (shouldDecrease(precedingUnIgnoredLine)) {
+      return (
+        indentation: precedingIndent,
+        indentAction: false,
+        line: precedingUnIgnoredLine,
+      );
+    }
+    if (precedingUnIgnoredLine == 1) {
+      return (
+        indentation: precedingIndent,
+        indentAction: false,
+        line: precedingUnIgnoredLine,
+      );
+    }
+    final int previousLine = precedingUnIgnoredLine - 1;
+    final int previousLineIndentMetadata = _rules.getIndentMetadata(
+      line(previousLine),
+    );
+    if ((previousLineIndentMetadata &
+                (IndentConsts.increaseMask | IndentConsts.decreaseMask)) ==
+            0 &&
+        (previousLineIndentMetadata & IndentConsts.indentNextLineMask) != 0) {
+      int stopLine = 0;
+      for (int i = previousLine - 1; i > 0; i--) {
+        if (shouldIndentNextLine(i)) continue;
+        stopLine = i;
+        break;
+      }
+      return (
+        indentation: _leading(line(stopLine + 1)),
+        indentAction: false,
+        line: stopLine + 1,
+      );
+    }
+    return (
+      indentation: precedingIndent,
+      indentAction: false,
+      line: precedingUnIgnoredLine,
+    );
+  }
+
+  /// `getGoodIndentForLine(autoIndent, virtualModel, languageId, lineNumber,
+  /// indentConverter, ...)`.
+  String? goodIndentForLine(int lineNumber) {
+    if (autoIndent.index < MonacoAutoIndent.full.index) return null;
+    final ({String indentation, bool indentAction, int? line})? indent =
+        inheritIndentForLine(lineNumber);
+    if (indent == null) return null;
+    final int? inheritLine = indent.line;
+    if (inheritLine != null) {
+      // Apply the enter action as long as there are only whitespace lines
+      // between the inherited line and this line.
+      bool shouldApplyEnterRules = true;
+      for (
+        int inBetweenLine = inheritLine;
+        inBetweenLine < lineNumber - 1;
+        inBetweenLine++
+      ) {
+        if (!RegExp(r'^\s*$').hasMatch(line(inBetweenLine))) {
+          shouldApplyEnterRules = false;
+          break;
+        }
+      }
+      if (shouldApplyEnterRules) {
+        final ({OnEnterAction action, String? appendText, int? removeText})?
+        enterResult = _enter.onEnterSupport(
+          previousLineText: '',
+          beforeEnterText: line(inheritLine),
+          afterEnterText: '',
+        );
+        if (enterResult != null) {
+          String indentation = _leading(line(inheritLine));
+          final int removeText = enterResult.removeText ?? 0;
+          if (removeText > 0) {
+            final int end = indentation.length - removeText;
+            indentation = end <= 0 ? '' : indentation.substring(0, end);
+          }
+          if (enterResult.action == OnEnterAction.indent ||
+              enterResult.action == OnEnterAction.indentOutdent) {
+            indentation = _shiftIndent(indentation);
+          } else if (enterResult.action == OnEnterAction.outdent) {
+            indentation = _unshiftIndent(indentation);
+          }
+          if (shouldDecrease(lineNumber)) {
+            indentation = _unshiftIndent(indentation);
+          }
+          final String appendText = enterResult.appendText ?? '';
+          if (appendText.isNotEmpty) indentation += appendText;
+          return _leading(indentation);
+        }
+      }
+    }
+    if (shouldDecrease(lineNumber)) {
+      return indent.indentAction
+          ? indent.indentation
+          : _unshiftIndent(indent.indentation);
+    }
+    return indent.indentAction
+        ? _shiftIndent(indent.indentation)
+        : indent.indentation;
+  }
+
+  /// `contrib/indentation/common/indentUtils.ts` `getSpaceCnt(str, tabSize)`.
+  int spaceCnt(String value) {
+    int spacesCnt = 0;
+    for (int i = 0; i < value.length; i++) {
+      spacesCnt += value.codeUnitAt(i) == 0x09 ? tabSize : 1;
+    }
+    return spacesCnt;
+  }
+
+  /// `indentUtils.generateIndent(spacesCnt, tabSize, insertSpaces)`.
+  String generateIndent(int spacesCnt) {
+    int count = spacesCnt < 0 ? 0 : spacesCnt;
+    final StringBuffer result = StringBuffer();
+    if (!insertSpaces) {
+      final int tabsCnt = count ~/ tabSize;
+      count = count % tabSize;
+      for (int i = 0; i < tabsCnt; i++) {
+        result.write('\t');
+      }
+    }
+    for (int i = 0; i < count; i++) {
+      result.write(' ');
+    }
+    return result.toString();
+  }
+
+  /// `indentConverter.shiftIndent(indentation)`:
+  /// `ShiftCommand.shiftIndent(indentation, indentation.length + 1, ...)`.
+  String _shiftIndent(String indentation) => shiftIndent(
+    indentation,
+    tabSize: tabSize,
+    indentSize: tabSize,
+    insertSpaces: insertSpaces,
+  );
+
+  /// `indentConverter.unshiftIndent(indentation)`.
+  String _unshiftIndent(String indentation) => unshiftIndent(
+    indentation,
+    tabSize: tabSize,
+    indentSize: tabSize,
+    insertSpaces: insertSpaces,
+  );
 }
 
 class _EditPlan {

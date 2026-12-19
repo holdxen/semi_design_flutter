@@ -156,6 +156,7 @@ import 'monaco_editor_view.dart';
 import 'drop_into_editor.dart';
 import 'drag_and_drop.dart';
 import 'post_edit_widget.dart';
+import 'quick_command.dart';
 import 'semi_code_view.dart' show SemiCodeTheme;
 import 'syntax_highlighter.dart';
 import 'text_model.dart';
@@ -519,6 +520,7 @@ class SemiCodeEditor extends StatefulWidget {
     this.documentColorService,
     this.colorPickerHost,
     this.commandHistory,
+    this.suggestedCommandIds,
     this.codeLensService,
     this.foldingRangeService,
     this.onCodeLensCommand,
@@ -755,6 +757,18 @@ class SemiCodeEditor extends StatefulWidget {
   /// editors; otherwise the widget keeps an in-memory one that is saved on
   /// dispose when a storage was attached.
   final CommandsHistory? commandHistory;
+
+  /// Command ids to present as "commonly used" in the command palette.
+  ///
+  /// Mirrors upstream `ICommandsQuickAccessOptions.suggestedCommandIds`
+  /// (`src/vs/platform/quickinput/browser/commandsQuickAccess.ts`), which the
+  /// workbench fills from `commandPaletteSuggestedCommandIds` when
+  /// `experimental.suggestCommands` is on. The standalone Monaco provider is
+  /// constructed without that option, so the default (`null`) keeps the plain
+  /// command list; a host can opt in by supplying ids the palette sorts first
+  /// and groups under the "commonly used" separator (upstream
+  /// `localize('commonlyUsed', "commonly used")`).
+  final Set<String>? suggestedCommandIds;
 
   /// Optional code-lens service; lenses are drawn at line starts (M10).
   final CodeLensService? codeLensService;
@@ -1452,8 +1466,22 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   final TextEditingController _quickAccessController = TextEditingController();
   final FocusNode _quickAccessFocus = FocusNode();
   final ScrollController _quickAccessScrollController = ScrollController();
+  /// Focus owner of the modal error report; the palette filter keeps its own
+  /// node so the dialog can be dismissed (`Escape`/`Enter`/OK) without
+  /// closing the picker.
+  final FocusNode _quickAccessErrorDialogFocus = FocusNode();
   int _quickAccessIndex = 0;
   String? _quickAccessError;
+  /// Modal error shown for a command that rejected (`dialogService.error` in
+  /// upstream `toCommandPick.accept`); `null` when nothing failed.
+  ({String message, String? detail})? _quickAccessErrorDialog;
+
+  /// Recently-used command ids whose row button was pressed in the current
+  /// palette session. Upstream `TriggerAction.REMOVE_ITEM` drops the pick from
+  /// the open picker; the Dart port filters those rows out of the rebuilt list
+  /// until the filter changes (a new upstream `_getPicks` run), when the
+  /// command returns under its normal group.
+  final Set<String> _quickAccessRemovedIds = <String>{};
   late CommandsHistory _commandHistory;
   late KeybindingResolver _quickAccessKeyResolver;
 
@@ -3201,6 +3229,19 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     fallback: _theme.colors.foreground,
   );
 
+  /// `common/languages` indentation consumers read `model.tokenization`.
+  ///
+  /// The view model tokenizes through `TextModelTokens`, bound to
+  /// `_monaco.tokenizers` in [_rebuildViewModel]; the controller's
+  /// `editor.action.reindentlines` / `AutoIndentOnPaste` paths read the same
+  /// registry (through the safe tokenization API) so brackets inside
+  /// strings/comments do not affect indentation and pastes inside a string can
+  /// be detected. A controller created elsewhere keeps its own registry until
+  /// it is attached here, matching upstream's single model tokenization.
+  void _wireControllerTokenization() {
+    _controller.tokenizationRegistry = _monaco.tokenizers;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -3242,6 +3283,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // owns (`ReadOnlyMessageController` -> `MessageController`).
     _controller.messageController.addListener(_onMessageChanged);
     _monaco.attachEditor(_controller);
+    _wireControllerTokenization();
     _attachMarkerNavigationHooks();
     _attachWordHighlighterHooks();
     _registerViewCommands();
@@ -3578,6 +3620,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         // The rich-text clipboard context points into this view's
         // highlighter/theme; drop it from the detached controller.
         previousController.richTextCopyStyle = null;
+        // The indentation consumers' tokenization follows the view's Monaco
+        // instance, so detach it with the editor.
+        if (identical(
+          previousController.tokenizationRegistry,
+          oldMonaco.tokenizers,
+        )) {
+          previousController.tokenizationRegistry = null;
+        }
         oldMonaco.detachEditor(previousController);
       }
       if (oldWidget.controller == null && widget.controller != null) {
@@ -3599,6 +3649,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _controller.addAnnouncementListener(_onControllerAnnouncement);
       _controller.messageController.addListener(_onMessageChanged);
       _monaco.attachEditor(_controller);
+      _wireControllerTokenization();
       _attachMarkerNavigationHooks();
       _attachWordHighlighterHooks();
       _registerViewCommands();
@@ -3667,6 +3718,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (monacoChanged && !controllerChanged && previousController != null) {
       oldMonaco.detachEditor(previousController);
       _monaco.attachEditor(previousController);
+      _wireControllerTokenization();
       _registerViewCommands();
     }
     if (monacoChanged) {
@@ -4107,6 +4159,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _quickAccessFocus.removeListener(_onQuickAccessFocusChanged);
     _quickAccessController.dispose();
     _quickAccessFocus.dispose();
+    _quickAccessErrorDialogFocus.dispose();
     _quickAccessScrollController.dispose();
     _commandHistory.save();
     _colorRegistrySubscription?.call();
@@ -4391,6 +4444,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // removed. Without this binding the editor keeps whatever tokenizer state
     // it captured when the view was built.
     _viewModel.model.tokenization.bindTokenizationRegistry(_monaco.tokenizers);
+    // 1:1: the view parts listen to `textModel.onDidChangeTokens`
+    // (`viewModel.handleModelTokensChanged` -> re-render). Without a listener the
+    // model would drop and recompute tokens after a registry change while the
+    // painted spans stayed stale.
+    _viewModel.model.tokenization.addListener(_onModelTokensChanged);
     _syncSemanticRendering();
     _viewModel.setCollapsedRegions(
       // Upstream `onModelChanged` returns early when `editor.folding` is off,
@@ -4401,6 +4459,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     );
     _applyWrap();
     _controller.attachViewModel(_viewModel);
+  }
+
+  /// Repaints after `onDidChangeTokens` (`viewModel.handleModelTokensChanged`).
+  void _onModelTokensChanged() {
+    if (!mounted) return;
+    setState(() {});
   }
 
   void _applyWrap() {
@@ -6048,7 +6112,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // `contrib/inlineProgress`: the placeholder decoration shown while an
     // operation is visible. Positional only — the spinner itself is rendered
     // as an overlay at the same anchor.
-    for (final InlineProgressManager manager in _inlineProgressManagersForView) {
+    for (final InlineProgressManager manager
+        in _inlineProgressManagersForView) {
       final InlineProgressOperation? operation = manager.current;
       if (operation == null || !operation.isVisible) continue;
       decorations.add(
@@ -6505,9 +6570,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   bool _selectionMatchFind({required bool next}) {
     final FindController? find = _findController;
     if (find == null) return false;
-    final String? selectionSearchString = getSelectionSearchString(
-      _controller,
-    );
+    final String? selectionSearchString = getSelectionSearchString(_controller);
     if (selectionSearchString != null && selectionSearchString.isNotEmpty) {
       // `CommonFindController.setSearchString` escapes a seeded string in
       // regex mode; upstream the widget then shows the escaped state value.
@@ -6685,8 +6748,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _options.find.autoFindInSelection,
       selection,
     );
-    final bool updateSearchScope =
-        (args.findInSelection ?? false) || autoScope;
+    final bool updateSearchScope = (args.findInSelection ?? false) || autoScope;
     setState(() {
       _findVisible = true;
       _findReplaceVisible =
@@ -8031,6 +8093,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _quickAccessVisible = true;
       _quickAccessIndex = 0;
       _quickAccessError = null;
+      _quickAccessErrorDialog = null;
+      _quickAccessRemovedIds.clear();
       _quickAccessController.value = const TextEditingValue(
         text: '',
         selection: TextSelection.collapsed(offset: 0),
@@ -8048,6 +8112,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _quickAccessVisible = true;
       _quickAccessIndex = 0;
       _quickAccessError = null;
+      _quickAccessErrorDialog = null;
+      _quickAccessRemovedIds.clear();
       _quickAccessController.value = TextEditingValue(
         text: query,
         selection: TextSelection.collapsed(offset: query.length),
@@ -8076,6 +8142,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         _quickAccessMode = _QuickAccessMode.command;
         _quickAccessIndex = 0;
         _quickAccessError = null;
+        _quickAccessErrorDialog = null;
+        _quickAccessRemovedIds.clear();
       });
       _quickAccessFocus.unfocus();
     }
@@ -8091,8 +8159,42 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     }
   }
 
+  /// Shows the modal error report for a command that could not run.
+  ///
+  /// Upstream `toCommandPick.accept` catches the rejected
+  /// `commandService.executeCommand` call and calls
+  /// `dialogService.error(localize('canNotRun', ...), toErrorMessage(error))`;
+  /// the dialog is modal (the picker keeps its state behind it) and the port
+  /// mirrors that inside the editor overlay.
+  void _showQuickAccessErrorDialog(String message, String? detail) {
+    setState(() {
+      _quickAccessErrorDialog = (message: message, detail: detail);
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _quickAccessErrorDialog == null) return;
+      _quickAccessErrorDialogFocus.requestFocus();
+    });
+  }
+
+  /// Dismisses the modal error report and hands focus back to the palette
+  /// filter, like upstream closing a `dialogService.error` dialog.
+  void _dismissQuickAccessErrorDialog() {
+    if (_quickAccessErrorDialog == null) {
+      return;
+    }
+    setState(() => _quickAccessErrorDialog = null);
+    if (!_quickAccessVisible) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_quickAccessVisible) return;
+      _quickAccessFocus.requestFocus();
+    });
+  }
+
   void _onQuickAccessFocusChanged() {
     if (!mounted || !_quickAccessVisible) return;
+    // The modal error report owns focus while it is open; losing the filter
+    // focus to it is not a picker dismissal.
+    if (_quickAccessErrorDialog != null) return;
     if (_quickAccessFocus.hasFocus) return;
     // Focus moved to the editor or another widget: close like a Monaco quick
     // input. If the tap landed on a non-focusable area, primary focus falls
@@ -8138,6 +8240,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     setState(() {
       _quickAccessIndex = 0;
       _quickAccessError = null;
+      _quickAccessErrorDialog = null;
+      _quickAccessRemovedIds.clear();
     });
   }
 
@@ -8241,11 +8345,23 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           availableIds: availableIds,
           context: _quickAccessContext(),
         );
-    return MonacoCommandCatalog.builtIn.quickAccessEntries(
-      _quickAccessFilterText,
-      candidates: candidates,
-      history: _commandHistory,
-    );
+    final List<MonacoCommandQuickPick> rows = MonacoCommandCatalog.builtIn
+        .quickAccessEntries(
+          _quickAccessFilterText,
+          candidates: candidates,
+          history: _commandHistory,
+          suggestedCommandIds: widget.suggestedCommandIds,
+        );
+    // Upstream `TriggerAction.REMOVE_ITEM` takes the triggered pick out of the
+    // open picker; the port rebuilds the rows on every frame, so removed ids
+    // are filtered out until the filter changes.
+    if (_quickAccessRemovedIds.isEmpty) return rows;
+    return <MonacoCommandQuickPick>[
+      for (final MonacoCommandQuickPick pick in rows)
+        if (pick.descriptor == null ||
+            !_quickAccessRemovedIds.contains(pick.descriptor!.id))
+          pick,
+    ];
   }
 
   /// Rows of the `?` help provider, which lists quick access providers.
@@ -8396,18 +8512,48 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _closeQuickAccess();
       return;
     }
-    final bool ran = _controller.executeCommand(id);
+    bool ran = false;
+    String? errorDetail;
+    try {
+      ran = _controller.executeCommand(id);
+    } catch (error) {
+      // Upstream `toCommandPick.accept` catches the rejected promise and
+      // reports it through `dialogService.error(..., toErrorMessage(error))`.
+      errorDetail = error.toString();
+    }
     if (!ran) {
       // Upstream surfaces an error for a command that disappeared or is
       // blocked; keep the palette open and explain instead of closing with no
       // feedback.
+      final String inlineError =
+          '无法执行命令：${descriptor.title}（${descriptor.id}）';
       setState(() {
-        _quickAccessError = '无法执行命令：${descriptor.title}（${descriptor.id}）';
+        _quickAccessError = inlineError;
       });
+      // `localize('canNotRun', "Command '{0}' resulted in an error")` plus the
+      // error message; an unavailable command has no error object, so the
+      // detail says why the handler refused it.
+      _showQuickAccessErrorDialog(
+        '命令“${descriptor.title}”执行失败',
+        errorDetail ?? '命令 ${descriptor.id} 未注册或当前上下文不满足执行条件。',
+      );
       return;
     }
     _announceCommand(id);
     _closeQuickAccess();
+  }
+
+  /// Recently-used row remove button (`toCommandPick.trigger`).
+  ///
+  /// Upstream removes the MRU entry (`commandsHistory.remove`) and returns
+  /// `TriggerAction.REMOVE_ITEM`, so the command is not run and the row
+  /// disappears from the open picker.
+  void _removeQuickAccessRecentlyUsed(String commandId) {
+    _commandHistory.remove(commandId);
+    setState(() {
+      _quickAccessRemovedIds.add(commandId);
+      _quickAccessError = null;
+    });
   }
 
   // -------------------------------------------------------------------------
@@ -8665,6 +8811,17 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   KeyEventResult _handleQuickAccessKey(KeyEvent event) {
     if (event is! KeyDownEvent || !_quickAccessVisible) {
       return KeyEventResult.ignored;
+    }
+    // While the modal error report is open it swallows the palette keys:
+    // Escape/Enter/OK close it, everything else stays inert (upstream's
+    // dialog is modal).
+    if (_quickAccessErrorDialog != null) {
+      if (event.logicalKey == LogicalKeyboardKey.escape ||
+          event.logicalKey == LogicalKeyboardKey.enter ||
+          event.logicalKey == LogicalKeyboardKey.numpadEnter) {
+        _dismissQuickAccessErrorDialog();
+      }
+      return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.escape) {
       _closeQuickAccess();
@@ -8980,6 +9137,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                 const SizedBox(width: 8),
                 _buildQuickAccessShortcut(shortcut, modeKey, descriptor.id, fg),
               ],
+              // Upstream `toCommandPick` appends the "Remove from Recently
+              // Used" button to every pick that has a MRU entry
+              // (`isInHistory`), as the last button of the row.
+              if (_commandHistory.peek(descriptor.id) != null)
+                QuickCommandRemoveButton(
+                  key: quickCommandRemoveButtonKey(descriptor.id),
+                  color: fg.withValues(alpha: selected ? 0.85 : 0.6),
+                  onPressed: () =>
+                      _removeQuickAccessRecentlyUsed(descriptor.id),
+                ),
             ],
           ),
         ),
@@ -20754,6 +20921,37 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                               ),
                             ),
                           if (_quickAccessVisible) _buildQuickAccessOverlay(),
+                          if (_quickAccessVisible &&
+                              _quickAccessErrorDialog != null)
+                            Positioned.fill(
+                              child: Stack(
+                                children: <Widget>[
+                                  GestureDetector(
+                                    key: const ValueKey<String>(
+                                      'monaco-quick-command-error-barrier',
+                                    ),
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: _dismissQuickAccessErrorDialog,
+                                    onSecondaryTap:
+                                        _dismissQuickAccessErrorDialog,
+                                  ),
+                                  Align(
+                                    alignment: Alignment.center,
+                                    child: QuickCommandErrorDialog(
+                                      message:
+                                          _quickAccessErrorDialog!.message,
+                                      detail: _quickAccessErrorDialog!.detail,
+                                      focusNode: _quickAccessErrorDialogFocus,
+                                      onDismiss: _dismissQuickAccessErrorDialog,
+                                      foreground:
+                                          _theme.colors.foreground,
+                                      background: _widgetBackground,
+                                      border: _widgetBorder,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           if (_colorPickerModel != null)
                             Positioned.fill(
                               child: GestureDetector(
@@ -21403,9 +21601,7 @@ class _InlineShowMoreButtonState extends State<_InlineShowMoreButton> {
                 color: widget.style.border,
                 width: kOverflowingLineBorderWidth,
               ),
-              borderRadius: BorderRadius.circular(
-                kOverflowingLineBorderRadius,
-              ),
+              borderRadius: BorderRadius.circular(kOverflowingLineBorderRadius),
             ),
             alignment: Alignment.centerLeft,
             child: Text(

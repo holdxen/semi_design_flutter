@@ -782,15 +782,24 @@ class MonacoCommandCatalog {
       }
     }
 
+    // Upstream keeps the candidate order for two picks in the same tier
+    // ("honor the order of the array") because `Array.prototype.sort` is
+    // stable; Dart's `List.sort` is not, so the candidate index is the explicit
+    // tie-break for the suggested tier.
+    final Map<String, int> candidateOrder = <String, int>{
+      for (int i = 0; i < all.length; i++) all[i].id: i,
+    };
     picks.sort(
       (MonacoCommandQuickPick a, MonacoCommandQuickPick b) =>
-          _compareQuickPicks(a, b, history),
+          _compareQuickPicks(a, b, history, suggestedCommandIds, candidateOrder),
     );
 
     // Group separators, matching upstream's `toCommandPick` loop.
     final List<MonacoCommandQuickPick> rows = <MonacoCommandQuickPick>[];
     bool addOtherSeparator = false;
     bool addSuggestedSeparator = true;
+    // Upstream `addCommonlyUsedSeparator = !!options.suggestedCommandIds`.
+    bool addCommonlyUsedSeparator = suggestedCommandIds != null;
     for (int i = 0; i < picks.length; i++) {
       final MonacoCommandQuickPick pick = picks[i];
       final String? id = pick.descriptor?.id;
@@ -803,6 +812,14 @@ class MonacoCommandCatalog {
       if (addSuggestedSeparator && pick.tfIdfScore != null) {
         rows.add(const MonacoCommandQuickPick.separator('相似命令'));
         addSuggestedSeparator = false;
+      }
+      if (addCommonlyUsedSeparator &&
+          pick.tfIdfScore == null &&
+          !isInHistory &&
+          (suggestedCommandIds?.contains(id) ?? false)) {
+        rows.add(const MonacoCommandQuickPick.separator('常用命令'));
+        addOtherSeparator = true;
+        addCommonlyUsedSeparator = false;
       }
       if (addOtherSeparator &&
           pick.tfIdfScore == null &&
@@ -830,6 +847,8 @@ class MonacoCommandCatalog {
     MonacoCommandQuickPick a,
     MonacoCommandQuickPick b,
     CommandsHistory? history,
+    Set<String>? suggestedCommandIds,
+    Map<String, int> candidateOrder,
   ) {
     final MonacoCommandMetadata? aDescriptor = a.descriptor;
     final MonacoCommandMetadata? bDescriptor = b.descriptor;
@@ -858,13 +877,28 @@ class MonacoCommandCatalog {
       return 1;
     }
 
-    // 3. Untouched commands: Developer category last (upstream
+    // 3. Suggested ("commonly used") commands win over other untouched ones;
+    //    two suggestions keep the candidate order (upstream returns 0 and
+    //    relies on the stable sort).
+    final bool aSuggested =
+        suggestedCommandIds?.contains(aDescriptor.id) ?? false;
+    final bool bSuggested =
+        suggestedCommandIds?.contains(bDescriptor.id) ?? false;
+    if (aSuggested && bSuggested) {
+      final int aOrder = candidateOrder[aDescriptor.id] ?? 0;
+      final int bOrder = candidateOrder[bDescriptor.id] ?? 0;
+      return aOrder.compareTo(bOrder);
+    }
+    if (aSuggested) return -1;
+    if (bSuggested) return 1;
+
+    // 4. Untouched commands: Developer category last (upstream
     //    `Categories.Developer`).
     final bool aDeveloper = aDescriptor.category == _developer;
     final bool bDeveloper = bDescriptor.category == _developer;
     if (aDeveloper != bDeveloper) return aDeveloper ? 1 : -1;
 
-    // 4. Fall back to the label order.
+    // 5. Fall back to the label order.
     return _compareTitles(aDescriptor, bDescriptor);
   }
 
@@ -1981,6 +2015,29 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
       aliases: <String>['Reindent Selected Lines'],
     ),
     _d(
+      'editor.action.indentationToSpaces',
+      '缩进转换为空格',
+      _lines,
+      when: _writable,
+      aliases: <String>['Convert Indentation to Spaces'],
+    ),
+    _d(
+      'editor.action.indentationToTabs',
+      '缩进转换为制表符',
+      _lines,
+      when: _writable,
+      aliases: <String>['Convert Indentation to Tabs'],
+    ),
+    _d(
+      'editor.action.detectIndentation',
+      '从内容检测缩进',
+      _lines,
+      aliases: <String>[
+        'Detect Indentation from Content',
+        'Detect Indentation',
+      ],
+    ),
+    _d(
       'editor.action.deleteLines',
       '删除行',
       _lines,
@@ -2553,12 +2610,7 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
       '转到声明',
       _nav,
       when: 'editorHasDeclarationProvider',
-      aliases: <String>[
-        'Go to Declaration',
-        'Declaration',
-        '转到声明',
-        '跳转声明',
-      ],
+      aliases: <String>['Go to Declaration', 'Declaration', '转到声明', '跳转声明'],
     ),
     // `contrib/gotoSymbol/browser/goToCommands.ts:743`
     // `GenericGoToLocationAction` (id `editor.action.goToLocation`, title

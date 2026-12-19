@@ -12,6 +12,7 @@ import 'package:semi_design_flutter/src/monaco/commands/command_catalog.dart';
 import 'package:semi_design_flutter/src/monaco/commands/command_history.dart';
 import 'package:semi_design_flutter/src/monaco/commands/keybinding.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/quick_command.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/semi_code_editor.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/selection.dart';
 
@@ -44,6 +45,7 @@ Future<({MonacoEditorController controller, FocusNode focus})> _pumpEditor(
   List<KeybindingRule> extraKeybindings = const <KeybindingRule>[],
   Widget? trailing,
   CommandsHistory? commandHistory,
+  Set<String>? suggestedCommandIds,
 }) async {
   final MonacoEditorController controller = MonacoEditorController(text: text);
   if (readOnly) {
@@ -66,6 +68,7 @@ Future<({MonacoEditorController controller, FocusNode focus})> _pumpEditor(
                 focusNode: focus,
                 extraKeybindings: extraKeybindings,
                 commandHistory: commandHistory,
+                suggestedCommandIds: suggestedCommandIds,
               ),
             ),
             ?trailing,
@@ -743,5 +746,270 @@ void main() {
       storage.readString(CommandsHistory.prefKeyCache),
       contains('"key":"undo"'),
     );
+  });
+
+  _testLinux('recently used rows show a Remove from Recently Used button', (
+    WidgetTester tester,
+  ) async {
+    final CommandsHistory history = CommandsHistory()..push('undo');
+    await _pumpEditor(tester, text: 'abc', commandHistory: history);
+    await _openQuickCommand(tester);
+    await tester.enterText(find.byKey(_commandInput), '撤销');
+    await tester.pump();
+
+    // `toCommandPick` adds the button to picks with a MRU entry, as the last
+    // button of the row (`iconClass: Codicon.close`); untouched commands have
+    // no remove button.
+    expect(find.byKey(quickCommandRemoveButtonKey('undo')), findsOneWidget);
+    expect(
+      find.byKey(quickCommandRemoveButtonKey('cursorUndo')),
+      findsNothing,
+    );
+    expect(find.byTooltip(quickCommandRemoveTooltip), findsOneWidget);
+  });
+
+  _testLinux('the remove button drops the MRU entry without running the command', (
+    WidgetTester tester,
+  ) async {
+    final CommandsHistory history = CommandsHistory()..push('undo');
+    final ({MonacoEditorController controller, FocusNode focus}) editor =
+        await _pumpEditor(tester, text: 'abc', commandHistory: history);
+    editor.controller.applyTextInput(
+      'abcd',
+      selectionAnchorOffset: 4,
+      selectionExtentOffset: 4,
+      closeUndoGroup: true,
+    );
+    await tester.pump();
+
+    await _openQuickCommand(tester);
+    await tester.enterText(find.byKey(_commandInput), '撤销');
+    await tester.pump();
+    expect(history.peek('undo'), isNotNull);
+
+    await tester.tap(find.byKey(quickCommandRemoveButtonKey('undo')));
+    await tester.pump();
+
+    // `trigger` calls `commandsHistory.remove` and returns REMOVE_ITEM: the
+    // entry and the row disappear, the command is not executed and the picker
+    // stays open.
+    expect(history.peek('undo'), isNull);
+    expect(_item('undo'), findsNothing);
+    expect(find.byKey(_commandOverlay), findsOneWidget);
+    expect(editor.controller.value, 'abcd');
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(find.byKey(_commandOverlay), findsNothing);
+  });
+
+  _testLinux('a removed command returns under its normal group after filtering', (
+    WidgetTester tester,
+  ) async {
+    final CommandsHistory history = CommandsHistory()..push('undo');
+    await _pumpEditor(tester, text: 'abc', commandHistory: history);
+    await _openQuickCommand(tester);
+    await tester.pump();
+
+    // Empty filter: the MRU entry is the first row, under the recently-used
+    // separator, with its remove button.
+    expect(find.text('最近使用'), findsOneWidget);
+    await tester.tap(find.byKey(quickCommandRemoveButtonKey('undo')));
+    await tester.pump();
+    expect(_item('undo'), findsNothing);
+
+    // A filter change is a new upstream `_getPicks` run: the command is back
+    // (now in its normal group) but no longer recently used.
+    await tester.enterText(find.byKey(_commandInput), '撤销');
+    await tester.pump();
+    expect(_item('undo'), findsOneWidget);
+    expect(find.byKey(quickCommandRemoveButtonKey('undo')), findsNothing);
+    expect(history.peek('undo'), isNull);
+  });
+
+  _testLinux('suggested commands are grouped under a commonly used separator', (
+    WidgetTester tester,
+  ) async {
+    await _pumpEditor(
+      tester,
+      text: 'abc',
+      suggestedCommandIds: <String>{'undo'},
+    );
+    await _openQuickCommand(tester);
+    await tester.pump();
+
+    // Upstream `addCommonlyUsedSeparator = !!options.suggestedCommandIds`:
+    // the separator goes before the first suggested pick that is neither
+    // recently used nor a tf-idf result, and the suggested pick sorts before
+    // the untouched ones.
+    expect(find.text('常用命令'), findsOneWidget);
+    expect(find.text('其他命令'), findsOneWidget);
+    expect(_item('undo'), findsOneWidget);
+    expect(
+      tester.getTopLeft(_item('undo')).dy,
+      greaterThan(tester.getTopLeft(find.text('常用命令')).dy),
+    );
+    expect(
+      tester.getTopLeft(_item('undo')).dy,
+      lessThan(tester.getTopLeft(find.text('其他命令')).dy),
+    );
+  });
+
+  _testLinux('two suggested commands keep the provider pick order', (
+    WidgetTester tester,
+  ) async {
+    await _pumpEditor(
+      tester,
+      text: 'abc',
+      suggestedCommandIds: <String>{'undo', 'cursorUndo'},
+    );
+    await _openQuickCommand(tester);
+    await tester.pump();
+
+    // The upstream comparator returns 0 for two suggestions ("honor the order
+    // of the array") and relies on the stable sort; the port keeps the
+    // candidate order explicitly, so the catalog order (`cursorUndo` before
+    // `undo`) wins over the label order (`撤销` before `撤销光标更改`).
+    expect(_item('cursorUndo'), findsOneWidget);
+    expect(_item('undo'), findsOneWidget);
+    expect(
+      tester.getTopLeft(_item('cursorUndo')).dy,
+      lessThan(tester.getTopLeft(_item('undo')).dy),
+    );
+    // The suggested block is contiguous and the other-commands separator
+    // comes after it.
+    expect(find.text('其他命令'), findsOneWidget);
+    expect(
+      tester.getTopLeft(_item('undo')).dy,
+      lessThan(tester.getTopLeft(find.text('其他命令')).dy),
+    );
+  });
+
+  _testLinux('absent suggested ids keep the plain recently-used grouping', (
+    WidgetTester tester,
+  ) async {
+    final CommandsHistory history = CommandsHistory()..push('undo');
+    await _pumpEditor(tester, text: 'abc', commandHistory: history);
+    await _openQuickCommand(tester);
+    await tester.pump();
+
+    // The standalone Monaco provider passes no `suggestedCommandIds`
+    // (`StandaloneCommandsQuickAccessProvider` uses `{ showAlias: false }`
+    // only), so upstream emits no "commonly used" separator and the default
+    // port behaviour is unchanged.
+    expect(find.text('常用命令'), findsNothing);
+    expect(find.text('最近使用'), findsOneWidget);
+    expect(find.text('其他命令'), findsOneWidget);
+  });
+
+  _testLinux('a failing command shows a modal error dialog', (
+    WidgetTester tester,
+  ) async {
+    final ({MonacoEditorController controller, FocusNode focus}) editor =
+        await _pumpEditor(tester, text: 'abc', readOnly: true);
+    int calls = 0;
+    // Registered with `editorReadonly` disallowing it, so executeCommand
+    // refuses the handler and upstream reports the rejection through
+    // `dialogService.error(..., toErrorMessage(error))`.
+    editor.controller.registerCommand(
+      'custom.blocked',
+      (Object? argument) => calls++,
+      allowReadOnly: false,
+      metadata: const MonacoCommandMetadata(
+        id: 'custom.blocked',
+        title: '自定义阻塞命令',
+        category: '扩展',
+      ),
+    );
+    await tester.pump();
+
+    await _openQuickCommand(tester);
+    await tester.enterText(find.byKey(_commandInput), '自定义阻塞');
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(calls, 0);
+
+    expect(find.byKey(quickCommandErrorDialogKey), findsOneWidget);
+    expect(find.byKey(quickCommandErrorDialogMessageKey), findsOneWidget);
+    expect(find.byKey(quickCommandErrorDialogDetailKey), findsOneWidget);
+    expect(find.textContaining('执行失败'), findsOneWidget);
+    // The picker stays behind the modal dialog, with its inline reminder.
+    expect(find.byKey(_commandOverlay), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('monaco-quick-access-error')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(quickCommandErrorDialogOkKey));
+    await tester.pump();
+    expect(find.byKey(quickCommandErrorDialogKey), findsNothing);
+    expect(find.byKey(_commandOverlay), findsOneWidget);
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(find.byKey(_commandOverlay), findsNothing);
+    expect(editor.focus.hasFocus, isTrue);
+  });
+
+  _testLinux('a throwing command reports its error text as dialog detail', (
+    WidgetTester tester,
+  ) async {
+    final ({MonacoEditorController controller, FocusNode focus}) editor =
+        await _pumpEditor(tester, text: 'abc');
+    editor.controller.registerCommand(
+      'custom.throwing',
+      (Object? argument) => throw StateError('boom'),
+      metadata: const MonacoCommandMetadata(
+        id: 'custom.throwing',
+        title: '自定义抛错命令',
+        category: '扩展',
+      ),
+    );
+    await tester.pump();
+
+    await _openQuickCommand(tester);
+    await tester.enterText(find.byKey(_commandInput), '自定义抛错');
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+
+    expect(find.byKey(quickCommandErrorDialogKey), findsOneWidget);
+    // `toErrorMessage(error)` becomes the dialog detail.
+    expect(
+      tester.widget<Text>(find.byKey(quickCommandErrorDialogDetailKey)).data,
+      contains('boom'),
+    );
+    expect(find.byKey(_commandOverlay), findsOneWidget);
+
+    await tester.tap(find.byKey(quickCommandErrorDialogOkKey));
+    await tester.pump();
+    expect(find.byKey(quickCommandErrorDialogKey), findsNothing);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(find.byKey(_commandOverlay), findsNothing);
+  });
+
+  _testLinux('a command that runs does not show the error dialog', (
+    WidgetTester tester,
+  ) async {
+    final ({MonacoEditorController controller, FocusNode focus}) editor =
+        await _pumpEditor(tester, text: 'abc');
+    editor.controller.applyTextInput(
+      'abcd',
+      selectionAnchorOffset: 4,
+      selectionExtentOffset: 4,
+      closeUndoGroup: true,
+    );
+    await tester.pump();
+    await _openQuickCommand(tester);
+    await tester.enterText(find.byKey(_commandInput), '撤销');
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+
+    expect(editor.controller.value, 'abc');
+    expect(find.byKey(quickCommandErrorDialogKey), findsNothing);
+    expect(find.byKey(_commandOverlay), findsNothing);
   });
 }
