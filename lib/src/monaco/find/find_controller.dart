@@ -19,6 +19,8 @@
 // all reuse that code. This layer turns the match list into selection moves and
 // replacements, all routed through the controller so edits share undo and
 // user-input semantics with typing.
+import 'dart:async';
+
 import '../controller/monaco_editor_controller.dart';
 import '../textbuffer/piece_tree_types.dart' show FindMatch;
 import '../textbuffer/position.dart';
@@ -111,6 +113,16 @@ class FindController {
   /// 1:1: `FindReplaceState.loop` (upstream's `find.loop` editor option feeds it
   /// when a find starts).
   bool loop;
+
+  /// `_updateDecorationsScheduler` (`findModel.ts:105-111`): a 100ms
+  /// `RunOnceScheduler` that debounces content-change research. Without it every
+  /// keystroke triggers a full re-search; upstream coalesces them.
+  Timer? _contentChangeResearchTimer;
+
+  /// `_ignoreModelContentChanged` (`findModel.ts:117-134`): set while a replace
+  /// edit changes the document, so the content-change handler researches
+  /// synchronously instead of debouncing.
+  bool _ignoreModelContentChanged = false;
 
   /// 1:1: `FindDecorations._startPosition` — the position the current find
   /// started/continued from. Used by `research(moveCursor)`.
@@ -332,8 +344,9 @@ class FindController {
     _matches = found;
     _matchesPosition = _currentMatchesPosition(found);
     _notify();
-    if (moveCursor) {
-      // 1:1: `moveCursor && editor.getOption(find).cursorMoveOnType`.
+    if (moveCursor && editor.options.find.cursorMoveOnType) {
+      // 1:1: `moveCursor && editor.getOption(find).cursorMoveOnType`
+      // (`findModel.ts:234`).
       _moveToNextMatch(_startPosition);
     }
   }
@@ -486,9 +499,22 @@ class FindController {
     if (_disposed) return;
     if (change.content || change.model) {
       // 1:1: content changes (and `setModel`) set the find model's start
-      // position and schedule `research(false)`.
+      // position and schedule `research(false)` — debounced through the 100ms
+      // `_updateDecorationsScheduler` (`findModel.ts:105-111,133`).
       _startPosition = editor.primarySelection.getPosition();
-      _research();
+      // `_ignoreModelContentChanged` (`findModel.ts:117-134`): replace edits set
+      // it so the content-change handler researches synchronously instead of
+      // debouncing (the matches must update immediately for the next
+      // navigation).
+      if (_ignoreModelContentChanged) {
+        _ignoreModelContentChanged = false;
+        _research();
+      } else {
+          _contentChangeResearchTimer?.cancel();
+          _contentChangeResearchTimer = Timer(const Duration(milliseconds: 100), () {
+            if (!_disposed) _research();
+          });
+        }
     } else if (change.selection && !_selecting) {
       // 1:1: `onDidChangeCursorPosition` sets the find model's start position
       // (upstream for the explicit/undo/redo reasons; the Dart port has no
@@ -842,6 +868,7 @@ class FindController {
       final String newText =
           value.substring(0, start) + replaceString + value.substring(end);
       final int newCaret = start + replaceString.length;
+      _ignoreModelContentChanged = true;
       editor.applyTextInput(
         newText,
         selectionAnchorOffset: newCaret,
@@ -948,6 +975,7 @@ class FindController {
     // smallest single edit (one undo step) and maps the existing selections
     // through it.
     if (editor.options.readOnly) return 0;
+    _ignoreModelContentChanged = true;
     editor.value = newText;
     final Position anchorPosition = editor.model.getPositionAt(anchor);
     final Position extentPosition = editor.model.getPositionAt(extent);
@@ -1076,6 +1104,8 @@ class FindController {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _contentChangeResearchTimer?.cancel();
+    _contentChangeResearchTimer = null;
     editor.removeListener(_onEditorChanged);
     _listeners.clear();
   }

@@ -11,6 +11,7 @@ import '../controller/monaco_editor_controller.dart';
 // `IndentRangeProvider.computeRanges` uses (`model.line.test.ts` asserts it
 // directly); it currently lives in the editor-view indent-guide layer.
 import '../editor_view/layers/indent_guides_layer.dart' show computeIndentLevel;
+import '../language/language_configuration.dart';
 import '../textbuffer/document.dart';
 import '../textbuffer/folding_model.dart' show FoldingRegionKind;
 import 'language_features.dart';
@@ -147,7 +148,11 @@ class FoldingRangeService {
 /// upstream `computeRanges(model, offSide: false)` without `markers` (off-side
 /// languages and `#region` marker folds remain open gaps).
 class IndentRangeProvider {
-  const IndentRangeProvider(this.model, {required this.tabSize});
+  const IndentRangeProvider(
+    this.model, {
+    required this.tabSize,
+    this.foldingRules,
+  });
 
   final Document model;
 
@@ -155,10 +160,18 @@ class IndentRangeProvider {
   /// detected/configured tab size as `MonacoEditorController.tabSize`.
   final int tabSize;
 
+  /// `LanguageConfiguration.foldingRules` (`languageConfiguration.ts`): the
+  /// off-side rule and region markers for this language. Null keeps the
+  /// default (offSide: false, no markers) — the port's previous behaviour.
+  final FoldingRules? foldingRules;
+
   /// Upstream `IndentRangeProvider.compute`; 1-based inclusive ranges ordered
   /// by start line (the upstream collector reverses its bottom-up insertion).
-  List<MonacoFoldingRange> compute() =>
-      computeIndentRanges(model, tabSize: tabSize);
+  List<MonacoFoldingRange> compute() => computeIndentRanges(
+    model,
+    tabSize: tabSize,
+    foldingRules: foldingRules,
+  );
 }
 
 /// Upstream `computeRanges` from `indentRangeProvider.ts` with `offSide: false`
@@ -175,6 +188,7 @@ class IndentRangeProvider {
 List<MonacoFoldingRange> computeIndentRanges(
   Document model, {
   required int tabSize,
+  FoldingRules? foldingRules,
 }) {
   final int lineCount = model.getLineCount();
   // Regions are collected bottom-up and reversed at the end, exactly like
@@ -186,9 +200,13 @@ List<MonacoFoldingRange> computeIndentRanges(
   final List<_IndentRegion> previousRegions = <_IndentRegion>[
     _IndentRegion(indent: -1, endAbove: lineCount + 1),
   ];
+  // `foldingRules.offSide` (`languageConfiguration.ts`): when true, empty
+  // lines belong to the NEXT block (the off-side rule); when false they
+  // belong to the previous block (the port's previous behaviour — skip them).
+  final bool offSide = foldingRules?.offSide ?? false;
   for (int line = lineCount; line > 0; line--) {
     final int indent = computeIndentLevel(model.getLineContent(line), tabSize);
-    if (indent == -1) continue; // whitespace-only: stays in the block above
+    if (indent == -1 && !offSide) continue; // whitespace-only: stays in the block above
     _IndentRegion previous = previousRegions.last;
     if (previous.indent > indent) {
       // Discard every region with a larger indent (upstream `previousRegions.pop()`).
@@ -212,6 +230,37 @@ List<MonacoFoldingRange> computeIndentRanges(
       previousRegions.add(
         _IndentRegion(indent: indent, endAbove: line),
       );
+    }
+  }
+
+  // `foldingRules.markers` (`languageConfiguration.ts`): region markers
+  // (`#region` / `#endregion`) produce additional foldable ranges,
+  // independent of indentation. Upstream `MarkerRangeProvider` walks the
+  // document top-down, opening a region on a start-marker line and closing
+  // it on the next end-marker line.
+  final FoldingMarkers? markers = foldingRules?.markers;
+  if (markers != null) {
+    final RegExp startRe = RegExp(markers.start);
+    final RegExp endRe = RegExp(markers.end);
+    int? openLine;
+    for (int line = 1; line <= lineCount; line++) {
+      final String content = model.getLineContent(line);
+      if (openLine == null) {
+        if (startRe.hasMatch(content)) {
+          openLine = line;
+        }
+      } else {
+        final int? currentOpen = openLine;
+        if (endRe.hasMatch(content) && currentOpen != null) {
+          final int endLine = line;
+          if (endLine - currentOpen >= 1) {
+            collected.add(
+              MonacoFoldingRange(startLine: currentOpen, endLine: endLine),
+            );
+          }
+          openLine = null;
+        }
+      }
     }
   }
   return collected.reversed.toList(growable: false);

@@ -890,20 +890,57 @@ List<KeybindingRule> defaultMonacoKeybindings({
     'editor.unfoldAll',
     foldWhen,
   );
-  // Upstream also binds the remaining folding actions. Only the chords whose
-  // keys exist in `EditorKey` are wired: `Ctrl+K Ctrl+/` (fold all block
-  // comments), `Ctrl+K Ctrl+,` (create a folding range from the selection) and
-  // `Ctrl+K Ctrl+.` (remove manual folding ranges). The marker-region and
-  // `editor.foldLevelN` chords need Ctrl+8/9, Ctrl+-/= and Ctrl+1..7, which the
-  // shared `EditorKey` vocabulary does not carry yet (see the folding gap
-  // report); those commands still run through the palette and
-  // `controller.executeCommand`.
+  // Upstream also binds the remaining folding actions to chords whose keys the
+  // shared `EditorKey` vocabulary now carries (`digit1..digit9`, `minus`,
+  // `equal` — added for these bindings): block comments, marker regions,
+  // fold-except, `editor.foldLevel1..7` and the manual-range commands.
   addChord(
     ctrlCmd(EditorKey.keyK),
     ctrlCmd(EditorKey.slash),
     'editor.foldAllBlockComments',
     foldWhen,
   );
+  addChord(
+    ctrlCmd(EditorKey.keyK),
+    ctrlCmd(EditorKey.digit8, shift: true),
+    'editor.foldAllMarkerRegions',
+    foldWhen,
+  );
+  addChord(
+    ctrlCmd(EditorKey.keyK),
+    ctrlCmd(EditorKey.digit9, shift: true),
+    'editor.unfoldAllMarkerRegions',
+    foldWhen,
+  );
+  addChord(
+    ctrlCmd(EditorKey.keyK),
+    ctrlCmd(EditorKey.minus),
+    'editor.foldAllExcept',
+    foldWhen,
+  );
+  addChord(
+    ctrlCmd(EditorKey.keyK),
+    ctrlCmd(EditorKey.equal),
+    'editor.unfoldAllExcept',
+    foldWhen,
+  );
+  const List<EditorKey> foldLevelKeys = <EditorKey>[
+    EditorKey.digit1,
+    EditorKey.digit2,
+    EditorKey.digit3,
+    EditorKey.digit4,
+    EditorKey.digit5,
+    EditorKey.digit6,
+    EditorKey.digit7,
+  ];
+  for (int level = 1; level <= foldLevelKeys.length; level++) {
+    addChord(
+      ctrlCmd(EditorKey.keyK),
+      ctrlCmd(foldLevelKeys[level - 1]),
+      'editor.foldLevel$level',
+      foldWhen,
+    );
+  }
   addChord(
     ctrlCmd(EditorKey.keyK),
     ctrlCmd(EditorKey.comma),

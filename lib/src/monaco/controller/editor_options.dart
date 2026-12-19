@@ -422,6 +422,7 @@ class MonacoFindOptions {
         MonacoSeedSearchStringFromSelection.always,
     this.autoFindInSelection = MonacoAutoFindInSelection.never,
     this.findOnType = true,
+    this.cursorMoveOnType = true,
     this.loop = true,
     this.closeOnResult = false,
   });
@@ -429,6 +430,11 @@ class MonacoFindOptions {
   final MonacoSeedSearchStringFromSelection seedSearchStringFromSelection;
   final MonacoAutoFindInSelection autoFindInSelection;
   final bool findOnType;
+
+  /// `editor.find.cursorMoveOnType` (`editorOptions.ts:1755`, default `true`):
+  /// whether the cursor jumps to find matches while typing (`findModel.ts:234`
+  /// gates `moveToNextMatch` on it).
+  final bool cursorMoveOnType;
   final bool loop;
 
   /// Mirrors `editor.find.closeOnResult` (`EditorFind.defaults.
@@ -441,6 +447,7 @@ class MonacoFindOptions {
     MonacoSeedSearchStringFromSelection? seedSearchStringFromSelection,
     MonacoAutoFindInSelection? autoFindInSelection,
     bool? findOnType,
+    bool? cursorMoveOnType,
     bool? loop,
     bool? closeOnResult,
   }) => MonacoFindOptions(
@@ -448,6 +455,8 @@ class MonacoFindOptions {
         seedSearchStringFromSelection ?? this.seedSearchStringFromSelection,
     autoFindInSelection: autoFindInSelection ?? this.autoFindInSelection,
     findOnType: findOnType ?? this.findOnType,
+    cursorMoveOnType:
+        cursorMoveOnType ?? this.cursorMoveOnType,
     loop: loop ?? this.loop,
     closeOnResult: closeOnResult ?? this.closeOnResult,
   );
@@ -458,6 +467,7 @@ class MonacoFindOptions {
       other.seedSearchStringFromSelection == seedSearchStringFromSelection &&
       other.autoFindInSelection == autoFindInSelection &&
       other.findOnType == findOnType &&
+        other.cursorMoveOnType == cursorMoveOnType &&
       other.loop == loop &&
       other.closeOnResult == closeOnResult;
 
@@ -466,6 +476,7 @@ class MonacoFindOptions {
     seedSearchStringFromSelection,
     autoFindInSelection,
     findOnType,
+    cursorMoveOnType,
     loop,
     closeOnResult,
   );
@@ -1811,6 +1822,7 @@ class MonacoEditorOptions {
           // Upstream values: `'never' | 'always' | 'multiline'`.
           'autoFindInSelection': find.autoFindInSelection.name,
           'findOnType': find.findOnType,
+          'cursorMoveOnType': find.cursorMoveOnType,
           'loop': find.loop,
           'closeOnResult': find.closeOnResult,
         };

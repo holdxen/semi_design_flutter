@@ -93,18 +93,23 @@ void main() {
     expect(editor.value, 'a a a');
   });
 
-  test('content changes refresh matches and empty search clears them', () {
+  test('content changes refresh matches and empty search clears them', () async {
     final MonacoEditorController editor = MonacoEditorController(text: 'one two');
     final FindController find = FindController(editor);
     addTearDown(() { find.dispose(); editor.dispose(); });
 
     find.updateOptions(const FindOptions(searchString: 'two'));
     expect(find.matchCount, 1);
+    // Content changes are debounced 100ms (`_updateDecorationsScheduler`,
+    // `findModel.ts:105-111,133`).
     editor.value = 'two two';
+    expect(find.matchCount, 1); // still the old matches before the debounce
+    await Future<void>.delayed(const Duration(milliseconds: 120));
     expect(find.matchCount, 2);
 
     find.updateOptions(const FindOptions(searchString: ''));
     expect(find.matchCount, 0);
+    expect(find.findNext(), isFalse);
     expect(find.findNext(), isFalse);
   });
 

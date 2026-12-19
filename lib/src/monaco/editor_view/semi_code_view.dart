@@ -755,6 +755,12 @@ class SemiCodeTheme {
             fromKey('scrollbarSlider.activeBackground') ??
             fb?.scrollbarSliderActive,
         minimapSlider: fromKey('minimapSlider.background') ?? fb?.minimapSlider,
+        // `.mtkoverflow` foreground (`button.foreground`, with the CSS
+        // undefined-variable fallback): resolved from the theme's own key, so a
+        // TextMate theme that overrides it wins; null falls back to the layer
+        // foreground.
+        buttonForeground:
+            fromKey('button.foreground') ?? fb?.buttonForeground,
       ),
     );
   }

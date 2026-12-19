@@ -76,6 +76,17 @@ EditorKey? editorKeyFor(LogicalKeyboardKey key) {
   if (key == LogicalKeyboardKey.f10) return EditorKey.f10;
   if (key == LogicalKeyboardKey.f12) return EditorKey.f12;
   if (key == LogicalKeyboardKey.digit0) return EditorKey.digit0;
+  if (key == LogicalKeyboardKey.digit1) return EditorKey.digit1;
+  if (key == LogicalKeyboardKey.digit2) return EditorKey.digit2;
+  if (key == LogicalKeyboardKey.digit3) return EditorKey.digit3;
+  if (key == LogicalKeyboardKey.digit4) return EditorKey.digit4;
+  if (key == LogicalKeyboardKey.digit5) return EditorKey.digit5;
+  if (key == LogicalKeyboardKey.digit6) return EditorKey.digit6;
+  if (key == LogicalKeyboardKey.digit7) return EditorKey.digit7;
+  if (key == LogicalKeyboardKey.digit8) return EditorKey.digit8;
+  if (key == LogicalKeyboardKey.digit9) return EditorKey.digit9;
+  if (key == LogicalKeyboardKey.minus) return EditorKey.minus;
+  if (key == LogicalKeyboardKey.equal) return EditorKey.equal;
   if (key == LogicalKeyboardKey.space) return EditorKey.space;
   return null;
 }

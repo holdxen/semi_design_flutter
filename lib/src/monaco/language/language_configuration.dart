@@ -90,6 +90,38 @@ enum OnEnterAction {
   none,
 }
 
+/// `FoldingMarkers` (`languageConfiguration.ts`): the start/end regexes that
+/// open/close a foldable region (`#region` / `#endregion`). Both must start
+/// with `^` for efficient line-by-line matching.
+class FoldingMarkers {
+  const FoldingMarkers({required this.start, required this.end});
+
+  /// Regex matched against the line to open a region.
+  final String start;
+
+  /// Regex matched against the line to close a region.
+  final String end;
+}
+
+/// `FoldingRules` (`languageConfiguration.ts`): language-specific folding
+/// rules — the off-side rule (empty lines belong to the next block) and
+/// region markers.
+class FoldingRules {
+  const FoldingRules({
+    this.offSide = false,
+    this.markers,
+  });
+
+  /// `offSide` (`languageConfiguration.ts`): when true, blocks in this
+  /// language are expressed by their indentation and empty lines belong to
+  /// the next block (the off-side rule). When false (default), empty lines
+  /// belong to the previous block.
+  final bool offSide;
+
+  /// `markers`: the start/end regexes that open/close foldable regions.
+  final FoldingMarkers? markers;
+}
+
 class LanguageConfiguration {
   const LanguageConfiguration({
     this.comments,
@@ -99,10 +131,15 @@ class LanguageConfiguration {
     this.indentationRules,
     this.onEnterRules = const <OnEnterRule>[],
     this.wordPattern,
+    this.foldingRules,
   }) : _configuredAutoClosingPairs = autoClosingPairs;
 
   final CommentRule? comments;
   final List<CharacterPair> brackets;
+
+  /// `foldingRules` (`languageConfiguration.ts`): the off-side rule and
+  /// region markers for this language.
+  final FoldingRules? foldingRules;
 
   /// The explicitly configured auto-closing pairs, or `null` when the language
   /// configuration did not declare any (upstream distinguishes "undefined"

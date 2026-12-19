@@ -186,6 +186,28 @@ String _keyLabel(EditorKey key) {
       return 'F12';
     case EditorKey.digit0:
       return '0';
+    case EditorKey.digit1:
+      return '1';
+    case EditorKey.digit2:
+      return '2';
+    case EditorKey.digit3:
+      return '3';
+    case EditorKey.digit4:
+      return '4';
+    case EditorKey.digit5:
+      return '5';
+    case EditorKey.digit6:
+      return '6';
+    case EditorKey.digit7:
+      return '7';
+    case EditorKey.digit8:
+      return '8';
+    case EditorKey.digit9:
+      return '9';
+    case EditorKey.minus:
+      return '-';
+    case EditorKey.equal:
+      return '=';
     case EditorKey.space:
       return 'Space';
   }

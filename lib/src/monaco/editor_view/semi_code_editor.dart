@@ -209,6 +209,7 @@ class MonacoEditorViewState {
     required this.scrollTop,
     required this.scrollLeft,
     this.collapsedFoldStartLines = const <int>[],
+    this.foldedImports = false,
   });
 
   /// Cursor states, primary first. Empty means "leave the cursor alone".
@@ -223,11 +224,17 @@ class MonacoEditorViewState {
   /// Start lines of the collapsed folds at save time.
   final List<int> collapsedFoldStartLines;
 
+  /// `FoldingController._currentModelHasFoldedImports` (`folding.ts:199,216`):
+  /// whether the model's `imports` ranges were folded by `foldingImportsByDefault`
+  /// at save time, so a restore does not re-fold them.
+  final bool foldedImports;
+
   @override
   String toString() =>
       'MonacoEditorViewState(selections: $selections, '
       'scrollTop: $scrollTop, scrollLeft: $scrollLeft, '
-      'collapsedFoldStartLines: $collapsedFoldStartLines)';
+      'collapsedFoldStartLines: $collapsedFoldStartLines, '
+      'foldedImports: $foldedImports)';
 }
 
 /// Imperative view-level handle for a [SemiCodeEditor].
@@ -1219,6 +1226,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   int _suggestIndex = 0;
   bool _suggestVisible = false;
 
+  /// `SuggestWidget.State.Loading` (`suggestWidget.ts:57`): `showTriggered`
+  /// (`:540-550`) only arms this for an *explicit* trigger (`editor.action.
+  /// triggerSuggest`, `_isAuto == false`) and clears it again once the first
+  /// completion model arrives (`showSuggestions`); the widget then shows
+  /// `Loading...` until the providers answer.
+  bool _suggestLoading = false;
+  Timer? _suggestLoadingTimer;
+
   /// `SuggestContext.DetailsVisible` (`suggestWidget.ts`
   /// `_ctxSuggestWidgetDetailsVisible`, backed by the `expandSuggestionDocs`
   /// storage key upstream): whether the user asked for the details side panel.
@@ -1901,6 +1916,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       scrollTop: _scroll.scrollTop,
       scrollLeft: _scroll.scrollLeft,
       collapsedFoldStartLines: List<int>.unmodifiable(collapsed),
+      foldedImports: _currentModelHasFoldedImports,
     );
   }
 
@@ -1910,6 +1926,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (state.selections.isNotEmpty) {
       _controller.setSelections(state.selections);
     }
+    // `foldedImports` (`folding.ts:216`): a model whose imports were folded by
+    // the option keeps that flag so the restore does not re-fold them.
+    _currentModelHasFoldedImports = state.foldedImports;
     // Folds: mark the matching regions collapsed, mirroring `_toggleFold`.
     final Set<int> collapsed = state.collapsedFoldStartLines.toSet();
     if (collapsed.isNotEmpty &&
@@ -2790,6 +2809,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final List<MonacoFoldingRange> ranges = computeIndentRanges(
       _controller.model,
       tabSize: _controller.tabSize,
+      foldingRules: _controller.languageConfiguration?.foldingRules,
     );
     _lastComputedFoldingRanges = ranges;
     _applyComputedFoldingRanges(ranges);
@@ -4589,11 +4609,31 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     );
   }
 
-  void _toggleFold(FoldingRegion region) {
+  /// `FoldingController.onEditorMouseDown` (`folding.ts:493-502`): a gutter
+  /// click with `recursive` (`e.event.middleButton || e.event.shiftKey`)
+  /// first collects the children sharing the target's state; if the target is
+  /// collapsed, or not recursive, or no children were collected, the target is
+  /// toggled too. `toggleCollapseState(toToggle)` then flips every collected
+  /// region.
+  void _toggleFold(FoldingRegion region, {bool recursive = false}) {
+    final bool targetCollapsed = region.isCollapsed;
+    final List<FoldingRegion> toToggle = <FoldingRegion>[];
+    if (recursive) {
+      for (final FoldingRegion inner in _foldRegionsInside(region)) {
+        if (inner.isCollapsed == targetCollapsed) {
+          toToggle.add(inner);
+        }
+      }
+    }
+    if (targetCollapsed || !recursive || toToggle.isEmpty) {
+      toToggle.add(region);
+    }
+    final Set<int> starts = <int>{
+      for (final FoldingRegion fold in toToggle) fold.startLine,
+    };
     final List<FoldingRegion> next = <FoldingRegion>[
       for (final FoldingRegion fold in _foldingRegions)
-        if (fold.startLine == region.startLine &&
-            fold.endLine == region.endLine)
+        if (starts.contains(fold.startLine))
           fold.copyWith(isCollapsed: !fold.isCollapsed)
         else
           fold,
@@ -4684,7 +4724,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                           'monaco-fold-toggle-${fold.startLine}',
                         ),
                         behavior: HitTestBehavior.opaque,
-                        onTap: () => _toggleFold(fold),
+                        onTap: () => _toggleFold(
+                          fold,
+                          recursive: _isStickyShiftHeld,
+                        ),
                         child: Center(
                           child: Text(
                             fold.isCollapsed ? '▸' : '▾',
@@ -4967,10 +5010,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _invalidateStickyModel();
       _scheduleStickyModelRefresh(immediate: true);
     } else if (change.content) {
-      // `onDidChangeModelContent` -> `_updateSoon.schedule()` + the 300 ms
-      // delayer inside `StickyModelProvider.update`. The previous model was
-      // stamped for the old version, so the synchronous folding / indentation
-      // model backs the widget until the chain answers.
+      // `onDidChangeModelContent` (`contentHoverController.ts:111`) ->
+      // `_cancelScheduler()`: a pending hover request is cancelled, so a
+      // hover never opens for text that has since changed. The 300 ms delayer
+      // inside `StickyModelProvider.update` still refreshes the sticky model.
+      _hoverTimer?.cancel();
       _invalidateStickyModel();
       _scheduleStickyModelRefresh();
     }
@@ -15152,7 +15196,21 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   }) async {
     final CompletionService? service = widget.completionService;
     if (service == null || _controller.readOnly) return;
+    // `SuggestWidget.showTriggered(auto, delay)` (`suggestWidget.ts:540-550`):
+    // an explicit trigger (`auto == false`) enters `State.Loading` after
+    // `delay`; `showSuggestions` clears it again. Quick suggest (`auto`) never
+    // shows the loading state.
+    _suggestLoadingTimer?.cancel();
+    _suggestLoading = false;
     final int request = ++_suggestRequest;
+    if (!auto) {
+      final int delay = _options.quickSuggestionsDelay.clamp(0, 5000);
+      _suggestLoadingTimer = Timer(Duration(milliseconds: delay), () {
+        if (!mounted || _suggestRequest != request) return;
+        if (_suggestList != null) return;
+        setState(() => _suggestLoading = true);
+      });
+    }
     _suggestToken?.cancel();
     final CancellationTokenSource tokenSource = CancellationTokenSource();
     _suggestToken = tokenSource;
@@ -15166,6 +15224,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     );
     if (!mounted || request != _suggestRequest || tokenSource.isCancelled) {
       return;
+    }
+    // `showSuggestions` clears the loading state (`_loadingTimeout.clear()`).
+    _suggestLoadingTimer?.cancel();
+    if (_suggestLoading) {
+      setState(() => _suggestLoading = false);
     }
     if (result == null ||
         result.items.isEmpty ||
@@ -15522,6 +15585,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
   void _hideSuggest() {
     _suggestTimer?.cancel();
+    _suggestLoadingTimer?.cancel();
+    _suggestLoading = false;
     // `SuggestModel.cancel`: drop the in-flight request so a late provider
     // result cannot re-open the widget.
     _suggestRequest++;

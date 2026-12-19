@@ -758,7 +758,7 @@ void main() {
   });
 
   group('content changes', () {
-    test('"listens to model content changes" drops stale decorations', () {
+    test('"listens to model content changes" drops stale decorations', () async {
       final MonacoEditorController editor = _editor();
       final FindController find = _find(
         editor,
@@ -775,13 +775,13 @@ void main() {
         <int>[8, 14, 8, 19],
       ]);
 
-      // Upstream `model.setValue('hello\nhi')` flushes the model: the find
-      // decorations are reset synchronously and `research` runs from the
-      // 100ms `_updateDecorationsScheduler`, so upstream asserts an empty
-      // decoration list at this instant. The port researches synchronously,
-      // which is the scheduled result: the new text keeps one whole-word
-      // match.
+      // Upstream `model.setValue('hello\nhi')` flushes the model and
+      // schedules `research` through the 100ms `_updateDecorationsScheduler`
+      // (`findModel.ts:105-111,133`); the port matches that debounce. The
+      // scheduled result: the new text keeps one whole-word match.
       editor.value = 'hello\nhi';
+      // The debounce fires after 100ms.
+      await Future<void>.delayed(const Duration(milliseconds: 120));
       expect(_ranges(find.matches), const <List<int>>[
         <int>[1, 1, 1, 6],
       ]);
