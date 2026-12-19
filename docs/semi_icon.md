@@ -30,7 +30,9 @@ const SemiIcon.svg('<svg viewBox="0 0 24 24"><path fill="currentColor" d="M0 0h2
 
 ## AI 与上游差异
 
-523 个常规图标不含 lab 或 illustrations。普通资产按上游 build-icon 的去色规则将 fill/stroke 转换为 currentColor，保留 none、url、透明度及裁剪。AI level2 按真实 React JSX 输出，默认紫色 rgb(166,71,255) 与 currentColor；level3 和 AI loading 保留渐变 stop 颜色、顺序及透明度。没有 fill 数组 API，color 只作用于 currentColor，不会把 AI 固定颜色染成单色。
+523 个常规图标不含 lab 或 illustrations。普通资产按上游 build-icon 的去色规则将 fill/stroke 转换为 currentColor，保留 none、url、透明度及裁剪。AI level2 按真实 React JSX 输出，默认紫色 rgb(166,71,255) 与 currentColor；level3 和 AI loading 保留渐变 stop 颜色、顺序及透明度。`color` 只作用于 currentColor。
+
+`SemiIcon(fills: List<Color>?)` 对应上游图标 `fill` 属性（`IconButton` 在 colorful 组合下经 `cloneElement` 注入颜色数组，详见 docs/semi_button.md）：仅 `semi-icons` 里通过 `getFillColor(fill, n)` 消费 fill 的 17 个 AI 渐变图标生效——8 个两色 Level2（primary path `rgb(166,71,255)` → fills 经 `getFillColor(fill,2)` 的首色，`currentColor` path → 次色）、8 个四色 Level3 与 `ai_loading`（4 个 stop 依 `getFillColor(fill,4)` 映射：恰好 4 个时倒序，少于 4 个循环且不反转，多于 4 个截断后倒序）。普通图标与非渐变自定义 svg 忽略 `fills`。`SemiIcon.withFills(fills)` 返回保留 key/其它参数的副本，供按钮注入。
 
 Flutter 使用 normal 对应 React default；枚举名为 lowerCamelCase。catalog 由 manifest 的 name 转 lowerCamelCase（下划线及连字符分词），不是 523 个 Widget 类。rotate 接受有限 double 度数（比 React safe integer 宽），与 spin **相加**，不是 CSS transform 相互覆盖。
 

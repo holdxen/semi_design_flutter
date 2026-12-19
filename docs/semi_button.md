@@ -35,7 +35,7 @@ SemiButtonGroup(
 | `loading` | 加载态：spinner 原位替换 icon、文本不动、拦截指针点击；`disabled` 优先于 `loading`；无受控 loading | `false` |
 | `disabled` | 禁用态；null 取组级再取 `false` | null（→false） |
 | `block` | 拉宽（上游 `width: 100%`） | `false` |
-| `icon` | `Widget?` 图标插槽，16px、图文间距 8 | null |
+| `icon` | `Widget?` 图标插槽，16px、图文间距 8；colorful 组合下 `SemiIcon` 直接图标接收上游 fill 注入（见 colorful 节） | null |
 | `iconPosition` | `SemiButtonIconPosition` left/right（上游 `iconPosition`） | `left` |
 | `iconSize` | `SemiIconSize?` 图标槽尺寸覆盖；上游声明未应用（TODO），移植生效 | null（→16） |
 | `noHorizontalPadding` | `SemiButtonNoPadding` none/left/right/both，清水平内边距（上游 `boolean\|'left'\|'right'\|['left','right']` union，仅对带 icon 路径有效） | `none` |
@@ -111,7 +111,7 @@ Quirk（不修正）：`$color-button_danger-border-hover: var(--semi-color-dang
 | tertiary + solid | `_tertiary_solid_colorful-bg-{state}` 渐变（ai-general-0/1/2） | 文字渐变 `_tertiary_solid_colorful-text-default` | currentColor（白） |
 | tertiary + light/outline/borderless | 不变 | text-1（`_tertiary_solid-text-default`，与非 colorful 一致） | currentColor |
 
-图标四 stop/两 stop 重染（上游 `IconAILoading` 的 fill 数组、`--semi-button-colorful-multiple-fill-*`/`-fill-primary/-fill-secondary`）**不移植**（SemiIcon 单色架构，同 Tag 边界）：图标以 currentColor（上表 CSS `color`）呈现。7 条 cssVariables 由 `SemiButtonTokens` 承接：
+图标四 stop/两 stop 重染（BUTTON-02 已修复 2026-12-19）：上游 `IconButton` `cloneElement(icon, { fill })` 注入的 fill 数组已移植——`colorful` 且图标分支渲染（`!(loading && !disabled)`）、`icon` 直接为 `SemiIcon` 时：`multipleColor = (solid && tertiary) || (primary && (light || borderless))` 传 4 色 `[buttonColorfulMultipleFill0..3]`；`twoColor = tertiary && (light || borderless || outline)` 传 2 色 `[buttonColorfulFillPrimary, buttonColorfulFillSecondary]`；`disabled` 时全部 fill 改为 `buttonColorfulDisabledFill`（`--semi-color-disabled-text`）；其它组合不传 fill（图标保持 currentColor）。SemiIcon 内部按上游 `getFillColor(fill, num)`（4 色倒序、不足循环不反转、超出截断）把这些颜色映射到 AI 渐变图标资产上（8 个两色 Level2 + 8 个四色 Level3 + `ai_loading`）；普通图标不消费 fill，行为不变。7 条 cssVariables 由 `SemiButtonTokens` 承接：
 
 | cssVariables | 默认 | SemiButtonTokens 字段 → 默认源 |
 |---|---|---|
@@ -512,7 +512,7 @@ SemiSplitButtonGroup(
 
 - **htmlType/circle 不移植**：`htmlType` 是 HTML 原生 `type`（button/reset/submit）；`circle` 上游无任何 scss 规则、事实 no-op，均不移植。
 - **无受控 loading**：上游 `loading` 即普通 prop（无受控/非受控之分），移植一致。
-- **图标四 stop/两 stop 重染不移植**：SemiIcon 单色架构（同 Tag 边界），colorful 图标以 currentColor 呈现；7 条 cssVariables 由 `SemiButtonTokens` 承接（对照表见 colorful 节）。
+- **图标 fill 重染（BUTTON-02 已修复）**：colorful 的 primary/tertiary 组合按上游 `iconButton/index.tsx:101-135` 注入 4/2 个 fill（禁用时全部 `colorDisabledText`）；SemiIcon 对 AI 渐变图标实现 `getFillColor` 映射，普通图标忽略 fills。自定义包装 Widget 中的 SemiIcon 不会被深层注入（上游 cloneElement 同样只作用于根元素）。7 条 cssVariables 由 `SemiButtonTokens` 承接。
 - **SplitButtonGroup 已移植**（`SemiSplitButtonGroup`）：1px 间隙行（上游 per-button `margin-right: 1px`、末位复位）、所有按钮 `border-radius: 0`、首/末按钮按四条物理角 token 圆外侧角（`splitButtonGroup.scss`）。差异：首/末检测递归穿过本库 `SemiDropdown`/`SemiTooltip` 触发器包装（等价上游 `querySelectorAll('button')` 任意深度；其他自定义包装不内省）；1px 间隙作用于全部子级（上游仅 `.semi-button` 带 margin）；**圆角为物理角不随 RTL 镜像**（上游 rtl.scss 未覆盖 split，照实保留）；上游 `:hover .semi-button-borderless:active` 背景补偿规则在 Flutter 状态渲染下无对应物、不需复制。
 - **宽度保持**：无 icon → loading 增宽为上游原样行为（loading 走 IconButton 路径增开图标位 + 8 间距），移植如实；有 icon 时 spinner 原位替换不改宽度。
 - **onPressed null 语义**：不可按（指针/键盘均不触发）但视觉不置 disabled（上游 `onClick` 默认 noop）；`Semantics.enabled` 仍为 true。

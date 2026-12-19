@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/semi_button_theme.dart';
 import '../theme/semi_button_theme_data.dart';
+import '../theme/semi_theme.dart';
 import '../theme/semi_icon_theme.dart';
 import '../tokens/token_types.dart';
 import 'icon/semi_icon.dart';
@@ -609,6 +610,49 @@ class _SemiButtonState extends State<SemiButton> {
             (variant == SemiButtonVariant.solid &&
                 type == SemiButtonType.tertiary));
 
+    // Upstream iconButton/index.tsx:101-135: colorful icons get
+    // `cloneElement(icon, { fill })` — 4 fills for `(solid, tertiary)` and
+    // `(primary, light|borderless)`, 2 fills for
+    // `tertiary && light|borderless|outline`; disabled overrides every fill
+    // with `--semi-color-disabled-text`. Icons that actually consume `fill`
+    // are the semi-icons gradient icons (getFillColor); SemiIcon maps them
+    // onto the baked SVG stops/fills.
+    List<Color>? colorfulFills;
+    if (colorful && !showSpinner && widget.icon != null) {
+      final multipleColor =
+          (variant == SemiButtonVariant.solid &&
+              type == SemiButtonType.tertiary) ||
+          (type == SemiButtonType.primary &&
+              (variant == SemiButtonVariant.light ||
+                  variant == SemiButtonVariant.borderless));
+      final twoColor =
+          type == SemiButtonType.tertiary &&
+          (variant == SemiButtonVariant.light ||
+              variant == SemiButtonVariant.borderless ||
+              variant == SemiButtonVariant.outline);
+      if (multipleColor || twoColor) {
+        final tokens = SemiTheme.of(context).button;
+        final disabledFill = tokens.buttonColorfulDisabledFill;
+        if (multipleColor) {
+          colorfulFills = disabled
+              ? List<Color>.filled(4, disabledFill)
+              : [
+                  tokens.buttonColorfulMultipleFill0,
+                  tokens.buttonColorfulMultipleFill1,
+                  tokens.buttonColorfulMultipleFill2,
+                  tokens.buttonColorfulMultipleFill3,
+                ];
+        } else {
+          colorfulFills = disabled
+              ? List<Color>.filled(2, disabledFill)
+              : [
+                  tokens.buttonColorfulFillPrimary,
+                  tokens.buttonColorfulFillSecondary,
+                ];
+        }
+      }
+    }
+
     Widget? iconSlot;
     if (showSpinner) {
       // Upstream iconButton renders `SpinIcon` (spin/icon.tsx: stroked arc
@@ -633,9 +677,15 @@ class _SemiButtonState extends State<SemiButton> {
               ),
       );
     } else if (widget.icon != null) {
+      final icon = widget.icon!;
+      // 上游 cloneElement 只作用于 icon 元素本身：直接传入的 SemiIcon 才能
+      // 接收注入的 fills（自定义包装 Widget 同上游一样不会被深层改写）。
+      final filledIcon = colorfulFills != null && icon is SemiIcon
+          ? icon.withFills(colorfulFills)
+          : icon;
       iconSlot = SemiIconTheme(
         data: SemiIconThemeData(color: visual.color, size: widget.iconSize),
-        child: widget.icon!,
+        child: filledIcon,
       );
     }
 

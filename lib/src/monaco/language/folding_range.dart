@@ -7,6 +7,10 @@
 // most one range per start line (the highest-priority provider wins), which is
 // how the upstream ranges collector resolves equal start lines.
 import '../controller/monaco_editor_controller.dart';
+// `computeIndentLevel` is the upstream `common/model/utils.ts` export that
+// `IndentRangeProvider.computeRanges` uses (`model.line.test.ts` asserts it
+// directly); it currently lives in the editor-view indent-guide layer.
+import '../editor_view/layers/indent_guides_layer.dart' show computeIndentLevel;
 import '../textbuffer/document.dart';
 import '../textbuffer/folding_model.dart' show FoldingRegionKind;
 import 'language_features.dart';
@@ -130,6 +134,99 @@ class FoldingRangeService {
     }
     return result;
   }
+}
+
+/// Upstream `IndentRangeProvider` (`contrib/folding/browser/indentRangeProvider.ts`).
+///
+/// `FoldingController.getRangeProvider` always keeps an indentation provider
+/// as the fallback (`this.rangeProvider = indentRangeProvider; // fallback`):
+/// it is used when `editor.foldingStrategy` is `indentation` and when no
+/// `FoldingRangeProvider` matches the model.
+///
+/// The port has no `foldingRules` in its `LanguageConfiguration`, so this is
+/// upstream `computeRanges(model, offSide: false)` without `markers` (off-side
+/// languages and `#region` marker folds remain open gaps).
+class IndentRangeProvider {
+  const IndentRangeProvider(this.model, {required this.tabSize});
+
+  final Document model;
+
+  /// Upstream `model.getOptions().tabSize`; the controller exposes the
+  /// detected/configured tab size as `MonacoEditorController.tabSize`.
+  final int tabSize;
+
+  /// Upstream `IndentRangeProvider.compute`; 1-based inclusive ranges ordered
+  /// by start line (the upstream collector reverses its bottom-up insertion).
+  List<MonacoFoldingRange> compute() =>
+      computeIndentRanges(model, tabSize: tabSize);
+}
+
+/// Upstream `computeRanges` from `indentRangeProvider.ts` with `offSide: false`
+/// and no folding markers.
+///
+/// The document is walked bottom-up: a region is opened by the line directly
+/// above the first line whose indent is smaller than the one it closed, and it
+/// ends one line above the line that ended it. `computeIndentLevel` returns
+/// `-1` for whitespace-only lines, which are skipped — that is why blank lines
+/// stay inside the enclosing block — and tabs expand to the next `tabSize`
+/// stop. A region that would cover a single line is dropped.
+///
+/// Returned ranges are 1-based, inclusive and ordered by start line.
+List<MonacoFoldingRange> computeIndentRanges(
+  Document model, {
+  required int tabSize,
+}) {
+  final int lineCount = model.getLineCount();
+  // Regions are collected bottom-up and reversed at the end, exactly like
+  // upstream `RangesCollector.insertFirst` + `toIndentRanges`.
+  final List<MonacoFoldingRange> collected = <MonacoFoldingRange>[];
+  // Mirrors the upstream sentinel `{ indent: -1, endAbove: lineCount + 1 }`:
+  // it keeps at least one entry on the stack and makes the top-level block
+  // end at the document's last line.
+  final List<_IndentRegion> previousRegions = <_IndentRegion>[
+    _IndentRegion(indent: -1, endAbove: lineCount + 1),
+  ];
+  for (int line = lineCount; line > 0; line--) {
+    final int indent = computeIndentLevel(model.getLineContent(line), tabSize);
+    if (indent == -1) continue; // whitespace-only: stays in the block above
+    _IndentRegion previous = previousRegions.last;
+    if (previous.indent > indent) {
+      // Discard every region with a larger indent (upstream `previousRegions.pop()`).
+      do {
+        previousRegions.removeLast();
+        previous = previousRegions.last;
+      } while (previous.indent > indent);
+
+      final int endLineNumber = previous.endAbove - 1;
+      if (endLineNumber - line >= 1) {
+        // Needs at least one body line.
+        collected.add(
+          MonacoFoldingRange(startLine: line, endLine: endLineNumber),
+        );
+      }
+    }
+    if (previous.indent == indent) {
+      previous.endAbove = line;
+    } else {
+      // A deeper block starts here.
+      previousRegions.add(
+        _IndentRegion(indent: indent, endAbove: line),
+      );
+    }
+  }
+  return collected.reversed.toList(growable: false);
+}
+
+/// One open block while scanning bottom-up (upstream `PreviousRegion`).
+class _IndentRegion {
+  _IndentRegion({required this.indent, required this.endAbove});
+
+  /// Indent columns of the block opener (upstream `indent`; `-1` for the
+  /// sentinel).
+  final int indent;
+
+  /// Line above which the block currently ends (upstream `endAbove`).
+  int endAbove;
 }
 
 /// Upstream `RangesCollector.add`'s nesting level for each range, in the

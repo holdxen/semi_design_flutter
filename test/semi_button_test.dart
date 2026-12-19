@@ -5,6 +5,7 @@ import 'package:flutter/material.dart' show Material;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
 import 'package:semi_design_flutter/src/components/spin_svg.dart';
 
@@ -525,6 +526,201 @@ void main() {
     expect(d.gradient, isNull);
     expect(d.color, t.colorButtonDangerBgDefault);
     expect(find.byType(ShaderMask), findsNothing);
+  });
+
+  testWidgets('colorful icons receive upstream cloneElement fills', (
+    tester,
+  ) async {
+    final tokens = const SemiThemeData.light().button;
+    final multiple = [
+      tokens.buttonColorfulMultipleFill0,
+      tokens.buttonColorfulMultipleFill1,
+      tokens.buttonColorfulMultipleFill2,
+      tokens.buttonColorfulMultipleFill3,
+    ];
+    final two = [
+      tokens.buttonColorfulFillPrimary,
+      tokens.buttonColorfulFillSecondary,
+    ];
+    const gradient = SemiIcon(SemiIcons.aiEditLevel3);
+
+    // 4-fill combos: (solid, tertiary), (primary, light|borderless).
+    for (final (type, variant) in [
+      (SemiButtonType.primary, SemiButtonVariant.light),
+      (SemiButtonType.primary, SemiButtonVariant.borderless),
+      (SemiButtonType.tertiary, SemiButtonVariant.solid),
+    ]) {
+      await tester.pumpWidget(
+        host(
+          SemiButton(
+            'AI',
+            type: type,
+            variant: variant,
+            colorful: true,
+            icon: gradient,
+            onPressed: () {},
+          ),
+        ),
+      );
+      expect(
+        tester.widget<SemiIcon>(iconFinder(SemiIcons.aiEditLevel3)).fills,
+        multiple,
+        reason: '$type/$variant',
+      );
+      // disabled overrides every fill with the disabled text token.
+      await tester.pumpWidget(
+        host(
+          SemiButton(
+            'AI',
+            type: type,
+            variant: variant,
+            colorful: true,
+            disabled: true,
+            icon: gradient,
+            onPressed: () {},
+          ),
+        ),
+      );
+      expect(
+        tester.widget<SemiIcon>(iconFinder(SemiIcons.aiEditLevel3)).fills,
+        List<Color>.filled(4, tokens.buttonColorfulDisabledFill),
+        reason: '$type/$variant disabled',
+      );
+    }
+
+    // 2-fill combos: tertiary with light / borderless / outline.
+    for (final variant in [
+      SemiButtonVariant.light,
+      SemiButtonVariant.borderless,
+      SemiButtonVariant.outline,
+    ]) {
+      await tester.pumpWidget(
+        host(
+          SemiButton(
+            'AI',
+            type: SemiButtonType.tertiary,
+            variant: variant,
+            colorful: true,
+            icon: gradient,
+            onPressed: () {},
+          ),
+        ),
+      );
+      expect(
+        tester.widget<SemiIcon>(iconFinder(SemiIcons.aiEditLevel3)).fills,
+        two,
+        reason: 'tertiary/$variant',
+      );
+      await tester.pumpWidget(
+        host(
+          SemiButton(
+            'AI',
+            type: SemiButtonType.tertiary,
+            variant: variant,
+            colorful: true,
+            disabled: true,
+            icon: gradient,
+            onPressed: () {},
+          ),
+        ),
+      );
+      expect(
+        tester.widget<SemiIcon>(iconFinder(SemiIcons.aiEditLevel3)).fills,
+        List<Color>.filled(2, tokens.buttonColorfulDisabledFill),
+        reason: 'tertiary/$variant disabled',
+      );
+    }
+
+    // Other combos / non-colorful pass no fills (icon keeps currentColor).
+    for (final (type, variant, colorful) in [
+      (SemiButtonType.primary, SemiButtonVariant.solid, true),
+      (SemiButtonType.primary, SemiButtonVariant.outline, true),
+      (SemiButtonType.secondary, SemiButtonVariant.light, true),
+      (SemiButtonType.danger, SemiButtonVariant.solid, true),
+      (SemiButtonType.primary, SemiButtonVariant.light, false),
+    ]) {
+      await tester.pumpWidget(
+        host(
+          SemiButton(
+            'AI',
+            type: type,
+            variant: variant,
+            colorful: colorful,
+            icon: gradient,
+            onPressed: () {},
+          ),
+        ),
+      );
+      expect(
+        tester.widget<SemiIcon>(iconFinder(SemiIcons.aiEditLevel3)).fills,
+        isNull,
+        reason: '$type/$variant colorful=$colorful',
+      );
+    }
+
+    // Spinner branch never injects fills into the loading icon.
+    await tester.pumpWidget(
+      host(
+        SemiButton(
+          'AI',
+          colorful: true,
+          loading: true,
+          icon: gradient,
+          onPressed: () {},
+        ),
+      ),
+    );
+    expect(iconFinder(SemiIcons.aiEditLevel3), findsNothing);
+
+    // End to end with custom tokens: primary light gets 4 fills, mapped by
+    // SemiIcon onto the Level3 gradient stops in reversed order.
+    const f0 = Color(0xff000001);
+    const f1 = Color(0xff000002);
+    const f2 = Color(0xff000003);
+    const f3 = Color(0xff000004);
+    await tester.pumpWidget(
+      host(
+        SemiTheme(
+          data: const SemiThemeData.light(
+            button: SemiButtonTokens(
+              buttonColorfulMultipleFill0: f0,
+              buttonColorfulMultipleFill1: f1,
+              buttonColorfulMultipleFill2: f2,
+              buttonColorfulMultipleFill3: f3,
+            ),
+          ),
+          child: SemiButton(
+            'AI',
+            colorful: true,
+            icon: gradient,
+            onPressed: () {},
+          ),
+        ),
+      ),
+    );
+    final svg = tester.widget<SvgPicture>(
+      find.descendant(
+        of: iconFinder(SemiIcons.aiEditLevel3),
+        matching: find.byType(SvgPicture),
+      ),
+    );
+    final mapper = (svg.bytesLoader as SvgAssetLoader).colorMapper!;
+    expect(
+      mapper.substitute(null, 'stop', 'stop-color', const Color(0xFFE945FF)),
+      f3,
+    );
+    expect(
+      mapper.substitute(null, 'stop', 'stop-color', const Color(0xFFA647FF)),
+      f2,
+    );
+    expect(
+      mapper.substitute(null, 'stop', 'stop-color', const Color(0xFF6B61FF)),
+      f1,
+    );
+    expect(
+      mapper.substitute(null, 'stop', 'stop-color', const Color(0xFF2E8CFF)),
+      f0,
+    );
   });
 
   testWidgets('loading replaces the icon, keeps the label and blocks taps', (
@@ -1197,18 +1393,25 @@ void iconButtonTests() {
     );
     expect(find.text('Label'), findsOneWidget);
     // A label makes it a normal (non icon-only) box at the large height.
-    expect(tester.getSize(find.byType(SemiButton)).height, resolve().heightButtonLarge);
+    expect(
+      tester.getSize(find.byType(SemiButton)).height,
+      resolve().heightButtonLarge,
+    );
   });
 
   testWidgets('SemiIconButton loading shows the spinner in the icon slot', (
     tester,
   ) async {
     await tester.pumpWidget(
-      host(SemiIconButton(icon: const Iconish(), loading: true, onPressed: () {})),
+      host(
+        SemiIconButton(icon: const Iconish(), loading: true, onPressed: () {}),
+      ),
     );
     // Upstream routes `loading && !disabled` through the IconButton spinner.
     expect(
-      find.byWidgetPredicate((w) => w is SemiIcon && w.svgSource == semiSpinSvg),
+      find.byWidgetPredicate(
+        (w) => w is SemiIcon && w.svgSource == semiSpinSvg,
+      ),
       findsOneWidget,
     );
   });
@@ -1226,7 +1429,9 @@ void iconButtonTests() {
     );
     // `loading && !disabled` is false when disabled: no spinner, icon stays.
     expect(
-      find.byWidgetPredicate((w) => w is SemiIcon && w.svgSource == semiSpinSvg),
+      find.byWidgetPredicate(
+        (w) => w is SemiIcon && w.svgSource == semiSpinSvg,
+      ),
       findsNothing,
     );
   });
@@ -1236,10 +1441,12 @@ void iconButtonTests() {
   ) async {
     double startPad(WidgetTester tester) {
       final c = tester.widget<AnimatedContainer>(
-        find.descendant(
-          of: find.byType(SemiButton),
-          matching: find.byType(AnimatedContainer),
-        ).first,
+        find
+            .descendant(
+              of: find.byType(SemiButton),
+              matching: find.byType(AnimatedContainer),
+            )
+            .first,
       );
       return (c.padding! as EdgeInsetsDirectional).start;
     }

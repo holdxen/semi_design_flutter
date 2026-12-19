@@ -1453,16 +1453,19 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   _MinimapSectionHeaderKey? _minimapSectionHeaderCacheKey;
   List<SectionHeader> _minimapSectionHeaderCache = const <SectionHeader>[];
 
-  /// Whether [_foldingRegions] comes from [SemiCodeEditor.foldingRangeService]
-  /// providers (upstream `SyntaxRangeProvider`) instead of a host-supplied
-  /// list.
-  bool _foldingFromProviders = false;
+  /// Whether the view computes [_foldingRegions] itself (upstream
+  /// `FoldingController.getRangeProvider`) instead of using a host-supplied
+  /// list: the [SemiCodeEditor.foldingRangeService] providers when the host
+  /// supplied a service, and the [IndentRangeProvider] fallback when
+  /// `editor.foldingStrategy` is `indentation` or no provider matches.
+  bool _foldingFromComputed = false;
 
-  /// The provider's untruncated result for the current document, so a
+  /// The untruncated computed result (provider or indentation fallback) for
+  /// the current document, so a
   /// `editor.foldingMaximumRegions` change re-truncates without re-querying
   /// (upstream re-runs `onModelChanged`; the stored ranges make that cheap and
   /// keep the request/version guard state intact).
-  List<MonacoFoldingRange> _lastProviderFoldingRanges =
+  List<MonacoFoldingRange> _lastComputedFoldingRanges =
       const <MonacoFoldingRange>[];
 
   /// Guards async provider results: incremented per request, so a stale
@@ -1804,7 +1807,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // Folds: mark the matching regions collapsed, mirroring `_toggleFold`.
     final Set<int> collapsed = state.collapsedFoldStartLines.toSet();
     if (collapsed.isNotEmpty &&
-        _foldingFromProviders &&
+        _foldingFromComputed &&
         _foldingRegions.isEmpty) {
       // The provider ranges are computed asynchronously; remember the memento
       // so the refresh can apply it (upstream applies it to the folding model,
@@ -2530,20 +2533,28 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// `FoldingRangeService` providers own the range set
   /// (`FoldingController.getRangeProvider` -> `SyntaxRangeProvider`).
   ///
-  /// Gap: upstream falls back to `IndentRangeProvider` when no provider
-  /// matches (and when `editor.foldingStrategy` is `indentation`); the port
-  /// has no indentation folding heuristic, so an editor with neither explicit
-  /// ranges nor providers shows no foldable regions.
+  /// When the host wants computed folds (`foldingRangeService` supplied, or
+  /// `editor.foldingStrategy` set to `indentation`), `_refreshFoldingRanges`
+  /// picks the provider path or the `IndentRangeProvider` fallback exactly
+  /// like upstream. An editor with neither explicit ranges nor a service keeps
+  /// no foldable regions (deviation: upstream always has the indentation
+  /// fallback; the port requires the host to opt in).
   void _syncFoldingSourceFromWidget() {
     final bool explicit =
         widget.foldingRegions.isNotEmpty || widget.collapsedRegions.isNotEmpty;
-    _foldingFromProviders = !explicit && widget.foldingRangeService != null;
+    _foldingFromComputed = !explicit && _computedFoldingSourceEnabled;
     _foldingRegions = explicit
         ? (widget.foldingRegions.isNotEmpty
               ? widget.foldingRegions
               : widget.collapsedRegions)
         : const <FoldingRegion>[];
   }
+
+  /// Whether the host opted into computed folds: a provider service or the
+  /// explicit `indentation` strategy (which needs no providers at all).
+  bool get _computedFoldingSourceEnabled =>
+      widget.foldingRangeService != null ||
+      _options.foldingStrategy == MonacoFoldingStrategy.indentation;
 
   /// Mirrors upstream `foldingRangeProvider.onDidChange`: a provider
   /// registration/removal re-computes the folding model for the current
@@ -2577,7 +2588,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// (`foldingRegionPromise === this.foldingRegionPromise` upstream).
   Future<void> _refreshFoldingRanges() async {
     final FoldingRangeService? service = widget.foldingRangeService;
-    if (service == null || !_foldingFromProviders) return;
+    if (service == null || !_foldingFromComputed) return;
     // Upstream `onModelChanged` returns early when folding is disabled, so the
     // providers are not queried at all.
     if (!_options.folding) return;
@@ -2604,8 +2615,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         languageId != _controller.languageId) {
       return;
     }
-    _lastProviderFoldingRanges = ranges;
-    _applyProviderFoldingRanges(ranges);
+    _lastComputedFoldingRanges = ranges;
+    _applyComputedFoldingRanges(ranges);
   }
 
   /// Applies provider ranges, mirroring upstream `FoldingModel.update` +
@@ -2617,7 +2628,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   ///  * a collapsed provider range stays collapsed unless its span changed and
   ///    a selection now starts inside its hidden area (upstream
   ///    `sanitizeAndMerge`'s `startsInside(start + 1, end + 1)` rule).
-  void _applyProviderFoldingRanges(List<MonacoFoldingRange> ranges) {
+  void _applyComputedFoldingRanges(List<MonacoFoldingRange> ranges) {
     final List<MonacoFoldingRange> provider = limitFoldingRanges(
       ranges,
       _options.foldingMaximumRegions,
@@ -3145,7 +3156,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _scheduleStickyModelRefresh(immediate: true);
     _lastFoldingMaximumRegions = _options.foldingMaximumRegions;
     _lastFoldingEnabled = _options.folding;
-    if (_foldingFromProviders) _scheduleFoldingRanges();
+    if (_foldingFromComputed) _scheduleFoldingRanges();
     // `contrib/gotoError`: the editor supplies the marker service the
     // controller's navigation commands read from. Attached after the view
     // model exists so a reset notification can map positions safely.
@@ -3681,8 +3692,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (explicitRanges) {
       // An explicit range list is the host's folding model (upstream
       // `restoreViewState`); it replaces a provider-driven set.
-      if (_foldingFromProviders) {
-        _foldingFromProviders = false;
+      if (_foldingFromComputed) {
+        _foldingFromComputed = false;
         foldingStateChanged = true;
       }
       if (foldingChanged && widget.foldingRegions.isNotEmpty) {
@@ -3705,13 +3716,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         }
         foldingStateChanged = true;
       }
-    } else if (!_foldingFromProviders || serviceChanged) {
+    } else if (!_foldingFromComputed || serviceChanged) {
       // No explicit list: the provider service owns the ranges. A service
       // swap (or a host dropping its explicit list) re-computes; an unrelated
       // rebuild keeps the current provider-derived set.
-      _foldingFromProviders = widget.foldingRangeService != null;
-      if (_foldingFromProviders) {
-        _lastProviderFoldingRanges = const <MonacoFoldingRange>[];
+      _foldingFromComputed = widget.foldingRangeService != null;
+      if (_foldingFromComputed) {
+        _lastComputedFoldingRanges = const <MonacoFoldingRange>[];
         _currentModelHasFoldedImports = false;
         scheduleProviderRefresh = true;
       } else {
@@ -4612,9 +4623,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // `FoldingController.onModelChanged`: the provider-derived fold model
       // belongs to the previous document, so drop it before the projection is
       // rebuilt (otherwise the old collapsed lines would hide new text).
-      final bool providerFolding = _foldingFromProviders;
+      final bool providerFolding = _foldingFromComputed;
       if (providerFolding) {
-        _lastProviderFoldingRanges = const <MonacoFoldingRange>[];
+        _lastComputedFoldingRanges = const <MonacoFoldingRange>[];
         _foldingRegions = const <FoldingRegion>[];
       }
       // `FoldingController.onModelChanged` rebuilds the folding model, which
@@ -4732,16 +4743,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         // `editor.folding` change, resetting the imports-folded guard.
         _currentModelHasFoldedImports = false;
       }
-      if (_foldingFromProviders && _options.folding) {
+      if (_foldingFromComputed && _options.folding) {
         if (foldingEnabledChanged) {
           _scheduleFoldingRanges();
         } else if (foldingLimitChanged &&
-            _lastProviderFoldingRanges.isNotEmpty) {
+            _lastComputedFoldingRanges.isNotEmpty) {
           // `editor.foldingMaximumRegions` changes re-run `onModelChanged`
           // upstream, which resets the guard before the fresh range set is
           // applied.
           _currentModelHasFoldedImports = false;
-          _applyProviderFoldingRanges(_lastProviderFoldingRanges);
+          _applyComputedFoldingRanges(_lastComputedFoldingRanges);
         }
       }
       // `ColorDetector`'s `onDidChangeConfiguration` handler: a change of
@@ -4830,7 +4841,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _scheduleCodeLenses();
       _scheduleSemanticTokens();
       // `onDidChangeModelContent` -> `triggerFoldingModelChanged`.
-      if (_foldingFromProviders) _scheduleFoldingRanges();
+      if (_foldingFromComputed) _scheduleFoldingRanges();
     } else if (change.language || change.options) {
       // Upstream `LinkDetector` re-computes on model-language and
       // configuration (`editor.links`) changes, and clears decorations when
@@ -4850,7 +4861,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // `_cancelAll()` + `scheduleTokenizeViewport()` upstream).
       _syncSemanticRendering();
       // `onDidChangeModelLanguageConfiguration` -> `onFoldingStrategyChanged`.
-      if (_foldingFromProviders) _scheduleFoldingRanges();
+      if (_foldingFromComputed) _scheduleFoldingRanges();
     }
     if (change.content || change.language || change.options) {
       _scheduleUnicodeHighlights();

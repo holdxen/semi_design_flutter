@@ -246,4 +246,111 @@ void main() {
       );
     },
   );
+
+  testWidgets('fills recolor gradient icons via getFillColor mapping', (
+    tester,
+  ) async {
+    const c0 = Color(0xff010101);
+    const c1 = Color(0xff020202);
+    const c2 = Color(0xff030303);
+    const c3 = Color(0xff040404);
+
+    // Level3 / ai_loading: getFillColor(fill, 4) reverses the 4 fills; the
+    // baked default stops map onto the resolved stops in order.
+    await tester.pumpWidget(
+      host(const SemiIcon(SemiIcons.aiEditLevel3, fills: [c0, c1, c2, c3])),
+    );
+    var loader =
+        tester.widget<SvgPicture>(find.byType(SvgPicture)).bytesLoader
+            as SvgAssetLoader;
+    var mapper = loader.colorMapper!;
+    expect(
+      mapper.substitute(null, 'stop', 'stop-color', const Color(0xFFE945FF)),
+      c3,
+    );
+    expect(
+      mapper.substitute(null, 'stop', 'stop-color', const Color(0xFFA647FF)),
+      c2,
+    );
+    expect(
+      mapper.substitute(null, 'stop', 'stop-color', const Color(0xFF6B61FF)),
+      c1,
+    );
+    expect(
+      mapper.substitute(null, 'stop', 'stop-color', const Color(0xFF2E8CFF)),
+      c0,
+    );
+
+    // Fewer fills than stops: upstream repeats without reversing.
+    await tester.pumpWidget(
+      host(const SemiIcon(SemiIcons.aiEditLevel3, fills: [c0, c1])),
+    );
+    loader =
+        tester.widget<SvgPicture>(find.byType(SvgPicture)).bytesLoader
+            as SvgAssetLoader;
+    mapper = loader.colorMapper!;
+    expect(
+      mapper.substitute(null, 'stop', 'stop-color', const Color(0xFFE945FF)),
+      c0,
+    );
+    expect(
+      mapper.substitute(null, 'stop', 'stop-color', const Color(0xFFA647FF)),
+      c1,
+    );
+    expect(
+      mapper.substitute(null, 'stop', 'stop-color', const Color(0xFF6B61FF)),
+      c0,
+    );
+    expect(
+      mapper.substitute(null, 'stop', 'stop-color', const Color(0xFF2E8CFF)),
+      c1,
+    );
+
+    // Level2: [primary, secondary]; the baked primary path (rgb(166,71,255))
+    // takes fills[0], the currentColor path takes fills[1].
+    await tester.pumpWidget(
+      host(
+        const SemiIcon(
+          SemiIcons.aiEditLevel2,
+          color: Color(0xff123456),
+          fills: [c0, c1],
+        ),
+      ),
+    );
+    loader =
+        tester.widget<SvgPicture>(find.byType(SvgPicture)).bytesLoader
+            as SvgAssetLoader;
+    mapper = loader.colorMapper!;
+    expect(
+      mapper.substitute(null, 'path', 'fill', const Color(0xFFA647FF)),
+      c0,
+    );
+    expect(
+      mapper.substitute(null, 'path', 'fill', const Color(0xff123456)),
+      c1,
+    );
+    // Unrelated colors pass through untouched.
+    expect(
+      mapper.substitute(null, 'path', 'fill', const Color(0xffabcdef)),
+      const Color(0xffabcdef),
+    );
+
+    // Non-gradient icons ignore fills: no mapper is attached at all.
+    await tester.pumpWidget(
+      host(const SemiIcon(SemiIcons.plus, fills: [c0, c1, c2, c3])),
+    );
+    loader =
+        tester.widget<SvgPicture>(find.byType(SvgPicture)).bytesLoader
+            as SvgAssetLoader;
+    expect(loader.colorMapper, isNull);
+
+    // ai_loading is a 4-stop gradient icon too.
+    await tester.pumpWidget(
+      host(const SemiIcon(SemiIcons.aiLoading, fills: [c0, c1, c2, c3])),
+    );
+    loader =
+        tester.widget<SvgPicture>(find.byType(SvgPicture)).bytesLoader
+            as SvgAssetLoader;
+    expect(loader.colorMapper, isNotNull);
+  });
 }

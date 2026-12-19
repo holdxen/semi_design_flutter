@@ -309,6 +309,13 @@ enum MonacoCursorBlinking {
 /// Mirrors `editor.showFoldingControls`.
 enum MonacoShowFoldingControls { mouseover, always, never }
 
+/// Mirrors `editor.foldingStrategy`.
+///
+/// Upstream `FoldingController._useFoldingProviders` is
+/// `foldingStrategy !== 'indentation'`: `auto` prefers the registered
+/// folding-range providers, `indentation` always uses `IndentRangeProvider`.
+enum MonacoFoldingStrategy { auto, indentation }
+
 /// Mirrors `editor.renderLineHighlight` (four modes).
 enum MonacoRenderLineHighlight { none, gutter, line, all }
 
@@ -928,6 +935,7 @@ class MonacoEditorOptions {
     this.showFoldingControls = MonacoShowFoldingControls.mouseover,
     this.foldingMaximumRegions = 5000,
     this.foldingImportsByDefault = false,
+    this.foldingStrategy = MonacoFoldingStrategy.auto,
     this.matchBrackets = MonacoMatchBrackets.always,
     this.find = const MonacoFindOptions(),
     this.inlayHints = const MonacoInlayHintsOptions(),
@@ -1210,6 +1218,13 @@ class MonacoEditorOptions {
   /// folded.
   final bool foldingImportsByDefault;
 
+  /// `editor.foldingStrategy`.
+  ///
+  /// Upstream `FoldingController.getRangeProvider`: `indentation` always uses
+  /// the `IndentRangeProvider`, `auto` prefers the registered providers and
+  /// falls back to the indentation provider when none answer.
+  final MonacoFoldingStrategy foldingStrategy;
+
   /// `editor.matchBrackets`.
   final MonacoMatchBrackets matchBrackets;
 
@@ -1338,6 +1353,7 @@ class MonacoEditorOptions {
     MonacoShowFoldingControls? showFoldingControls,
     int? foldingMaximumRegions,
     bool? foldingImportsByDefault,
+    MonacoFoldingStrategy? foldingStrategy,
     MonacoMatchBrackets? matchBrackets,
     MonacoFindOptions? find,
     MonacoInlayHintsOptions? inlayHints,
@@ -1455,6 +1471,7 @@ class MonacoEditorOptions {
           foldingMaximumRegions ?? this.foldingMaximumRegions,
       foldingImportsByDefault:
           foldingImportsByDefault ?? this.foldingImportsByDefault,
+      foldingStrategy: foldingStrategy ?? this.foldingStrategy,
       matchBrackets: matchBrackets ?? this.matchBrackets,
       find: find ?? this.find,
       inlayHints: inlayHints ?? this.inlayHints,
@@ -1635,6 +1652,8 @@ class MonacoEditorOptions {
         return foldingMaximumRegions;
       case 'foldingImportsByDefault':
         return foldingImportsByDefault;
+      case 'foldingStrategy':
+        return foldingStrategy.name;
       case 'matchBrackets':
         return matchBrackets.name;
       case 'find':
@@ -1803,6 +1822,7 @@ class MonacoEditorOptions {
         other.showFoldingControls == showFoldingControls &&
         other.foldingMaximumRegions == foldingMaximumRegions &&
         other.foldingImportsByDefault == foldingImportsByDefault &&
+        other.foldingStrategy == foldingStrategy &&
         other.matchBrackets == matchBrackets &&
         other.find == find &&
         other.inlayHints == inlayHints &&
@@ -1880,6 +1900,7 @@ class MonacoEditorOptions {
     showFoldingControls,
     foldingMaximumRegions,
     foldingImportsByDefault,
+    foldingStrategy,
     matchBrackets,
     find,
     inlayHints,
