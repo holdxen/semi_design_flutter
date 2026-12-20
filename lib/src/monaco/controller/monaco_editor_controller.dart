@@ -746,6 +746,19 @@ abstract interface class MonacoEditorController {
     bool closeUndoGroup = false,
   });
 
+  /// `editor.edit(textEdit)` for inline suggestion acceptance
+  /// (`InlineCompletionsModel.accept`, `inlineCompletionsModel.ts:955-983`):
+  /// applies the non-overlapping [edits] as one undoable edit (the upstream
+  /// `pushUndoStop()` before it is included, so an accept is its own undo
+  /// step) and, when [resultingSelections] is supplied, sets them as the
+  /// cursor state (`editor.setSelections(selections,
+  /// 'inlineCompletionAccept')`). Returns false on a read-only controller or
+  /// when [edits] is empty (in the latter case the selections are still set).
+  bool applyInlineCompletionEdits(
+    List<MonacoTextEdit> edits, {
+    List<Selection>? resultingSelections,
+  });
+
   /// Port of `CursorTypeOperations.shouldAutoClosePair` (without the token
   /// guards): whether typing [pair.open] at [caretOffset] should insert the
   /// closing token as well.
@@ -4786,6 +4799,51 @@ class _MonacoEditorController implements MonacoEditorController {
   /// selections tracked through the batch.
   void _applyFormattingEdits(List<MonacoTextEdit> edits) {
     _applyMonacoTextEdits(edits, formatEdits: true);
+  }
+
+  @override
+  bool applyInlineCompletionEdits(
+    List<MonacoTextEdit> edits, {
+    List<Selection>? resultingSelections,
+  }) {
+    _checkNotDisposed();
+    if (readOnly) {
+      _notifyAttemptReadOnlyEdit();
+      return false;
+    }
+    final List<_EditPlan> plans = <_EditPlan>[];
+    for (final MonacoTextEdit edit in edits) {
+      final Range validated = _validateRange(edit.range);
+      final int start = _document.getOffsetAt(
+        validated.startLineNumber,
+        validated.startColumn,
+      );
+      final int end = _document.getOffsetAt(
+        validated.endLineNumber,
+        validated.endColumn,
+      );
+      if (end < start) continue;
+      plans.add(
+        _EditPlan(
+          start: start,
+          end: end,
+          text: edit.newText,
+          caretBase: start + edit.newText.length,
+        ),
+      );
+    }
+    if (plans.isEmpty) {
+      if (resultingSelections != null) setSelections(resultingSelections);
+      return false;
+    }
+    plans.sort((_EditPlan a, _EditPlan b) => a.start.compareTo(b.start));
+    _applyUserEditPlans(
+      plans,
+      resultingSelections: resultingSelections,
+      pushUndoStopBefore: true,
+      groupType: 'inlineCompletionAccept',
+    );
+    return true;
   }
 
   void _applyMonacoTextEdits(

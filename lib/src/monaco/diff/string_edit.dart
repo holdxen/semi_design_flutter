@@ -448,6 +448,29 @@ class StringReplacement extends _BaseStringReplacement {
         base.substring(replaceRange.start, replaceRange.endExclusive),
       );
 
+  /// 1:1: `removeCommonSuffixPrefix(originalText)`
+  /// (`edits/stringEdit.ts:222-239`): the minimal replacement that turns
+  /// `originalText` into the same result as this edit.
+  StringReplacement removeCommonSuffixPrefix(String originalText) {
+    final String oldText =
+        originalText.substring(replaceRange.start, replaceRange.endExclusive);
+    final int prefixLen = commonPrefixLength(oldText, newText);
+    int suffixLen = commonSuffixLength(oldText, newText);
+    if (suffixLen > oldText.length - prefixLen) {
+      suffixLen = oldText.length - prefixLen;
+    }
+    if (suffixLen > newText.length - prefixLen) {
+      suffixLen = newText.length - prefixLen;
+    }
+    final OffsetRange range = OffsetRange(
+      replaceRange.start + prefixLen,
+      replaceRange.endExclusive - suffixLen,
+    );
+    final String text =
+        newText.substring(prefixLen, newText.length - suffixLen);
+    return StringReplacement(range, text);
+  }
+
   StringReplacement delta(int offset) =>
       StringReplacement(replaceRange.delta(offset), newText);
 }
@@ -726,6 +749,19 @@ class TextEdit {
         TextReplacement(Range.fromPositions(position, position), newText)
       ]);
 
+  /// 1:1: `TextEdit.fromParallelReplacementsUnsorted(replacements)`: sorts by
+  /// range start (`Range.compareRangesUsingStarts`).
+  static TextEdit fromParallelReplacementsUnsorted(
+    List<TextReplacement> replacements,
+  ) {
+    final List<TextReplacement> sorted = List<TextReplacement>.of(replacements)
+      ..sort(
+        (TextReplacement a, TextReplacement b) =>
+            Range.compareRangesUsingStarts(a.range, b.range),
+      );
+    return TextEdit(sorted);
+  }
+
   final List<TextReplacement> replacements;
 
   /// 1:1: `normalize()` — joins touching edits and removes empty edits.
@@ -938,6 +974,16 @@ class TextReplacement {
   /// 1:1: `TextReplacement.equals(first, second)`.
   static bool equalsReplacement(TextReplacement first, TextReplacement second) =>
       Range.equalsRange(first.range, second.range) && first.text == second.text;
+
+  /// 1:1: `TextReplacement.fromStringReplacement(replacement,
+  /// initialState)`.
+  static TextReplacement fromStringReplacement(
+    StringReplacement replacement,
+    AbstractText initialState,
+  ) => TextReplacement(
+    initialState.getTransformer().getRange(replacement.replaceRange),
+    replacement.newText,
+  );
 
   /// 1:1: `equals(other)`.
   bool equals(TextReplacement other) => equalsReplacement(this, other);

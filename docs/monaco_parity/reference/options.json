@@ -25,14 +25,14 @@
       "key": "accessibilitySupport",
       "type": "integer",
       "default": 0,
-      "status": "explicitException",
+      "status": "partial",
       "enumValues": [
         0,
         1,
         2
       ],
-      "note": "屏幕阅读器优化模式未实现；仅存值。",
-      "coveredBy": "—（显式例外，无需行为测试）"
+      "note": "0/1/2（auto/off/on）驱动上下文键 accessibilityModeEnabled（on=启用；off=禁用；auto 跟随平台 accessibleNavigation），该键是 editor.action.inlineSuggest.acceptNextWord 的 when 条件；读屏语音/公告等其余无障碍行为未接入。",
+      "coveredBy": "test/monaco/editor_view/inline_suggest_keybindings_test.dart + test/monaco/editor_view/inline_suggest_cycle_test.dart（accessibilityModeEnabled 上下文键与 acceptNextWord 的 when 条件）"
     },
     {
       "key": "accessibilityPageSize",
@@ -1478,7 +1478,7 @@
         }
       },
       "status": "implemented",
-      "note": "provider-driven inline completions wired (ghost text, Tab accept, partial accept, mutual exclusion with suggest, provider cancellation).",
+      "note": "provider-driven inline completions wired (ghost text via computeGhostText, multi-candidate cycling, Tab/partial accept through the default keybinding table with upstream when clauses, multi-cursor secondary edits and minimal-edit cursor placement, mutual exclusion with suggest, provider cancellation); remaining: toolbar/hintsWidget count, syntax highlighting, edits sub-options, isVisible filtering and forward stability.",
       "coveredBy": "test/monaco/parity/options_registry_test.dart（默认值/值域）"
     },
     {

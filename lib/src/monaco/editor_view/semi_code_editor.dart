@@ -89,7 +89,10 @@ import '../language/document_link.dart';
 import '../language/document_range_semantic_tokens.dart';
 import '../language/document_symbol.dart';
 import '../language/sticky_scroll_model.dart';
+import '../diff/string_edit.dart' show TextReplacement;
 import '../language/formatting.dart' show MonacoTextEdit;
+import '../language/ghost_text.dart'
+    show GhostText, GhostTextPart, computeGhostText;
 import '../language/folding_range.dart';
 import '../language/hover.dart';
 import '../language/fuzzy_match.dart';
@@ -124,6 +127,7 @@ import '../input/flutter_clipboard.dart';
 import '../input/text_input_bridge.dart';
 import '../textbuffer/document.dart';
 import '../textbuffer/folding_model.dart' show FoldingRegionKind;
+import '../textbuffer/model_types.dart' show firstNonWhitespaceIndex;
 import '../textbuffer/piece_tree_types.dart' show FindMatch;
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
@@ -986,6 +990,12 @@ abstract class SemiCodeEditorStateOf extends State<SemiCodeEditor> {
   /// `CONTEXT_FIND_WIDGET_VISIBLE` / `CONTEXT_FIND_INPUT_FOCUSED` /
   /// `CONTEXT_REPLACE_INPUT_FOCUSED` / `CONTEXT_FIND_WIDGET_FOCUSED`).
   Map<String, bool> findContextKeysForTest();
+
+  /// The context keys the inline suggestion keybinding `when` clauses read
+  /// (`InlineCompletionContextKeys` + `editorHoverFocused` +
+  /// `accessibilityModeEnabled` + `editor.hasSelection`), as published by
+  /// `_buildKeyContext`.
+  Map<String, Object?> inlineSuggestionContextKeysForTest();
 }
 
 /// Cache key for the minimap section headers: the model version + identity, the
@@ -1591,6 +1601,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   Selection? _lastPrimary;
   bool _hadFocus = false;
   bool _mediaQueryHighContrast = false;
+  bool _mediaQueryAccessibleNavigation = false;
 
   List<FoldingRegion> _foldingRegionsValue = const <FoldingRegion>[];
 
@@ -3650,6 +3661,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // high-contrast and non-high-contrast theme matching the current dark/light
     // base exactly like upstream's `_onOSSchemeChanged`.
     _mediaQueryHighContrast = MediaQuery.maybeHighContrastOf(context) ?? false;
+    _mediaQueryAccessibleNavigation =
+        MediaQuery.maybeAccessibleNavigationOf(context) ?? false;
     _syncHighContrastFromHost();
   }
 
@@ -8209,6 +8222,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final bool hintsVisible = _signatureHelp != null;
     final bool multipleSignatures =
         hintsVisible && _signatureHelp!.signatures.length > 1;
+    final ({bool startsWithIndentation, bool startsWithIndentationLessThanTabSize})
+    inlineIndentation = _inlineIndentationInfo();
     context.setAll(<String, Object?>{
       // `EditorContextKeys.hasCodeLensProvider` / `hasSignatureHelpProvider`.
       'editorHasCodeLensProvider': hasCodeLensProvider,
@@ -8263,12 +8278,25 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       'acceptSuggestionOnEnter':
           _options.acceptSuggestionOnEnter != MonacoAcceptSuggestionOnEnter.off,
       // `InlineCompletionContextKeys.inlineSuggestionVisible` /
-      // `inlineSuggestionSuppressSuggestions`.
+      // `inlineSuggestionSuppressSuggestions` / `cursorBeforeGhostText` /
+      // `inlineSuggestionHasIndentation` /
+      // `inlineSuggestionHasIndentationLessThanTabSize` / `hasSelection`
+      // (`editor.hasSelection`), plus `EditorContextKeys.hoverFocused`
+      // (`editorHoverFocused`) and `CONTEXT_ACCESSIBILITY_MODE_ENABLED`
+      // (`accessibilityModeEnabled`): the `when` clauses of the inline
+      // suggestion keybindings in `defaultMonacoKeybindings`.
       'inlineSuggestionVisible': _inlineCompletion != null,
       if (_inlineCompletion != null)
         'inlineSuggestionSuppressSuggestions':
             _inlineCompletion!.suppressSuggestions ||
             _options.inlineSuggest.suppressSuggestions,
+      'cursorBeforeGhostText': _cursorBeforeGhostText,
+      'inlineSuggestionHasIndentation': inlineIndentation.startsWithIndentation,
+      'inlineSuggestionHasIndentationLessThanTabSize':
+          inlineIndentation.startsWithIndentationLessThanTabSize,
+      'editor.hasSelection': _hasNonEmptySelection,
+      'editorHoverFocused': _hoverIsVisible && _hoverFocusedPartIndex >= 0,
+      'accessibilityModeEnabled': _accessibilityModeEnabled,
       // `contrib/find/browser/findModel.ts` find context keys.
       ..._findContextKeys(),
       // `editor/common/editorContextKeys.ts` `standaloneColorPickerVisible` /
@@ -12631,13 +12659,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
             _runViewCommand(quickAccessCommand, null)) {
           return KeyEventResult.handled;
         }
-        // The inline suggestion actions
+        // The inline suggestion cycling actions
         // (`contrib/inlineCompletions/browser/controller/commands.ts`) are
-        // gated on the same view-owned `inlineSuggestionVisible` key, so the
-        // keymap resolves them here too (default Alt+] / Alt+[ cycling and
-        // any host rule for the other actions).
+        // gated on the view-owned `inlineSuggestionVisible` key, so the keymap
+        // resolves them here (default Alt+] / Alt+[). Acceptance and hiding
+        // (Tab / CtrlCmd+Right / Escape) resolve in the inline block below,
+        // after the suggest widget's key handler and the overlay Escape
+        // handlers, so overlays keep those keys.
         if (quickAccessCommand != null &&
-            _isInlineSuggestCommand(quickAccessCommand) &&
+            _isInlineSuggestEarlyCommand(quickAccessCommand) &&
             _runViewCommand(quickAccessCommand, null)) {
           return KeyEventResult.handled;
         }
@@ -12822,51 +12852,27 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       final KeyEventResult suggestResult = _handleSuggestKeyEvent(event);
       if (suggestResult != KeyEventResult.ignored) return suggestResult;
     }
-    // `AcceptInlineCompletion` / `HideInlineCompletion` kbExprs require
-    // `suggestWidgetVisible` to be false, `tabMovesFocus` to be false and no
-    // selection; the suggest widget therefore wins Tab/Escape when it is open.
-    if (_inlineCompletion != null &&
-        event is KeyDownEvent &&
-        !_suggestVisible &&
-        !_controller.tabMovesFocus) {
-      final Set<LogicalKeyboardKey> pressed =
-          HardwareKeyboard.instance.logicalKeysPressed;
-      final bool ctrl =
-          pressed.contains(LogicalKeyboardKey.controlLeft) ||
-          pressed.contains(LogicalKeyboardKey.controlRight);
-      final bool meta =
-          pressed.contains(LogicalKeyboardKey.metaLeft) ||
-          pressed.contains(LogicalKeyboardKey.metaRight);
-      final bool alt =
-          pressed.contains(LogicalKeyboardKey.altLeft) ||
-          pressed.contains(LogicalKeyboardKey.altRight);
-      final bool shift =
-          pressed.contains(LogicalKeyboardKey.shiftLeft) ||
-          pressed.contains(LogicalKeyboardKey.shiftRight);
-      final Selection selection = _controller.primarySelection;
-      final bool hasSelection =
-          selection.startLineNumber != selection.endLineNumber ||
-          selection.startColumn != selection.endColumn;
-      if (event.logicalKey == LogicalKeyboardKey.tab &&
-          !ctrl &&
-          !meta &&
-          !alt &&
-          !shift &&
-          !hasSelection) {
-        _acceptInlineCompletion();
-        return KeyEventResult.handled;
-      }
-      // `editor.action.inlineSuggest.acceptNextWord` (Ctrl/Cmd+Right).
-      if ((ctrl || meta) &&
-          !alt &&
-          !shift &&
-          event.logicalKey == LogicalKeyboardKey.arrowRight) {
-        _acceptInlineCompletionPartial();
-        return KeyEventResult.handled;
-      }
-      if (event.logicalKey == LogicalKeyboardKey.escape) {
-        _hideInlineCompletion();
-        return KeyEventResult.handled;
+    // Inline suggestion acceptance and hiding
+    // (`contrib/inlineCompletions/browser/controller/commands.ts`): the
+    // default Tab / CtrlCmd+Right / Escape rules and their `when` clauses live
+    // in `defaultMonacoKeybindings` (`editor.action.inlineSuggest.commit`,
+    // `.acceptNextWord`, `.hide`). They are resolved here — after the suggest
+    // widget's key handler (which owns those keys while the widget is
+    // visible, matching upstream's equal-weight tie-break) and after the
+    // overlay Escape handlers — and only inline commands are dispatched so
+    // core keys still reach the controller keymap and the Tab bridge.
+    if (event is KeyDownEvent) {
+      final EditorKeyChord? inlineChord = chordForKeyboardEvent(event);
+      if (inlineChord != null) {
+        final String? inlineCommand = _quickAccessKeyResolver.resolve(
+          inlineChord,
+          _keyContext(),
+        );
+        if (inlineCommand != null &&
+            _isInlineSuggestCommand(inlineCommand) &&
+            _runViewCommand(inlineCommand, null)) {
+          return KeyEventResult.handled;
+        }
       }
     }
     if (event is KeyDownEvent && widget.signatureHelpService != null) {
@@ -13039,6 +13045,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// `contrib/inlineCompletions/browser/controller/commandIds.ts`: the
   /// actions whose default keybindings carry the view-owned
   /// `inlineSuggestionVisible` key, which only `_buildKeyContext` publishes.
+  /// Dispatched from the inline block of `_handlePreviewKeyEvent` after the
+  /// suggest widget and overlay key handlers.
   bool _isInlineSuggestCommand(String commandId) {
     switch (commandId) {
       case MonacoViewCommands.inlineSuggestTrigger:
@@ -13048,6 +13056,19 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       case MonacoViewCommands.inlineSuggestShowNext:
       case MonacoViewCommands.inlineSuggestShowPrevious:
       case MonacoViewCommands.inlineSuggestHide:
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /// Inline-suggestion commands dispatched by the early keybinding pass of
+  /// `_handlePreviewKeyEvent`: the cycling actions (`Alt+]` / `Alt+[`), whose
+  /// chords no overlay or suggest-widget handler owns.
+  bool _isInlineSuggestEarlyCommand(String commandId) {
+    switch (commandId) {
+      case MonacoViewCommands.inlineSuggestShowNext:
+      case MonacoViewCommands.inlineSuggestShowPrevious:
         return true;
       default:
         return false;
@@ -14956,14 +14977,20 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     return true;
   }
 
-  ({int start, int end}) _inlineRangeOffsets(MonacoInlineCompletion item) {
-    final Position caret = _controller.primarySelection.getPosition();
-    final int caretOffset = _controller.model.getOffsetAt(
-      caret.lineNumber,
-      caret.column,
-    );
+  /// The validated replacement range of [item]: provider ranges are clamped
+  /// to the document (`TextModel.validateRange`, relaxed here); a range-less
+  /// item defaults to the caret.
+  Range _validatedInlineRange(MonacoInlineCompletion item) {
     final Range? range = item.range;
-    if (range == null) return (start: caretOffset, end: caretOffset);
+    if (range == null) {
+      final Position caret = _controller.primarySelection.getPosition();
+      return Range.fromPositions(caret, caret);
+    }
+    return _controller.model.validateRangeRelaxed(range);
+  }
+
+  ({int start, int end}) _inlineRangeOffsets(MonacoInlineCompletion item) {
+    final Range range = _validatedInlineRange(item);
     final int length = _controller.value.length;
     final int start = _controller.model
         .getOffsetAt(range.startLineNumber, range.startColumn)
@@ -14974,22 +15001,159 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     return (start: start, end: end);
   }
 
+  /// The cursor positions upstream calls `_positions`
+  /// (`inlineCompletionsController.ts:133`: every selection's normalized end
+  /// position, primary first).
+  List<Position> get _inlinePositions => <Position>[
+    for (final Selection selection in _controller.selections)
+      Position(selection.endLineNumber, selection.endColumn),
+  ];
+
+  /// Document offset where the ghost text is painted: the caret for a
+  /// range-less suggestion, otherwise the earlier of the caret and the
+  /// replacement range start (see [_buildInlineCompletionOverlay]).
+  int _inlineGhostDisplayOffset(MonacoInlineCompletion item) {
+    final Position caret = _controller.primarySelection.getPosition();
+    final int caretOffset = _controller.model.getOffsetAt(
+      caret.lineNumber,
+      caret.column,
+    );
+    if (item.range == null) return caretOffset;
+    final ({int start, int end}) offsets = _inlineRangeOffsets(item);
+    return math.min(caretOffset, offsets.start);
+  }
+
+  /// `InlineCompletionContextKeys.cursorBeforeGhostText`
+  /// (`inlineCompletionsController.ts:414-425`): true while a ghost text is
+  /// shown and the cursor sits at the position of its first part
+  /// (`firstPartPos.equals(cursorPos)`). The port paints the first ghost
+  /// character at [_inlineGhostDisplayOffset], which is the caret when no
+  /// replacement range precedes it.
+  bool get _cursorBeforeGhostText {
+    final MonacoInlineCompletion? item = _inlineCompletion;
+    if (item == null || item.insertText.isEmpty) return false;
+    final Position caret = _controller.primarySelection.getPosition();
+    final Position ghostStart = _controller.model.getPositionAt(
+      _inlineGhostDisplayOffset(item).clamp(0, _controller.value.length),
+    );
+    return ghostStart.lineNumber == caret.lineNumber &&
+        ghostStart.column == caret.column;
+  }
+
+  /// Whether the primary selection is non-empty; the upstream
+  /// `InlineCompletionContextKeys.hasSelection` is bound from
+  /// `!cursorSelection.isEmpty()` (`inlineCompletionsController.ts:377`).
+  bool get _hasNonEmptySelection {
+    final Selection selection = _controller.primarySelection;
+    return selection.startLineNumber != selection.endLineNumber ||
+        selection.startColumn != selection.endColumn;
+  }
+
+  /// `CONTEXT_ACCESSIBILITY_MODE_ENABLED`: `editor.accessibilitySupport`
+  /// (`0` auto / `1` off / `2` on, `AccessibilitySupport`); 'on' enables the
+  /// mode, 'off' disables it, and 'auto' follows the platform's
+  /// accessible-navigation flag (`isScreenReaderOptimized()`).
+  bool get _accessibilityModeEnabled {
+    final int support = _options.accessibilitySupport;
+    if (support == 2) return true;
+    if (support == 1) return false;
+    return _mediaQueryAccessibleNavigation ||
+        WidgetsBinding
+            .instance
+            .platformDispatcher
+            .accessibilityFeatures
+            .accessibleNavigation;
+  }
+
+  /// `InlineCompletionsModel.getIndentationInfo`
+  /// (`model/inlineCompletionsModel.ts:285-313`): measures the ghost text's
+  /// first line when it starts inside the current line's indentation, and
+  /// only while a suggest item is selected (`_selectedSuggestItem`).
+  ({bool startsWithIndentation, bool startsWithIndentationLessThanTabSize})
+  _inlineIndentationInfo() {
+    bool startsWithIndentation = false;
+    bool startsWithIndentationLessThanTabSize = true;
+    final MonacoInlineCompletion? item = _inlineCompletion;
+    if (_suggestVisible &&
+        _suggestIndex >= 0 &&
+        item != null &&
+        item.insertText.isNotEmpty) {
+      final Position start = _controller.model.getPositionAt(
+        _inlineGhostDisplayOffset(item).clamp(0, _controller.value.length),
+      );
+      final String text = item.insertText;
+      final RegExpMatch? newline = RegExp(r'\r\n|\r|\n').firstMatch(text);
+      final String firstLine = newline == null
+          ? text
+          : text.substring(0, newline.start);
+      final String sourceLine = _controller.model.getLineContent(
+        start.lineNumber.clamp(1, _controller.model.getLineCount()),
+      );
+      int indent = 0;
+      while (indent < sourceLine.length) {
+        final int code = sourceLine.codeUnitAt(indent);
+        if (code != 0x20 && code != 0x09) break;
+        indent++;
+      }
+      final int indentationEndColumn = indent + 1;
+      if (start.column <= indentationEndColumn) {
+        int firstNonWsIdx = firstNonWhitespaceIndex(firstLine);
+        if (firstNonWsIdx == -1) firstNonWsIdx = firstLine.length - 1;
+        startsWithIndentation = firstNonWsIdx > 0;
+        final int tabSize = _controller.tabSize;
+        final int visibleColumnIndentation = visibleColumnFromColumn(
+          firstLine,
+          firstNonWsIdx + 1,
+          tabSize,
+        );
+        startsWithIndentationLessThanTabSize =
+            visibleColumnIndentation < tabSize;
+      }
+    }
+    return (
+      startsWithIndentation: startsWithIndentation,
+      startsWithIndentationLessThanTabSize:
+          startsWithIndentationLessThanTabSize,
+    );
+  }
+
   void _acceptInlineCompletion() {
     final MonacoInlineCompletion? item = _inlineCompletion;
     if (item == null) return;
-    final ({int start, int end}) offsets = _inlineRangeOffsets(item);
-    final String next =
-        _controller.value.substring(0, offsets.start) +
-        item.insertText +
-        _controller.value.substring(offsets.end);
-    final int caretOffset = offsets.start + item.insertText.length;
+    // `InlineCompletionsModel.accept` (`inlineCompletionsModel.ts:955-983`):
+    // the primary replacement plus `getSecondaryEdits` for every other cursor
+    // (multi-cursor support). The cursors are placed at the ends of the
+    // minimal edits (`removeTextReplacementCommonSuffixPrefix` +
+    // `getEndPositionsAfterApplying`), not at the ends of the provider's
+    // ranges.
+    final Range editRange = _validatedInlineRange(item);
+    final TextReplacement primaryEdit = TextReplacement(
+      editRange,
+      item.insertText,
+    );
+    final List<TextReplacement> edits = <TextReplacement>[
+      primaryEdit,
+      ...inlineCompletionSecondaryEdits(
+        _controller.model,
+        _inlinePositions,
+        primaryEdit,
+      ),
+    ];
+    final List<Selection> selections = <Selection>[
+      for (final Position end in inlineCompletionEndPositionsAfterApplying(
+        inlineCompletionRemoveCommonSuffixPrefix(edits, _controller.model),
+      ))
+        Selection.collapsed(end),
+    ];
+    final List<MonacoTextEdit> textEdits = <MonacoTextEdit>[
+      for (final TextReplacement edit in edits)
+        MonacoTextEdit(range: edit.range, newText: edit.text),
+    ];
     _suppressInline = true;
     try {
-      _controller.applyTextInput(
-        next,
-        selectionAnchorOffset: caretOffset,
-        selectionExtentOffset: caretOffset,
-        closeUndoGroup: true,
+      _controller.applyInlineCompletionEdits(
+        textEdits,
+        resultingSelections: selections,
       );
     } finally {
       _suppressInline = false;
@@ -14997,66 +15161,94 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _hideInlineCompletion();
   }
 
+  /// The raw replacement the provider's item describes, as upstream
+  /// `InlineCompletionItem.getSingleTextEdit` returns it: the validated range
+  /// (the caret for a range-less item) with EOL-normalized `insertText`.
+  TextReplacement _inlineCompletionTextEdit(MonacoInlineCompletion item) {
+    final String eol = _controller.model.getEOL();
+    return TextReplacement(
+      _validatedInlineRange(item),
+      item.insertText.replaceAll(RegExp(r'\r\n|\r|\n'), eol),
+    );
+  }
+
   /// `InlineCompletionsModel._acceptNext` (`inlineCompletionsModel.ts:1059-1120`)
   /// for `acceptNextWord` ([line] false) or `acceptNextLine`: accepts the next
-  /// chunk of the visible ghost text and keeps the rest as the suggestion. A
-  /// chunk that reaches the end of the ghost text accepts the whole suggestion
+  /// chunk of the computed ghost text (`computeGhostText`,
+  /// `model/computeGhostText.ts:19-118`) and keeps the rest as the suggestion.
+  ///
+  /// The replacement spans from the primary cursor to the ghost text's first
+  /// part (keeping the text already there) and is mirrored to the secondary
+  /// cursors through `getSecondaryEdits`; the cursors are placed at the ends
+  /// of the applied edits (`getEndPositionsAfterApplying`). A chunk that
+  /// reaches the end of the ghost text when there is only one part accepts the
+  /// whole suggestion
   /// (`acceptUntilIndexExclusive === ghostTextVal.length && parts.length === 1`).
   void _acceptInlineCompletionPartial({bool line = false}) {
     final MonacoInlineCompletion? item = _inlineCompletion;
     if (item == null) return;
-    final String text = item.insertText;
+    final GhostText? ghost = computeGhostText(
+      edit: _inlineCompletionTextEdit(item),
+      model: _controller.model,
+      mode: _options.inlineSuggest.mode,
+      cursorPosition: _controller.primarySelection.getPosition(),
+      previewSuffixLength: 0,
+    );
+    if (ghost == null || ghost.isEmpty || ghost.parts.isEmpty) return;
+    final GhostTextPart firstPart = ghost.parts[0];
+    final Position ghostPos = Position(ghost.lineNumber, firstPart.column);
+    final String ghostTextVal = firstPart.text;
     final int acceptUntil = line
-        ? inlineCompletionNextLineEnd(text)
+        ? inlineCompletionNextLineEnd(ghostTextVal)
         : inlineCompletionNextWordEnd(
-            text,
+            ghostTextVal,
             wordPattern: _controller.languageConfiguration?.wordPattern,
           );
-    if (acceptUntil >= text.length) {
+    if (acceptUntil >= ghostTextVal.length && ghost.parts.length == 1) {
       _acceptInlineCompletion();
       return;
     }
-    final String chunk = text.substring(0, acceptUntil);
-    final ({int start, int end}) offsets = _inlineRangeOffsets(item);
-    final int offset = offsets.start;
-    final int rangeEnd = offsets.end;
-    final String next =
-        _controller.value.substring(0, offset) +
-        chunk +
-        _controller.value.substring(rangeEnd);
-    final int caretOffset = offset + chunk.length;
+    final String partialGhostTextVal = ghostTextVal.substring(0, acceptUntil);
+    final List<Position> positions = _inlinePositions;
+    final Position cursorPosition = positions[0];
+    final Range replaceRange = Range.fromPositions(cursorPosition, ghostPos);
+    final String newText =
+        _controller.model.getValueInRange(replaceRange) + partialGhostTextVal;
+    final TextReplacement primaryEdit = TextReplacement(replaceRange, newText);
+    final List<TextReplacement> edits = <TextReplacement>[
+      primaryEdit,
+      ...inlineCompletionSecondaryEdits(
+        _controller.model,
+        positions,
+        primaryEdit,
+      ),
+    ];
+    final List<Selection> selections = <Selection>[
+      for (final Position end in inlineCompletionEndPositionsAfterApplying(
+        edits,
+      ))
+        Selection.collapsed(end),
+    ];
     _suppressInline = true;
     try {
-      _controller.applyTextInput(
-        next,
-        selectionAnchorOffset: caretOffset,
-        selectionExtentOffset: caretOffset,
-        closeUndoGroup: true,
-      );
+      _controller.applyInlineCompletionEdits(<MonacoTextEdit>[
+        for (final TextReplacement edit in edits)
+          MonacoTextEdit(range: edit.range, newText: edit.text),
+      ], resultingSelections: selections);
     } finally {
       _suppressInline = false;
     }
-    Range? shiftedRange;
-    if (item.range != null) {
-      final Position startPos = _controller.model.getPositionAt(caretOffset);
-      final int endOffset = (rangeEnd + chunk.length).clamp(
-        0,
-        _controller.value.length,
-      );
-      final Position endPos = _controller.model.getPositionAt(endOffset);
-      shiftedRange = Range(
-        startPos.lineNumber,
-        startPos.column,
-        endPos.lineNumber,
-        endPos.column,
-      );
-    }
+    // The remaining ghost text: what is left of the first part plus the later
+    // parts. The port keeps the suggestion as a single anchor-at-caret ghost
+    // (no per-part layout); the upstream state re-derives parts from the
+    // edited model on the next fetch.
+    final String remainder =
+        firstPart.text.substring(acceptUntil) +
+        ghost.parts.skip(1).map((GhostTextPart p) => p.text).join();
     setState(() {
-      _inlineCompletion = MonacoInlineCompletion(
-        insertText: text.substring(chunk.length),
-        range: shiftedRange,
-        filterText: item.filterText,
-      );
+      _inlineCompletion = remainder.isEmpty
+          ? null
+          : MonacoInlineCompletion(insertText: remainder);
       _inlineBaseValue = _controller.value;
       // The edit bumped the model version: `UpdateRequest.satisfies` no
       // longer holds for the candidate list.
@@ -15075,9 +15267,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       caret.column,
     );
     final ({int start, int end}) offsets = _inlineRangeOffsets(item);
-    final int displayOffset = item.range == null
-        ? caretOffset
-        : math.min(caretOffset, offsets.start);
+    final int displayOffset = _inlineGhostDisplayOffset(item);
     final int hideEnd = item.range == null
         ? displayOffset
         : math.max(offsets.end, caretOffset);
@@ -16080,8 +16270,18 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         _options.tabCompletion == MonacoTabCompletion.on &&
         !(_snippetSession?.isActive ?? false) &&
         _isAtEndOfWord()) {
-      unawaited(_acceptBestSuggestion());
-      return KeyEventResult.handled;
+      // `insertBestCompletion` (`suggestController.ts:1064-1082`, weight
+      // `EditorContrib + 90`) competes with `AcceptInlineCompletion` (Tab,
+      // weight 200): when the inline commit rule matches, the ghost text wins
+      // and the inline block below handles the key.
+      final String? tabCommand = _quickAccessKeyResolver.resolve(
+        const EditorKeyChord(EditorKey.tab),
+        _keyContext(),
+      );
+      if (tabCommand != MonacoViewCommands.inlineSuggestAccept) {
+        unawaited(_acceptBestSuggestion());
+        return KeyEventResult.handled;
+      }
     }
     final CompletionList? list = _suggestList;
     if (!_suggestVisible || list == null || list.items.isEmpty) {
@@ -17240,6 +17440,22 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
   @override
   Map<String, bool> findContextKeysForTest() => _findContextKeys();
+
+  @override
+  Map<String, Object?> inlineSuggestionContextKeysForTest() {
+    final ({bool startsWithIndentation, bool startsWithIndentationLessThanTabSize})
+    info = _inlineIndentationInfo();
+    return <String, Object?>{
+      'inlineSuggestionVisible': _inlineCompletion != null,
+      'cursorBeforeGhostText': _cursorBeforeGhostText,
+      'inlineSuggestionHasIndentation': info.startsWithIndentation,
+      'inlineSuggestionHasIndentationLessThanTabSize':
+          info.startsWithIndentationLessThanTabSize,
+      'editor.hasSelection': _hasNonEmptySelection,
+      'editorHoverFocused': _hoverIsVisible && _hoverFocusedPartIndex >= 0,
+      'accessibilityModeEnabled': _accessibilityModeEnabled,
+    };
+  }
 
   /// `HoverAccessibleViewProvider._getActionFor`'s run body: the accessible
   /// view's action is enabled only while the focused row supports the

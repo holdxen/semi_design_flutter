@@ -1,6 +1,14 @@
 // Inline-completion providers and their feature service.
 import '../controller/monaco_editor_controller.dart';
+import '../diff/abstract_text.dart'
+    show AbstractText, PositionOffsetTransformer;
+import '../diff/offset_range.dart' show OffsetRange;
+import '../diff/string_edit.dart'
+    show StringReplacement, TextEdit, TextReplacement, commonPrefixLength;
+import '../diff/text_model_text.dart';
+import '../diff/text_text_length.dart' show TextLength;
 import '../textbuffer/document.dart';
+import '../textbuffer/piece_tree_types.dart' show EndOfLinePreference;
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
 import 'document_highlight.dart' show defaultWordPattern;
@@ -54,6 +62,170 @@ RegExp _wordRegExpFor(String? wordPattern) {
   } on FormatException {
     return RegExp(defaultWordPattern);
   }
+}
+
+/// 1:1: `singleTextRemoveCommonPrefix` (`model/singleTextEditHelpers.ts`):
+/// removes the common prefix shared with the model text inside [validModelRange]
+/// (or the edit range when omitted) from [edit].
+TextReplacement singleTextRemoveCommonPrefix(
+  TextReplacement edit,
+  Document model, [
+  Range? validModelRange,
+]) {
+  final Range? modelRange = validModelRange == null
+      ? edit.range
+      : Range.intersectRanges(edit.range, validModelRange);
+  if (modelRange == null) return edit;
+  final String normalizedText = edit.text.replaceAll('\r\n', '\n');
+  final String valueToReplace = model.getValueInRange(
+    modelRange,
+    EndOfLinePreference.lf,
+  );
+  final int commonPrefixLen = commonPrefixLength(
+    valueToReplace,
+    normalizedText,
+  );
+  final Position start = TextLength.ofText(
+    valueToReplace.substring(0, commonPrefixLen),
+  ).addToPosition(edit.range.getStartPosition());
+  final String text = normalizedText.substring(commonPrefixLen);
+  final Range range = Range.fromPositions(start, edit.range.getEndPosition());
+  return TextReplacement(range, text);
+}
+
+/// 1:1: `getSecondaryEdits` (`model/inlineCompletionsModel.ts:1232-1264`):
+/// the mirror edits for the secondary cursor [positions] (all selection ends,
+/// primary first) that replace the matching context around each cursor with the
+/// minimal form of [primaryTextRepl]. Positions whose surrounding context
+/// differs from the primary cursor's are skipped.
+List<TextReplacement> inlineCompletionSecondaryEdits(
+  Document model,
+  List<Position> positions,
+  TextReplacement primaryTextRepl,
+) {
+  if (positions.length == 1) {
+    // No secondary cursor positions.
+    return const <TextReplacement>[];
+  }
+  final AbstractText text = TextModelText(model);
+  final PositionOffsetTransformer textTransformer = text.getTransformer();
+  final int primaryOffset = textTransformer.getOffset(positions[0]);
+  final List<int> secondaryOffsets = <int>[
+    for (final Position position in positions.skip(1))
+      textTransformer.getOffset(position),
+  ];
+  final TextReplacement minimized = primaryTextRepl.removeCommonPrefixAndSuffix(
+    text,
+  );
+  final StringReplacement primaryStringRepl = StringReplacement(
+    textTransformer.getOffsetRange(minimized.range),
+    minimized.text,
+  );
+  final int deltaFromOffsetToRangeStart =
+      primaryStringRepl.replaceRange.start - primaryOffset;
+  final OffsetRange primaryContextRange = primaryStringRepl.replaceRange.join(
+    OffsetRange.emptyAt(primaryOffset),
+  );
+  final String primaryContextValue = text.getValueOfOffsetRange(
+    primaryContextRange,
+  );
+  final List<TextReplacement> replacements = <TextReplacement>[];
+  for (final int secondaryOffset in secondaryOffsets) {
+    final int newRangeStart = secondaryOffset + deltaFromOffsetToRangeStart;
+    final int newRangeEnd =
+        newRangeStart + primaryStringRepl.replaceRange.length;
+    final OffsetRange range = OffsetRange(newRangeStart, newRangeEnd);
+    final OffsetRange contextRange = range.join(
+      OffsetRange.emptyAt(secondaryOffset),
+    );
+    final String contextValue = text.getValueOfOffsetRange(contextRange);
+    if (contextValue != primaryContextValue) continue;
+    final StringReplacement stringRepl = StringReplacement(
+      range,
+      primaryStringRepl.newText,
+    );
+    replacements.add(
+      TextReplacement(
+        textTransformer.getRange(stringRepl.replaceRange),
+        stringRepl.newText,
+      ),
+    );
+  }
+  return replacements;
+}
+
+/// 1:1: `removeTextReplacementCommonSuffixPrefix`
+/// (`contrib/inlineCompletions/browser/utils.ts:46-54`): drops the common
+/// prefix and suffix each replacement shares with the model text, producing the
+/// minimal [TextReplacement]s whose new range ends place the cursors after an
+/// accept.
+List<TextReplacement> inlineCompletionRemoveCommonSuffixPrefix(
+  List<TextReplacement> edits,
+  Document model,
+) {
+  final String text = model.getValue();
+  final List<TextReplacement> result = <TextReplacement>[];
+  for (final TextReplacement edit in edits) {
+    final int start = _clampedOffset(
+      model,
+      edit.range.startLineNumber,
+      edit.range.startColumn,
+    );
+    final int end = _clampedOffset(
+      model,
+      edit.range.endLineNumber,
+      edit.range.endColumn,
+    );
+    final StringReplacement replacement = StringReplacement(
+      OffsetRange(start, end),
+      edit.text,
+    ).removeCommonSuffixPrefix(text);
+    result.add(
+      TextReplacement(
+        Range.fromPositions(
+          model.getPositionAt(replacement.replaceRange.start),
+          model.getPositionAt(replacement.replaceRange.endExclusive),
+        ),
+        replacement.newText,
+      ),
+    );
+  }
+  return result;
+}
+
+/// `TextModel.getOffsetAt` clamped like the model's position validation
+/// (`_validatePosition`, relaxed): `getOffsetAt` itself does not clamp.
+int _clampedOffset(Document model, int lineNumber, int column) {
+  final Range validated = model.validateRangeRelaxed(
+    Range(lineNumber, column, lineNumber, column),
+  );
+  return model.getOffsetAt(validated.startLineNumber, validated.startColumn);
+}
+
+/// 1:1: `getEndPositionsAfterApplying` (`contrib/inlineCompletions/browser/
+/// utils.ts:38-47`): the end position of every replacement's new range, in the
+/// original (pre-sort) order.
+List<Position> inlineCompletionEndPositionsAfterApplying(
+  List<TextReplacement> edits,
+) {
+  if (edits.isEmpty) return const <Position>[];
+  final List<int> sortOrder = List<int>.generate(edits.length, (int i) => i)
+    ..sort(
+      (int a, int b) =>
+          Range.compareRangesUsingStarts(edits[a].range, edits[b].range),
+    );
+  final TextEdit edit = TextEdit(<TextReplacement>[
+    for (final int i in sortOrder) edits[i],
+  ]);
+  final List<Range> sortedNewRanges = edit.getNewRanges();
+  final List<int> inverse = List<int>.filled(edits.length, 0);
+  for (int i = 0; i < sortOrder.length; i++) {
+    inverse[sortOrder[i]] = i;
+  }
+  return <Position>[
+    for (int i = 0; i < edits.length; i++)
+      sortedNewRanges[inverse[i]].getEndPosition(),
+  ];
 }
 
 /// The exclusive end index into an inline suggestion's ghost text that one

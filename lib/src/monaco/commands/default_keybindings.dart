@@ -1106,6 +1106,61 @@ List<KeybindingRule> defaultMonacoKeybindings({
     'editorTextFocus && writable && inlineSuggestionVisible',
     weight: 1100,
   );
+
+  // Inline suggestion acceptance and hiding
+  // (`contrib/inlineCompletions/browser/controller/commands.ts`). All are
+  // `EditorAction`s, so the precondition is folded into the rule's `when`:
+  //   * AcceptInlineCompletion (`editor.action.inlineSuggest.commit`) — Tab,
+  //     weight 200 (`WorkbenchContrib`, above the suggest widget's Tab at
+  //     `EditorContrib + 90` = 190 and the core `tab` at `EditorCore` = 0);
+  //     kbExpr `inlineSuggestionVisible && !tabMovesFocus && !suggestWidgetVisible
+  //     && !hoverFocused && !hasSelection && inlineSuggestionHasIndentationLessThanTabSize`
+  //     (`InlineCompletionContextKeys.hasSelection` is `editor.hasSelection`).
+  //   * AcceptNextWordOfInlineCompletion — CtrlCmd+Right, weight
+  //     `EditorContrib + 1`; kbExpr `writable && inlineSuggestionVisible &&
+  //     cursorBeforeGhostText && !accessibilityModeEnabled`.
+  //   * HideInlineCompletion — Escape, weight `EditorContrib + 90` (same as
+  //     hiding the suggest widget).
+  // The port's 1000-based contrib scale puts `EditorContrib` at 1100, so Tab
+  // is 1200 and acceptNextWord is 1101; `HideInlineCompletion` has no kbExpr
+  // besides `editorTextFocus` (its precondition is
+  // `inlineSuggestionVisible || inlineEditVisible`), so its rule is
+  // `editorTextFocus && inlineSuggestionVisible`. The suggest widget's own
+  // Tab/Escape keys are handled in `SemiCodeEditor._handleSuggestKeyEvent`
+  // before these rules are resolved, so the suggest widget wins those keys
+  // while it is visible, matching upstream's equal-weight tie-break
+  // (`hideSuggestWidget` sorts after `editor.action.inlineSuggest.hide`; the
+  // inline commit rule already carries `!suggestWidgetVisible`).
+  // `_SemiCodeEditorState._buildKeyContext` publishes the view-owned keys these
+  // `when` clauses read: `cursorBeforeGhostText` and the two
+  // `inlineSuggestionHasIndentation*` keys
+  // (`InlineCompletionsController` + `InlineCompletionsModel.getIndentationInfo`),
+  // `editorHoverFocused` (`EditorContextKeys.hoverFocused`),
+  // `editor.hasSelection` (`InlineCompletionContextKeys.hasSelection`) and
+  // `accessibilityModeEnabled` (`editor.accessibilitySupport` 'on', or 'auto'
+  // with the platform's accessible-navigation flag).
+  addWhen(
+    _c(EditorKey.tab),
+    'editor.action.inlineSuggest.commit',
+    'inlineSuggestionVisible && !editorTabMovesFocus && '
+        '!suggestWidgetVisible && !editorHoverFocused && '
+        '!editor.hasSelection && '
+        'inlineSuggestionHasIndentationLessThanTabSize',
+    weight: 1200,
+  );
+  addWhen(
+    ctrlCmd(EditorKey.arrowRight),
+    'editor.action.inlineSuggest.acceptNextWord',
+    'writable && inlineSuggestionVisible && cursorBeforeGhostText && '
+        '!accessibilityModeEnabled',
+    weight: 1101,
+  );
+  addWhen(
+    _c(EditorKey.escape),
+    'editor.action.inlineSuggest.hide',
+    'editorTextFocus && inlineSuggestionVisible',
+    weight: 1190,
+  );
   addWhen(
     _c(EditorKey.f10, shift: true),
     'editor.action.showContextMenu',

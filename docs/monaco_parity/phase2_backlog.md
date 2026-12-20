@@ -57,8 +57,8 @@
 | E16 | P2 | A | IME 候选窗 / preedit 定位等低置信项（需实机） | WP0 | open |  | low-confidence; needs runtime/device verification (WP0 checklist) |
 | K1 | P1 | B | Escape 取消选区 / 移除额外光标命令缺失 | WP4 | verified | upstream_input_parity_test + keybinding_test + semi_code_editor_test | Commands and platform-neutral Escape bindings remove secondary cursors first, then collapse selection; widget sequence covered |
 | K2 | P1 | B | 查找/补全/重命名/快速修复等命令 ID 未注册 | WP4 | open |  |  |
-| K3 | P1 | A | 大量快捷键硬编码在 `SemiCodeEditor`，绕过解析器且跨平台双绑 | WP4 | open |  | 未关闭；wave97 把 inline suggestion 的 showNext/showPrevious 默认键（Alt+]/Alt+[）放进键位表，Tab/Ctrl+Right/Escape 三个默认键仍是 widget 预览处理里的硬编码 |
-| K4 | P1 | A | `extraKeybindings` 无法覆盖默认键位；`Monaco.addKeybindingRule(s)` 是空操作 | WP4 | open |  | 未关闭；wave97 起 inline suggestion 的 7 个动作在 widget 预览处理里经键位解析器分发（`_isInlineSuggestCommand`），宿主规则可覆盖/新增它们的键位 |
+| K3 | P1 | A | 大量快捷键硬编码在 `SemiCodeEditor`，绕过解析器且跨平台双绑 | WP4 | open |  | 未关闭；wave97 把 inline suggestion 的 showNext/showPrevious 默认键（Alt+]/Alt+[）放进键位表，wave98 把 Tab/Ctrl+Right/Escape 三个 inline 默认键也迁入键位表（带 upstream when），其余 contrib 的硬编码键仍在 |
+| K4 | P1 | A | `extraKeybindings` 无法覆盖默认键位；`Monaco.addKeybindingRule(s)` 是空操作 | WP4 | open |  | 未关闭；wave97 起 inline suggestion 的 7 个动作在 widget 预览处理里经键位解析器分发（`_isInlineSuggestCommand`），wave98 起 Tab/Ctrl+Right/Escape 的默认 inline 键也由同一解析器解析（宿主规则可替换），其余硬编码键仍在 |
 | K5 | P1 | B | 格式化无默认键位 | WP4 | verified | keybinding_test | Shift+Alt+F formats the document (Linux Ctrl+Shift+I), and Ctrl/Cmd+K Ctrl/Cmd+F formats the selection; added the missing keyI logical key mapping |
 | K6 | P1 | B | 浮层类 `when` 上下文键从不注入 | WP4 | open |  |  |
 | K7 | P2 | A/B | 键位 API 表达力/生命周期 | WP4 | open |  |  |
@@ -92,7 +92,7 @@
 | U7 | P1 | A | InlayHint 模型/选项不全 | WP6 | open |  |  |
 | U8 | P1 | A | 右键菜单仍是固定项 | WP6 | open |  |  |
 | U9 | P1 | B | SignatureHelp 不可交互 | WP6 | open |  |  |
-| U10 | P1 | A+B | InlineCompletion 只取第一项，ghost text 不参与布局 | WP6 | open | test/monaco/editor_view/inline_suggest_cycle_test.dart | 「只取第一项」已由 wave97 关闭：保留整个候选列表与选中下标，`editor.action.inlineSuggest.showNext`/`showPrevious`（Alt+]/Alt+[ 进键位表，precondition `writable && inlineSuggestionVisible`）按 `(idx + delta + n) % n` 轮换，`UpdateRequest.satisfies` 决定是否重新请求 provider；ghost text 仍是 overlay、不参与布局（这部分未关闭） |
+| U10 | P1 | A+B | InlineCompletion 只取第一项，ghost text 不参与布局 | WP6 | open | test/monaco/editor_view/inline_suggest_cycle_test.dart + test/monaco/editor_view/inline_suggest_multicursor_test.dart + test/monaco/language/ghost_text_test.dart | 「只取第一项」已由 wave97 关闭：保留整个候选列表与选中下标，`editor.action.inlineSuggest.showNext`/`showPrevious`（Alt+]/Alt+[ 进键位表，precondition `writable && inlineSuggestionVisible`）按 `(idx + delta + n) % n` 轮换，`UpdateRequest.satisfies` 决定是否重新请求 provider；wave99 对齐 computeGhostText（26 个上游用例）与多光标 secondary edits/最小编辑光标落位；ghost text 仍是 overlay、不参与布局（这部分未关闭） |
 | U11 | P1 | A+B | Diff UI 缺口 | WP6 | open |  |  |
 | U12 | P2 | A | Code Action 分组展示 | WP6 | open |  |  |
 | U13 | P2 | B | Go to Line 仅支持行号 | WP6 | open |  |  |
