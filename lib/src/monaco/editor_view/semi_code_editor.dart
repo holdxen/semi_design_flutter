@@ -1377,6 +1377,32 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   bool _suppressInline = false;
   String _inlineBaseValue = '';
 
+  /// The provider's candidates of the current inline completion request and
+  /// the index of the selected one (`InlineCompletionsModel.
+  /// _inlineCompletionItems` / `_selectedInlineCompletionId`). Empty once the
+  /// ghost text is a derived remainder (typing, partial accept) or an inline
+  /// quick suggestion.
+  List<MonacoInlineCompletion> _inlineCompletionItems =
+      const <MonacoInlineCompletion>[];
+  int _inlineCompletionIndex = 0;
+
+  /// Whether the candidate list was fetched explicitly and still describes the
+  /// current document (`UpdateRequest.satisfies`,
+  /// `inlineCompletionsSource.ts:577-584`: same position and model version);
+  /// only such a list answers `next()` / `previous()` without asking the
+  /// providers again.
+  bool _inlineCompletionListExplicit = false;
+  bool _inlineCompletionListCurrent = false;
+
+  /// The explicit request a cycling action (`showNext` / `showPrevious`) is
+  /// waiting on; a second one while it is in flight joins it instead of
+  /// superseding it (`_updateOperation.value?.request.satisfies(request)`).
+  Future<void>? _inlineCycleRequest;
+
+  /// Whether the latest request answered with no items (`next()` /
+  /// `previous()` then drop the suggestion).
+  bool _inlineRequestEmpty = false;
+
   /// True while an inline completion request is in flight; the
   /// `offWhenInlineCompletions` quick-suggest path waits for it to settle
   /// (`_waitForInlineCompletionsAndTrigger`).
@@ -2107,6 +2133,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       case MonacoQuickAccessCommands.organizeImports:
       case MonacoViewCommands.replaceOne:
       case MonacoViewCommands.replaceAll:
+      // `contrib/inlineCompletions/browser/controller/commands.ts`: every
+      // inline suggestion action but `hide` has the `writable` precondition.
+      case MonacoViewCommands.inlineSuggestTrigger:
+      case MonacoViewCommands.inlineSuggestAccept:
+      case MonacoViewCommands.inlineSuggestAcceptNextWord:
+      case MonacoViewCommands.inlineSuggestAcceptNextLine:
+      case MonacoViewCommands.inlineSuggestShowNext:
+      case MonacoViewCommands.inlineSuggestShowPrevious:
       // `editor.action.pasteAs` / `editor.action.pasteAsText` edit the
       // document; upstream preconditions are `writable`.
       case MonacoDropOrPasteCommands.pasteAs:
@@ -2126,6 +2160,33 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // `config.editor.rename.enablePreview` for the preview variant); a
       // command whose input is not open does nothing and reports false so a
       // keybinding falls through, like an unsatisfied precondition.
+      // `contrib/inlineCompletions/browser/controller/commands.ts`.
+      case MonacoViewCommands.inlineSuggestTrigger:
+        _scheduleInlineCompletion(explicit: true);
+        return true;
+      case MonacoViewCommands.inlineSuggestAccept:
+        _acceptInlineCompletion();
+        return true;
+      case MonacoViewCommands.inlineSuggestAcceptNextWord:
+        _acceptInlineCompletionPartial();
+        return true;
+      case MonacoViewCommands.inlineSuggestAcceptNextLine:
+        _acceptInlineCompletionPartial(line: true);
+        return true;
+      // `precondition: ContextKeyExpr.and(EditorContextKeys.writable,
+      // InlineCompletionContextKeys.inlineSuggestionVisible)`: without a
+      // suggestion the action is disabled and the key falls through.
+      case MonacoViewCommands.inlineSuggestShowNext:
+        if (_inlineCompletion == null) return false;
+        unawaited(_deltaInlineCompletionIndex(1));
+        return true;
+      case MonacoViewCommands.inlineSuggestShowPrevious:
+        if (_inlineCompletion == null) return false;
+        unawaited(_deltaInlineCompletionIndex(-1));
+        return true;
+      case MonacoViewCommands.inlineSuggestHide:
+        _hideInlineCompletion();
+        return true;
       case MonacoRenameCommands.acceptRenameInput:
         if (!_renameVisible) return false;
         _acceptRenameInput();
@@ -12570,6 +12631,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
             _runViewCommand(quickAccessCommand, null)) {
           return KeyEventResult.handled;
         }
+        // The inline suggestion actions
+        // (`contrib/inlineCompletions/browser/controller/commands.ts`) are
+        // gated on the same view-owned `inlineSuggestionVisible` key, so the
+        // keymap resolves them here too (default Alt+] / Alt+[ cycling and
+        // any host rule for the other actions).
+        if (quickAccessCommand != null &&
+            _isInlineSuggestCommand(quickAccessCommand) &&
+            _runViewCommand(quickAccessCommand, null)) {
+          return KeyEventResult.handled;
+        }
         if (quickAccessCommand != null &&
             _isAnchorOrWordHighlightCommand(quickAccessCommand) &&
             _controller.executeCommand(quickAccessCommand)) {
@@ -12959,6 +13030,24 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       case 'editor.action.marker.nextInFiles':
       case 'editor.action.marker.prevInFiles':
       case 'closeMarkersNavigation':
+        return true;
+      default:
+        return false;
+    }
+  }
+
+  /// `contrib/inlineCompletions/browser/controller/commandIds.ts`: the
+  /// actions whose default keybindings carry the view-owned
+  /// `inlineSuggestionVisible` key, which only `_buildKeyContext` publishes.
+  bool _isInlineSuggestCommand(String commandId) {
+    switch (commandId) {
+      case MonacoViewCommands.inlineSuggestTrigger:
+      case MonacoViewCommands.inlineSuggestAccept:
+      case MonacoViewCommands.inlineSuggestAcceptNextWord:
+      case MonacoViewCommands.inlineSuggestAcceptNextLine:
+      case MonacoViewCommands.inlineSuggestShowNext:
+      case MonacoViewCommands.inlineSuggestShowPrevious:
+      case MonacoViewCommands.inlineSuggestHide:
         return true;
       default:
         return false;
@@ -14650,8 +14739,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         selection.startColumn != selection.endColumn) {
       return;
     }
-    // Upstream debounces automatic requests; `minShowDelay` lowers the
-    // earliest display time (approximated by delaying the request).
+    // Upstream debounces automatic requests (`InlineCompletionsSource`:
+    // `shouldDebounce = updateOngoing || (withDebounce && triggerKind ===
+    // Automatic)`), so an explicit request starts right away; `minShowDelay`
+    // lowers the earliest display time (approximated by delaying the request).
+    if (explicit) {
+      unawaited(_requestInlineCompletion(explicit: true));
+      return;
+    }
     final int delay = math
         .max(150, _options.inlineSuggest.minShowDelay)
         .clamp(0, 10000);
@@ -14674,6 +14769,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       return;
     }
     final int request = ++_inlineRequest;
+    _inlineRequestEmpty = false;
     // `CancellationToken`: a superseded or cancelled request must not resolve
     // into a stale ghost text (`InlineCompletionsSource` cancellation).
     _inlineToken?.cancel();
@@ -14699,8 +14795,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (!mounted || request != _inlineRequest || tokenSource.isCancelled) {
       return;
     }
-    if (items.isEmpty ||
-        _controller.primarySelection.getPosition() != position ||
+    if (items.isEmpty) {
+      // ignore: avoid_print
+      print('DBG empty answer request=$request latest=$_inlineRequest cancelled=${tokenSource.isCancelled}');
+      _inlineRequestEmpty = true;
+      return;
+    }
+    if (_controller.primarySelection.getPosition() != position ||
         _suggestVisible ||
         _signatureHelp != null ||
         _locationPickerVisible ||
@@ -14708,9 +14809,65 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       return;
     }
     setState(() {
+      _inlineCompletionItems = items;
+      _inlineCompletionIndex = 0;
+      _inlineCompletionListExplicit = explicit;
+      _inlineCompletionListCurrent = true;
       _inlineCompletion = items.first;
       _inlineBaseValue = _controller.value;
     });
+  }
+
+  /// `InlineCompletionsModel._deltaSelectedInlineCompletionIndex` / `next` /
+  /// `previous` (`inlineCompletionsModel.ts:873-887`): the selected candidate
+  /// moves by [delta] with wrap-around over the provider's list.
+  ///
+  /// ```ts
+  /// await this.triggerExplicitly();
+  /// const completions = this._inlineCompletionItems.get() || [];
+  /// if (completions.length > 0) {
+  ///     const newIdx = (this.selectedInlineCompletionIndex.get() + delta + completions.length) % completions.length;
+  ///     this._selectedInlineCompletionId.set(completions[newIdx].semanticId, undefined);
+  /// } else {
+  ///     this._selectedInlineCompletionId.set(undefined, undefined);
+  /// }
+  /// ```
+  ///
+  /// `triggerExplicitly` only asks the providers when `UpdateRequest.satisfies`
+  /// rejects the cached list: it has to be an explicitly fetched list for the
+  /// same position and model version. An automatic ghost (or one whose text
+  /// changed by typing / a partial accept) is re-requested with the explicit
+  /// trigger kind first; the list then starts again at its first item.
+  Future<void> _deltaInlineCompletionIndex(int delta) async {
+    // Precondition `writable && inlineSuggestionVisible` of
+    // `ShowNextInlineSuggestionAction` / `ShowPreviousInlineSuggestionAction`.
+    if (_inlineCompletion == null) return;
+    if (!(_inlineCompletionListCurrent && _inlineCompletionListExplicit)) {
+      await (_inlineCycleRequest ??= _startInlineCycleRequest());
+    }
+    if (!mounted) return;
+    // ignore: avoid_print
+    print('DBG cycle after await: current=${_inlineCompletionListCurrent} explicit=${_inlineCompletionListExplicit} empty=$_inlineRequestEmpty items=${_inlineCompletionItems.length}');
+    if (!_inlineCompletionListCurrent) {
+      if (_inlineRequestEmpty) _hideInlineCompletion();
+      return;
+    }
+    final int count = _inlineCompletionItems.length;
+    final int newIndex = (_inlineCompletionIndex + delta + count) % count;
+    if (newIndex == _inlineCompletionIndex) return;
+    setState(() {
+      _inlineCompletionIndex = newIndex;
+      _inlineCompletion = _inlineCompletionItems[newIndex];
+      _inlineBaseValue = _controller.value;
+    });
+  }
+
+  Future<void> _startInlineCycleRequest() async {
+    try {
+      await _requestInlineCompletion(explicit: true);
+    } finally {
+      _inlineCycleRequest = null;
+    }
   }
 
   void _hideInlineCompletion() {
@@ -14725,6 +14882,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _inlineToken?.cancel();
     _inlineToken = null;
     _inlinePending = false;
+    _inlineCompletionItems = const <MonacoInlineCompletion>[];
+    _inlineCompletionIndex = 0;
+    _inlineCompletionListExplicit = false;
+    _inlineCompletionListCurrent = false;
     if (_inlineCompletion == null) return;
     if (!mounted) return;
     setState(() => _inlineCompletion = null);
@@ -14781,6 +14942,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       );
     }
     _inlineBaseValue = current;
+    // The other candidates were computed for the previous model version
+    // (`UpdateRequest.satisfies` compares `versionId`).
+    _inlineCompletionListCurrent = false;
     _inlineCompletion = remaining.isEmpty
         ? null
         : MonacoInlineCompletion(
@@ -14832,16 +14996,26 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _hideInlineCompletion();
   }
 
-  void _acceptInlineCompletionPartial() {
+  /// `InlineCompletionsModel._acceptNext` (`inlineCompletionsModel.ts:1059-1120`)
+  /// for `acceptNextWord` ([line] false) or `acceptNextLine`: accepts the next
+  /// chunk of the visible ghost text and keeps the rest as the suggestion. A
+  /// chunk that reaches the end of the ghost text accepts the whole suggestion
+  /// (`acceptUntilIndexExclusive === ghostTextVal.length && parts.length === 1`).
+  void _acceptInlineCompletionPartial({bool line = false}) {
     final MonacoInlineCompletion? item = _inlineCompletion;
     if (item == null) return;
     final String text = item.insertText;
-    final RegExpMatch? match = RegExp(r'^\s*\w+').firstMatch(text);
-    final String chunk = match?.group(0) ?? text.substring(0, 1);
-    if (chunk.isEmpty || chunk.length >= text.length) {
+    final int acceptUntil = line
+        ? inlineCompletionNextLineEnd(text)
+        : inlineCompletionNextWordEnd(
+            text,
+            wordPattern: _controller.languageConfiguration?.wordPattern,
+          );
+    if (acceptUntil >= text.length) {
       _acceptInlineCompletion();
       return;
     }
+    final String chunk = text.substring(0, acceptUntil);
     final ({int start, int end}) offsets = _inlineRangeOffsets(item);
     final int offset = offsets.start;
     final int rangeEnd = offsets.end;
@@ -14883,6 +15057,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         filterText: item.filterText,
       );
       _inlineBaseValue = _controller.value;
+      // The edit bumped the model version: `UpdateRequest.satisfies` no
+      // longer holds for the candidate list.
+      _inlineCompletionListCurrent = false;
     });
   }
 
@@ -15128,6 +15305,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       final String tail = _inlineQuickSuggestionTail(item);
       if (tail.isEmpty) return;
       setState(() {
+        _inlineCompletionItems = const <MonacoInlineCompletion>[];
+        _inlineCompletionListCurrent = false;
         _inlineCompletion = MonacoInlineCompletion(insertText: tail);
         _inlineBaseValue = _controller.value;
       });

@@ -1086,6 +1086,26 @@ List<KeybindingRule> defaultMonacoKeybindings({
     'editor.action.triggerSuggest',
     'editorTextFocus && writable && editorHasCompletionItemProvider',
   );
+
+  // Inline suggestion cycling
+  // (`contrib/inlineCompletions/browser/controller/commands.ts`):
+  //   * editor.action.inlineSuggest.showNext     Alt+]   (weight 100)
+  //   * editor.action.inlineSuggest.showPrevious Alt+[   (weight 100)
+  // Both are `EditorAction`s whose precondition
+  // `writable && inlineSuggestionVisible` is folded into the keybinding's
+  // `when` clause; weight 100 is `KeybindingWeight.EditorContrib`.
+  addWhen(
+    _c(EditorKey.bracketRight, alt: true),
+    'editor.action.inlineSuggest.showNext',
+    'editorTextFocus && writable && inlineSuggestionVisible',
+    weight: 1100,
+  );
+  addWhen(
+    _c(EditorKey.bracketLeft, alt: true),
+    'editor.action.inlineSuggest.showPrevious',
+    'editorTextFocus && writable && inlineSuggestionVisible',
+    weight: 1100,
+  );
   addWhen(
     _c(EditorKey.f10, shift: true),
     'editor.action.showContextMenu',

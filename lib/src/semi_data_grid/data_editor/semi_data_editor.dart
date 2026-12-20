@@ -1067,8 +1067,8 @@ class _SemiDataEditorState extends State<SemiDataEditor>
         old.rowGrouping != props.rowGrouping ||
         old.rowHeight != props.rowHeight ||
         (old.onRowAppended == null) != (props.onRowAppended == null);
+    _rebuildRowGrouping();
     if (geometryChanged) {
-      _rebuildRowGrouping();
       _rebuildRemAdjustment(16);
       _rebuildSizedColumns();
       _rebuildMangledColumns();
@@ -1223,6 +1223,7 @@ class _SemiDataEditorState extends State<SemiDataEditor>
   SemiRowGroupingOptions? _rowGroupingOpts;
   int _rowGroupingRawRows = -1;
   SemiRowHeight? _rowGroupingBaseHeight;
+  SemiGetRowThemeOverrideIndexed? _rowGroupingThemeOverride;
 
   /// The row count the grid works in: the raw count, or the grouped count
   /// when `rowGrouping` is set (`data-editor.tsx:936`).
@@ -1243,12 +1244,15 @@ class _SemiDataEditorState extends State<SemiDataEditor>
     final p = widget.props;
     if (_rowGroupingRawRows == p.rows &&
         identical(_rowGroupingOpts, p.rowGrouping) &&
-        _rowGroupingBaseHeight == p.rowHeight) {
+        _rowGroupingBaseHeight == p.rowHeight &&
+        _rowGroupingThemeOverride == p.getRowThemeOverride) {
       return;
     }
     _rowGroupingOpts = p.rowGrouping;
     _rowGroupingRawRows = p.rows;
     _rowGroupingBaseHeight = p.rowHeight;
+    // The adapted theme callback captures this prop even without row groups.
+    _rowGroupingThemeOverride = p.getRowThemeOverride;
     _rowGrouping = useRowGroupingInner(
       options: p.rowGrouping,
       rows: p.rows,

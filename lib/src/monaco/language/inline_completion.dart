@@ -3,7 +3,67 @@ import '../controller/monaco_editor_controller.dart';
 import '../textbuffer/document.dart';
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
+import 'document_highlight.dart' show defaultWordPattern;
 import 'language_features.dart';
+
+/// The exclusive end index into an inline suggestion's ghost text that one
+/// "accept next word" step takes (`InlineCompletionsModel.acceptNextWord`,
+/// `src/vs/editor/contrib/inlineCompletions/browser/model/inlineCompletionsModel.ts:1021-1046`).
+///
+/// * The first word of [text] sets the boundary: when [text] starts with that
+///   word the word is accepted, otherwise everything before it (the leading
+///   non-word characters) is.
+/// * Text without any word is accepted entirely.
+/// * A whitespace run that ends before that boundary shortens the step to
+///   the whitespace run itself, so `" foo bar"` is accepted as `" "`, `"foo"`,
+///   `" "`, `"bar"`.
+///
+/// [wordPattern] is the language configuration's `wordPattern` (upstream reads
+/// `getLanguageConfiguration(langId).wordDefinition`); upstream's default word
+/// definition is used when the language declares none.
+int inlineCompletionNextWordEnd(String text, {String? wordPattern}) {
+  final RegExp wordRegExp = _wordRegExpFor(wordPattern);
+
+  final RegExpMatch? m1 = wordRegExp.firstMatch(text);
+  int acceptUntilIndexExclusive;
+  if (m1 != null) {
+    if (m1.start == 0) {
+      acceptUntilIndexExclusive = m1.end;
+    } else {
+      acceptUntilIndexExclusive = m1.start;
+    }
+  } else {
+    acceptUntilIndexExclusive = text.length;
+  }
+
+  final RegExpMatch? m2 = RegExp(r'\s+').firstMatch(text);
+  if (m2 != null && m2.end < acceptUntilIndexExclusive) {
+    acceptUntilIndexExclusive = m2.end;
+  }
+  return acceptUntilIndexExclusive;
+}
+
+/// The word definition [inlineCompletionNextWordEnd] matches with.
+RegExp _wordRegExpFor(String? wordPattern) {
+  try {
+    return RegExp(
+      wordPattern == null || wordPattern.isEmpty
+          ? defaultWordPattern
+          : wordPattern,
+    );
+  } on FormatException {
+    return RegExp(defaultWordPattern);
+  }
+}
+
+/// The exclusive end index into an inline suggestion's ghost text that one
+/// "accept next line" step takes (`InlineCompletionsModel.acceptNextLine`,
+/// `inlineCompletionsModel.ts:1048-1054`): up to and including the first
+/// newline, or the whole text when it has none.
+int inlineCompletionNextLineEnd(String text) {
+  final int newline = text.indexOf('\n');
+  return newline < 0 ? text.length : newline + 1;
+}
 
 class MonacoInlineCompletion {
   const MonacoInlineCompletion({
@@ -70,8 +130,8 @@ abstract interface class InlineCompletionContextProvider {
 class InlineCompletionService {
   InlineCompletionService([
     LanguageFeatureRegistry<InlineCompletionProvider>? registry,
-  ]) : registry = registry ??
-            LanguageFeatureRegistry<InlineCompletionProvider>();
+  ]) : registry =
+           registry ?? LanguageFeatureRegistry<InlineCompletionProvider>();
 
   final LanguageFeatureRegistry<InlineCompletionProvider> registry;
 
@@ -83,8 +143,9 @@ class InlineCompletionService {
   }) async {
     final CancellationToken effectiveToken =
         token ?? (CancellationTokenSource()..token).token;
-    for (final InlineCompletionProvider provider
-        in registry.providersFor(controller.languageId)) {
+    for (final InlineCompletionProvider provider in registry.providersFor(
+      controller.languageId,
+    )) {
       if (effectiveToken.isCancelled) return const <MonacoInlineCompletion>[];
       try {
         final InlineCompletionContextProvider? contextual =

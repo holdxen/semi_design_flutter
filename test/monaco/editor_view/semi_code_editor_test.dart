@@ -3426,6 +3426,18 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
     await tester.pump();
 
+    // `InlineCompletionsModel.acceptNextWord`
+    // (`model/inlineCompletionsModel.ts:1021-1046`): the first word of
+    // `" foo bar"` starts at index 1, so the first step takes only the
+    // whitespace in front of it (`acceptUntilIndexExclusive = m1.index`); the
+    // word itself is the second step.
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(controller.value, 'hello ');
+    expect(find.text('foo bar'), findsOneWidget);
+
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);

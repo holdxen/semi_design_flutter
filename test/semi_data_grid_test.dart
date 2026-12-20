@@ -10511,6 +10511,84 @@ void main() {
   // Defaults (`data-editor.tsx`, `data-grid.tsx`)
   // -------------------------------------------------------------------------
 
+  testWidgets('row theme background follows selection without geometry changes', (
+    tester,
+  ) async {
+    const boundaryKey = ValueKey('row theme grid');
+    const background = Color(0xFFFFFFFF);
+    const highlight = Color(0xFFBDD7FF);
+    const columns = [SemiGridColumn(title: 'A', width: 100)];
+    final theme = const SemiThemeOverride(
+      bgCell: background,
+      accentLight: Colors.transparent,
+    ).applyTo(SemiDataGridTheme.light());
+
+    Widget buildEditor(int? selectedRow) => MaterialApp(
+      home: Scaffold(
+        body: RepaintBoundary(
+          key: boundaryKey,
+          child: SizedBox(
+            width: 200,
+            height: 140,
+            child: SemiDataEditor(
+              props: SemiDataEditorProps(
+                columns: columns,
+                rows: 2,
+                headerHeight: 32,
+                rowHeight: const SemiRowHeight.fixed(32),
+                getCellContent: _stableContent,
+                theme: theme,
+                gridSelection: selectedRow == null
+                    ? SemiGridSelection.empty
+                    : SemiGridSelection(
+                        rows: SemiCompactSelection.fromSingleSelection(
+                          selectedRow,
+                        ),
+                      ),
+                getRowThemeOverride: selectedRow == null
+                    ? null
+                    : (row, _, _) => row == selectedRow
+                          ? const SemiThemeOverride(bgCell: highlight)
+                          : null,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    Future<List<int>?> rowPixels() {
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(boundaryKey),
+      );
+      return tester.runAsync(() async {
+        final image = await boundary.toImage();
+        try {
+          final bytes = (await image.toByteData(
+            format: ui.ImageByteFormat.rawRgba,
+          ))!;
+          return [
+            for (final y in [48, 80])
+              bytes.getUint32((y * image.width + 80) * 4),
+          ];
+        } finally {
+          image.dispose();
+        }
+      });
+    }
+
+    for (final (selectedRow, expectedPixels) in [
+      (0, [0xBDD7FFFF, 0xFFFFFFFF]),
+      (1, [0xFFFFFFFF, 0xBDD7FFFF]),
+      (null, [0xFFFFFFFF, 0xFFFFFFFF]),
+      (0, [0xBDD7FFFF, 0xFFFFFFFF]),
+    ]) {
+      await tester.pumpWidget(buildEditor(selectedRow));
+      await tester.pumpAndSettle();
+      expect(await rowPixels(), expectedPixels, reason: 'selected: $selectedRow');
+    }
+  });
+
   group('upstream defaults', () {
     SemiGridCell content(SemiItem item, [bool? getSticky]) =>
         const SemiTextCell(data: 'x', displayData: 'x');

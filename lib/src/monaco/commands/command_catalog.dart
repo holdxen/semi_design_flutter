@@ -353,6 +353,21 @@ abstract final class MonacoViewCommands {
   // (the "Show More"/"Show Less" status bar action).
   static const String toggleSuggestionDetails =
       'editor.action.toggleSuggestionDetails';
+  // `contrib/inlineCompletions/browser/controller/commands.ts` +
+  // `commandIds.ts`.
+  static const String inlineSuggestTrigger =
+      'editor.action.inlineSuggest.trigger';
+  static const String inlineSuggestAccept =
+      'editor.action.inlineSuggest.accept';
+  static const String inlineSuggestAcceptNextWord =
+      'editor.action.inlineSuggest.acceptNextWord';
+  static const String inlineSuggestAcceptNextLine =
+      'editor.action.inlineSuggest.acceptNextLine';
+  static const String inlineSuggestHide = 'editor.action.inlineSuggest.hide';
+  static const String inlineSuggestShowNext =
+      'editor.action.inlineSuggest.showNext';
+  static const String inlineSuggestShowPrevious =
+      'editor.action.inlineSuggest.showPrevious';
   static const String toggleStickyScroll = 'editor.action.toggleStickyScroll';
 
   // `contrib/stickyScroll/browser/stickyScrollActions.ts`:
@@ -477,6 +492,13 @@ abstract final class MonacoViewCommands {
     decreaseHoverVerbosityFromAccessibleView,
     triggerSuggest,
     toggleSuggestionDetails,
+    inlineSuggestTrigger,
+    inlineSuggestAccept,
+    inlineSuggestAcceptNextWord,
+    inlineSuggestAcceptNextLine,
+    inlineSuggestHide,
+    inlineSuggestShowNext,
+    inlineSuggestShowPrevious,
     toggleStickyScroll,
     focusStickyScroll,
     selectNextStickyScrollLine,
@@ -2903,6 +2925,83 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
         'Show Less',
         '切换建议详情',
         '显示更多',
+      ],
+    ),
+    // `contrib/inlineCompletions/browser/controller/commands.ts` +
+    // `commandIds.ts`. Upstream labels: "Trigger Inline Suggestion",
+    // "Accept Inline Suggestion", "Accept Next Word Of Inline Suggestion"
+    // (toolbar "Accept Word"), "Accept Next Line Of Inline Suggestion"
+    // (toolbar "Accept Line"), "Hide Inline Suggestion" (toolbar "Reject").
+    // Preconditions: `writable && inlineSuggestionVisible` for the accept
+    // actions and `writable` for the trigger action; `hide` needs a visible
+    // suggestion only.
+    _d(
+      MonacoViewCommands.inlineSuggestTrigger,
+      '触发内联建议',
+      _edit,
+      when: _writable,
+      aliases: <String>['Trigger Inline Suggestion', '触发内联建议', '内联补全'],
+    ),
+    _d(
+      MonacoViewCommands.inlineSuggestAccept,
+      '接受内联建议',
+      _edit,
+      when: '$_writable && inlineSuggestionVisible',
+      aliases: <String>['Accept Inline Suggestion', 'Accept', '接受内联建议'],
+    ),
+    _d(
+      MonacoViewCommands.inlineSuggestAcceptNextWord,
+      '接受内联建议的下一个词',
+      _edit,
+      when: '$_writable && inlineSuggestionVisible',
+      aliases: <String>[
+        'Accept Next Word Of Inline Suggestion',
+        'Accept Word',
+        '接受内联建议的下一个词',
+      ],
+    ),
+    _d(
+      MonacoViewCommands.inlineSuggestAcceptNextLine,
+      '接受内联建议的下一行',
+      _edit,
+      when: '$_writable && inlineSuggestionVisible',
+      aliases: <String>[
+        'Accept Next Line Of Inline Suggestion',
+        'Accept Line',
+        '接受内联建议的下一行',
+      ],
+    ),
+    _d(
+      MonacoViewCommands.inlineSuggestHide,
+      '隐藏内联建议',
+      _edit,
+      when: 'inlineSuggestionVisible',
+      aliases: <String>['Hide Inline Suggestion', 'Reject', '隐藏内联建议'],
+    ),
+    // `ShowNextInlineSuggestionAction` / `ShowPreviousInlineSuggestionAction`
+    // (same file): both have the `writable && inlineSuggestionVisible`
+    // precondition, which VS Code folds into the `when` clause of their
+    // default Alt+] / Alt+[ bindings.
+    _d(
+      MonacoViewCommands.inlineSuggestShowNext,
+      '显示下一个内联建议',
+      _edit,
+      when: '$_writable && inlineSuggestionVisible',
+      aliases: <String>[
+        'Show Next Inline Suggestion',
+        '显示下一个内联建议',
+        '下一个内联建议',
+      ],
+    ),
+    _d(
+      MonacoViewCommands.inlineSuggestShowPrevious,
+      '显示上一个内联建议',
+      _edit,
+      when: '$_writable && inlineSuggestionVisible',
+      aliases: <String>[
+        'Show Previous Inline Suggestion',
+        '显示上一个内联建议',
+        '上一个内联建议',
       ],
     ),
     // `contrib/stickyScroll/browser/stickyScrollActions.ts`.
