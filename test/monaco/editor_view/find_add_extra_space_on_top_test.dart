@@ -30,9 +30,22 @@
 // it away when the widget is hidden or the option is off. Without the zone
 // the bar overlays the content.
 //
+// The widget itself is an overlay at the editor's top-right
+// (`src/vs/editor/browser/viewParts/overlayWidgets/overlayWidgets.ts`
+// `_renderWidget`):
+//
+// ```
+// const maxRight = (2 * this._verticalScrollbarWidth) + this._minimapWidth;
+// ... domNode.setTop(0); ... domNode.setRight(maxRight);
+// ```
+//
+// with `margin-top: 4px` (`findWidget.css`), and `_getHeight()` starts from
+// that margin: `totalheight += 4; // find input margin top`.
+//
 // The port lays the bar and the viewpart out in one pass
-// (`FindWidgetViewZoneLayout`): the content starts below a band of exactly
-// the rendered bar's height (minus the padding), so no fixed guess is needed.
+// (`FindWidgetViewZoneLayout`): the bar is placed like the overlay and the
+// content starts below a band of exactly the rendered bar's height (minus the
+// padding), so no fixed guess is needed.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/controller/editor_options.dart';
@@ -63,10 +76,15 @@ Future<MonacoEditorController> _pumpEditor(
   WidgetTester tester, {
   MonacoFindOptions find = const MonacoFindOptions(),
   double paddingTop = 0,
+  bool minimap = false,
 }) async {
   final MonacoEditorController controller = MonacoEditorController(
     text: 'foo bar\nfoo',
-    options: MonacoEditorOptions(find: find, paddingTop: paddingTop),
+    options: MonacoEditorOptions(
+      find: find,
+      paddingTop: paddingTop,
+      minimap: minimap,
+    ),
   );
   addTearDown(controller.dispose);
   await tester.pumpWidget(
@@ -203,9 +221,27 @@ void main() {
       // The overlay sits at the top-right of the editor (`right: 8`), and the
       // first row starts right below it: no gap, no overlap.
       final Rect editor = tester.getRect(find.byType(SemiCodeEditor));
-      expect(bar.top, closeTo(editor.top, 0.01));
-      expect(bar.right, closeTo(editor.right - 8, 0.01));
+      // `domNode.setTop(0)` + `margin-top: 4px`; `setRight(maxRight)` with no
+      // minimap is two scrollbar widths (14px each).
+      expect(bar.top, closeTo(editor.top + 4, 0.01));
+      expect(bar.right, closeTo(editor.right - 2 * 14, 0.01));
       expect(_firstRowTop(tester), closeTo(bar.bottom, 0.01));
+    });
+
+    testWidgets('with a minimap the bar sits one scrollbar width to its left', (
+      WidgetTester tester,
+    ) async {
+      final MonacoEditorController controller = await _pumpEditor(
+        tester,
+        minimap: true,
+      );
+      await _showFind(tester, controller);
+
+      // `maxRight = 2 * verticalScrollbarWidth + minimapWidth`.
+      final Rect minimap = tester.getRect(
+        find.byKey(const ValueKey<String>('monaco-minimap')),
+      );
+      expect(_barRect(tester).right, closeTo(minimap.left - 2 * 14, 0.01));
     });
 
     testWidgets('expanding the replace part re-lays the zone out', (

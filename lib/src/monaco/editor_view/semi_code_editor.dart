@@ -20925,6 +20925,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// a fixed guess.
   Widget _findBandHost({
     required MonacoEditorOptions options,
+    required double minimapWidth,
     required Widget content,
   }) {
     if (!_findVisible) return content;
@@ -20932,18 +20933,25 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       delegate: FindWidgetViewZoneLayout(
         reserveBand: options.find.addExtraSpaceOnTop,
         paddingTop: options.paddingTop,
+        // `OverlayWidgets._renderWidget`:
+        // `maxRight = 2 * verticalScrollbarWidth + minimapWidth`.
+        rightInset: 2 * 14 + minimapWidth,
       ),
       children: <Widget>[
         LayoutId(id: FindWidgetViewZonePart.content, child: content),
         // `findWidget.ts` `_widgetFocusTracker` tracks
         // `CONTEXT_FIND_WIDGET_FOCUSED` on the widget's DOM node: the node
         // joins the focus tree so `hasFocus` covers every element in the bar.
+        // The bar is not inside the content's key-handling `Focus`, so its
+        // own node routes the find-input keys (Escape, Enter, F3, Ctrl+G...)
+        // through the same handler.
         LayoutId(
           id: FindWidgetViewZonePart.findBar,
           child: Focus(
             focusNode: _findWidgetFocus,
             canRequestFocus: false,
             skipTraversal: true,
+            onKeyEvent: _handleFindKeyEvent,
             child: _buildFindBar(),
           ),
         ),
@@ -20971,6 +20979,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         // band (and the bar itself) live in `_findBandHost`.
         _findBandHost(
           options: options,
+          minimapWidth: minimapWidth,
           content: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: <Widget>[
