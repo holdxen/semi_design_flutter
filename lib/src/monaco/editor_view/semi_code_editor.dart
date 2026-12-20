@@ -14796,8 +14796,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       return;
     }
     if (items.isEmpty) {
-      // ignore: avoid_print
-      print('DBG empty answer request=$request latest=$_inlineRequest cancelled=${tokenSource.isCancelled}');
+      // `_selectedInlineCompletionId.set(undefined, undefined)`: a cycling
+      // action on an empty answer leaves no suggestion.
       _inlineRequestEmpty = true;
       return;
     }
@@ -14846,9 +14846,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       await (_inlineCycleRequest ??= _startInlineCycleRequest());
     }
     if (!mounted) return;
-    // ignore: avoid_print
-    print('DBG cycle after await: current=${_inlineCompletionListCurrent} explicit=${_inlineCompletionListExplicit} empty=$_inlineRequestEmpty items=${_inlineCompletionItems.length}');
-    if (!_inlineCompletionListCurrent) {
+    // Only the fresh explicit list is cycled; an empty answer leaves no
+    // suggestion (`_selectedInlineCompletionId.set(undefined, undefined)`) and
+    // a superseded request changes nothing.
+    if (!_inlineCompletionListCurrent || !_inlineCompletionListExplicit) {
       if (_inlineRequestEmpty) _hideInlineCompletion();
       return;
     }

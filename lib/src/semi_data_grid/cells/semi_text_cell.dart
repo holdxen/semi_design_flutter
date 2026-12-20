@@ -62,6 +62,7 @@ class SemiTextCellRenderer extends SemiCellRenderer {
       final value = props.value as SemiTextCell;
       return SemiGrowingEntry(
         value: value.data,
+        theme: props.theme,
         autoFocus: value.readonly != true,
         disabled: value.readonly,
         altNewline: true,

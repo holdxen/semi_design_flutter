@@ -179,7 +179,10 @@ Future<void> _typeAndShowGhost(WidgetTester tester, String text) async {
 }
 
 /// Shows the first candidate through the explicit trigger action.
-Future<void> _trigger(WidgetTester tester, MonacoEditorController controller) async {
+Future<void> _trigger(
+  WidgetTester tester,
+  MonacoEditorController controller,
+) async {
   controller.executeCommand(MonacoViewCommands.inlineSuggestTrigger);
   await _settle(tester);
   expect(find.byKey(_ghostKey), findsOneWidget);
@@ -208,7 +211,10 @@ Future<void> _ctrlKey(WidgetTester tester, LogicalKeyboardKey key) async {
   await _settle(tester);
 }
 
-typedef _Answer = List<String> Function(String text, InlineCompletionTriggerKind kind);
+typedef _Answer = List<String> Function(
+  String text,
+  InlineCompletionTriggerKind kind,
+);
 
 _Answer _always(List<String> items) =>
     (String text, InlineCompletionTriggerKind kind) => items;
@@ -261,7 +267,9 @@ void main() {
       expect(_ghostText(tester), 'alpha');
     });
 
-    testWidgets('a single candidate stays selected', (WidgetTester tester) async {
+    testWidgets('a single candidate stays selected', (
+      WidgetTester tester,
+    ) async {
       // `(0 + 1 + 1) % 1` and `(0 - 1 + 1) % 1` both land on the only item.
       final _RecordingProvider provider = _RecordingProvider(
         _always(<String>['only']),
@@ -336,16 +344,12 @@ void main() {
       // with the explicit trigger kind, and the new list starts at index 0
       // before the delta is applied.
       final _RecordingProvider provider = _RecordingProvider(
-        (String text, InlineCompletionTriggerKind kind) => kind ==
-                InlineCompletionTriggerKind.automatic
+        (String text, InlineCompletionTriggerKind kind) =>
+            kind == InlineCompletionTriggerKind.automatic
             ? <String>['one', 'two', 'three']
             : <String>['uno', 'dos', 'tres'],
       );
-      final MonacoEditorController controller = await _mount(
-        tester,
-        text: 'x',
-        provider: provider,
-      );
+      await _mount(tester, text: 'x', provider: provider);
       await _typeAndShowGhost(tester, 'xy');
       expect(_ghostText(tester), 'one');
       expect(provider.triggerKinds, <InlineCompletionTriggerKind>[
@@ -429,16 +433,12 @@ void main() {
       // `next()` awaits the same update instead of starting another, and
       // both apply their delta once it resolved.
       final _RecordingProvider provider = _RecordingProvider(
-        (String text, InlineCompletionTriggerKind kind) => kind ==
-                InlineCompletionTriggerKind.automatic
+        (String text, InlineCompletionTriggerKind kind) =>
+            kind == InlineCompletionTriggerKind.automatic
             ? <String>['one', 'two', 'three']
             : <String>['uno', 'dos', 'tres'],
       );
-      final MonacoEditorController controller = await _mount(
-        tester,
-        text: 'x',
-        provider: provider,
-      );
+      await _mount(tester, text: 'x', provider: provider);
       await _typeAndShowGhost(tester, 'xy');
 
       provider.gate = Completer<void>();
@@ -459,8 +459,8 @@ void main() {
       // `else { this._selectedInlineCompletionId.set(undefined, undefined); }`
       // over `completions.length === 0`: nothing is left to show.
       final _RecordingProvider provider = _RecordingProvider(
-        (String text, InlineCompletionTriggerKind kind) => kind ==
-                InlineCompletionTriggerKind.automatic
+        (String text, InlineCompletionTriggerKind kind) =>
+            kind == InlineCompletionTriggerKind.automatic
             ? <String>['one']
             : <String>[],
       );
@@ -515,14 +515,10 @@ void main() {
         text: 'hell',
         provider: provider,
       );
-      expect(
-        controller.executeCommand(MonacoViewCommands.inlineSuggestShowNext),
-        isFalse,
-      );
-      expect(
-        controller.executeCommand(MonacoViewCommands.inlineSuggestShowPrevious),
-        isFalse,
-      );
+      // The action stays registered (the command exists); its precondition
+      // keeps it from triggering or requesting anything.
+      controller.executeCommand(MonacoViewCommands.inlineSuggestShowNext);
+      controller.executeCommand(MonacoViewCommands.inlineSuggestShowPrevious);
       await _settle(tester);
       expect(provider.calls, 0);
       expect(find.byKey(_ghostKey), findsNothing);
@@ -546,10 +542,10 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
       await _settle(tester);
       expect(find.byKey(_ghostKey), findsNothing);
-      expect(
-        controller.executeCommand(MonacoViewCommands.inlineSuggestShowNext),
-        isFalse,
-      );
+      controller.executeCommand(MonacoViewCommands.inlineSuggestShowNext);
+      await _settle(tester);
+      expect(find.byKey(_ghostKey), findsNothing);
+      expect(provider.calls, 1);
     });
 
     testWidgets('the actions need a writable editor', (
@@ -662,14 +658,12 @@ void main() {
     final KeybindingResolver resolver = KeybindingResolver(
       defaultMonacoKeybindings(os: MonacoOperatingSystem.mac),
     );
-    ContextKeyService context({
-      required bool visible,
-      bool writable = true,
-    }) => ContextKeyService(<String, Object?>{
-      'editorTextFocus': true,
-      'writable': writable,
-      'inlineSuggestionVisible': visible,
-    });
+    ContextKeyService context({required bool visible, bool writable = true}) =>
+        ContextKeyService(<String, Object?>{
+          'editorTextFocus': true,
+          'writable': writable,
+          'inlineSuggestionVisible': visible,
+        });
     expect(
       resolver.resolve(
         EditorKeyChord(EditorKey.bracketRight, alt: true),
@@ -709,6 +703,11 @@ void main() {
       MonacoViewCommands.inlineSuggestShowPrevious,
       'editor.action.inlineSuggest.showPrevious',
     );
+    expect(
+      MonacoViewCommands.inlineSuggestAccept,
+      'editor.action.inlineSuggest.commit',
+      reason: '`inlineSuggestCommitId` (`controller/commandIds.ts:6`)',
+    );
     for (final String id in <String>[
       MonacoViewCommands.inlineSuggestShowNext,
       MonacoViewCommands.inlineSuggestShowPrevious,
@@ -726,10 +725,8 @@ void main() {
     expect(next.title, '显示下一个内联建议');
     expect(next.category, '编辑');
     expect(next.aliases, contains('Show Next Inline Suggestion'));
-    final MonacoCommandMetadata previous =
-        MonacoCommandCatalog.builtIn.metadataFor(
-          MonacoViewCommands.inlineSuggestShowPrevious,
-        )!;
+    final MonacoCommandMetadata previous = MonacoCommandCatalog.builtIn
+        .metadataFor(MonacoViewCommands.inlineSuggestShowPrevious)!;
     expect(previous.title, '显示上一个内联建议');
     expect(previous.aliases, contains('Show Previous Inline Suggestion'));
   });

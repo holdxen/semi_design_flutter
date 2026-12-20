@@ -2481,6 +2481,7 @@ void main() {
       String? initialValue,
       Object? Function(SemiItem, SemiGridCell, SemiGridCell)? validateCell,
       SemiGridCell? content,
+      SemiDataGridTheme? theme,
     }) {
       finishedValue = null;
       finishedMovement = null;
@@ -2503,7 +2504,7 @@ void main() {
                   content:
                       content ??
                       const SemiTextCell(data: 'hello', displayData: 'hello'),
-                  theme: SemiDataGridTheme.light(),
+                  theme: theme ?? SemiDataGridTheme.light(),
                   onFinishEditing: (cell, movement) {
                     finishedValue = cell;
                     finishedMovement = movement;
@@ -2520,6 +2521,31 @@ void main() {
         ),
       );
     }
+
+    testWidgets('readonly text overlay uses the resolved editor typography', (
+      tester,
+    ) async {
+      final theme = const SemiThemeOverride(
+        fontFamily: 'Menlo',
+        baseFontSize: 16,
+        editorFontSize: 18,
+      ).applyTo(SemiDataGridTheme.light());
+      await tester.pumpWidget(
+        buildEditor(
+          theme: theme,
+          content: const SemiTextCell(
+            data: 'hello',
+            displayData: 'hello',
+            readonly: true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final input = tester.widget<EditableText>(find.byType(EditableText));
+      expect(input.style.fontFamily, 'Menlo');
+      expect(input.style.fontSize, 18);
+    });
 
     testWidgets('overlay width follows content like CSS max-content', (
       tester,

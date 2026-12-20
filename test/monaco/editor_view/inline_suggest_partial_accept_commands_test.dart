@@ -414,9 +414,10 @@ void main() {
       MonacoViewCommands.inlineSuggestTrigger,
       'editor.action.inlineSuggest.trigger',
     );
+    // `inlineSuggestCommitId` (`controller/commandIds.ts:6`).
     expect(
       MonacoViewCommands.inlineSuggestAccept,
-      'editor.action.inlineSuggest.accept',
+      'editor.action.inlineSuggest.commit',
     );
     expect(
       MonacoViewCommands.inlineSuggestAcceptNextWord,

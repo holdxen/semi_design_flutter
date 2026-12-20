@@ -358,7 +358,7 @@ abstract final class MonacoViewCommands {
   static const String inlineSuggestTrigger =
       'editor.action.inlineSuggest.trigger';
   static const String inlineSuggestAccept =
-      'editor.action.inlineSuggest.accept';
+      'editor.action.inlineSuggest.commit';
   static const String inlineSuggestAcceptNextWord =
       'editor.action.inlineSuggest.acceptNextWord';
   static const String inlineSuggestAcceptNextLine =
@@ -2932,9 +2932,12 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
     // "Accept Inline Suggestion", "Accept Next Word Of Inline Suggestion"
     // (toolbar "Accept Word"), "Accept Next Line Of Inline Suggestion"
     // (toolbar "Accept Line"), "Hide Inline Suggestion" (toolbar "Reject").
-    // Preconditions: `writable && inlineSuggestionVisible` for the accept
-    // actions and `writable` for the trigger action; `hide` needs a visible
-    // suggestion only.
+    // Preconditions: `writable && inlineSuggestionVisible` for the partial
+    // accept actions and `writable` for the trigger action; `accept` and
+    // `hide` are `ContextKeyExpr.or(inlineSuggestionVisible,
+    // inlineEditVisible)` — the port has no inline edits, so a visible
+    // suggestion alone. `AcceptInlineCompletion` is registered under
+    // `inlineSuggestCommitId` = `editor.action.inlineSuggest.commit`.
     _d(
       MonacoViewCommands.inlineSuggestTrigger,
       '触发内联建议',
@@ -2946,7 +2949,7 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
       MonacoViewCommands.inlineSuggestAccept,
       '接受内联建议',
       _edit,
-      when: '$_writable && inlineSuggestionVisible',
+      when: 'inlineSuggestionVisible',
       aliases: <String>['Accept Inline Suggestion', 'Accept', '接受内联建议'],
     ),
     _d(
