@@ -1,9 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
 import 'package:semi_design_flutter/src/monaco/language/completion.dart';
+import 'package:semi_design_flutter/src/monaco/language/formatting.dart'
+    show MonacoTextEdit;
 import 'package:semi_design_flutter/src/monaco/language/language_features.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/document.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/position.dart';
+import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
 
 class _Provider implements CompletionProvider {
   _Provider(this.labels, {this.incomplete = false});
@@ -150,4 +153,43 @@ void main() {
       controller.dispose();
     },
   );
+
+  // `provideSuggestionItems` (`suggest.ts`) only filters/sorts items and
+  // keeps their payload intact; the port's merge must not drop the
+  // `insertTextRules` / `additionalTextEdits` fields added in wave119.
+  test('completion service preserves item rules and additional edits', () async {
+    final CompletionService service = CompletionService();
+    service.registry.register(
+      selector: const LanguageSelector.language('dart'),
+      provider: _ListProvider(<CompletionItem>[
+        CompletionItem(
+          label: 'alpha',
+          insertText: r'alpha(${1:x})',
+          kind: CompletionItemKind.function,
+          insertTextRules: CompletionItemInsertTextRule.insertAsSnippet,
+          additionalTextEdits: <MonacoTextEdit>[
+            MonacoTextEdit(
+              range: Range(2, 1, 2, 1),
+              newText: '// add\n',
+            ),
+          ],
+        ),
+      ]),
+    );
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'a',
+      languageId: 'dart',
+    );
+    final CompletionList? list = await service.provideCompletions(
+      controller: controller,
+      position: const Position(1, 2),
+    );
+    final CompletionItem item = list!.items.single;
+    expect(item.insertTextRules, CompletionItemInsertTextRule.insertAsSnippet);
+    expect(item.insertAsSnippet, isTrue);
+    expect(item.keepWhitespace, isFalse);
+    expect(item.additionalTextEdits, hasLength(1));
+    expect(item.additionalTextEdits.single.newText, '// add\n');
+    controller.dispose();
+  });
 }

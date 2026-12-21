@@ -70,7 +70,10 @@ Map<String, dynamic> _completionItemToJson(JsonCompletionItem item) {
           },
     'documentation': item.documentation == null
         ? null
-        : <String, dynamic>{'kind': 'plaintext', 'value': item.documentation},
+        : <String, dynamic>{
+            'kind': item.documentation!.kind.lspValue,
+            'value': item.documentation!.value,
+          },
     'textEdit': <String, dynamic>{
       'range': <int>[
         item.textEdit.range.startLineNumber,
@@ -92,9 +95,9 @@ Map<String, dynamic> _completionItemToJson(JsonCompletionItem item) {
 
 /// Compares the fields captured from upstream against the Dart item.
 ///
-/// Documentation is normalized to `{kind, value}` in the reference while the
-/// Dart item stores the flattened string; `markdown` documentation keeps its
-/// markdown text in both.
+/// Documentation is normalized to `{kind, value}` in both the capture and the
+/// Dart item (`JsonMarkupContent`), so the markup kind is compared too:
+/// `markdownDescription` yields `markdown` under ClientCapabilities.LATEST.
 List<String> _diffCompletionItem(
   Map<String, dynamic> actual,
   Map<String, dynamic> expected,
@@ -118,14 +121,7 @@ List<String> _diffCompletionItem(
   check('sortText', actual['sortText'], expected['sortText']);
   check('detail', actual['detail'], expected['detail']);
   check('labelDetails', actual['labelDetails'], expected['labelDetails']);
-  // Documentation is flattened to a string on the pure item (the existing
-  // `CompletionItem` has no markup kind), so compare the text and ignore the
-  // upstream plaintext/markdown hint. Markdown text itself is preserved.
-  check(
-    'documentation',
-    (actual['documentation'] as Map<String, dynamic>?)?['value'],
-    (expected['documentation'] as Map<String, dynamic>?)?['value'],
-  );
+  check('documentation', actual['documentation'], expected['documentation']);
   check('textEdit', actual['textEdit'], expected['textEdit']);
   check('command', actual['command'], expected['command']);
   check(

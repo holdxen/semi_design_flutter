@@ -87,7 +87,10 @@ Map<String, dynamic> _itemToJson(JsonCompletionItem item) {
           },
     'documentation': item.documentation == null
         ? null
-        : <String, dynamic>{'kind': 'plaintext', 'value': item.documentation},
+        : <String, dynamic>{
+            'kind': item.documentation!.kind.lspValue,
+            'value': item.documentation!.value,
+          },
     'textEdit': <String, dynamic>{
       'range': <int>[
         item.textEdit.range.startLineNumber,
@@ -111,9 +114,9 @@ Map<String, dynamic> _itemToJson(JsonCompletionItem item) {
 
 /// Compares the fields captured from upstream against the Dart item.
 ///
-/// Documentation is flattened to a string on the pure item (the existing
-/// `CompletionItem` has no markup kind), so only the text is compared; markdown
-/// documentation keeps its markdown text in both.
+/// Documentation is compared as `{kind, value}` (`JsonMarkupContent`); the
+/// capture used ClientCapabilities.LATEST, so schema `markdownDescription`
+/// items carry `kind: markdown` while plain strings carry `kind: plaintext`.
 List<String> _diffItem(
   Map<String, dynamic> actual,
   Map<String, dynamic> expected,
@@ -141,11 +144,7 @@ List<String> _diffItem(
   ]) {
     check(field, actual[field], expected[field]);
   }
-  check(
-    'documentation',
-    (actual['documentation'] as Map<String, dynamic>?)?['value'],
-    (expected['documentation'] as Map<String, dynamic>?)?['value'],
-  );
+  check('documentation', actual['documentation'], expected['documentation']);
   return diffs;
 }
 
@@ -169,8 +168,11 @@ List<JsonCompletionResolveContribution> _contributionsFor(Object? name) {
       return const <JsonCompletionResolveContribution>[];
     case 'addDocumentation':
       return <JsonCompletionResolveContribution>[
-        (JsonCompletionItem item) =>
-            item.copyWith(documentation: 'Resolved documentation'),
+        (JsonCompletionItem item) => item.copyWith(
+          documentation: const JsonMarkupContent.plainText(
+            'Resolved documentation',
+          ),
+        ),
       ];
     case 'defer':
       return <JsonCompletionResolveContribution>[
@@ -348,7 +350,7 @@ void main() {
         kind: JsonCompletionItemKind.property,
         textEdit: JsonTextEdit(range: Range(1, 1, 1, 1), newText: r'"x": $1'),
         insertText: r'"x": $1',
-        documentation: 'doc',
+        documentation: const JsonMarkupContent.plainText('doc'),
       );
       final JsonCompletionItem resolved = JsonCompletionComputer.resolve(item);
       expect(identical(resolved, item), isTrue);
@@ -594,7 +596,7 @@ void main() {
           newText: r'"hero": $1',
         ),
         insertText: r'"hero": $1',
-        documentation: 'Hero object',
+        documentation: const JsonMarkupContent.plainText('Hero object'),
         commitCharacters: jsonPropertyCommitCharacters,
       );
       final JsonCompletionItem resolved = JsonCompletionComputer.resolve(item);

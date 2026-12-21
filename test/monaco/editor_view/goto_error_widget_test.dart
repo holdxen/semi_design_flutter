@@ -230,14 +230,25 @@ void main() {
     ]);
     await tester.pump();
 
-    // Multi-file F8 from after the current document's markers selects the
-    // other document's marker and hands it to the host; no local popup.
+    // Upstream `_initIdx` (markerNavigationService.ts:162-164): the current
+    // resource has markers and cursor 3:1 is after all of them, so the forward
+    // move wraps to index 0 of the multi-file list — current-2, a same-document
+    // marker — and shows the local popup instead of handing a foreign resource
+    // to the host.
+    await _press(tester, LogicalKeyboardKey.f8);
+    expect(opened, isEmpty);
+    expect(find.byKey(_popupKey), findsOneWidget);
+    expect(_textOf(tester, 'monaco-marker-message'), 'current-2');
+    expect(controller.primarySelection.getPosition(), const Position(2, 1));
+
+    // Moving on advances to the other document's marker and hands it to the
+    // host; the local popup closes and the selection stays on current-2.
     await _press(tester, LogicalKeyboardKey.f8);
     expect(opened, hasLength(1));
     expect(opened.single.model, same(other));
     expect(opened.single.marker.message, 'other-1');
     expect(find.byKey(_popupKey), findsNothing);
-    expect(controller.primarySelection.getPosition(), const Position(3, 1));
+    expect(controller.primarySelection.getPosition(), const Position(2, 1));
 
     // Alt+F8 (single file) never selects another document's marker.
     await _press(tester, LogicalKeyboardKey.f8, alt: true);

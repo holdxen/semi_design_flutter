@@ -102,6 +102,27 @@ enum HtmlInsertTextFormat {
   final int lspValue;
 }
 
+/// LSP `CompletionItemTag` emitted on completion items (`deprecated`).
+enum HtmlCompletionItemTag {
+  deprecated(1);
+
+  const HtmlCompletionItemTag(this.lspValue);
+
+  final int lspValue;
+}
+
+/// LSP `InsertTextMode` (`CompletionItem.insertTextMode`, LSP 3.16):
+/// `asIs = 1`, `adjustIndentation = 2`. The HTML service never emits it today;
+/// the type mirrors the LSP `CompletionItem` shape like the other fields.
+enum HtmlInsertTextMode {
+  asIs(1),
+  adjustIndentation(2);
+
+  const HtmlInsertTextMode(this.lspValue);
+
+  final int lspValue;
+}
+
 /// Completion documentation shape.
 ///
 /// Upstream data-driven documentation is a `MarkupContent`
@@ -136,10 +157,15 @@ class HtmlCompletionDocumentation {
 /// Upstream `Command` attached to attribute proposals that should re-trigger
 /// suggestions (`{title: 'Suggest', command: 'editor.action.triggerSuggest'}`).
 class HtmlCompletionCommand {
-  const HtmlCompletionCommand({required this.title, required this.command});
+  const HtmlCompletionCommand({
+    required this.title,
+    required this.command,
+    this.arguments = const <Object?>[],
+  });
 
   final String title;
   final String command;
+  final List<Object?> arguments;
 }
 
 /// Upstream `TextEdit.replace(range, newText)` for completion items.
@@ -153,8 +179,14 @@ class HtmlCompletionTextEdit {
   String toString() => 'HtmlCompletionTextEdit($range -> "$newText")';
 }
 
-/// One HTML completion item (a subset of Monaco's `CompletionItem`: the fields
-/// the upstream service actually sets).
+/// One HTML completion item. The upstream service sets label, kind, textEdit,
+/// optional filterText/sortText/documentation/insertTextFormat/command; the
+/// remaining optional LSP `CompletionItem` fields (`detail`, `tags`,
+/// `insertRange`, `preselect`, `commitCharacters`, `additionalTextEdits`,
+/// `data`, `insertTextMode`) mirror `vscode-languageserver-types` so the
+/// provider binding can forward them (Monaco
+/// `CompletionAdapter.provideCompletionItems` maps the same set:
+/// `src/languages/features/common/lspLanguageFeatures.ts:194-226`).
 class HtmlCompletionItem {
   const HtmlCompletionItem({
     required this.label,
@@ -165,6 +197,14 @@ class HtmlCompletionItem {
     this.documentation,
     this.insertTextFormat,
     this.command,
+    this.detail,
+    this.tags,
+    this.insertRange,
+    this.preselect = false,
+    this.commitCharacters = const <String>[],
+    this.additionalTextEdits = const <HtmlCompletionTextEdit>[],
+    this.data,
+    this.insertTextMode,
   });
 
   final String label;
@@ -178,6 +218,35 @@ class HtmlCompletionItem {
   final HtmlCompletionDocumentation? documentation;
   final HtmlInsertTextFormat? insertTextFormat;
   final HtmlCompletionCommand? command;
+
+  /// LSP `CompletionItem.detail` (upstream HTML completion does not emit it
+  /// today; the binding still forwards it when present).
+  final String? detail;
+
+  /// LSP `CompletionItem.tags`; `null` means the upstream item had no tags.
+  final List<HtmlCompletionItemTag>? tags;
+
+  /// LSP `CompletionItem.textEdit` as `InsertReplaceEdit`
+  /// (`{insert, replace, newText}`): [textEdit] then carries the *replace*
+  /// range and this is the *insert* range. `null` for the plain
+  /// `{range, newText}` `TextEdit` shape (insert and replace coincide).
+  final Range? insertRange;
+
+  /// LSP `CompletionItem.preselect`.
+  final bool preselect;
+
+  /// LSP `CompletionItem.commitCharacters`.
+  final List<String> commitCharacters;
+
+  /// LSP `CompletionItem.additionalTextEdits` in document coordinates (the
+  /// binding converts them to `MonacoTextEdit` on accept).
+  final List<HtmlCompletionTextEdit> additionalTextEdits;
+
+  /// LSP `CompletionItem.data` (opaque provider payload).
+  final Object? data;
+
+  /// LSP `CompletionItem.insertTextMode`.
+  final HtmlInsertTextMode? insertTextMode;
 
   @override
   String toString() =>

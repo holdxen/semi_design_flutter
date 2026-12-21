@@ -49,6 +49,7 @@
 import 'dart:async';
 
 import '../../language/completion.dart';
+import '../../language/code_lens.dart' show MonacoCommand;
 import '../../language/document_link.dart';
 import '../../language/document_symbol.dart';
 import '../../language/folding_range.dart';
@@ -208,20 +209,66 @@ CompletionItemKind htmlCompletionItemKind(HtmlCompletionItemKind kind) {
 
 /// Adapts an [HtmlCompletionItem] to the existing [CompletionItem].
 ///
-/// `textEdit.newText` becomes `insertText` (snippets are kept verbatim and the
-/// suggest widget's snippet handling is a later UI concern), `filterText`/`sortText`
-/// pass through, and the documentation value is used as markdown text.
+/// Mirrors Monaco's `CompletionAdapter.provideCompletionItems`
+/// (`src/languages/features/common/lspLanguageFeatures.ts:194-226`):
+/// `textEdit.newText` is the insert text; an `InsertReplaceEdit`
+/// (`item.insertRange != null`) contributes the insert end while
+/// `textEdit.range` is the replace range; `insertTextFormat: snippet` sets
+/// `insertTextRules` to `InsertAsSnippet` with the raw template intact. The
+/// item is never snippet-expanded here — the suggest accept path parses the
+/// template. `additionalTextEdits` are converted from document coordinates to
+/// `MonacoTextEdit`; `tags` containing `Deprecated` become
+/// `CompletionItem.deprecated`; `filterText`/`sortText`/`preselect`/
+/// `commitCharacters`/`detail` pass through, `command` (id/title/arguments),
+/// `data` and `insertTextMode` are forwarded to the typed `CompletionItem`
+/// fields, and the documentation value is used as its string value.
 CompletionItem htmlToCompletionItem(HtmlCompletionItem item) {
+  final bool isSnippet = item.insertTextFormat == HtmlInsertTextFormat.snippet;
   return CompletionItem(
     label: item.label,
     insertText: item.textEdit.newText,
-    detail: null,
+    detail: item.detail,
     documentation: item.documentation?.value,
     kind: htmlCompletionItemKind(item.kind),
     sortText: item.sortText,
     filterText: item.filterText,
+    commitCharacters: item.commitCharacters,
     range: item.textEdit.range,
+    insertRange: item.insertRange,
+    deprecated:
+        item.tags?.contains(HtmlCompletionItemTag.deprecated) ?? false,
+    preselect: item.preselect,
+    insertTextRules: isSnippet
+        ? CompletionItemInsertTextRule.insertAsSnippet
+        : CompletionItemInsertTextRule.none,
+    additionalTextEdits: <MonacoTextEdit>[
+      for (final HtmlCompletionTextEdit edit in item.additionalTextEdits)
+        MonacoTextEdit(range: edit.range, newText: edit.newText),
+    ],
+    command: item.command == null
+        ? null
+        : MonacoCommand(
+            id: item.command!.command,
+            title: item.command!.title,
+            arguments: item.command!.arguments,
+          ),
+    data: item.data,
+    insertTextMode: _htmlInsertTextModeToMonaco(item.insertTextMode),
   );
+}
+
+/// Maps the HTML item's LSP `InsertTextMode` to the suggest layer enum.
+CompletionItemInsertTextMode? _htmlInsertTextModeToMonaco(
+  HtmlInsertTextMode? mode,
+) {
+  switch (mode) {
+    case null:
+      return null;
+    case HtmlInsertTextMode.asIs:
+      return CompletionItemInsertTextMode.asIs;
+    case HtmlInsertTextMode.adjustIndentation:
+      return CompletionItemInsertTextMode.adjustIndentation;
+  }
 }
 
 /// Adapts an [HtmlHover] to the existing [MonacoHover] (one contents string).

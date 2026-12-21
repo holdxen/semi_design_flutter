@@ -18,10 +18,14 @@
 // the multi-file list contains only the current document.
 //
 // Deviations from upstream that are deliberate (and covered by tests):
-//   * `_initIdx` wraps to the next/previous model that actually has markers
-//     (upstream leans on numeric cross-resource comparisons and wraps to the
-//     first/last marker of the whole list). Single-file behaviour is identical.
-//   * `find` only matches markers of the requested model.
+//   * Resource identity: upstream sorts a multi-resource list by
+//     `marker.resource.toString()` and binary-searches model URIs with
+//     `binarySearch2` (`markerNavigationService.ts:122-135`). The port's
+//     models are `Document` objects without a URI, so `MarkerList` takes a
+//     [MarkerResourceNameProvider] (the runtime installs `uriForModel`);
+//     without one the host `modelsProvider` order is the resource order.
+//     Resource sorting, `_initIdx`'s binary search / wrap branches and `find`
+//     otherwise follow `markerNavigationService.ts:122-211` exactly.
 //   * The popup's reveal (`revealPositionInCenterIfOutsideViewport`) and the
 //     keyboard focus that `MarkerNavigationWidget.showAtMarker` /
 //     `MarkerController.close` hand back to the editor are host hooks
@@ -35,12 +39,6 @@
 //     `navigate(next, multiFile)` again. The legacy `onOpenMarkerDocument`
 //     notification still runs; when no opener returns a target controller the
 //     hand-off stays host-driven, as before.
-//   * The multi-file list's model order is the host `modelsProvider` order
-//     (a stable global order shared by every controller). When the provider
-//     omits the current model it is prepended. Upstream orders by
-//     `resource.toString()`; the port has no URI ordering, but keeps the order
-//     stable across controllers so recursive cross-resource navigation visits
-//     every model before wrapping instead of rotating the list on each hop.
 
 import 'dart:async';
 
@@ -81,6 +79,19 @@ typedef MarkerEditorOpener =
       Object model,
       MarkerData marker,
     );
+
+/// Maps a model to the upstream `resource.toString()` string used by
+/// `MarkerList`:
+///
+///   * `compareMarker` sorts the whole list by resource before severity /
+///     position (`markerNavigationService.ts:52-60`);
+///   * `_initIdx` binary-searches the resource of a model that has no markers
+///     (`markerNavigationService.ts:125-135`).
+///
+/// The port's `Document` has no URI; hosts that know one (for example
+/// `MonacoLanguageRuntime`, which assigns each attached model a URI) supply it
+/// here. Returning null for a model falls back to the provider order.
+typedef MarkerResourceNameProvider = String? Function(Object model);
 
 /// The selected marker plus its 1-based position in the active marker list.
 ///
@@ -159,10 +170,14 @@ class _MarkerEntry {
 ///
 /// Mirrors upstream `MarkerList`:
 ///   * hints are excluded (`Error | Warning | Info` only);
-///   * markers are ordered by model order, then severity/position according to
-///     [sortOrder];
+///   * markers are ordered by resource name (when the host supplies
+///     [MarkerResourceNameProvider], otherwise the provider order), then
+///     severity/position according to [sortOrder];
 ///   * [move] initialises the index from the cursor on first use, then cycles
-///     through the list and wraps at both ends;
+///     through the list and wraps at both ends; a model without markers
+///     binary-searches the next/previous resource, and a cursor past the last
+///     marker of a model wraps to the first/last marker of the whole list
+///     (`markerNavigationService.ts:122-174`);
 ///   * markers with an empty range are hit-tested as the word at their start
 ///     position (`_initIdx`'s `getWordAtPosition` expansion);
 ///   * marker changes reset the index and notify listeners.
@@ -171,10 +186,12 @@ class MarkerList {
     required MarkerService markerService,
     Object? model,
     Iterable<Object> Function()? modelsProvider,
+    MarkerResourceNameProvider? resourceNameProvider,
     this.sortOrder = MarkerSortOrder.severity,
   }) : _markerService = markerService,
        model = model,
-       _modelsProvider = modelsProvider {
+       _modelsProvider = modelsProvider,
+       _resourceNameProvider = resourceNameProvider {
     _entries = _readMarkers();
     _markerService.addListener(_onMarkerServiceChanged);
   }
@@ -186,9 +203,20 @@ class MarkerList {
 
   final Iterable<Object> Function()? _modelsProvider;
 
+  final MarkerResourceNameProvider? _resourceNameProvider;
+
   final MarkerSortOrder sortOrder;
 
   List<_MarkerEntry> _entries = const <_MarkerEntry>[];
+
+  /// Models in resource order (snapshot from the last [_readMarkers]).
+  List<Object> _modelOrder = const <Object>[];
+
+  /// Resource names of [_modelOrder], snapshotted with the entries. Upstream
+  /// `_markers` snapshot each marker's resource URI, so a later detach of a
+  /// model does not change the ordering of an existing list.
+  Map<Object, String?> _resourceKeys = const <Object, String?>{};
+
   int _nextIdx = -1;
   final List<void Function()> _listeners = <void Function()>[];
   bool _disposed = false;
@@ -245,8 +273,14 @@ class MarkerList {
     return oldIdx != _nextIdx;
   }
 
-  /// Upstream `find(uri, position)`: the marker of [model] containing
-  /// [position], with the marker's current index and the list total.
+  /// Upstream `find(uri, position)` (`markerNavigationService.ts:200-211`):
+  /// starts at the first marker of [model] and returns the first marker
+  /// containing [position], with its index and the list total.
+  ///
+  /// Like upstream, the loop does not stop when the resource changes: a marker
+  /// of a later resource that contains the same line/column position matches
+  /// as well. Markers before the first marker of [model] are never searched; a
+  /// model without markers returns null.
   MarkerCoordinate? find(Object model, Position position) {
     int idx = _entries.indexWhere(
       (_MarkerEntry entry) => identical(entry.model, model),
@@ -254,7 +288,6 @@ class MarkerList {
     if (idx < 0) return null;
     for (; idx < _entries.length; idx++) {
       final _MarkerEntry entry = _entries[idx];
-      if (!identical(entry.model, model)) break;
       if (Range.containsPosition(entry.marker.range, position)) {
         return MarkerCoordinate(
           marker: entry.marker,
@@ -269,13 +302,15 @@ class MarkerList {
 
   /// The range used for hit-testing: an empty marker range is expanded to the
   /// word at its start position, like upstream `model.getWordAtPosition`.
-  Range _effectiveRange(_MarkerEntry entry) {
+  ///
+  /// Upstream expands with the *current* model passed to `_initIdx`, even when
+  /// the marker being checked belongs to another resource.
+  Range _effectiveRange(_MarkerEntry entry, Object hitTestModel) {
     final Range range = entry.marker.range;
     if (!range.isEmptyRange()) return range;
-    final Object model = entry.model;
-    if (model is! Document) return range;
+    if (hitTestModel is! Document) return range;
     final Position start = range.getStartPosition();
-    final PositionRange? word = wordRangeAt(model, start);
+    final PositionRange? word = wordRangeAt(hitTestModel, start);
     if (word == null) return range;
     return Range(
       start.lineNumber,
@@ -285,84 +320,117 @@ class MarkerList {
     );
   }
 
+  /// 1:1 port of upstream `MarkerList._initIdx`
+  /// (`markerNavigationService.ts:122-174`).
+  ///
+  /// * A model without markers binary-searches the resource-sorted list for
+  ///   its resource (`binarySearch2`): forward takes the insertion point and
+  ///   backward takes `(length + insertion - 1) % length`.
+  /// * A model with markers scans from its first marker; each marker's range
+  ///   is lifted and expanded through the current model's word at its start.
+  ///   Upstream checks the next resource's first marker before breaking on the
+  ///   resource change, so that marker can still win the hit test.
+  /// * When no marker is at/after the cursor, the index wraps to the first
+  ///   (forward) or last (backward) marker of the whole list, and a backward
+  ///   search that went past a marker steps one back (wrapping at the start).
   void _initIdx(Object model, Position position, bool forward) {
     final int idx = _entries.indexWhere(
       (_MarkerEntry entry) => identical(entry.model, model),
     );
     if (idx < 0) {
-      // No markers in this model: move to the next/previous model that has
-      // markers, wrapping at both ends.
+      // No markers in this model: ignore model/position, binary-search the
+      // resource order for the insertion point (upstream `binarySearch2`).
+      int insertion = _binarySearchResource(model);
+      if (insertion < 0) insertion = ~insertion;
       if (forward) {
-        final int nextModel = _firstIndexAfterModel(model);
-        _nextIdx = nextModel >= 0 ? nextModel : 0;
+        _nextIdx = insertion;
       } else {
-        final int previousModel = _lastIndexBeforeModel(model);
-        _nextIdx = previousModel >= 0 ? previousModel : _entries.length - 1;
+        _nextIdx = (_entries.length + insertion - 1) % _entries.length;
       }
-      return;
-    }
+    } else {
+      // Find the marker for this resource.
+      bool found = false;
+      bool wentPast = false;
+      for (int i = idx; i < _entries.length; i++) {
+        final _MarkerEntry entry = _entries[i];
+        final Range range = _effectiveRange(entry, model);
+        if (Range.containsPosition(range, position) ||
+            position.isBeforeOrEqualPosition(range.getStartPosition())) {
+          _nextIdx = i;
+          found = true;
+          wentPast = !Range.containsPosition(range, position);
+          break;
+        }
+        // Upstream breaks *after* checking the range: the first marker of the
+        // next resource is still hit-tested against the current position.
+        if (!identical(entry.model, model)) break;
+      }
 
-    bool found = false;
-    bool wentPast = false;
-    for (int i = idx; i < _entries.length; i++) {
-      final _MarkerEntry entry = _entries[i];
-      // Upstream checks the lifted range before breaking on a resource change;
-      // the effective range here is only expanded for the entry's own model,
-      // so a marker of another model is only considered through the
-      // cross-model branch below.
-      if (!identical(entry.model, model)) break;
-      final Range range = _effectiveRange(entry);
-      if (Range.containsPosition(range, position) ||
-          position.isBeforeOrEqualPosition(range.getStartPosition())) {
-        _nextIdx = i;
-        found = true;
-        wentPast = !Range.containsPosition(range, position);
-        break;
+      if (!found) {
+        // After the last marker of this model: wrap to the first/last marker
+        // of the whole list.
+        _nextIdx = forward ? 0 : _entries.length - 1;
+      } else if (wentPast && !forward) {
+        // We went past and have to go one back.
+        _nextIdx -= 1;
       }
-    }
-
-    if (!found) {
-      // After the last marker of this model.
-      if (forward) {
-        final int nextModel = _firstIndexAfterModel(model);
-        _nextIdx = nextModel >= 0 ? nextModel : 0;
-      } else {
-        final int previousModel = _lastIndexBeforeModel(model);
-        _nextIdx = previousModel >= 0 ? previousModel : _entries.length - 1;
-      }
-    } else if (wentPast && !forward) {
-      // We landed on the first marker at/after the cursor; go one back and
-      // wrap at the start of the list.
-      _nextIdx -= 1;
-      if (_nextIdx < 0) _nextIdx = _entries.length - 1;
     }
 
     if (_nextIdx < 0) _nextIdx = _entries.length - 1;
-  }
-
-  int _firstIndexAfterModel(Object model) {
-    final int rank = _modelRank(model);
-    for (int i = 0; i < _entries.length; i++) {
-      if (_modelRank(_entries[i].model) > rank) return i;
-    }
-    return -1;
-  }
-
-  int _lastIndexBeforeModel(Object model) {
-    final int rank = _modelRank(model);
-    for (int i = _entries.length - 1; i >= 0; i--) {
-      if (_modelRank(_entries[i].model) < rank) return i;
-    }
-    return -1;
+    // Upstream leaves `_nextIdx == length` for a forward search whose
+    // insertion point is after the last marker; `selected` is then undefined
+    // (`move` returns true) and the following move advances from `length` to
+    // `(length + 1) % length == 1`, exactly like upstream.
   }
 
   int _modelRank(Object model) {
-    if (this.model != null) return 0;
-    final List<Object> models = _models();
-    for (int i = 0; i < models.length; i++) {
-      if (identical(models[i], model)) return i;
+    for (int i = 0; i < _modelOrder.length; i++) {
+      if (identical(_modelOrder[i], model)) return i;
     }
     return 1 << 30;
+  }
+
+  /// Upstream `binarySearch2` over resource names
+  /// (`markerNavigationService.ts:127`): returns the index of a marker with
+  /// the model's resource, or `-(insertionPoint + 1)`.
+  int _binarySearchResource(Object model) {
+    int low = 0;
+    int high = _entries.length - 1;
+    while (low <= high) {
+      final int mid = (low + high) >> 1;
+      final int comp = _compareResourceOrder(_entries[mid].model, model);
+      if (comp < 0) {
+        low = mid + 1;
+      } else if (comp > 0) {
+        high = mid - 1;
+      } else {
+        return mid;
+      }
+    }
+    return -(low + 1);
+  }
+
+  String? _resourceKeyOf(Object model) {
+    if (_resourceKeys.containsKey(model)) return _resourceKeys[model];
+    return _resourceNameProvider?.call(model);
+  }
+
+  /// Orders two models like upstream's `compare(a.resource, b.resource)`.
+  ///
+  /// Models with a resource name come first, sorted by name. Models without a
+  /// name keep the provider order (the host's resource order in that case).
+  int _compareResourceOrder(Object a, Object b) {
+    final String? ka = _resourceKeyOf(a);
+    final String? kb = _resourceKeyOf(b);
+    if (ka != null && kb != null) {
+      final int byName = ka.compareTo(kb);
+      if (byName != 0) return byName;
+    } else if (ka != null) {
+      return -1;
+    } else if (kb != null) {
+      return 1;
+    }
+    return _modelRank(a).compareTo(_modelRank(b));
   }
 
   List<Object> _models() {
@@ -379,9 +447,38 @@ class MarkerList {
 
   List<_MarkerEntry> _readMarkers() {
     final List<Object> models = _models();
+    final Map<Object, int> providerRank = Map<Object, int>.identity();
+    final Map<Object, String?> keys = Map<Object, String?>.identity();
+    for (int i = 0; i < models.length; i++) {
+      providerRank[models[i]] = i;
+      keys[models[i]] = _resourceNameProvider?.call(models[i]);
+    }
+    // Upstream `compareMarker` sorts by `resource.toString()` first; the port
+    // uses the host resource names here and keeps the provider order for
+    // models without a name (and as the tie-breaker for equal names).
+    final List<Object> orderedModels = List<Object>.of(models);
+    orderedModels.sort((Object a, Object b) {
+      final String? ka = keys[a];
+      final String? kb = keys[b];
+      if (ka != null && kb != null) {
+        final int byName = ka.compareTo(kb);
+        if (byName != 0) return byName;
+      } else if (ka != null) {
+        return -1;
+      } else if (kb != null) {
+        return 1;
+      }
+      return (providerRank[a] ?? 0).compareTo(providerRank[b] ?? 0);
+    });
+    // Snapshot the ordered models and their names with the entries so
+    // `_initIdx`'s binary search sees the same order the entries were built
+    // from even if the resolver's answer changes later.
+    _modelOrder = orderedModels;
+    _resourceKeys = keys;
+
     final List<_MarkerEntry> entries = <_MarkerEntry>[];
     int sequence = 0;
-    for (final Object entryModel in models) {
+    for (final Object entryModel in orderedModels) {
       for (final MarkerData marker in _markerService.markersFor(entryModel)) {
         // Upstream reads `Error | Warning | Info`; hints are not navigated.
         if (marker.severity == MarkerSeverity.hint) continue;
@@ -389,8 +486,8 @@ class MarkerList {
       }
     }
     final Map<Object, int> rank = Map<Object, int>.identity();
-    for (int i = 0; i < models.length; i++) {
-      rank[models[i]] = i;
+    for (int i = 0; i < orderedModels.length; i++) {
+      rank[orderedModels[i]] = i;
     }
     entries.sort((_MarkerEntry a, _MarkerEntry b) {
       final int modelOrder = (rank[a.model] ?? 0).compareTo(rank[b.model] ?? 0);
@@ -489,6 +586,7 @@ class MarkerNavigationController {
     required void Function(Position position) collapseTo,
     required void Function() onChanged,
     Iterable<Object> Function()? modelsProvider,
+    MarkerResourceNameProvider? resourceNameProvider,
     MarkerSortOrder sortOrder = MarkerSortOrder.severity,
     void Function(Object model, MarkerData marker)? onOpenMarkerDocument,
     MarkerEditorOpener? onOpenMarkerEditor,
@@ -501,6 +599,7 @@ class MarkerNavigationController {
        _collapseTo = collapseTo,
        _onChanged = onChanged,
        _modelsProvider = modelsProvider,
+       _resourceNameProvider = resourceNameProvider,
        _sortOrder = sortOrder,
        _onOpenMarkerDocument = onOpenMarkerDocument,
        _onOpenMarkerEditor = onOpenMarkerEditor,
@@ -515,6 +614,7 @@ class MarkerNavigationController {
   final void Function() _onChanged;
 
   Iterable<Object> Function()? _modelsProvider;
+  MarkerResourceNameProvider? _resourceNameProvider;
   MarkerSortOrder _sortOrder;
   void Function(Object model, MarkerData marker)? _onOpenMarkerDocument;
   MarkerEditorOpener? _onOpenMarkerEditor;
@@ -531,6 +631,19 @@ class MarkerNavigationController {
   set modelsProvider(Iterable<Object> Function()? value) {
     if (identical(value, _modelsProvider)) return;
     _modelsProvider = value;
+    reset();
+  }
+
+  /// Maps a model to its upstream `resource.toString()` ordering key (see
+  /// [MarkerResourceNameProvider]). `MonacoLanguageRuntime` installs its
+  /// attached-model URI lookup here, so multi-file lists are ordered by
+  /// resource URI like upstream `compareMarker`. Null (the default) keeps the
+  /// host provider order.
+  MarkerResourceNameProvider? get resourceNameProvider => _resourceNameProvider;
+  set resourceNameProvider(MarkerResourceNameProvider? value) {
+    if (identical(value, _resourceNameProvider)) return;
+    _resourceNameProvider = value;
+    // Resource order is baked into the active list; rebuild it on next use.
     reset();
   }
 
@@ -761,6 +874,7 @@ class MarkerNavigationController {
       markerService: service,
       model: multiFile ? null : document,
       modelsProvider: multiFile ? _effectiveModels : null,
+      resourceNameProvider: _resourceNameProvider,
       sortOrder: _sortOrder,
     );
     list.addListener(_onListChanged);
@@ -777,10 +891,10 @@ class MarkerNavigationController {
   /// "current first, then other models" provider shape keeps working.
   ///
   /// Upstream `MarkerNavigationService` builds one unfiltered `MarkerList`
-  /// ordered by `resource.toString()`, so every editor shares the same global
-  /// marker order. Keeping the provider order stable across controllers is the
-  /// port's equivalent; putting the current model first would rotate the list
-  /// on every cross-resource hop and skip a model when wrapping.
+  /// ordered by `resource.toString()`; [MarkerList] sorts this provider output
+  /// by the installed [MarkerResourceNameProvider] when the host supplies
+  /// resource names (the runtime does). Without names the provider order is
+  /// the resource order.
   Iterable<Object> _effectiveModels() {
     final Document document = _document();
     final List<Object> models = <Object>[];
@@ -837,10 +951,9 @@ class MarkerNavigationController {
     final MarkerList? list = _list;
     final MarkerNavigationState? state = _state;
     if (list == null || state == null) return;
-    final MarkerCoordinate? found = list.find(
-      state.coordinate.model,
-      state.position,
-    );
+    // Upstream `MarkerController` uses `this._editor.getModel()!.uri` (the
+    // current editor model), not the previously selected marker's resource.
+    final MarkerCoordinate? found = list.find(_document(), state.position);
     _state = found != null
         ? MarkerNavigationState(
             coordinate: found,

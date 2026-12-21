@@ -100,14 +100,19 @@ void main() {
         expect(hover!.contents, '**stdio hover**');
         expect(hover.range, Range(1, 4, 1, 8));
 
-        // Completion: snippet insert text is expanded; request position is
-        // echoed back in filterText to prove the params crossed the pipe.
+        // Completion: the snippet template stays raw with the InsertAsSnippet
+        // rule; request position is echoed back in filterText to prove the
+        // params crossed the pipe.
         final CompletionList? list = await features.completion
             .provideCompletionItems(document, const Position(1, 8), token);
         expect(list, isNotNull);
         expect(list!.isIncomplete, isFalse);
         expect(list.items.single.label, 'stdioLog');
-        expect(list.items.single.insertText, 'stdioLog(x)');
+        expect(list.items.single.insertText, r'stdioLog(${1:x})');
+        expect(
+          list.items.single.insertTextRules,
+          CompletionItemInsertTextRule.insertAsSnippet,
+        );
         expect(list.items.single.filterText, 'stdioLog@0:7');
         expect(features.completion.triggerCharacters, <String>{'.'});
 

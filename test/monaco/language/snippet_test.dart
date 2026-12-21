@@ -155,6 +155,54 @@ void main() {
     }
   });
 
+  test('toResolvedTemplateString materializes variables and keeps flags', () {
+    // Port extension used by `SnippetSession.applyEdits`: upstream parses all
+    // edit fragments into one marker tree and resolves each newly parsed
+    // variable once (`preExistingVariables`, `snippetSession.ts:636-647`), so
+    // an already resolved variable is a plain `Text` child
+    // (`snippetParser.ts:496-505`). The port round-trips fragments through
+    // snippet syntax, so it writes the resolved text and keeps every transform
+    // flag on placeholders instead of `${NAME:value}` / i,g only.
+    final Snippet withVariable = SnippetParser.parse(
+      r'${FOO/a/x/gy}${1/b?/x/gy}',
+      variables: const <String, String>{'FOO': 'ab'},
+    );
+    expect(withVariable.text, 'xb');
+    expect(
+      withVariable.toResolvedTemplateString(),
+      r'xb${1/b?/x/gy}',
+    );
+
+    // A resolved value is escaped like upstream `Text.toTextmateString`
+    // (`snippetParser.ts:213-217`) so the later fragment parse cannot treat
+    // the value's `$`, `}` or `\` as snippet syntax.
+    expect(
+      SnippetParser.parse(
+        r'${FOO}',
+        variables: const <String, String>{'FOO': r'x$1y'},
+      ).toResolvedTemplateString(),
+      r'x\$1y',
+    );
+
+    // Variable defaults are pre-existing children while the variable is
+    // unresolved, so materializing keeps the text the variable renders as: a
+    // default is kept, an unresolvable variable without a default is empty.
+    expect(
+      SnippetParser.parse(
+        r'${1:${UNKNOWN:fallback}}$2',
+      ).toResolvedTemplateString(),
+      r'${1:fallback}$2',
+    );
+    expect(
+      SnippetParser.parse(r'${1:$UNKNOWN}').toResolvedTemplateString(),
+      r'${1:}',
+    );
+    expect(
+      SnippetParser.parse(r'a${UNKNOWN}b').toResolvedTemplateString(),
+      'ab',
+    );
+  });
+
 
   test('tab stops carry the placeholder text range and default', () {
     // Derived from upstream "TextmateSnippet#offset" (`te$1xt`) and
@@ -324,6 +372,281 @@ void main() {
       SnippetParser.parse(r'${1/(.*)/${1:/upcase}/i}').toTextmateString(),
       r'${1/(.*)/${1:/upcase}/i}',
     );
+    // `m`, `s`, `u`, `y`, `d` and `v` are valid flags but are dropped by the
+    // upstream serializer as well (`snippetParser.ts:355-357`).
+    expect(
+      SnippetParser.parse(r'${1/a/x/gimsyvd}').toTextmateString(),
+      r'${1/a/x/ig}',
+    );
+  });
+
+  test('transform regexp supports i/m/s/u like JS RegExp', () {
+    // upstream `snippetParser.ts:1052` compiles the transform with the JS
+    // `RegExp` constructor, so `i`, `m`, `s` and `u` change matching exactly
+    // as they do in JavaScript.
+    String resolve(String source, String input) =>
+        SnippetParser.parse(source).stopAt(1)!.transform!.resolve(input);
+
+    expect(resolve(r'${1/a/x/i}', 'A'), 'x');
+    expect(resolve(r'${1/a/x/}', 'A'), 'A');
+
+    expect(resolve(r'${1/^b/x/m}', 'a\nb'), 'a\nx');
+    expect(resolve(r'${1/^b/x/}', 'a\nb'), 'a\nb');
+
+    expect(resolve(r'${1/./x/s}', '\n'), 'x');
+    expect(resolve(r'${1/./x/}', '\n'), '\n');
+
+    expect(resolve(r'${1/./x/u}', '😀'), 'x');
+    // Without `u`, JS `.` replaces only the high surrogate of an astral
+    // character (the low surrogate is left behind).
+    expect(resolve(r'${1/./x/}', '😀'), 'x${String.fromCharCode(0xDE00)}');
+    expect(resolve(r'${1/\p{L}+/x/u}', 'abcé'), 'x');
+    expect(resolve(r'${1/\p{L}+/x/}', 'abcé'), 'abcé');
+  });
+
+  test('transform regexp accepts combined JS flags', () {
+    // upstream `new RegExp` accepts the flags in any order.
+    String resolve(String source, String input) =>
+        SnippetParser.parse(source).stopAt(1)!.transform!.resolve(input);
+
+    expect(resolve(r'${1/a/x/gim}', 'A\na'), 'x\nx');
+    // Every flag Dart can map directly, including `y` and `d`, in one string.
+    expect(resolve(r'${1/a/x/gimsuy}', 'A'), 'x');
+    // `v` cannot be combined with `u`, but works with the other flags.
+    expect(resolve(r'${1/a/x/gimsydv}', 'A'), 'x');
+    expect(resolve(r'${1/a/x/gimsvyd}', 'A'), 'x');
+    // `y` + `d` keeps the sticky anchor but has no visible indices.
+    expect(resolve(r'${1/a/x/yd}', 'a'), 'x');
+    expect(resolve(r'${1/a/x/yd}', 'ba'), 'ba');
+  });
+
+  test(
+    'transform regexp rejects invalid and duplicate flags like new RegExp',
+    () {
+      // upstream `_parseTransform` catches the `SyntaxError` from `new RegExp`
+      // and lets the whole construct fall back to literal text
+      // (`snippetParser.ts:1050-1057`, snippetParser.test.ts "Parser, variable
+      // transforms": `GMI` and `funky` are not flags).
+      const List<String> sources = <String>[
+        // Duplicate flags are a SyntaxError in JS (the port used to accept
+        // them silently).
+        r'${1/a/x/gg}',
+        r'${1/a/x/ii}',
+        r'${1/a/x/mm}',
+        r'${1/a/x/ss}',
+        r'${1/a/x/uu}',
+        r'${1/a/x/yy}',
+        r'${1/a/x/dd}',
+        r'${1/a/x/vv}',
+        // `u` and `v` cannot be combined.
+        r'${1/a/x/uv}',
+        r'${1/a/x/vu}',
+        // Unknown letters, uppercase letters and whitespace.
+        r'${1/a/x/x}',
+        r'${1/a/x/GMI}',
+        r'${1/a/x/gmi?}',
+        r'${1/a/x/g i}',
+      ];
+      for (final String source in sources) {
+        final Snippet parsed = SnippetParser.parse(source);
+        expect(parsed.text, source, reason: 'fallback text for $source');
+        expect(parsed.tabStops, isEmpty, reason: 'no placeholder for $source');
+      }
+    },
+  );
+
+  test('transform regexp y flag emulates sticky matching', () {
+    // upstream compiles `y` with `new RegExp`; `Transform.resolve` calls
+    // `String.prototype.replace`, so the match must start at the regexp's
+    // `lastIndex` (0 initially). Node/JS reference values are used below.
+    String resolve(String source, String input) =>
+        SnippetParser.parse(source).stopAt(1)!.transform!.resolve(input);
+
+    // Non-global sticky: one attempt at index 0. A later match is not used.
+    expect(resolve(r'${1/a/x/y}', 'ab'), 'xb');
+    expect(resolve(r'${1/a/x/y}', 'ba'), 'ba');
+    // Sticky is not "search from the next character".
+    expect(resolve(r'${1/b/x/y}', 'abc'), 'abc');
+    // Lookbehind still sees text before `lastIndex` (index 0 here fails).
+    expect(resolve(r'${1/(?<=a)b/x/y}', 'ab'), 'ab');
+    expect(resolve(r'${1/(?<=a)b/x/y}', 'b'), 'b');
+
+    // Global sticky: continue from the end of each match, stop at the first
+    // position that does not match and leave the rest of the string alone.
+    expect(resolve(r'${1/a/x/gy}', 'aab'), 'xxb');
+    expect(resolve(r'${1/a/x/gy}', 'aba'), 'xba');
+    expect(resolve(r'${1/b/x/gy}', 'abc'), 'abc');
+    expect(resolve(r'${1/a/x/gy}', 'ba'), 'ba');
+
+    // Empty matches advance by one position (`String.prototype.replace`),
+    // with `u`/`v` skipping a surrogate pair.
+    expect(resolve(r'${1/b?/x/gy}', 'abc'), 'xaxxcx');
+    expect(resolve(r'${1/(?:)/x/gyu}', 'a😀b'), 'xax😀xbx');
+    expect(resolve(r'${1/./x/gyu}', '😀😀'), 'xx');
+
+    // `^` still anchors to the string/line start, not to the sticky index.
+    expect(resolve(r'${1/^a/x/gym}', 'aa\na'), 'xa\na');
+    expect(resolve(r'${1/^a/x/gy}', 'aa\na'), 'xa\na');
+  });
+
+  test('transform regexp keeps sticky lastIndex across resolve calls', () {
+    // `Transform.resolve` reuses `this.regexp` (`snippetParser.ts:320-337`).
+    // A JS RegExp with `y` (no `g`) keeps lastIndex after a successful
+    // non-global replace and reads it on the next `replace`; a failed attempt
+    // resets it to 0, an empty match leaves it unchanged. Agent refs:
+    // `/a/y` on "ab": "xb" (lastIndex 1), "ab" (0), "xb" (1).
+    final SnippetTransform sticky = SnippetParser.parse(r'${1/a/x/y}')
+        .stopAt(1)!
+        .transform!;
+    expect(sticky.resolve('ab'), 'xb');
+    expect(sticky.resolve('ab'), 'ab');
+    expect(sticky.resolve('ab'), 'xb');
+
+    // A non-empty match stores its end as lastIndex; an empty match does not
+    // advance it for a non-global replace.
+    final SnippetTransform optional = SnippetParser.parse(r'${1/a?/x/y}')
+        .stopAt(1)!
+        .transform!;
+    expect(optional.resolve('b'), 'xb');
+    expect(optional.resolve('b'), 'xb');
+    expect(optional.resolve('a'), 'x');
+    expect(optional.resolve('a'), 'ax');
+
+    // Global sticky resets lastIndex to 0 for each replace.
+    final SnippetTransform globalSticky = SnippetParser.parse(r'${1/a/x/gy}')
+        .stopAt(1)!
+        .transform!;
+    expect(globalSticky.resolve('aab'), 'xxb');
+    expect(globalSticky.resolve('aab'), 'xxb');
+  });
+
+  test('sticky variable transforms replay from a fresh lastIndex', () {
+    // upstream order is parse -> adjustWhitespace -> resolveVariables once
+    // (`snippetSession.ts:554-575`). The port resolves variables eagerly in
+    // `SnippetParser.parse` and replays them from the unresolved tree in
+    // `adjustSnippetWhitespace`, so the replay must not inherit the sticky
+    // `lastIndex` left by the eager resolution.
+    final Snippet parsed = SnippetParser.parse(
+      r'${FOO/a/x/y}',
+      variables: const <String, String>{'FOO': 'ab'},
+    );
+    expect(parsed.text, 'xb');
+    final Snippet adjusted = adjustSnippetWhitespace(
+      parsed,
+      lineLeadingWhitespace: '',
+      tabSize: 4,
+      insertSpaces: true,
+    );
+    expect(adjusted.text, 'xb');
+    // Replaying again is deterministic as well.
+    expect(
+      adjustSnippetWhitespace(
+        adjusted,
+        lineLeadingWhitespace: '',
+        tabSize: 4,
+        insertSpaces: true,
+      ).text,
+      'xb',
+    );
+  });
+
+  test(
+    'transform regexp d flag (hasIndices) is accepted and has no effect',
+    () {
+      // upstream compiles `d` with `new RegExp`; `hasIndices` only adds an
+      // `indices` array to match results, which `Transform._replace` never
+      // reads, so all transform outputs are unchanged.
+      expect(
+        SnippetParser.parse(r'${1/(a)(b)/${2}${1}/d}')
+            .stopAt(1)!
+            .transform!
+            .resolve('ab'),
+        'ba',
+      );
+      expect(
+        SnippetParser.parse(r'${1/(a)(b)/${2}${1}/}')
+            .stopAt(1)!
+            .transform!
+            .resolve('ab'),
+        'ba',
+      );
+      expect(
+        SnippetParser.parse(r'${1/a/x/gd}').stopAt(1)!.transform!.resolve('aa'),
+        'xx',
+      );
+      expect(
+        SnippetParser.parse(r'${1/a/x/d}').stopAt(1)!.transform!.resolve('ba'),
+        'bx',
+      );
+      // `d` is dropped by upstream `toTextmateString` (only i/g survive).
+      expect(
+        SnippetParser.parse(r'${1/a/x/d}').toTextmateString(),
+        r'${1/a/x/}',
+      );
+      expect(
+        SnippetParser.parse(r'${1/a/x/gd}').toTextmateString(),
+        r'${1/a/x/g}',
+      );
+    },
+  );
+
+  test('transform regexp v flag supports u-equivalent patterns', () {
+    // upstream `new RegExp(pattern, 'v')` accepts `v` (unicodeSets). Dart's
+    // RegExp has no unicodeSets engine, so patterns whose v and u semantics
+    // coincide are compiled with `unicode: true` (`u`).
+    String resolve(String source, String input) =>
+        SnippetParser.parse(source).stopAt(1)!.transform!.resolve(input);
+
+    expect(resolve(r'${1/a/x/v}', 'a'), 'x');
+    // `v` is not sticky: without `y` the first match anywhere is replaced.
+    expect(resolve(r'${1/a/x/v}', 'ba'), 'bx');
+    expect(resolve(r'${1/\p{L}+/x/v}', 'abcé'), 'x');
+    expect(resolve(r'${1/[\p{L}]/x/v}', 'é'), 'x');
+    expect(resolve(r'${1/a/x/gimsvyd}', 'A'), 'x');
+    // `&&` outside a character class is literal in v mode too.
+    expect(resolve(r'${1/a&&b/x/v}', 'a&&b'), 'x');
+    // `[^...]` is the same as u mode for single code points.
+    expect(resolve(r'${1/[^a]/x/v}', 'a'), 'a');
+    expect(resolve(r'${1/[^a]/x/v}', 'b'), 'x');
+  });
+
+  test('transform regexp v flag rejects unicodeSets-only semantics with fallback', () {
+    // Upstream accepts these with `new RegExp(..., 'v')` (Node v26 reference).
+    // Dart's engine cannot reproduce v-only set notation, `\q{...}` / string
+    // property escapes, or the v-mode case folding of `\p`/`\P` under `i`
+    // (`/\p{ASCII}/iu` matches the Kelvin sign and long s, `iv` does not).
+    // Rather than silently applying u semantics, the port rejects them and
+    // `_parseTransform` falls back to literal text.
+    const List<String> sources = <String>[
+      // v-only set intersection / subtraction and nested class operands.
+      r'${1/[a&&b]/x/v}',
+      r'${1/[[a-z]--[aeiou]]/x/v}',
+      r'${1/[\p{ASCII}&&\p{Alpha}]/x/v}',
+      // v-only class string literal and property of strings.
+      r'${1/[\q{ab}]/x/v}',
+      r'${1/\p{RGI_Emoji}/x/v}',
+      // v + i + property escapes: case folding differs from u (conservatively
+      // rejected even where a particular property happens to agree).
+      r'${1/\p{ASCII}/x/iv}',
+      r'${1/\p{L}/x/iv}',
+    ];
+    for (final String source in sources) {
+      final Snippet parsed = SnippetParser.parse(source);
+      expect(parsed.text, source, reason: 'fallback text for $source');
+      expect(parsed.tabStops, isEmpty, reason: 'no placeholder for $source');
+    }
+
+    // Port deviation: v-mode strictness for class punctuators is not
+    // reproduced. Upstream rejects `[()]` under `v` ("Invalid character in
+    // character class"); Dart's u engine accepts it as a literal class, so
+    // the transform applies instead of falling back.
+    expect(
+      SnippetParser.parse(r'${1/[()]/x/v}').stopAt(1)!.transform!.resolve('('),
+      'x',
+    );
+    // Similarly, `[\&]` is valid v syntax but invalid in u mode; Dart's u
+    // engine rejects it, so it falls back (safe direction).
+    expect(SnippetParser.parse(r'${1/[\&]/x/v}').text, r'${1/[\&]/x/v}');
   });
 
   test('format string resolution matches upstream FormatString#resolve', () {
@@ -721,7 +1044,8 @@ void main() {
 
   test('time variables match upstream TimeBasedVariableResolver', () {
     // upstream `snippetVariables.ts` `TimeBasedVariableResolver` with an
-    // injected clock; `CURRENT_TIMEZONE_NAME` needs `Intl` and is not provided.
+    // injected clock; without a host-injected timezone name
+    // `CURRENT_TIMEZONE_NAME` stays omitted (see the resolver tests below).
     final Map<String, String> values = snippetTimeVariables(
       DateTime(2023, 3, 5, 7, 9, 11, 42),
     );
@@ -963,6 +1287,276 @@ void main() {
       <(int, int, int)>[(1, 6, 7), (0, 7, 7)],
     );
   });
+
+  test('snippet triviality mirrors OneSnippet.isTrivialSnippet', () {
+    // Upstream `OneSnippet.isTrivialSnippet` (`snippetSession.ts:227-240`): a
+    // snippet is trivial when it has no placeholder or only a final tab stop
+    // which is its right-most descendant. `Snippet.isTrivialSnippet` evaluates
+    // that predicate on the resolved marker tree.
+    expect(SnippetParser.parse('foo').isTrivialSnippet, isTrue);
+    expect(SnippetParser.parse(r'foo$0').isTrivialSnippet, isTrue);
+    expect(SnippetParser.parse(r'$0').isTrivialSnippet, isTrue);
+    // A final tab stop followed by text or a variable is not right-most.
+    expect(SnippetParser.parse(r'$0foo').isTrivialSnippet, isFalse);
+    expect(SnippetParser.parse(r'$0${UNKNOWN}').isTrivialSnippet, isFalse);
+    expect(SnippetParser.parse(r'${UNKNOWN}$0').isTrivialSnippet, isTrue);
+    expect(SnippetParser.parse(r'${1:foo}$0').isTrivialSnippet, isFalse);
+    // `enforceFinalTabstop` / `insertFinalTabstop` append at the end, so plain
+    // text becomes the trivial `plain$0` while any real placeholder stays
+    // non-trivial.
+    expect(
+      SnippetParser.parse('plain', enforceFinalTabstop: true).isTrivialSnippet,
+      isTrue,
+    );
+    expect(
+      SnippetParser.parse(r'${1:foo}', insertFinalTabstop: true)
+          .isTrivialSnippet,
+      isFalse,
+    );
+  });
+
+  test('tab stops expose the placeholders enclosing them', () {
+    // Upstream `TextmateSnippet.enclosingPlaceholders` walks the parent chain;
+    // the session uses this for the "placeholders enclosing active
+    // placeholders" decoration stickiness in `OneSnippet.move`.
+    final Snippet snippet = SnippetParser.parse(
+      r'This ${1:is ${2:nested}}.$0',
+    );
+    expect(snippet.tabStops, hasLength(3));
+    final SnippetTabStop outer = snippet.tabStops[0];
+    final SnippetTabStop inner = snippet.tabStops[1];
+    final SnippetTabStop finalStop = snippet.tabStops[2];
+    expect(outer.index, 1);
+    expect(outer.enclosingStops, isEmpty);
+    expect(inner.index, 2);
+    expect(inner.enclosingStops, <SnippetTabStop>[outer]);
+    expect(finalStop.index, 0);
+    expect(finalStop.enclosingStops, isEmpty);
+  });
+
+  test('time resolver provides every CURRENT_* variable and host timezone name', () {
+    // upstream `snippetVariables.test.ts:301` "Add time variables for snippets
+    // #41631, #43140" asserts that every `CURRENT_*` name resolves. The
+    // timezone name is the IANA zone upstream reads from `Intl`; the host
+    // injects it here because Dart has no IANA timezone lookup.
+    final DateTime now = DateTime(2023, 3, 5, 7, 9, 11, 42);
+    final SnippetTimeVariableResolver resolver = SnippetTimeVariableResolver(
+      now,
+      timezoneName: 'Europe/Berlin',
+    );
+    const List<String> timeNames = <String>[
+      'CURRENT_YEAR',
+      'CURRENT_YEAR_SHORT',
+      'CURRENT_MONTH',
+      'CURRENT_DATE',
+      'CURRENT_HOUR',
+      'CURRENT_MINUTE',
+      'CURRENT_SECOND',
+      'CURRENT_MILLISECOND',
+      'CURRENT_DAY_NAME',
+      'CURRENT_DAY_NAME_SHORT',
+      'CURRENT_MONTH_NAME',
+      'CURRENT_MONTH_NAME_SHORT',
+      'CURRENT_SECONDS_UNIX',
+      'CURRENT_MILLISECONDS_UNIX',
+      'CURRENT_TIMEZONE_OFFSET',
+      'CURRENT_TIMEZONE_NAME',
+    ];
+    for (final String name in timeNames) {
+      expect(resolver.resolve(name), isNotNull, reason: name);
+      expect(knownSnippetVariableNames, contains(name));
+    }
+    expect(resolver.resolve('CURRENT_YEAR'), '2023');
+    expect(resolver.resolve('CURRENT_YEAR_SHORT'), '23');
+    expect(resolver.resolve('CURRENT_TIMEZONE_NAME'), 'Europe/Berlin');
+    expect(resolver.resolve('SELECTION'), isNull);
+    expect(resolver.resolve('something'), isNull);
+
+    // Without a host timezone name the IANA variable stays unresolved, so a
+    // default is kept like upstream's `undefined` result.
+    final SnippetTimeVariableResolver noZone = SnippetTimeVariableResolver(now);
+    expect(noZone.resolve('CURRENT_TIMEZONE_NAME'), isNull);
+    expect(
+      SnippetParser.parse(
+        r'${CURRENT_TIMEZONE_NAME:fallback}-$CURRENT_YEAR',
+        resolver: noZone,
+      ).text,
+      'fallback-2023',
+    );
+    expect(
+      SnippetParser.parse(
+        r'$CURRENT_TIMEZONE_NAME $CURRENT_HOUR:$CURRENT_MINUTE',
+        resolver: resolver,
+      ).text,
+      'Europe/Berlin 07:09',
+    );
+  });
+
+  test('snippetTimeVariables includes CURRENT_TIMEZONE_NAME from the host', () {
+    final DateTime now = DateTime(2023, 3, 5, 7, 9, 11, 42);
+    final Map<String, String> withoutZone = snippetTimeVariables(now);
+    final Map<String, String> withZone = snippetTimeVariables(
+      now,
+      timezoneName: 'Europe/Berlin',
+    );
+    expect(withoutZone.containsKey('CURRENT_TIMEZONE_NAME'), isFalse);
+    expect(withZone['CURRENT_TIMEZONE_NAME'], 'Europe/Berlin');
+    expect(withZone.length, withoutZone.length + 1);
+    for (final String key in withoutZone.keys) {
+      expect(withZone[key], withoutZone[key], reason: key);
+    }
+    expect(
+      SnippetParser.parse(
+        r'$CURRENT_TIMEZONE_NAME ${CURRENT_YEAR}-${CURRENT_DATE}',
+        variables: withZone,
+      ).text,
+      'Europe/Berlin 2023-05',
+    );
+  });
+
+  test('composite host resolver follows upstream delegate order', () {
+    // upstream `snippetVariables.test.ts:67` "editor variables, basics" uses
+    // `CompositeSnippetVariableResolver([model, selection])`: delegates are
+    // tried in order, the first non-undefined answer wins, and an unknown
+    // variable stays unresolved.
+    final CompositeSnippetVariableResolver resolver =
+        CompositeSnippetVariableResolver(<SnippetVariableResolver>[
+          const MapSnippetVariableResolver(<String, String>{
+            'TM_FILENAME': 'text.txt',
+            'CURRENT_TIMEZONE_NAME': 'UTC',
+          }),
+          SnippetTimeVariableResolver(
+            DateTime(2023, 3, 5, 7, 9, 11, 42),
+            timezoneName: 'Europe/Berlin',
+          ),
+        ]);
+    expect(resolver.resolve('TM_FILENAME'), 'text.txt');
+    // The first delegate wins even where a later delegate defines the name.
+    expect(resolver.resolve('CURRENT_TIMEZONE_NAME'), 'UTC');
+    expect(resolver.resolve('CURRENT_YEAR'), '2023');
+    expect(resolver.resolve('something'), isNull);
+    expect(
+      SnippetParser.parse(
+        r'${TM_FILENAME}|$CURRENT_TIMEZONE_NAME|$CURRENT_YEAR|$something|${something:fallback}',
+        resolver: resolver,
+      ).text,
+      'text.txt|UTC|2023||fallback',
+    );
+  });
+
+  test('host resolver resolves variables and transforms like upstream', () {
+    // upstream `snippetVariables.test.ts:203` "Variable Snippet Transform"
+    // (`assertVariableResolve2` uses a resolver returning the variable's own
+    // name or a supplied value) and `:374` "creating snippet -
+    // format-condition doesn't work #53617".
+    const _NameEchoResolver echo = _NameEchoResolver();
+    expect(
+      SnippetParser.parse(r'${ThisIsAVar/([A-Z]).*(Var)/$2/}', resolver: echo)
+          .text,
+      'Var',
+    );
+    expect(
+      SnippetParser.parse(
+        r'${ThisIsAVar/([A-Z]).*(Var)/$2-${1:/downcase}/}',
+        resolver: echo,
+      ).text,
+      'Var-t',
+    );
+    expect(
+      SnippetParser.parse(r'${Foo/(.*)/${1:+Bar}/img}', resolver: echo).text,
+      'Bar',
+    );
+    expect(
+      SnippetParser.parse(
+        r'export default class ${TM_FILENAME/(\w+)\.js/$1/g}',
+        variables: const <String, String>{'TM_FILENAME': 'FooFile.js'},
+        resolver: echo,
+      ).text,
+      'export default class FooFile',
+    );
+    expect(
+      SnippetParser.parse(
+        r'${foobarfoobar/(foo)/${1:+FAR}/g}',
+        resolver: echo,
+      ).text,
+      'FARbarFARbar',
+    );
+    expect(
+      SnippetParser.parse(
+        r'${foobarfoobar/(foo)/${1:+FAR}/}',
+        resolver: echo,
+      ).text,
+      'FARbarfoobar',
+    );
+    expect(
+      SnippetParser.parse(
+        r'${foobarfoobar/(bazz)/${1:+FAR}/g}',
+        resolver: echo,
+      ).text,
+      'foobarfoobar',
+    );
+    expect(
+      SnippetParser.parse(
+        r'${foobarfoobar/(foo)/${2:+FAR}/g}',
+        resolver: echo,
+      ).text,
+      'barbar',
+    );
+    expect(
+      SnippetParser.parse(
+        r'${TM_LINE_NUMBER/(10)/${1:?It is:It is not}/} line 10',
+        resolver: const MapSnippetVariableResolver(<String, String>{
+          'TM_LINE_NUMBER': '10',
+        }),
+      ).text,
+      'It is line 10',
+    );
+    expect(
+      SnippetParser.parse(
+        r'${TM_LINE_NUMBER/(10)/${1:?It is:It is not}/} line 10',
+        resolver: const MapSnippetVariableResolver(<String, String>{
+          'TM_LINE_NUMBER': '11',
+        }),
+      ).text,
+      'It is not line 10',
+    );
+  });
+
+  test('explicit variables override the host resolver and answers are snapshotted', () {
+    final _CountingResolver resolver = _CountingResolver(<String, String>{
+      'V': 'from-resolver',
+      'W': 'resolved-w',
+    });
+    final Snippet parsed = SnippetParser.parse(
+      r'$V-$W-$W-${A:default}-$A',
+      variables: const <String, String>{'V': 'from-map'},
+      resolver: resolver,
+    );
+    expect(parsed.text, 'from-map-resolved-w-resolved-w-default-');
+    // The map answers V; the resolver is asked once per distinct other name.
+    expect(resolver.calls, <String>['W', 'A']);
+
+    // `adjustSnippetWhitespace` replays resolution from the snapshot, so the
+    // host resolver is not asked again (upstream resolves a snippet once).
+    final Snippet adjusted = adjustSnippetWhitespace(
+      parsed,
+      lineLeadingWhitespace: '',
+      tabSize: 4,
+      insertSpaces: true,
+    );
+    expect(adjusted.text, parsed.text);
+    expect(resolver.calls, <String>['W', 'A']);
+
+    // A resolved variable replaces its default children before the walk
+    // descends (upstream `TextmateSnippet.resolveVariables`), so variables
+    // nested inside a replaced default are never resolved.
+    final _CountingResolver nested = _CountingResolver(<String, String>{
+      'A': 'a',
+      'B': 'b',
+    });
+    expect(SnippetParser.parse(r'${A:${B}}', resolver: nested).text, 'a');
+    expect(nested.calls, <String>['A']);
+  });
 }
 
 List<(int, int, int)> _ranges(Snippet snippet) => snippet.tabStops
@@ -970,3 +1564,23 @@ List<(int, int, int)> _ranges(Snippet snippet) => snippet.tabStops
     .toList();
 
 String _show(String value) => value.replaceAll('\n', r'\n');
+
+class _NameEchoResolver implements SnippetVariableResolver {
+  const _NameEchoResolver();
+
+  @override
+  String? resolve(String name) => name;
+}
+
+class _CountingResolver implements SnippetVariableResolver {
+  _CountingResolver(this.values);
+
+  final Map<String, String> values;
+  final List<String> calls = <String>[];
+
+  @override
+  String? resolve(String name) {
+    calls.add(name);
+    return values[name];
+  }
+}

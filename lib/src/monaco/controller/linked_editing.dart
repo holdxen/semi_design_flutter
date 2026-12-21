@@ -13,6 +13,12 @@
 //    range is updated to the new reference value using the common prefix/suffix
 //    diff, `wordPattern` (provider first, then language configuration) rejects
 //    values that are not a full word;
+//  * the language configuration's word definition is cached
+//    (`_languageWordPattern`, upstream `linkedEditing.ts:76`) and refreshed
+//    through the model's `onDidChangeLanguageConfiguration` subscription
+//    (`:140-144`) while the feature is enabled; `_currentWordPattern` is only
+//    replaced when a provider result arrives (`:335`) — a configuration change
+//    alone does not replace the pattern of the active session;
 //  * content edits outside the reference range, cursor moves out of it,
 //    multi-cursor selections, a language/option/service change, read-only mode,
 //    `Escape` (`cancelLinkedEditingInput`) and disposal all end the session;
@@ -36,6 +42,7 @@
 //    observable behavior requirement that linked editing ends in read-only mode.
 import 'dart:async';
 
+import '../language/document_highlight.dart' show defaultWordPattern;
 import '../language/language_configuration.dart';
 import '../language/language_features.dart'
     show CancellationTokenSource, LanguageFeatureRegistry, MonacoDisposable;
@@ -91,6 +98,20 @@ class LinkedEditingSession {
 
   RegExp? _currentWordPattern;
 
+  /// Upstream `_languageWordPattern` (`linkedEditing.ts:76`): the language
+  /// configuration's resolved word definition, cached and refreshed by the
+  /// enabled-only `onDidChangeLanguageConfiguration` subscription
+  /// (`:140-144`, `Event.runAndSubscribe`). Like upstream it starts out null
+  /// and is only assigned by that subscription, so a one-shot session started
+  /// through `editor.action.linkedEditing` before the option was ever enabled
+  /// has no language word pattern.
+  RegExp? _languageWordPattern;
+
+  /// Whether the language-configuration listener is currently installed;
+  /// mirrors the `model.onDidChangeLanguageConfiguration` entry in upstream's
+  /// `_localToDispose` (`linkedEditing.ts:132-144`).
+  bool _languageConfigurationListening = false;
+
   bool _lastEnabled = false;
 
   /// True while the session is applying mirror edits, so the resulting model
@@ -141,7 +162,18 @@ class LinkedEditingSession {
   }
 
   /// The word pattern the session validates the reference value against.
+  ///
+  /// Upstream `_currentWordPattern` (`linkedEditing.ts:77`): provider
+  /// `wordPattern` first, then the language cache; replaced only when a
+  /// provider result arrives (`:335`), never directly by a configuration
+  /// change.
   RegExp? get wordPattern => _currentWordPattern;
+
+  /// The cached language-configuration word definition (upstream
+  /// `_languageWordPattern`), refreshed on a language-configuration change
+  /// while the feature is enabled. Exposed for tests/tools; [wordPattern] is
+  /// the pattern the sync pass actually validates against.
+  RegExp? get languageWordPattern => _languageWordPattern;
 
   /// True when the active ranges come from `editor.action.linkedEditing` while
   /// the `linkedEditing`/`renameOnType` option is off. While disabled the
@@ -185,7 +217,15 @@ class LinkedEditingSession {
     if (_disposed) return;
     _syncRegistrySubscription();
     _lastEnabled = _readEnabled();
-    if (_lastEnabled) _scheduleUpdate();
+    if (_lastEnabled) {
+      // Upstream constructor ends with `reinitialize(true)`; its enabled
+      // branch installs the `Event.runAndSubscribe(model.onDidChangeLanguage
+      // Configuration, ...)` subscription, which immediately fills
+      // `_languageWordPattern` (`linkedEditing.ts:140-144`).
+      _subscribeLanguageConfiguration();
+      _refreshLanguageWordPattern();
+      _scheduleUpdate();
+    }
   }
 
   /// Reinitializes after an option, language or service change: clears the
@@ -193,6 +233,10 @@ class LinkedEditingSession {
   void reinitialize() {
     if (_disposed) return;
     _syncRegistrySubscription();
+    // Upstream `_localToDispose.clear()` (`linkedEditing.ts:132`) drops the
+    // language-configuration subscription; the cached pattern itself is not
+    // reset (it is only assigned inside the enabled subscription callback).
+    _unsubscribeLanguageConfiguration();
     _lastEnabled = _readEnabled();
     // Invalidate any scheduled update from before the reinitialization.
     _updateScheduleId++;
@@ -203,7 +247,11 @@ class LinkedEditingSession {
     _requestPosition = null;
     _requestModelVersion = null;
     _clearDecorations(notify: true);
-    if (_lastEnabled) _scheduleUpdate();
+    if (_lastEnabled) {
+      _subscribeLanguageConfiguration();
+      _refreshLanguageWordPattern();
+      _scheduleUpdate();
+    }
   }
 
   /// Called by the controller for every emitted change.
@@ -286,6 +334,7 @@ class LinkedEditingSession {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _unsubscribeLanguageConfiguration();
     _registrySubscription?.call();
     _registrySubscription = null;
     _subscribedRegistry = null;
@@ -375,10 +424,13 @@ class LinkedEditingSession {
     final List<Range> selected = <Range>[
       ...?response?.ranges,
     ];
+    // Upstream `linkedEditing.ts:335`: `response?.wordPattern ||
+    // this._languageWordPattern`. The language fallback is the cached value
+    // refreshed by the configuration-change subscription, not a live read.
     _currentWordPattern =
         response?.wordPattern ??
         compileLinkedEditingWordPattern(response?.wordPatternSource) ??
-        _readLanguageWordPattern();
+        _languageWordPattern;
 
     bool foundReferenceRange = false;
     for (int i = 0; i < selected.length; i++) {
@@ -564,10 +616,57 @@ class LinkedEditingSession {
     return linked == true || renameOnType == true;
   }
 
+  /// Installs the enabled-only `onDidChangeLanguageConfiguration` listener
+  /// (`linkedEditing.ts:140-144`), which is part of upstream's
+  /// `_localToDispose` store and therefore only alive while the feature is
+  /// enabled. The controller's listener is the port of
+  /// `model.onDidChangeLanguageConfiguration`: it already filters by
+  /// `e.affects(languageId)`.
+  void _subscribeLanguageConfiguration() {
+    if (_languageConfigurationListening) return;
+    _controller.addLanguageConfigurationChangeListener(
+      _handleLanguageConfigurationChanged,
+    );
+    _languageConfigurationListening = true;
+  }
+
+  void _unsubscribeLanguageConfiguration() {
+    if (!_languageConfigurationListening) return;
+    _controller.removeLanguageConfigurationChangeListener(
+      _handleLanguageConfigurationChanged,
+    );
+    _languageConfigurationListening = false;
+  }
+
+  /// Upstream's model `onDidChangeLanguageConfiguration` callback
+  /// (`linkedEditing.ts:140-144`): refresh `_languageWordPattern` only. The
+  /// active session's `_currentWordPattern` keeps its value until the next
+  /// provider result replaces it (`:335`).
+  void _handleLanguageConfigurationChanged() {
+    if (_disposed || !_enabled) return;
+    _refreshLanguageWordPattern();
+  }
+
+  void _refreshLanguageWordPattern() {
+    _languageWordPattern = _readLanguageWordPattern();
+  }
+
   RegExp? _readLanguageWordPattern() {
     final LanguageConfiguration? configuration =
         _controller.languageConfiguration;
-    return compileLinkedEditingWordPattern(configuration?.wordPattern);
+    final String? pattern = configuration?.wordPattern;
+    // Upstream `ResolvedLanguageConfiguration`
+    // (`languageConfigurationRegistry.ts:382`): `wordDefinition =
+    // underlyingConfig.wordPattern || DEFAULT_WORD_REGEXP`; `getWordDefinition`
+    // (`:399`) returns that validated definition. A language without an
+    // explicit pattern — or with no configuration registered at all —
+    // therefore validates against the default word definition, not against
+    // "no restriction".
+    if (pattern == null || pattern.isEmpty) {
+      return compileLinkedEditingWordPattern(defaultWordPattern) ??
+          RegExp(defaultWordPattern);
+    }
+    return compileLinkedEditingWordPattern(pattern);
   }
 
   void _scheduleUpdate() {

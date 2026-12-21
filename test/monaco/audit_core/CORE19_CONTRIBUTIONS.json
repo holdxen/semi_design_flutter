@@ -49,9 +49,8 @@
     "additional_impl_files": 12,
     "additional_lines": 3940,
     "by_status": {
-      "PARTIAL": 4,
+      "PARTIAL": 5,
       "SUBSTITUTE": 1,
-      "MISSING": 1,
       "IMPLEMENTED": 1
     },
     "manifest_core19_source_files": 380,
@@ -515,15 +514,31 @@
         "StructuralDiffResult",
         "_executeStructuralDiffProvider"
       ],
-      "status": "MISSING",
-      "flutter_files": [],
-      "flutter_symbols": [],
+      "status": "PARTIAL",
+      "flutter_files": [
+        "lib/src/monaco/language/structural_diff.dart",
+        "lib/src/monaco/language/language_features.dart",
+        "lib/monaco_editor.dart"
+      ],
+      "flutter_symbols": [
+        "StructuralDiffs",
+        "StructuralDiffService",
+        "StructuralDiffProvider",
+        "StructuralDiffResult",
+        "StructuralDiffNode",
+        "StructuralDiffClassification",
+        "StructuralDiffTag",
+        "StructuralDiffCoverage",
+        "validateStructuralDiff"
+      ],
       "evidence": [
-        "全仓 grep `structural`/`StructuralDiff` 无实现（仅 textmate state_stack 的 structural equality 与 diff 的 computeMoves 命名无关）",
-        "lib/src/monaco/language/language_features.dart 无 structuralDiffProvider 注册表；Monaco 0.57 standalone 也未导出结构差异 API"
+        "wave119 新增 lib/src/monaco/language/structural_diff.dart：StructuralDiffs.compute（text diff→按 modified model 选 provider；provider failure/contract violation/null skip→next；onProviderError；timeout/unavailable/cancellation/version drift；validateStructuralDiff 完整 contract）；StructuralDiffService registry/registerProvider/compute",
+        "lib/src/monaco/language/language_features.dart 增 CancellationToken.onCancellationRequested/CancellationTokenSource(parent)/CancellationError；lib/monaco_editor.dart 导出",
+        "41 条 test/monaco/language/structural_diff_test.dart（structuralDiff.test.ts 除 2 条 _executeStructuralDiffProvider 命令测试）+ 10 条 cancellation_token_listener_test.dart"
       ],
       "gaps": [
-        "整个贡献缺失：worker diff + provider 注册表 + StructuralDiffResult 类型 + 命令入口"
+        "_executeStructuralDiffProvider 命令贡献（structuralDiff.contribution.ts:17-33）未移植（需 semi_code_editor/命令目录接线）",
+        "StructuralDiffService 未接入 MonacoLanguageServiceSet/standalone languages facade；text diff 经 IDocumentDiffProvider（DefaultLinesDiffComputer），无 worker/配置服务"
       ],
       "claimed_by_features": [],
       "portable_upstream_tests": [

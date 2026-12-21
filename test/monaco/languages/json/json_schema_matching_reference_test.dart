@@ -18,6 +18,15 @@
 //     effect on `anyOf` best-branch selection;
 //   * `anyOf` / `oneOf`: best-branch selection through `ValidationResult`
 //     metrics, with equal/no-problem branches merged.
+//   * `unevaluatedProperties` / `unevaluatedItems`: the unevaluated schema's
+//     matches supply hover descriptions for keys/items left unprocessed by
+//     `properties`/`allOf`/`prefixItems`; `false` contributes no match;
+//     `contains` marks matching items processed for `unevaluatedItems` only
+//     from 2020-12 on (2019-09 still lets `unevaluatedItems` match them);
+//   * `contains`: item validation uses upstream's `NoOpSchemaCollector`, so
+//     `contains` never contributes item matches to context completion/hover
+//     (the hover contents are empty, while `prefixItems` still matches the
+//     first item).
 //
 // The pure completion computer is run with its documented extensions disabled
 // (`includeValueTemplates: false`, `includeColorHexTemplates: false`) so the
@@ -71,7 +80,10 @@ Map<String, dynamic> _completionItemToJson(JsonCompletionItem item) {
           },
     'documentation': item.documentation == null
         ? null
-        : <String, dynamic>{'kind': 'plaintext', 'value': item.documentation},
+        : <String, dynamic>{
+            'kind': item.documentation!.kind.lspValue,
+            'value': item.documentation!.value,
+          },
     'textEdit': <String, dynamic>{
       'range': <int>[
         item.textEdit.range.startLineNumber,
@@ -118,11 +130,7 @@ List<String> _diffCompletionItem(
   check('sortText', actual['sortText'], expected['sortText']);
   check('detail', actual['detail'], expected['detail']);
   check('labelDetails', actual['labelDetails'], expected['labelDetails']);
-  check(
-    'documentation',
-    (actual['documentation'] as Map<String, dynamic>?)?['value'],
-    (expected['documentation'] as Map<String, dynamic>?)?['value'],
-  );
+  check('documentation', actual['documentation'], expected['documentation']);
   check('textEdit', actual['textEdit'], expected['textEdit']);
   check('command', actual['command'], expected['command']);
   check(

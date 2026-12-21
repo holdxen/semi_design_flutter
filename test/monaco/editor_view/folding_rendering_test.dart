@@ -323,6 +323,9 @@ class _FixedSpanHighlighter implements SyntaxHighlighter {
   Listenable? themeListenable;
 
   @override
+  List<String?> get colorMap => const <String?>[];
+
+  @override
   void retheme({
     required Grammar grammar,
     required List<String?> colorMap,

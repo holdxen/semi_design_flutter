@@ -24,9 +24,11 @@
 //   properties, patternProperties, additionalProperties, propertyNames,
 //   dependentRequired, dependentSchemas, dependencies (array/schema/boolean),
 //   minProperties, maxProperties, items/prefixItems/additionalItems,
+//   contains/minContains/maxContains, unevaluatedItems, unevaluatedProperties,
 //   minItems, maxItems, uniqueItems, minimum/maximum/exclusive*,
-//   multipleOf, minLength/maxLength/pattern, allOf, anyOf, oneOf, not,
-//   if/then/else;
+//   multipleOf, minLength/maxLength/pattern, string `format` (color-hex,
+//   date-time, date, time, email, hostname, ipv4, ipv6, uri, uri-reference),
+//   allOf, anyOf, oneOf, not, if/then/else;
 //   plus resolve errors (code 768), schemaRequest/schemaValidation severities,
 //   schema-selected comment/trailing-comma allowances and fileMatch selection.
 //
@@ -299,6 +301,319 @@ const fixtures = [
     pattern: '^x',
     patternErrorMessage: 'Must start with x',
   }),
+
+  // --- string format (jsonParser.js `_validateStringNode` `format`) --------
+  // 5.3.11 validates exactly `color-hex`, `date-time`, `date`, `time`,
+  // `email`, `hostname`, `ipv4`, `ipv6` (regex table `formats`) plus the
+  // special-cased `uri` / `uri-reference`; any other format string (including
+  // `color`, which only drives colors/completion, and newer formats such as
+  // `duration`) is ignored. A format problem uses
+  // `patternErrorMessage || errorMessage || <format message>`.
+  caseWith(
+    'string_format_color_hex_valid_variants',
+    JSON.stringify(['#fff', '#FFFF', '#abcdef', '#ABCDEF12']),
+    { type: 'array', items: { type: 'string', format: 'color-hex' } },
+  ),
+  caseWith(
+    'string_format_color_hex_invalid_variants',
+    JSON.stringify(['#ff', '#ggg', '#12345', '']),
+    { type: 'array', items: { type: 'string', format: 'color-hex' } },
+  ),
+  caseWith(
+    'string_format_date_time_valid_variants',
+    JSON.stringify([
+      '1985-04-12T23:20:50.52Z',
+      '1985-04-12t23:20:50z',
+      '1996-12-19T16:39:57-08:00',
+      '1990-12-31T23:59:60Z',
+      '1937-01-01T12:00:27.87+00:20',
+    ]),
+    { type: 'array', items: { type: 'string', format: 'date-time' } },
+  ),
+  caseWith(
+    'string_format_date_time_invalid_variants',
+    JSON.stringify([
+      '198a-04-12T23:20:50.52Z',
+      '1985-04-12',
+      '1985-04-12 23:20:50Z',
+      '2020-01-01T24:00:00Z',
+      '2020-01-01T00:00:00',
+      '',
+    ]),
+    { type: 'array', items: { type: 'string', format: 'date-time' } },
+  ),
+  caseWith(
+    'string_format_date_valid_variants',
+    JSON.stringify(['1937-01-01', '2020-02-29']),
+    { type: 'array', items: { type: 'string', format: 'date' } },
+  ),
+  caseWith(
+    'string_format_date_invalid_variants',
+    JSON.stringify(['23:20:50.52Z', '2020-1-1', '2020-13-01', '2020-01-32', '']),
+    { type: 'array', items: { type: 'string', format: 'date' } },
+  ),
+  caseWith(
+    'string_format_time_valid_variants',
+    JSON.stringify(['23:20:50.52Z', '00:00:00+01:00', '23:59:60Z']),
+    { type: 'array', items: { type: 'string', format: 'time' } },
+  ),
+  caseWith(
+    'string_format_time_invalid_variants',
+    JSON.stringify([
+      '198a-04-12T23:20:50.52Z',
+      '24:00:00Z',
+      '23:20:50',
+      '1:02:03Z',
+      '',
+    ]),
+    { type: 'array', items: { type: 'string', format: 'time' } },
+  ),
+  caseWith(
+    'string_format_email_valid_variants',
+    JSON.stringify([
+      'foo@bar.com',
+      'a.b+tag@sub.example.co',
+      '"quoted"@example.com',
+      'a@[127.0.0.1]',
+    ]),
+    { type: 'array', items: { type: 'string', format: 'email' } },
+  ),
+  caseWith(
+    'string_format_email_invalid_variants',
+    JSON.stringify([
+      'foo',
+      'foo bar@example.com',
+      '@example.com',
+      'foo@bar',
+      '',
+    ]),
+    { type: 'array', items: { type: 'string', format: 'email' } },
+  ),
+  caseWith(
+    'string_format_hostname_valid_variants',
+    JSON.stringify([
+      'code.visualstudio.com',
+      'localhost',
+      'EXAMPLE.COM',
+      'example.com.',
+      'a-b.c-d',
+    ]),
+    { type: 'array', items: { type: 'string', format: 'hostname' } },
+  ),
+  caseWith(
+    'string_format_hostname_invalid_variants',
+    JSON.stringify(['foo/bar', '-bad.com', 'bad-.com', 'a..b', '']),
+    { type: 'array', items: { type: 'string', format: 'hostname' } },
+  ),
+  caseWith(
+    'string_format_hostname_label_too_long',
+    JSON.stringify('b'.repeat(64) + '.example.com'),
+    { type: 'string', format: 'hostname' },
+  ),
+  caseWith(
+    'string_format_ipv4_valid_variants',
+    JSON.stringify(['127.0.0.1', '0.0.0.0', '255.255.255.255']),
+    { type: 'array', items: { type: 'string', format: 'ipv4' } },
+  ),
+  caseWith(
+    'string_format_ipv4_invalid_variants',
+    JSON.stringify(['256.1.1.1', '1.2.3', '01.2.3.4', '1.2.3.4.5', '']),
+    { type: 'array', items: { type: 'string', format: 'ipv4' } },
+  ),
+  caseWith(
+    'string_format_ipv6_valid_variants',
+    JSON.stringify([
+      '::1',
+      '2001:db8::1',
+      '1916:0:0:0:0:F00:1:81AE',
+      '::ffff:192.168.1.1',
+    ]),
+    { type: 'array', items: { type: 'string', format: 'ipv6' } },
+  ),
+  caseWith(
+    'string_format_ipv6_invalid_variants',
+    JSON.stringify(['127.0.0.1', 'fe80::1%eth0', '2001:db8:::1', '']),
+    { type: 'array', items: { type: 'string', format: 'ipv6' } },
+  ),
+  caseWith(
+    'string_format_uri_valid_variants',
+    JSON.stringify([
+      'http://foo/bar',
+      'https://example.com/a?b#c',
+      'urn:isbn:123',
+      'mailto:a@b.co',
+    ]),
+    { type: 'array', items: { type: 'string', format: 'uri' } },
+  ),
+  caseWith(
+    'string_format_uri_invalid_variants',
+    JSON.stringify(['', '//foo/bar', '/relative/path', 'example.com']),
+    { type: 'array', items: { type: 'string', format: 'uri' } },
+  ),
+  // 5.3.11 only checks the generic URI grammar plus (for `uri`) a scheme;
+  // whitespace and backslashes are not rejected (newer upstream versions
+  // added that check, this reference pins the 5.3.11 behavior).
+  caseWith(
+    'string_format_uri_reference_valid_variants',
+    JSON.stringify([
+      '//foo/bar',
+      '../foo/bar.json#/a%20b',
+      '?q=1',
+      '#frag',
+      'example.com',
+      'foo bar',
+      '\\\\server\\share\\file.txt',
+    ]),
+    { type: 'array', items: { type: 'string', format: 'uri-reference' } },
+  ),
+  caseWith(
+    'string_format_uri_reference_invalid_variants',
+    JSON.stringify(['']),
+    { type: 'array', items: { type: 'string', format: 'uri-reference' } },
+  ),
+  // Only the 5.3.11 `formats` table keys and uri/uri-reference are checked.
+  caseWith(
+    'string_format_unknown_and_newer_formats_ignored',
+    JSON.stringify(['whatever', '']),
+    { type: 'array', items: { type: 'string', format: 'duration' } },
+  ),
+  caseWith(
+    'string_format_color_is_not_validated_by_the_parser',
+    JSON.stringify(['whatever', '']),
+    { type: 'array', items: { type: 'string', format: 'color' } },
+  ),
+  caseWith('string_format_non_string_value_ignored', '"ab"', {
+    format: 42,
+  }),
+  caseWith(
+    'string_format_applies_only_to_string_nodes_with_type_mismatch',
+    '"bad"',
+    { type: 'number', format: 'email' },
+  ),
+  caseWith(
+    'string_format_property_type_mismatch_has_no_format_check',
+    '{"a": 123, "b": "bad"}',
+    {
+      properties: {
+        a: { type: 'string', format: 'email' },
+        b: { type: 'string', format: 'ipv4' },
+      },
+    },
+  ),
+
+  // Overrides: `patternErrorMessage || errorMessage || <format message>`.
+  caseWith('string_format_errorMessage_override', '"ab"', {
+    type: 'string',
+    format: 'email',
+    errorMessage: 'Bad email',
+  }),
+  caseWith('string_format_patternErrorMessage_override', '"ab"', {
+    type: 'string',
+    format: 'email',
+    patternErrorMessage: 'Format pattern message',
+  }),
+  caseWith(
+    'string_format_empty_patternErrorMessage_falls_back_to_errorMessage',
+    '"ab"',
+    {
+      type: 'string',
+      format: 'email',
+      patternErrorMessage: '',
+      errorMessage: 'Common message',
+    },
+  ),
+  caseWith('string_format_uri_errorMessage_override_empty_value', '""', {
+    type: 'string',
+    format: 'uri',
+    errorMessage: 'Bad uri',
+  }),
+  caseWith('string_format_uri_patternErrorMessage_override', '"/relative"', {
+    type: 'string',
+    format: 'uri',
+    patternErrorMessage: 'URI pattern message',
+  }),
+  // `format` problems follow `minLength` / `maxLength` / `pattern`.
+  caseWith('string_format_after_length_and_pattern_problems', '"ab"', {
+    minLength: 5,
+    maxLength: 1,
+    pattern: '^x',
+    format: 'email',
+  }),
+  caseWith('string_format_pattern_and_format_both_reported', '"ab"', {
+    pattern: '^x',
+    format: 'email',
+  }),
+  // `doValidation` drops problems sharing range start + message, so a shared
+  // `errorMessage` collapses the pattern and format problems into one.
+  caseWith('string_format_pattern_and_format_errorMessage_deduped', '"ab"', {
+    pattern: '^x',
+    format: 'email',
+    errorMessage: 'Common message',
+  }),
+  caseWith(
+    'string_format_pattern_and_format_patternErrorMessage_deduped',
+    '"ab"',
+    {
+      pattern: '^x',
+      format: 'email',
+      patternErrorMessage: 'Pattern only',
+      errorMessage: 'Common message',
+    },
+  ),
+  caseWith(
+    'string_format_allOf_reports_each_failing_branch',
+    '"bad"',
+    { allOf: [{ format: 'email' }, { format: 'ipv4' }] },
+  ),
+  caseWith(
+    'string_format_allOf_best_matching_branch_declares_hostname',
+    '"bad"',
+    { allOf: [{ format: 'email' }, { format: 'hostname' }] },
+  ),
+  caseWith(
+    'string_format_propertyNames_validates_key_with_format',
+    '{"abc": 1}',
+    { propertyNames: { type: 'string', format: 'email' } },
+  ),
+  caseWith(
+    'string_format_propertyNames_valid_key',
+    '{"a@b.co": 1}',
+    { propertyNames: { type: 'string', format: 'email' } },
+  ),
+  caseWith(
+    'string_format_resolved_through_ref',
+    '{"a": "bad"}',
+    {
+      definitions: { email: { type: 'string', format: 'email' } },
+      properties: { a: { $ref: '#/definitions/email' } },
+    },
+  ),
+  // Format validation follows `schemaValidation` like any schema problem:
+  // default/warning -> warning, error -> error, ignore / validate:false -> off.
+  caseWith(
+    'string_format_schemaValidation_error',
+    '"bad"',
+    { type: 'string', format: 'email' },
+    { options: { schemaValidation: 'error' } },
+  ),
+  caseWith(
+    'string_format_schemaValidation_warning',
+    '"bad"',
+    { type: 'string', format: 'email' },
+    { options: { schemaValidation: 'warning' } },
+  ),
+  caseWith(
+    'string_format_schemaValidation_ignore',
+    '"bad"',
+    { type: 'string', format: 'email' },
+    { options: { schemaValidation: 'ignore' } },
+  ),
+  caseWith(
+    'string_format_validate_false',
+    '"bad"',
+    { type: 'string', format: 'email' },
+    { options: { validate: false } },
+  ),
 
   // --- composition ---------------------------------------------------------
   caseWith('allOf_merges_problems', '"x"', {
@@ -1000,6 +1315,996 @@ const fixtures = [
       ],
     },
   ),
+
+  // --- contains / minContains / maxContains --------------------------------
+  // Upstream `_validateArrayNode` (jsonParser.js:691-723): every item is
+  // validated against `contains` with a no-op collector and problem-free
+  // items count; an empty count reports the default message unless a numeric
+  // `minContains` is present; numeric `minContains`/`maxContains` compare
+  // against the count. Message text keeps upstream's "contraint" typo.
+  caseWith('contains_item_present', '[1, 2, 3]', {
+    type: 'array',
+    contains: { type: 'number', const: 3 },
+  }),
+  caseWith('contains_item_absent', '[1, 2, 5]', {
+    type: 'array',
+    contains: { type: 'number', const: 3 },
+  }),
+  caseWith('contains_nested_object_match', '[{"a": 1}, {"a": "x"}]', {
+    type: 'array',
+    contains: {
+      type: 'object',
+      properties: { a: { type: 'string' } },
+      required: ['a'],
+    },
+  }),
+  caseWith('contains_boolean_true_accepts', '[1, "a"]', {
+    type: 'array',
+    contains: true,
+  }),
+  caseWith('contains_boolean_true_empty_array', '[]', {
+    type: 'array',
+    contains: true,
+  }),
+  caseWith('contains_boolean_false_rejects', '[1]', {
+    type: 'array',
+    contains: false,
+  }),
+  caseWith('contains_boolean_false_empty_array', '[]', {
+    type: 'array',
+    contains: false,
+  }),
+  caseWith('minContains_maxContains_valid', '["1", 2, 3]', {
+    type: 'array',
+    contains: { type: 'string' },
+    minContains: 1,
+    maxContains: 3,
+  }),
+  caseWith('minContains_too_few', '[1, 2, 3]', {
+    type: 'array',
+    contains: { type: 'string' },
+    minContains: 1,
+    maxContains: 3,
+  }),
+  caseWith('minContains_three_valid', '["1", "2", "3", 4]', {
+    type: 'array',
+    contains: { type: 'string' },
+    minContains: 1,
+    maxContains: 3,
+  }),
+  caseWith('maxContains_too_many', '["1", "2", "3", "4"]', {
+    type: 'array',
+    contains: { type: 'string' },
+    minContains: 1,
+    maxContains: 3,
+  }),
+  caseWith('minContains_zero_suppresses_default', '[1]', {
+    type: 'array',
+    contains: { type: 'string' },
+    minContains: 0,
+    maxContains: 1,
+  }),
+  caseWith('minContains_zero_one_match', '[1, "1"]', {
+    type: 'array',
+    contains: { type: 'string' },
+    minContains: 0,
+    maxContains: 1,
+  }),
+  caseWith('maxContains_zero_one_match', '["1"]', {
+    type: 'array',
+    contains: { type: 'string' },
+    maxContains: 0,
+  }),
+  caseWith('minContains_zero_two_matches_exceed_max', '[1, "1", "2"]', {
+    type: 'array',
+    contains: { type: 'string' },
+    minContains: 0,
+    maxContains: 1,
+  }),
+  caseWith('maxContains_only_without_minContains_no_match', '[1]', {
+    type: 'array',
+    contains: { type: 'string' },
+    maxContains: 1,
+  }),
+  caseWith('minContains_absent_no_match_reports_too_few', '[1]', {
+    type: 'array',
+    contains: { type: 'string' },
+    minContains: 1,
+  }),
+  caseWith('minContains_fractional_message', '["a", 1]', {
+    type: 'array',
+    contains: { type: 'string' },
+    minContains: 1.5,
+  }),
+  caseWith('contains_too_few_and_too_many_order', '["a", "b"]', {
+    type: 'array',
+    contains: { type: 'string' },
+    minContains: 3,
+    maxContains: 1,
+  }),
+  caseWith('contains_errorMessage_override_too_few', '[1]', {
+    type: 'array',
+    contains: { type: 'string' },
+    minContains: 2,
+    errorMessage: 'Custom contains failure.',
+  }),
+  caseWith('contains_errorMessage_override_max', '["a", "b"]', {
+    type: 'array',
+    contains: { type: 'string' },
+    maxContains: 1,
+    errorMessage: 'Custom contains failure.',
+  }),
+  caseWith('contains_errorMessage_override_default', '[1]', {
+    type: 'array',
+    contains: { type: 'string' },
+    errorMessage: 'Custom contains failure.',
+  }),
+  caseWith('minContains_without_contains_ignored', '[1]', {
+    minContains: 2,
+    maxContains: 0,
+  }),
+  caseWith('contains_nonNumeric_minContains_uses_default', '[1]', {
+    type: 'array',
+    contains: { type: 'string' },
+    minContains: '2',
+  }),
+  caseWith(
+    'contains_ref_schema',
+    '["a", 1]',
+    {
+      $defs: { nonNegative: { type: 'number', minimum: 0 } },
+      type: 'array',
+      contains: { $ref: '#/$defs/nonNegative' },
+    },
+  ),
+  caseWith(
+    'contains_ref_schema_no_match',
+    '["a", -1]',
+    {
+      $defs: { nonNegative: { type: 'number', minimum: 0 } },
+      type: 'array',
+      contains: { $ref: '#/$defs/nonNegative' },
+    },
+  ),
+  caseWith('contains_true_marks_all_items_2020_12', '[1, 2]', {
+    contains: true,
+    unevaluatedItems: false,
+  }),
+  caseWith(
+    'contains_marks_matching_items_2020_12_unevaluated',
+    '["a", 1]',
+    {
+      contains: { type: 'string' },
+      unevaluatedItems: false,
+    },
+  ),
+  caseWith(
+    'contains_no_matches_2020_12_unevaluated_reports_both',
+    '[1]',
+    {
+      contains: { type: 'string' },
+      unevaluatedItems: false,
+    },
+  ),
+  caseWith(
+    'contains_in_allOf_marks_processed_2020_12',
+    '[1, "a"]',
+    {
+      allOf: [{ contains: { type: 'number' } }],
+      unevaluatedItems: false,
+    },
+  ),
+  // The same shape under draft 2019-09: `contains` does not mark processed
+  // items (jsonParser.js:700), so all three strings are unevaluated for
+  // `unevaluatedItems` even though contains matches them.
+  caseWith(
+    'contains_draft2019_items_unevaluated_third_item',
+    '["Hello", "Hello", "1"]',
+    {
+      $schema: 'https://json-schema.org/draft/2019-09/schema',
+      type: 'array',
+      items: [{ type: 'string' }, { type: 'string' }],
+      contains: { type: 'string', minLength: 3 },
+      unevaluatedItems: false,
+    },
+  ),
+  caseWith(
+    'contains_draft2019_items_unevaluated_all_match_still_error',
+    '["Hello", "Hello", "Hello"]',
+    {
+      $schema: 'https://json-schema.org/draft/2019-09/schema',
+      type: 'array',
+      items: [{ type: 'string' }, { type: 'string' }],
+      contains: { type: 'string', minLength: 3 },
+      unevaluatedItems: false,
+    },
+  ),
+  caseWith(
+    'contains_draft2020_prefixItems_unevaluated_third_item',
+    '["Hello", "Hello", "1"]',
+    {
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
+      type: 'array',
+      prefixItems: [{ type: 'string' }, { type: 'string' }],
+      contains: { type: 'string', minLength: 3 },
+      unevaluatedItems: false,
+    },
+  ),
+  caseWith(
+    'contains_draft2020_prefixItems_unevaluated_all_match_ok',
+    '["Hello", "Hello", "Hello"]',
+    {
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
+      type: 'array',
+      prefixItems: [{ type: 'string' }, { type: 'string' }],
+      contains: { type: 'string', minLength: 3 },
+      unevaluatedItems: false,
+    },
+  ),
+  caseWith(
+    'contains_draft2020_prefixItems_unevaluated_later_match_ok',
+    '["Hello", "Hello", "1", "Hello"]',
+    {
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
+      type: 'array',
+      prefixItems: [{ type: 'string' }, { type: 'string' }],
+      contains: { type: 'string', minLength: 3 },
+      unevaluatedItems: false,
+    },
+  ),
+  caseWith(
+    'contains_unevaluatedItems_nested_property_array',
+    '{"tags": ["a", 1]}',
+    {
+      properties: {
+        tags: {
+          type: 'array',
+          contains: { type: 'string' },
+          unevaluatedItems: false,
+        },
+      },
+    },
+  ),
+
+  // --- unevaluatedItems -----------------------------------------------------
+  // Upstream `_validateArrayNode` (jsonParser.js:724-743): items not in
+  // `processedProperties` are rejected (false) or validated against the
+  // schema (other values, including true); every item then marks processed and
+  // bumps `propertiesValueMatches` for anyOf/oneOf branch metrics.
+  caseWith(
+    'unevaluatedItems_draft2019_items_array_ok',
+    '[1, true]',
+    {
+      $schema: 'https://json-schema.org/draft/2019-09/schema',
+      type: 'array',
+      items: [{ type: 'integer' }, { type: 'boolean' }],
+      unevaluatedItems: false,
+    },
+  ),
+  caseWith(
+    'unevaluatedItems_draft2019_items_array_extra',
+    '[1, true, "string", 42]',
+    {
+      $schema: 'https://json-schema.org/draft/2019-09/schema',
+      type: 'array',
+      items: [{ type: 'integer' }, { type: 'boolean' }],
+      unevaluatedItems: false,
+    },
+  ),
+  caseWith('unevaluatedItems_false_no_items_schema', '[1, 2]', {
+    unevaluatedItems: false,
+  }),
+  caseWith('unevaluatedItems_true_accepts_all', '[1, "a"]', {
+    unevaluatedItems: true,
+  }),
+  caseWith('unevaluatedItems_false_prefixItems_processed', '[1, "a", true]', {
+    prefixItems: [{ type: 'integer' }, { type: 'string' }],
+    unevaluatedItems: false,
+  }),
+  caseWith(
+    'unevaluatedItems_schema_validates_remaining',
+    '[1, "a", 2]',
+    {
+      prefixItems: [{ type: 'integer' }],
+      unevaluatedItems: { type: 'string' },
+    },
+  ),
+  caseWith(
+    'unevaluatedItems_schema_validates_remaining_all_ok',
+    '[1, "a", "b"]',
+    {
+      prefixItems: [{ type: 'integer' }],
+      unevaluatedItems: { type: 'string' },
+    },
+  ),
+  caseWith('unevaluatedItems_items_schema_marks_even_invalid', '[1, "a"]', {
+    type: 'array',
+    items: { type: 'number' },
+    unevaluatedItems: false,
+  }),
+  caseWith(
+    'unevaluatedItems_draft7_additionalItems_false_marks_processed',
+    '[1, "a"]',
+    {
+      $schema: 'http://json-schema.org/draft-07/schema#',
+      items: [{ type: 'integer' }],
+      additionalItems: false,
+      unevaluatedItems: false,
+    },
+  ),
+  caseWith(
+    'unevaluatedItems_anyOf_best_branch_draft2019_two',
+    '[1, 1]',
+    {
+      $schema: 'https://json-schema.org/draft/2019-09/schema',
+      anyOf: [
+        {
+          type: 'array',
+          items: [{ type: 'integer' }, { type: 'integer' }],
+        },
+        {
+          type: 'array',
+          items: [{ type: 'integer' }, { type: 'boolean' }, { type: 'boolean' }],
+        },
+      ],
+      unevaluatedItems: false,
+    },
+  ),
+  caseWith(
+    'unevaluatedItems_anyOf_best_branch_draft2019_bools',
+    '[1, true, true]',
+    {
+      $schema: 'https://json-schema.org/draft/2019-09/schema',
+      anyOf: [
+        {
+          type: 'array',
+          items: [{ type: 'integer' }, { type: 'integer' }],
+        },
+        {
+          type: 'array',
+          items: [{ type: 'integer' }, { type: 'boolean' }, { type: 'boolean' }],
+        },
+      ],
+      unevaluatedItems: false,
+    },
+  ),
+  caseWith(
+    'unevaluatedItems_anyOf_best_branch_draft2019_extra',
+    '[1, true, true, true, "Hello"]',
+    {
+      $schema: 'https://json-schema.org/draft/2019-09/schema',
+      anyOf: [
+        {
+          type: 'array',
+          items: [{ type: 'integer' }, { type: 'integer' }],
+        },
+        {
+          type: 'array',
+          items: [{ type: 'integer' }, { type: 'boolean' }, { type: 'boolean' }],
+        },
+      ],
+      unevaluatedItems: false,
+    },
+  ),
+  caseWith(
+    'unevaluatedItems_ref_schema',
+    '[1, "a", 2]',
+    {
+      $defs: { rest: { type: 'string' } },
+      prefixItems: [{ type: 'integer' }],
+      unevaluatedItems: { $ref: '#/$defs/rest' },
+    },
+  ),
+
+  // --- unevaluatedProperties ------------------------------------------------
+  // Upstream `_validateObjectNode` (jsonParser.js:885-909): only properties
+  // left in `unprocessedProperties` and absent from
+  // `validationResult.processedProperties` (fed by properties,
+  // patternProperties, additionalProperties, allOf, the selected anyOf/oneOf
+  // branch, if, and schema dependencies) are considered. `false` rejects the
+  // key; `true` accepts silently; other values validate the value.
+  caseWith('unevaluatedProperties_false_known_only', '{"prop1": 42}', {
+    properties: { prop1: { type: 'number' } },
+    unevaluatedProperties: false,
+  }),
+  caseWith(
+    'unevaluatedProperties_false_extra_key',
+    '{"prop1": 42, "prop2": true}',
+    {
+      properties: { prop1: { type: 'number' } },
+      unevaluatedProperties: false,
+    },
+  ),
+  caseWith(
+    'unevaluatedProperties_schema_validates_extra_value',
+    '{"prop1": true, "prop2": true}',
+    {
+      properties: { prop1: { type: 'number' } },
+      unevaluatedProperties: { type: 'number' },
+    },
+  ),
+  caseWith(
+    'unevaluatedProperties_schema_valid_extra_value',
+    '{"prop1": true, "prop2": 3}',
+    {
+      properties: { prop1: { type: 'number' } },
+      unevaluatedProperties: { type: 'number' },
+    },
+  ),
+  caseWith(
+    'unevaluatedProperties_allOf_marks_processed_ok',
+    '{"prop1": 23, "prop2": 42}',
+    {
+      allOf: [
+        { properties: { prop1: { type: 'number' } } },
+        { properties: { prop2: { type: 'number' } } },
+      ],
+      unevaluatedProperties: false,
+    },
+  ),
+  caseWith(
+    'unevaluatedProperties_allOf_marks_processed_extra',
+    '{"prop3": true}',
+    {
+      allOf: [
+        { properties: { prop1: { type: 'number' } } },
+        { properties: { prop2: { type: 'number' } } },
+      ],
+      unevaluatedProperties: false,
+    },
+  ),
+  caseWith(
+    'unevaluatedProperties_anyOf_merges_valid_branches',
+    '{"prop1": 12, "prop2": 23, "x": true, "y": 23}',
+    {
+      anyOf: [
+        {
+          properties: { prop1: { type: 'number' } },
+          patternProperties: { '^x': { type: 'boolean' } },
+        },
+        { properties: { prop2: { type: 'number' } } },
+      ],
+      unevaluatedProperties: false,
+    },
+  ),
+  caseWith(
+    'unevaluatedProperties_oneOf_additionalProperties_processed',
+    '{"prop1": 12, "prop3": true}',
+    {
+      oneOf: [
+        {
+          properties: { prop1: { type: 'number' } },
+          additionalProperties: { type: 'boolean' },
+        },
+        {
+          properties: { prop2: { type: 'number' } },
+          required: ['prop2'],
+        },
+      ],
+      unevaluatedProperties: false,
+    },
+  ),
+  caseWith(
+    'unevaluatedProperties_oneOf_vehicle_ok',
+    '{"pontoons": 1}',
+    {
+      title: 'Vehicle',
+      type: 'object',
+      oneOf: [
+        {
+          title: 'Car',
+          required: ['wheels', 'headlights'],
+          properties: { wheels: {}, headlights: {} },
+        },
+        {
+          title: 'Boat',
+          required: ['pontoons'],
+          properties: { pontoons: {} },
+        },
+        {
+          title: 'Plane',
+          required: ['wings'],
+          properties: { wings: {} },
+        },
+      ],
+      unevaluatedProperties: false,
+    },
+  ),
+  caseWith(
+    'unevaluatedProperties_oneOf_vehicle_extra',
+    '{"pontoons": 1, "wheels": 2}',
+    {
+      title: 'Vehicle',
+      type: 'object',
+      oneOf: [
+        {
+          title: 'Car',
+          required: ['wheels', 'headlights'],
+          properties: { wheels: {}, headlights: {} },
+        },
+        {
+          title: 'Boat',
+          required: ['pontoons'],
+          properties: { pontoons: {} },
+        },
+        {
+          title: 'Plane',
+          required: ['wings'],
+          properties: { wings: {} },
+        },
+      ],
+      unevaluatedProperties: false,
+    },
+  ),
+  caseWith(
+    'unevaluatedProperties_if_then_processed',
+    '{"prop1": 12, "prop2": true}',
+    {
+      if: {
+        properties: { prop1: { type: 'number' } },
+      },
+      then: {
+        required: ['prop2'],
+        properties: { prop2: { type: 'boolean' } },
+      },
+      else: {
+        required: ['prop3'],
+        properties: { prop3: { type: 'boolean' } },
+      },
+      unevaluatedProperties: false,
+    },
+  ),
+  // `if` merges its processed properties unconditionally, even when the
+  // condition fails; the failing `if` problems themselves are discarded and
+  // only the `else` branch is validated.
+  caseWith(
+    'unevaluatedProperties_if_failed_processed_and_else_ok',
+    '{"prop1": "oops", "prop3": true}',
+    {
+      if: {
+        properties: { prop1: { type: 'number' } },
+      },
+      then: {
+        required: ['prop2'],
+        properties: { prop2: { type: 'boolean' } },
+      },
+      else: {
+        required: ['prop3'],
+        properties: { prop3: { type: 'boolean' } },
+      },
+      unevaluatedProperties: false,
+    },
+  ),
+  caseWith('unevaluatedProperties_true_accepts', '{"a": 1}', {
+    unevaluatedProperties: true,
+  }),
+  caseWith('unevaluatedProperties_false_empty_object', '{}', {
+    unevaluatedProperties: false,
+  }),
+  caseWith(
+    'unevaluatedProperties_errorMessage_override',
+    '{"a": 1}',
+    {
+      unevaluatedProperties: false,
+      errorMessage: 'No extras allowed.',
+    },
+  ),
+  caseWith(
+    'unevaluatedProperties_schema_nested_object',
+    '{"a": {"x": 1, "y": 2}}',
+    {
+      properties: {
+        a: {
+          properties: { x: { type: 'number' } },
+          unevaluatedProperties: false,
+        },
+      },
+    },
+  ),
+  caseWith(
+    'unevaluatedProperties_ref_schema',
+    '{"a": 1, "b": 2}',
+    {
+      $defs: { str: { type: 'string' } },
+      properties: { a: { type: 'number' } },
+      unevaluatedProperties: { $ref: '#/$defs/str' },
+    },
+  ),
+  caseWith(
+    'unevaluatedProperties_patternProperties_processed',
+    '{"a": 1, "x1": "s", "z": 2}',
+    {
+      patternProperties: { '^x': { type: 'string' } },
+      unevaluatedProperties: false,
+    },
+  ),
+  // Upstream's schema-dependency branch merges through `mergePropertyMatch`,
+  // which does NOT copy `processedProperties` (jsonParser.js:208-223); so the
+  // keys the dependency validated are still unevaluated at the root.
+  caseWith(
+    'unevaluatedProperties_dependency_schema_does_not_mark_processed',
+    '{"a": 1, "b": "x"}',
+    {
+      dependencies: {
+        a: { properties: { b: { type: 'string' } } },
+      },
+      unevaluatedProperties: false,
+    },
+  ),
+  caseWith(
+    'unevaluatedProperties_required_does_not_mark_processed',
+    '{"a": 1}',
+    {
+      required: ['a'],
+      unevaluatedProperties: false,
+    },
+  ),
+  // `properties` marks the key processed before rejecting it, so
+  // `unevaluatedProperties: false` does not report the same key twice.
+  caseWith(
+    'unevaluatedProperties_properties_false_not_double_reported',
+    '{"a": 1}',
+    {
+      properties: { a: false },
+      unevaluatedProperties: false,
+    },
+  ),
+  // `additionalProperties: true` still marks every remaining key processed
+  // (propertyProcessed runs before the boolean check).
+  caseWith(
+    'unevaluatedProperties_additionalProperties_true_marks_processed',
+    '{"a": 1}',
+    {
+      additionalProperties: true,
+      unevaluatedProperties: false,
+    },
+  ),
+  // Match metrics: `unevaluatedItems` increments `propertiesValueMatches` once
+  // per item, so with both oneOf branches invalid the second branch wins the
+  // ValidationResult comparison (jsonParser.js:740-741).
+  caseWith(
+    'oneOf_unevaluatedItems_value_matches_selects_branch',
+    '["x"]',
+    {
+      oneOf: [
+        {
+          type: 'array',
+          items: { type: 'number', errorMessage: 'branch A error' },
+        },
+        {
+          type: 'array',
+          unevaluatedItems: { type: 'number', errorMessage: 'branch B error' },
+        },
+      ],
+    },
+  ),
+  // Match metrics: properties validated through an `unevaluatedProperties`
+  // schema go through `mergePropertyMatch` (`propertiesMatches++`), so the
+  // branch with two such merges wins over the one that only has `false`.
+  caseWith(
+    'anyOf_unevaluatedProperties_properties_matches_selects_branch',
+    '{"a": "x", "b": 1}',
+    {
+      anyOf: [
+        {
+          properties: { a: { type: 'number' } },
+          required: ['z'],
+          unevaluatedProperties: false,
+        },
+        {
+          properties: { a: { type: 'number' } },
+          required: ['z'],
+          unevaluatedProperties: { type: 'number' },
+        },
+      ],
+    },
+  ),
+
+  // --- unsupported meta-schema features (code 769) -------------------------
+  // Upstream `resolveSchemaContent` records `$recursiveRef` / `$dynamicRef`
+  // while `resolveRefs` traverses and joins them into ONE warning (insertion
+  // order of the feature Set, i.e. LIFO node traversal order). Validation
+  // reports that warning at the document `$schema` value (first root property)
+  // or root start with the `schemaRequest` severity before semantic problems.
+  caseWith(
+    'unsupported_dynamicRef_warning',
+    '{"a": 1}',
+    {
+      type: 'object',
+      properties: { a: { $dynamicRef: '#x' } },
+    },
+  ),
+  caseWith(
+    'unsupported_recursiveRef_warning',
+    '{"a": 1}',
+    {
+      type: 'object',
+      properties: { a: { $recursiveRef: '#' } },
+    },
+  ),
+  caseWith(
+    'unsupported_recursiveRef_and_dynamicRef_same_node',
+    '{"a": 1}',
+    {
+      type: 'object',
+      properties: { a: { $recursiveRef: '#', $dynamicRef: '#x' } },
+    },
+  ),
+  // properties entries are pushed in key order and popped LIFO by upstream
+  // `traverseNodes`, so `b` ($recursiveRef) is visited before `a` ($dynamicRef).
+  caseWith(
+    'unsupported_warning_lifo_properties_order',
+    '{"a": 1, "b": 2}',
+    {
+      type: 'object',
+      properties: {
+        a: { $dynamicRef: '#x' },
+        b: { $recursiveRef: '#' },
+      },
+    },
+  ),
+  // `properties` children are pushed before array children, so `anyOf` is
+  // popped and visited before the root's properties subtree.
+  caseWith(
+    'unsupported_warning_lifo_anyOf_before_properties',
+    '{"a": 1}',
+    {
+      type: 'object',
+      properties: { a: { $dynamicRef: '#x' } },
+      anyOf: [{ properties: { a: { $recursiveRef: '#' } } }],
+    },
+  ),
+  // `$dynamicAnchor` / `$recursiveAnchor` are only recorded by `collectAnchors`,
+  // which upstream runs lazily when a non-pointer anchor `$ref` needs it.
+  caseWith(
+    'unsupported_dynamicAnchor_only_with_anchor_ref',
+    '{"a": 1}',
+    {
+      type: 'object',
+      $anchor: 'foo',
+      $dynamicAnchor: 'x',
+      properties: { a: { $ref: '#foo' } },
+    },
+  ),
+  caseWith(
+    'unsupported_recursiveAnchor_elsewhere_triggered_by_anchor_ref',
+    '{"a": 1}',
+    {
+      properties: { a: { $ref: '#foo' } },
+      definitions: {
+        d: { $anchor: 'foo', $recursiveAnchor: true, type: 'number' },
+      },
+    },
+  ),
+  // No anchor `$ref`: anchors are never collected, so no warning even though
+  // `$recursiveAnchor` is present.
+  caseWith(
+    'unsupported_recursiveAnchor_without_anchor_ref_no_warning',
+    '{"a": 1}',
+    {
+      type: 'object',
+      $recursiveAnchor: true,
+      properties: { a: { type: 'number' } },
+    },
+  ),
+  // A pointer `$ref` does not call `collectAnchors`, so `$dynamicAnchor` in
+  // the referenced definition is not warned about.
+  caseWith(
+    'unsupported_pointer_ref_does_not_collect_dynamicAnchor',
+    '{"a": 1}',
+    {
+      $defs: { d: { $dynamicAnchor: 'foo', type: 'number' } },
+      properties: { a: { $ref: '#/$defs/d' } },
+    },
+  ),
+  caseWith(
+    'unsupported_warning_at_dollar_schema_value',
+    '{"$schema": "https://example.com/schema.json", "a": 1}',
+    {
+      type: 'object',
+      properties: { a: { $dynamicRef: '#x' } },
+    },
+  ),
+  caseWith(
+    'unsupported_warning_dollar_schema_not_first_property_at_root',
+    '{"a": 1, "$schema": "https://example.com/schema.json"}',
+    {
+      type: 'object',
+      properties: { a: { $dynamicRef: '#x' } },
+    },
+  ),
+  // Warning + semantic problem ordering, and syntax diagnostics after both.
+  caseWith(
+    'unsupported_warning_before_semantic_problem_and_syntax',
+    '{"a": "s",}',
+    {
+      type: 'object',
+      properties: { a: { $dynamicRef: '#x', type: 'number' } },
+    },
+  ),
+  // The warning uses the schemaRequest severity (default warning): error
+  // escalates it, ignore drops it while semantic validation still runs.
+  caseWith(
+    'unsupported_warning_schemaRequest_error',
+    '{"a": 1}',
+    { type: 'object', properties: { a: { $dynamicRef: '#x' } } },
+    { options: { schemaRequest: 'error' } },
+  ),
+  caseWith(
+    'unsupported_warning_schemaRequest_ignore',
+    '{"a": "s"}',
+    { type: 'object', properties: { a: { $dynamicRef: '#x', type: 'number' } } },
+    { options: { schemaRequest: 'ignore' } },
+  ),
+  // schemaValidation: ignore skips the warnings loop too (`else if
+  // (schemaValidation)` in upstream jsonValidation.js).
+  caseWith(
+    'unsupported_warning_schemaValidation_ignore',
+    '{"a": "s"}',
+    { type: 'object', properties: { a: { $dynamicRef: '#x', type: 'number' } } },
+    { options: { schemaValidation: 'ignore' } },
+  ),
+  // Resolve errors take precedence over warnings: the warning is not reported
+  // (and semantic validation is skipped).
+  caseWith(
+    'unsupported_warning_suppressed_by_resolve_error',
+    '{"a": 1}',
+    { $dynamicRef: '#x', $ref: '#/definitions/missing' },
+  ),
+  // `$ref` to a registered external schema: upstream merges the target and
+  // keeps traversing it, so its `$dynamicRef` is warned about.
+  caseWith(
+    'unsupported_warning_from_external_ref_schema',
+    '{"a": 1}',
+    null,
+    {
+      schemas: [
+        { uri: S, fileMatch: ['*.json'], schema: { $ref: 'https://example.com/schema2.json' } },
+        {
+          uri: 'https://example.com/schema2.json',
+          fileMatch: [],
+          schema: {
+            $dynamicRef: '#x',
+            type: 'object',
+            properties: { a: { type: 'number' } },
+          },
+        },
+      ],
+    },
+  ),
+  // Combined fileMatch schemas share ONE warning (the Set is per
+  // `resolveSchemaContent` call over the synthetic `{allOf: [...]}` root),
+  // with branches visited last-first.
+  caseWith(
+    'unsupported_warning_combined_fileMatch_pooled_order',
+    '{"a": 1}',
+    null,
+    {
+      schemas: [
+        {
+          uri: S,
+          fileMatch: ['*.json'],
+          schema: { type: 'object', properties: { a: { $recursiveRef: '#' } } },
+        },
+        {
+          uri: 'https://example.com/schema2.json',
+          fileMatch: ['*.json'],
+          schema: { type: 'object', properties: { a: { $dynamicRef: '#x' } } },
+        },
+      ],
+    },
+  ),
+
+  // --- draft-03 schemas (code 768, "not supported") ------------------------
+  // `resolveSchemaContent` normalizes the schema root's own `$schema` and
+  // rejects draft-03 before resolving `$ref`s, returning an empty schema with
+  // only this error. Both the `#` and non-`#` draft-03 ids are normalized to
+  // the same value; semantic validation is skipped.
+  caseWith(
+    'draft03_error_without_hash',
+    '{"a": 1}',
+    { $schema: 'http://json-schema.org/draft-03/schema', type: 'string' },
+  ),
+  caseWith(
+    'draft03_error_with_hash',
+    '{"a": 1}',
+    {
+      $schema: 'http://json-schema.org/draft-03/schema#',
+      required: ['x'],
+    },
+  ),
+  caseWith(
+    'draft03_error_at_dollar_schema_value',
+    '{"$schema": "https://example.com/schema.json", "a": 1}',
+    {
+      $schema: 'http://json-schema.org/draft-03/schema#',
+      type: 'object',
+    },
+  ),
+  caseWith(
+    'draft03_error_schemaRequest_error',
+    '{"a": 1}',
+    { $schema: 'http://json-schema.org/draft-03/schema', type: 'string' },
+    { options: { schemaRequest: 'error' } },
+  ),
+  caseWith(
+    'draft03_error_schemaRequest_ignore',
+    '{"a": 1}',
+    { $schema: 'http://json-schema.org/draft-03/schema', type: 'string' },
+    { options: { schemaRequest: 'ignore' } },
+  ),
+  // The draft-03 early return happens before ref resolution: a broken `$ref`
+  // does not replace the draft-03 error.
+  caseWith(
+    'draft03_error_skips_ref_resolution_errors',
+    '{"a": 1}',
+    {
+      $schema: 'http://json-schema.org/draft-03/schema#',
+      $ref: '#/definitions/missing',
+    },
+  ),
+  // Unlike a single root, a draft-03 branch of a combined `fileMatch`
+  // resolution is NOT rejected: upstream only checks the synthetic
+  // `{allOf: [...]}` root's own `$schema`. The other branch still validates.
+  caseWith(
+    'draft03_branch_in_combined_fileMatch_not_rejected',
+    '{"a": 1}',
+    null,
+    {
+      schemas: [
+        {
+          uri: S,
+          fileMatch: ['*.json'],
+          schema: { $schema: 'http://json-schema.org/draft-03/schema#', type: 'object' },
+        },
+        {
+          uri: 'https://example.com/schema2.json',
+          fileMatch: ['*.json'],
+          schema: { type: 'object', properties: { a: { type: 'number' } } },
+        },
+      ],
+    },
+  ),
+  caseWith(
+    'draft03_branch_in_combined_fileMatch_other_branch_validates',
+    '{"a": "s"}',
+    null,
+    {
+      schemas: [
+        {
+          uri: S,
+          fileMatch: ['*.json'],
+          schema: { $schema: 'http://json-schema.org/draft-03/schema#', type: 'object' },
+        },
+        {
+          uri: 'https://example.com/schema2.json',
+          fileMatch: ['*.json'],
+          schema: { type: 'object', properties: { a: { type: 'number' } } },
+        },
+      ],
+    },
+  ),
+  // Draft-03 reached through an external `$ref` is merged into the node
+  // without `resolveSchemaContent` ever seeing it as a root, so it is not
+  // rejected (the merged `type` still validates the document).
+  caseWith(
+    'draft03_external_ref_schema_not_rejected',
+    '{"a": 1}',
+    null,
+    {
+      schemas: [
+        { uri: S, fileMatch: ['*.json'], schema: { $ref: 'https://example.com/schema2.json' } },
+        {
+          uri: 'https://example.com/schema2.json',
+          fileMatch: [],
+          schema: {
+            $schema: 'http://json-schema.org/draft-03/schema#',
+            type: 'string',
+          },
+        },
+      ],
+    },
+  ),
 ];
 
 // ---------------------------------------------------------------------------
@@ -1096,6 +2401,9 @@ const reference = {
       'Default schema severity is warning (schemaValidation/schemaRequest unset); schemaRequest/schemaValidation severity levels map error->error, warning->warning, ignore->suppressed.',
       'Deprecated/deprecationMessage diagnostics are always warnings with code 2.',
       'The schema root $schema draft id selects draft-07 array-form items vs the default 2020-12 prefixItems/items behavior, matching JSONDocument.validate getSchemaDraft.',
+      'String format validation covers the vscode-json-languageservice 5.3.11 jsonParser.js formats table (color-hex, date-time, date, time, email, hostname, ipv4, ipv6) plus the special-cased uri/uri-reference grammar check; other format names (color, duration, ...) are ignored and uri/uri-reference accept whitespace and backslashes in 5.3.11.',
+      'Unsupported meta-schema features ($recursiveRef, $dynamicRef, and $recursiveAnchor/$dynamicAnchor when an anchor $ref triggers collectAnchors) produce ONE code 769 warning per resolved schema with message "The schema uses meta-schema features (...) that are not yet supported by the validator.", at the document $schema value (first root property) or root start, using the schemaRequest severity; semantic validation still runs. Combined fileMatch branches pool their features into one warning in LIFO branch order.',
+      'A resolved schema root whose own $schema normalizes to http://json-schema.org/draft-03/schema produces the code 768 error "Draft-03 schemas are not supported." before any $ref resolution and skips semantic validation; a draft-03 branch of a combined fileMatch resolution or a draft-03 schema reached via an external $ref is NOT rejected (upstream only checks the resolved root/synthetic combined root).',
     ],
   },
   cases,

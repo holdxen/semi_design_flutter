@@ -40,6 +40,7 @@ export 'src/monaco/language/code_lens.dart';
 export 'src/monaco/language/document_link.dart';
 export 'src/monaco/language/color.dart';
 export 'src/monaco/language/inline_completion.dart';
+export 'src/monaco/language/structural_diff.dart';
 export 'src/monaco/language/marker_service.dart';
 export 'src/monaco/editor_view/semi_code_view.dart';
 export 'src/monaco/editor_view/semi_code_editor.dart';

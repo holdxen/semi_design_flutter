@@ -143,6 +143,19 @@ class Document
 
   PieceTreeTextBuffer _buffer;
 
+  bool _isDisposed = false;
+
+  /// 1:1: `ITextModel.isDisposed()` (`common/model.ts:972`,
+  /// `common/model/textModel.ts:645-646`): whether [dispose] has run. Upstream
+  /// sets `_isDisposed = true` inside `TextModel.dispose()`
+  /// (`textModel.ts:418`) and never resets it.
+  ///
+  /// Deliberate port difference: the buffer accessors are not guarded by
+  /// upstream's `_assertNotDisposed()` (`textModel.ts:443-447`), so this flag
+  /// reports the lifecycle state without changing the existing post-dispose
+  /// read/edit behaviour.
+  bool get isDisposed => _isDisposed;
+
   /// The `defaultEOL` the model was created with; [setValue] builds the
   /// replacement buffer with the same fallback (1:1 with `TextModel`'s
   /// `_options.defaultEOL`).
@@ -913,8 +926,17 @@ class Document
           void Function(ModelDecorationsChangedEvent event) listener) =>
       _decorationChangedListeners.remove(listener);
 
-  /// Releases listener registrations.
+  /// Releases listener registrations and decorations, and marks the document
+  /// disposed (`isDisposed` becomes true).
+  ///
+  /// 1:1: upstream `TextModel.dispose()` (`common/model/textModel.ts:414-432`)
+  /// sets `_isDisposed = true` and disposes the model's parts. The port's
+  /// `dispose` is idempotent per the `IDisposable` contract: once
+  /// [isDisposed] is true a repeated call returns immediately, so listeners
+  /// and decorations are released exactly once.
   void dispose() {
+    if (_isDisposed) return;
+    _isDisposed = true;
     _contentListeners.clear();
     _decorationListeners.clear();
     _decorationChangedListeners.clear();

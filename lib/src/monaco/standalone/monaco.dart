@@ -7,6 +7,11 @@
 //
 // The 38 upstream standalone exports are mapped as follows:
 //   * create/createModel/createDiffEditor/... -> methods here;
+//     `createModel` accepts a language id or mime type in `languageId`; when it
+//     is omitted/empty the language is inferred from the model URI and first
+//     line through the language metadata registry (built-ins plus dynamic
+//     `monaco.languages.register` contributions, MON-CORE-01) instead of
+//     defaulting to literal `plaintext`;
 //   * onDid* events -> `MonacoEvent` fields;
 //   * ICommandDescriptor / IKeybindingRule / ILinkOpener / ICodeEditorOpener ->
 //     Dart value types (Dart has no TypeScript interface declarations);
@@ -70,15 +75,21 @@ import '../language/language_configuration.dart';
 import '../language/marker_service.dart';
 import '../language/tokenization/tokenization.dart';
 import '../languages/builtin_tokenizers.dart';
+import '../languages/css/css_language_metadata.dart' show cssLanguage;
+import '../languages/html/html_language_metadata.dart' show htmlLanguage;
+import '../languages/json/json_language_metadata.dart'
+    show jsoncLanguage, jsonLanguage;
 import '../textbuffer/document.dart';
 import '../textbuffer/model_types.dart' show startsWithUTF8BOM;
 import '../textbuffer/position.dart' show Position;
 import '../textbuffer/range.dart';
 import '../textbuffer/selection.dart' show Selection;
 import '../textmate/textmate.dart' show RawTheme;
+import '../theme/monaco_theme_service.dart' show MonacoThemeService;
 
 export '../language/tokenization/tokenization.dart';
 export '../languages/languages.dart';
+export '../theme/monaco_theme_service.dart';
 export '../diff/editor/diff_editor_api.dart';
 export '../diff/document_diff_provider.dart'
     show
@@ -95,7 +106,8 @@ export '../diff/lines_diff_with_fallback.dart'
     show ILinesDiffWithFallback, resolveLinesDiffComputerWithFallback;
 export '../diff/verify_lines_diff.dart' show LinesDiffValidity, verifyLinesDiff;
 
-/// A disposable returned by event subscriptions and command registration.
+/// A disposable returned by event subscriptions, command/keybinding/opener
+/// registration and dynamic language registration.
 class MonacoSubscription {
   MonacoSubscription(this._dispose);
 
@@ -171,6 +183,1534 @@ class _OpenerRegistration<T> {
   _OpenerRegistration(this.opener);
 
   final T opener;
+}
+
+// ---------------------------------------------------------------------------
+// Built-in language metadata registry and `createModel` language inference
+// (MON-CORE-01).
+// ---------------------------------------------------------------------------
+//
+// Upstream sources (VS Code HEAD bfbf12b35b9 = 1.148.0):
+//   * `src/vs/editor/standalone/browser/standaloneEditor.ts:224-235`
+//     (`createModel`: `getLanguageIdByMimeType(language) || language`, then
+//     `createTextModel`);
+//   * `src/vs/editor/standalone/browser/standaloneCodeEditor.ts:600-616`
+//     (`createTextModel`: with no language id, split the first line and call
+//     `languageService.createByFilepathOrFirstLine(uri || null, firstLine)`;
+//     otherwise `createById`, which falls back to plaintext for unknown ids);
+//   * `src/vs/editor/common/services/languageService.ts:95-130`
+//     (`getLanguageIdByMimeType`, `createByFilepathOrFirstLine`,
+//     `createById`'s plaintext fallback);
+//   * `src/vs/editor/common/services/languagesRegistry.ts:178-272,343-366`
+//     (merge by id, mime/name maps, `^` anchoring of `firstLine`, synthetic
+//     `text/x-<id>` mime type when a contribution has none);
+//   * `src/vs/editor/common/services/languagesAssociations.ts:81-270`
+//     (URI scheme → path, filename/pattern/longest-extension precedence,
+//     reverse registration order, first line after path match only, BOM strip);
+//   * `src/vs/editor/common/languages/modesRegistry.ts:31-53,54-63`
+//     (`EditorModesRegistry.registerLanguage`/`getLanguages`/disposable,
+//     `plaintext`);
+//   * `src/vs/editor/standalone/browser/standaloneLanguages.ts:30-76`
+//     (`register`, `getLanguages`, `onLanguage` → `requestRichLanguageFeatures`);
+//   * `src/vs/editor/common/services/languagesRegistry.ts:111-152,70-71`
+//     (`registerLanguage` → ModesRegistry, `_registerLanguages` rebuild from
+//     `ModesRegistry.getLanguages()`, fast-path maps built in language
+//     insertion order, `onDidChange`);
+//   * `src/vs/editor/common/model/textModel.ts:406,2101`
+//     (`requestRichLanguageFeatures` on construction and `setLanguage`).
+//
+// Language contributions:
+//   * `json`/`jsonc`: the port's existing `jsonLanguage` / `jsoncLanguage`
+//     metadata (`languages/json/json_language_metadata.dart`), plus the
+//     json/jsonc contributions of VS Code
+//     `extensions/typescript-basics/package.json` (`tsconfig.json` /
+//     `jsconfig.json` and patterns → `jsonc`; `.tsbuildinfo` → `json`) that
+//     the JSON metadata file does not record;
+//   * `css`/`html`: `cssLanguage` / `htmlLanguage`;
+//   * `javascript`: Monaco `languages/definitions/javascript/register.ts`
+//     (`firstLine`, `jakefile`, `.jsx`) unioned with VS Code
+//     `extensions/javascript/package.json` (`.pac`);
+//   * `typescript`: Monaco `languages/definitions/typescript/register.ts`
+//     (`.tsx`, `text/typescript`) unioned with VS Code
+//     `extensions/typescript-basics/package.json` (`.cts`, `.mts`, firstLine
+//     `deno|bun|ts-node`);
+//   * `plaintext`: `modesRegistry` (`.txt`, `text`).
+//
+// Documented differences:
+//   * Dynamic `Monaco.languages.register` / `getLanguages` / `onLanguage` are
+//     modelled on `ModesRegistry` + `LanguagesRegistry` (see
+//     [MonacoLanguageRegistry]); user-configured associations
+//     (`registerConfiguredLanguageAssociation`) and the `configuration` /
+//     `icon` extension-point fields are not modelled.
+//   * Upstream `monaco.languages.register` returns `void`; the port returns a
+//     [MonacoSubscription] whose `dispose` removes exactly that contribution
+//     and re-resolves the registry immediately. Upstream's
+//     `ModesRegistry.registerLanguage` returns a disposable that only removes
+//     the definition from its array without firing `onDidChangeLanguages`
+//     (`modesRegistry.ts:37-49`), so its language service keeps the old
+//     resolution until the next registration change. The port reports every
+//     rebuild (including disposal) through [MonacoLanguageRegistry.onDidChange].
+//   * Upstream `monaco.languages.onLanguage` fires on the first
+//     `ILanguageService.requestRichLanguageFeatures` for that id
+//     (`standaloneLanguages.ts:65-76`, `textModel.ts:406,2101`). The port
+//     drives that request from model creation / `setModelLanguage`; tokenizer
+//     creation and `onLanguageEncountered` are not hooked. A subscription is
+//     single-shot and self-disposes before invoking its callback, exactly like
+//     upstream.
+//   * Explicit language ids are not validated: upstream `createById` turns an
+//     unregistered id into plaintext, while the port keeps it verbatim (e.g.
+//     `languageId: 'dart'`) so custom tokenizer languages keep working, which
+//     is the existing Dart API contract. An *inferred* (URI/first-line) id is
+//     always a registered built-in and unknown inferences select plaintext.
+//   * `typescript` contributes Monaco's `text/typescript` mime. VS Code
+//     HEAD's typescript contribution declares no `mimetypes`, so VS Code's
+//     registry would only map the synthetic `text/x-typescript`; the port's
+//     metadata convention unions Monaco's registration with VS Code's
+//     contribution, so `text/typescript` is kept.
+//   * VS Code HEAD registers `.tsx` as `typescriptreact` and `.jsx` as
+//     `javascriptreact`; those ids have no tokenizer in the port, so the union
+//     follows Monaco's definitions (`.tsx` → `typescript`, `.jsx` →
+//     `javascript`).
+//   * `filenamePatterns` implements only the glob syntax the built-in
+//     patterns use (`*`, `**`, `**/`, `?`); `{a,b}` alternation and `[...]`
+//     character classes are not supported.
+//   * `data:` URIs read the upstream `label:` metadata. A URI Dart cannot
+//     parse, or a `vscode-notebook-cell:` URI, has no path and resolves to
+//     plaintext without consulting the first line (upstream `if (!path)`
+//     early return, `languagesAssociations.ts:160-162`).
+//   * First lines are only consulted when the URI has a non-empty path (same
+//     upstream early return), so `id: ''` cannot be inferred from a shebang.
+
+/// Metadata for one language contribution (`ILanguageExtensionPoint`), either
+/// a built-in ([builtinLanguageMetadata]) or a dynamic contribution passed to
+/// [MonacoLanguageRegistry.register].
+///
+/// A subset of upstream `ILanguageExtensionPoint`
+/// (`src/vs/editor/common/languages/language.ts`) covering what
+/// [MonacoLanguageRegistry] uses for `createModel` inference and lookup:
+/// `id`, `aliases`, `extensions`, `filenames`, `filenamePatterns`, `mimetypes`,
+/// `firstLine`. `configuration` and `icon` are not modelled.
+class MonacoLanguageMetadata {
+  const MonacoLanguageMetadata({
+    required this.id,
+    this.aliases,
+    this.extensions = const <String>[],
+    this.filenames = const <String>[],
+    this.filenamePatterns = const <String>[],
+    this.mimetypes = const <String>[],
+    this.firstLine,
+  });
+
+  /// Language id (upstream `ILanguageExtensionPoint.id`).
+  final String id;
+
+  /// Display aliases (upstream `aliases`, e.g. `['JSON', 'json']`). The id
+  /// itself is always an alias; the first alias is the language name.
+  ///
+  /// `null` means the contribution did not declare aliases, so the id is the
+  /// fallback name. An explicit empty list means "this language has no name"
+  /// (upstream's `[null]` sentinel, `languagesRegistry.ts:234-262`): it
+  /// contributes no display name and does not clear an existing one.
+  final List<String>? aliases;
+
+  /// Extensions including the leading dot (`.json`), matched with
+  /// `endsWithIgnoreCase` on the lowercased filename.
+  final List<String> extensions;
+
+  /// Exact basenames (`composer.lock`), matched case-insensitively.
+  final List<String> filenames;
+
+  /// Glob basenames or paths (`tsconfig.*.json`), matched case-insensitively.
+  final List<String> filenamePatterns;
+
+  /// Mime types associated with the language (`text/css`).
+  final List<String> mimetypes;
+
+  /// Upstream `firstLine` regex source, matched against the model's first
+  /// line after stripping a leading UTF-8 BOM. Anchored with `^` when the
+  /// contribution does not start with one (`languagesRegistry.ts:218-232`).
+  final String? firstLine;
+}
+
+/// Upstream `EnterAction.indentAction`
+/// (`common/languages/languageConfiguration.ts:241-244`, `monaco.d.ts:7204`):
+/// `None = 0`, `Indent = 1`, `IndentOutdent = 2`, `Outdent = 3`.
+///
+/// Dart's enum carries the names; [MonacoLanguageConfiguration.fromJson]
+/// accepts both the JSON-config spelling (`action.indent`: `'indentOutdent'`)
+/// and the runtime enum's numeric `indentAction` value.
+enum MonacoIndentAction { none, indent, indentOutdent, outdent }
+
+/// Upstream `EnterAction` (`common/languages/languageConfiguration.ts:251-271`,
+/// `monaco.d.ts:7228`): the action of a [MonacoOnEnterRule].
+class MonacoEnterAction {
+  const MonacoEnterAction({
+    required this.indentAction,
+    this.appendText,
+    this.removeText,
+  });
+
+  /// What to do with the new line's indentation.
+  final MonacoIndentAction indentAction;
+
+  /// Text appended after the new line and after its indentation.
+  final String? appendText;
+
+  /// Number of characters removed from the new line's indentation.
+  final int? removeText;
+}
+
+/// Upstream `OnEnterRule` (`common/languages/languageConfiguration.ts:214-239`,
+/// `monaco.d.ts:7152`).
+///
+/// Unlike the port-internal [OnEnterRule], the fields use the upstream names
+/// (`beforeText`/`afterText`) and the action is a nested [MonacoEnterAction];
+/// [MonacoLanguageConfiguration.toLanguageConfiguration] maps them to the
+/// port's historically reversed `OnEnterRule.afterPattern`/`beforePattern`.
+class MonacoOnEnterRule {
+  const MonacoOnEnterRule({
+    required this.beforeText,
+    required this.action,
+    this.afterText,
+    this.previousLineText,
+  });
+
+  /// Regex source matched against the text before the cursor.
+  final String beforeText;
+
+  /// Regex source matched against the text after the cursor. `null` means
+  /// "always matches" (upstream's optional `afterText`).
+  final String? afterText;
+
+  /// Regex source matched against the previous line's content.
+  final String? previousLineText;
+
+  /// Action executed when the rule matches.
+  final MonacoEnterAction action;
+}
+
+/// Dart value type for upstream `LanguageConfiguration`
+/// (`common/languages/languageConfiguration.ts:48-124`, `monaco.d.ts:7038`)
+/// accepted by `monaco.languages.setLanguageConfiguration`.
+///
+/// It covers the fields the port's [LanguageConfiguration] models: comments
+/// (`lineComment`/`blockComment`), `brackets`, `autoClosingPairs` (including
+/// the conditional `notIn`/`beforeText` data), `surroundingPairs`,
+/// `wordPattern`, `indentationRules`, `onEnterRules`, `folding` (mapped to the
+/// port's `foldingRules`) and `autoCloseBefore`. Regexes are source strings,
+/// as everywhere else in the port (Dart has no first-class regex literal).
+///
+/// Upstream's TypeScript `LanguageConfiguration` is generally obtained by
+/// `JSON.parse`-ing a `language-configuration.json` (through the extension
+/// handler's validation), so [fromJson] parses that JSON-like map shape:
+/// pairs may be legacy `[open, close]` tuples or `{open, close}` objects,
+/// `onEnterRules[].action` uses the JSON `indent` spelling, and regexes may be
+/// strings or `{pattern, flags}` objects. Passing such a map directly to
+/// `Monaco.languages.setLanguageConfiguration` runs the same parser.
+///
+/// Port limitations (documented on the fields below): `colorizedBracketPairs`
+/// and the deprecated `__electricCharacterSupport` have no port model and are
+/// ignored; `lineComment.noIndent`, regex flags and `autoClosingPairs[].notIn`/
+/// `beforeText` consumption are not wired into the editing controllers yet.
+///
+/// Null list fields mean "not declared": the registry composition
+/// (`combineLanguageConfigurations`) then falls back to a lower-priority
+/// registration. An explicit empty list stays empty and overrides lower
+/// registrations, matching upstream (`[]` is truthy in TypeScript).
+class MonacoLanguageConfiguration {
+  const MonacoLanguageConfiguration({
+    this.comments,
+    this.brackets,
+    this.autoClosingPairs,
+    this.surroundingPairs,
+    this.wordPattern,
+    this.indentationRules,
+    this.onEnterRules,
+    this.folding,
+    this.autoCloseBefore,
+  });
+
+  /// Parses the JSON-like `language-configuration.json` shape.
+  ///
+  /// Unknown keys are ignored (a real config carries e.g.
+  /// `colorizedBracketPairs` and `__electricCharacterSupport`, which the port
+  /// does not model). Malformed values throw [FormatException] naming the
+  /// path (`brackets[0]`, `onEnterRules[1].action.indent`, ...); the caller
+  /// can then decide to fall back. Regex sources are *not* compiled or
+  /// validated here: upstream's `setLanguageConfiguration` takes already
+  /// compiled `RegExp`s, while the port stores regex source strings and lets
+  /// consumers degrade on invalid syntax.
+  factory MonacoLanguageConfiguration.fromJson(
+    Map<Object?, Object?> json,
+  ) {
+    CommentRule? comments;
+    final Object? rawComments = json['comments'];
+    if (rawComments != null) {
+      final Map<Object?, Object?> map = _configMap(rawComments, 'comments');
+      String? lineComment;
+      final Object? rawLine = map['lineComment'];
+      if (rawLine != null) {
+        if (rawLine is String) {
+          lineComment = rawLine;
+        } else {
+          final Map<Object?, Object?> lineMap = _configMap(
+            rawLine,
+            'comments.lineComment',
+          );
+          lineComment = _configString(
+            lineMap['comment'],
+            'comments.lineComment.comment',
+          );
+          final Object? noIndent = lineMap['noIndent'];
+          if (noIndent != null && noIndent is! bool) {
+            throw FormatException(
+              'comments.lineComment.noIndent: expected a boolean, got '
+              '${noIndent.runtimeType}',
+            );
+          }
+          // Port `CommentRule` has no `noIndent` field (tracked gap).
+        }
+      }
+      BlockCommentConfig? blockComment;
+      final Object? rawBlock = map['blockComment'];
+      if (rawBlock != null) {
+        final List<Object?> pair = _configList(
+          rawBlock,
+          'comments.blockComment',
+        );
+        if (pair.length != 2) {
+          throw FormatException(
+            'comments.blockComment: expected a two-string pair, got '
+            '${pair.length} entries',
+          );
+        }
+        blockComment = BlockCommentConfig(
+          start: _configString(pair[0], 'comments.blockComment[0]'),
+          end: _configString(pair[1], 'comments.blockComment[1]'),
+        );
+      }
+      if (lineComment != null || blockComment != null) {
+        comments = CommentRule(
+          lineComment: lineComment,
+          blockComment: blockComment,
+        );
+      }
+    }
+
+    List<CharacterPair>? brackets;
+    final Object? rawBrackets = json['brackets'];
+    if (rawBrackets != null) {
+      final List<Object?> list = _configList(rawBrackets, 'brackets');
+      brackets = <CharacterPair>[
+        for (int i = 0; i < list.length; i++)
+          _configCharacterPair(list[i], 'brackets[$i]'),
+      ];
+    }
+
+    List<CharacterPair>? autoClosingPairs;
+    final Object? rawAutoClosingPairs = json['autoClosingPairs'];
+    if (rawAutoClosingPairs != null) {
+      final List<Object?> list = _configList(
+        rawAutoClosingPairs,
+        'autoClosingPairs',
+      );
+      autoClosingPairs = <CharacterPair>[
+        for (int i = 0; i < list.length; i++)
+          _configAutoClosingPair(list[i], 'autoClosingPairs[$i]'),
+      ];
+    }
+
+    List<CharacterPair>? surroundingPairs;
+    final Object? rawSurroundingPairs = json['surroundingPairs'];
+    if (rawSurroundingPairs != null) {
+      final List<Object?> list = _configList(
+        rawSurroundingPairs,
+        'surroundingPairs',
+      );
+      surroundingPairs = <CharacterPair>[
+        for (int i = 0; i < list.length; i++)
+          _configCharacterPair(list[i], 'surroundingPairs[$i]'),
+      ];
+    }
+
+    String? wordPattern;
+    final Object? rawWordPattern = json['wordPattern'];
+    if (rawWordPattern != null) {
+      wordPattern = _configRegexSource(rawWordPattern, 'wordPattern');
+    }
+
+    IndentationRules? indentationRules;
+    final Object? rawIndentationRules = json['indentationRules'];
+    if (rawIndentationRules != null) {
+      final Map<Object?, Object?> map = _configMap(
+        rawIndentationRules,
+        'indentationRules',
+      );
+      indentationRules = IndentationRules(
+        increaseIndentPattern: _configRegexSource(
+          map['increaseIndentPattern'],
+          'indentationRules.increaseIndentPattern',
+        ),
+        decreaseIndentPattern: _configRegexSource(
+          map['decreaseIndentPattern'],
+          'indentationRules.decreaseIndentPattern',
+        ),
+        indentNextLinePattern: map['indentNextLinePattern'] == null
+            ? null
+            : _configRegexSource(
+                map['indentNextLinePattern'],
+                'indentationRules.indentNextLinePattern',
+              ),
+        unIndentedLinePattern: map['unIndentedLinePattern'] == null
+            ? null
+            : _configRegexSource(
+                map['unIndentedLinePattern'],
+                'indentationRules.unIndentedLinePattern',
+              ),
+      );
+    }
+
+    List<MonacoOnEnterRule>? onEnterRules;
+    final Object? rawOnEnterRules = json['onEnterRules'];
+    if (rawOnEnterRules != null) {
+      final List<Object?> list = _configList(
+        rawOnEnterRules,
+        'onEnterRules',
+      );
+      onEnterRules = <MonacoOnEnterRule>[
+        for (int i = 0; i < list.length; i++)
+          _configOnEnterRule(list[i], 'onEnterRules[$i]'),
+      ];
+    }
+
+    FoldingRules? folding;
+    final Object? rawFolding = json['folding'];
+    if (rawFolding != null) {
+      final Map<Object?, Object?> map = _configMap(rawFolding, 'folding');
+      final Object? offSide = map['offSide'];
+      if (offSide != null && offSide is! bool) {
+        throw FormatException(
+          'folding.offSide: expected a boolean, got ${offSide.runtimeType}',
+        );
+      }
+      FoldingMarkers? markers;
+      final Object? rawMarkers = map['markers'];
+      if (rawMarkers != null) {
+        final Map<Object?, Object?> markersMap = _configMap(
+          rawMarkers,
+          'folding.markers',
+        );
+        markers = FoldingMarkers(
+          start: _configRegexSource(
+            markersMap['start'],
+            'folding.markers.start',
+          ),
+          end: _configRegexSource(markersMap['end'], 'folding.markers.end'),
+        );
+      }
+      folding = FoldingRules(offSide: offSide == true, markers: markers);
+    }
+
+    String? autoCloseBefore;
+    final Object? rawAutoCloseBefore = json['autoCloseBefore'];
+    if (rawAutoCloseBefore != null) {
+      autoCloseBefore = _configString(
+        rawAutoCloseBefore,
+        'autoCloseBefore',
+      );
+    }
+
+    return MonacoLanguageConfiguration(
+      comments: comments,
+      brackets: brackets,
+      autoClosingPairs: autoClosingPairs,
+      surroundingPairs: surroundingPairs,
+      wordPattern: wordPattern,
+      indentationRules: indentationRules,
+      onEnterRules: onEnterRules,
+      folding: folding,
+      autoCloseBefore: autoCloseBefore,
+    );
+  }
+
+  /// Upstream `LanguageConfiguration.comments`: line/block comment tokens.
+  final CommentRule? comments;
+
+  /// Upstream `LanguageConfiguration.brackets`: bracket pairs that bracket
+  /// matching, indentation and smart select use.
+  final List<CharacterPair>? brackets;
+
+  /// Upstream `LanguageConfiguration.autoClosingPairs`:
+  /// `IAutoClosingPairConditional[]`. A `notIn` list and `beforeText` regex
+  /// carried on a [CharacterPair] are preserved in the registered
+  /// configuration but not yet consulted by the controller's auto-closing
+  /// helpers (token guards gap).
+  final List<CharacterPair>? autoClosingPairs;
+
+  /// Upstream `LanguageConfiguration.surroundingPairs`: pairs used when typing
+  /// an opening token over a selection. `null` falls back to the effective
+  /// auto-closing pairs; an explicit empty list stays empty.
+  final List<CharacterPair>? surroundingPairs;
+
+  /// Upstream `LanguageConfiguration.wordPattern`: regex source used for
+  /// word-based commands, smart select, linked editing and in-place replace.
+  final String? wordPattern;
+
+  /// Upstream `LanguageConfiguration.indentationRules`.
+  final IndentationRules? indentationRules;
+
+  /// Upstream `LanguageConfiguration.onEnterRules`: rules evaluated when
+  /// pressing Enter at `autoIndent >= advanced`.
+  final List<MonacoOnEnterRule>? onEnterRules;
+
+  /// Upstream `LanguageConfiguration.folding`, mapped to the port's
+  /// [LanguageConfiguration.foldingRules].
+  final FoldingRules? folding;
+
+  /// Upstream `LanguageConfiguration.autoCloseBefore`: characters allowed
+  /// after the cursor for the `languageDefined` auto-closing strategy.
+  /// Registered and composed, but not read by the port's auto-closing helper
+  /// yet (tracked gap).
+  final String? autoCloseBefore;
+
+  /// Maps this standalone value to the port-internal [LanguageConfiguration]
+  /// consumed by [LanguageConfigurationRegistry] and the editing commands.
+  ///
+  /// The only non-identity mapping is `onEnterRules`: upstream
+  /// `beforeText`/`afterText` become the port's `OnEnterRule.afterPattern`/
+  /// `beforePattern` (a historical reversed naming in the port), `afterText:
+  /// null` becomes the empty port pattern ("always matches"), and the nested
+  /// action's `indentAction` becomes the port [OnEnterAction] enum.
+  LanguageConfiguration toLanguageConfiguration() => LanguageConfiguration(
+    comments: comments,
+    brackets: brackets,
+    autoClosingPairs: autoClosingPairs,
+    surroundingPairs: surroundingPairs,
+    wordPattern: wordPattern,
+    indentationRules: indentationRules,
+    onEnterRules: onEnterRules == null
+        ? null
+        : <OnEnterRule>[
+            for (final MonacoOnEnterRule rule in onEnterRules!)
+              OnEnterRule(
+                afterPattern: rule.beforeText,
+                beforePattern: rule.afterText ?? '',
+                previousLineText: rule.previousLineText,
+                appendText: rule.action.appendText,
+                removeText: rule.action.removeText,
+                action: _onEnterActionFor(rule.action.indentAction),
+              ),
+          ],
+    foldingRules: folding,
+    autoCloseBefore: autoCloseBefore,
+  );
+}
+
+OnEnterAction _onEnterActionFor(MonacoIndentAction action) =>
+    switch (action) {
+      MonacoIndentAction.none => OnEnterAction.none,
+      MonacoIndentAction.indent => OnEnterAction.indent,
+      MonacoIndentAction.indentOutdent => OnEnterAction.indentOutdent,
+      MonacoIndentAction.outdent => OnEnterAction.outdent,
+    };
+
+Map<Object?, Object?> _configMap(Object? value, String path) {
+  if (value is Map) return value;
+  throw FormatException(
+    '$path: expected an object, got ${value.runtimeType}',
+  );
+}
+
+List<Object?> _configList(Object? value, String path) {
+  if (value is List) return value;
+  throw FormatException(
+    '$path: expected an array, got ${value.runtimeType}',
+  );
+}
+
+String _configString(Object? value, String path) {
+  if (value is String) return value;
+  throw FormatException(
+    '$path: expected a string, got ${value.runtimeType}',
+  );
+}
+
+/// Parses an upstream `RegExp | { pattern: string; flags?: string }` JSON
+/// value into the port's regex-source string.
+///
+/// Regex flags have no field in the port's [LanguageConfiguration] (all regex
+/// fields are plain source strings), so a valid `flags` string is accepted
+/// but not preserved. Invalid shapes throw [FormatException].
+String _configRegexSource(Object? value, String path) {
+  if (value is String) return value;
+  if (value is Map) {
+    final String pattern = _configString(value['pattern'], '$path.pattern');
+    final Object? flags = value['flags'];
+    if (flags != null && flags is! String) {
+      throw FormatException(
+        '$path.flags: expected a string, got ${flags.runtimeType}',
+      );
+    }
+    return pattern;
+  }
+  throw FormatException(
+    '$path: expected a regex source string or an object with a pattern, got '
+    '${value.runtimeType}',
+  );
+}
+
+CharacterPair _configCharacterPair(Object? value, String path) {
+  if (value is List) {
+    if (value.length != 2) {
+      throw FormatException(
+        '$path: expected a two-string pair, got ${value.length} entries',
+      );
+    }
+    return CharacterPair(
+      _configString(value[0], '$path[0]'),
+      _configString(value[1], '$path[1]'),
+    );
+  }
+  if (value is Map) {
+    return CharacterPair(
+      _configString(value['open'], '$path.open'),
+      _configString(value['close'], '$path.close'),
+    );
+  }
+  throw FormatException(
+    '$path: expected a two-string pair or an object with open/close, got '
+    '${value.runtimeType}',
+  );
+}
+
+CharacterPair _configAutoClosingPair(Object? value, String path) {
+  if (value is Map) {
+    final String open = _configString(value['open'], '$path.open');
+    final String close = _configString(value['close'], '$path.close');
+    List<String>? notIn;
+    final Object? rawNotIn = value['notIn'];
+    if (rawNotIn != null) {
+      final List<Object?> list = _configList(rawNotIn, '$path.notIn');
+      notIn = <String>[
+        for (int i = 0; i < list.length; i++)
+          _configString(list[i], '$path.notIn[$i]'),
+      ];
+    }
+    final Object? rawBeforeText = value['beforeText'];
+    final String? beforeText = rawBeforeText == null
+        ? null
+        : _configRegexSource(rawBeforeText, '$path.beforeText');
+    return CharacterPair(
+      open,
+      close,
+      notIn: notIn,
+      beforeText: beforeText,
+    );
+  }
+  return _configCharacterPair(value, path);
+}
+
+MonacoOnEnterRule _configOnEnterRule(Object? value, String path) {
+  final Map<Object?, Object?> map = _configMap(value, path);
+  return MonacoOnEnterRule(
+    beforeText: _configRegexSource(map['beforeText'], '$path.beforeText'),
+    afterText: map['afterText'] == null
+        ? null
+        : _configRegexSource(map['afterText'], '$path.afterText'),
+    previousLineText: map['previousLineText'] == null
+        ? null
+        : _configRegexSource(
+            map['previousLineText'],
+            '$path.previousLineText',
+          ),
+    action: _configEnterAction(map['action'], '$path.action'),
+  );
+}
+
+MonacoEnterAction _configEnterAction(Object? value, String path) {
+  final Map<Object?, Object?> map = _configMap(value, path);
+  final Object? rawIndent = map['indent'] ?? map['indentAction'];
+  final MonacoIndentAction indentAction;
+  if (rawIndent is String) {
+    indentAction = switch (rawIndent) {
+      'none' => MonacoIndentAction.none,
+      'indent' => MonacoIndentAction.indent,
+      'indentOutdent' => MonacoIndentAction.indentOutdent,
+      'outdent' => MonacoIndentAction.outdent,
+      _ => throw FormatException(
+        '$path.indent: expected none, indent, indentOutdent or outdent, got '
+        '"$rawIndent"',
+      ),
+    };
+  } else if (rawIndent is int) {
+    // Upstream `IndentAction` numeric enum (languageConfiguration.ts:224-244).
+    indentAction = switch (rawIndent) {
+      0 => MonacoIndentAction.none,
+      1 => MonacoIndentAction.indent,
+      2 => MonacoIndentAction.indentOutdent,
+      3 => MonacoIndentAction.outdent,
+      _ => throw FormatException(
+        '$path.indentAction: expected 0..3, got $rawIndent',
+      ),
+    };
+  } else {
+    throw FormatException(
+      '$path: expected the JSON "indent" spelling or an integer '
+      '"indentAction", got ${rawIndent.runtimeType}',
+    );
+  }
+  final Object? appendText = map['appendText'];
+  if (appendText != null && appendText is! String) {
+    throw FormatException(
+      '$path.appendText: expected a string, got ${appendText.runtimeType}',
+    );
+  }
+  final Object? removeText = map['removeText'];
+  if (removeText != null && removeText is! int) {
+    throw FormatException(
+      '$path.removeText: expected an integer, got ${removeText.runtimeType}',
+    );
+  }
+  return MonacoEnterAction(
+    indentAction: indentAction,
+    appendText: appendText as String?,
+    removeText: removeText as int?,
+  );
+}
+
+/// Built-in language metadata in registration order.
+///
+/// Registration order is significant: upstream consults filename/pattern/
+/// extension associations in reverse registration order (the last registered
+/// association wins, `languagesAssociations.ts:198-202`) and does the same for
+/// `firstLine`. The order below reproduces VS Code's bundled-extension
+/// outcomes: the `json` extension contributes `json` before `jsonc`, so an
+/// extension shared by both (`.jshintrc`, `.babelrc`, `.eslintrc`) resolves
+/// to `jsonc`; `javascript` is contributed before `typescript`, so the
+/// overlapping `ts-node` shebang resolves to `typescript`; `css`, `html` and
+/// `plaintext` share no association with the others. The `typescript-basics`
+/// extras for `jsonc`/`json` are appended last so their filenames/patterns
+/// (`tsconfig.json`, …) win over the plain `.json` extension.
+final List<MonacoLanguageMetadata> builtinLanguageMetadata =
+    List<MonacoLanguageMetadata>.unmodifiable(<MonacoLanguageMetadata>[
+      const MonacoLanguageMetadata(
+        id: 'plaintext',
+        aliases: <String>['Plain Text', 'text'],
+        extensions: <String>['.txt'],
+        mimetypes: <String>['text'],
+      ),
+      MonacoLanguageMetadata(
+        id: jsonLanguage.id,
+        aliases: jsonLanguage.aliases,
+        extensions: jsonLanguage.extensions,
+        filenames: jsonLanguage.filenames,
+        filenamePatterns: jsonLanguage.filenamePatterns,
+        mimetypes: jsonLanguage.mimetypes,
+      ),
+      MonacoLanguageMetadata(
+        id: jsoncLanguage.id,
+        aliases: jsoncLanguage.aliases,
+        extensions: jsoncLanguage.extensions,
+        filenames: jsoncLanguage.filenames,
+        filenamePatterns: jsoncLanguage.filenamePatterns,
+        mimetypes: jsoncLanguage.mimetypes,
+      ),
+      const MonacoLanguageMetadata(
+        id: 'javascript',
+        aliases: <String>['JavaScript', 'javascript', 'js'],
+        extensions: <String>['.js', '.es6', '.jsx', '.mjs', '.cjs', '.pac'],
+        filenames: <String>['jakefile'],
+        mimetypes: <String>['text/javascript'],
+        firstLine: r'^#!.*\bnode',
+      ),
+      const MonacoLanguageMetadata(
+        id: 'typescript',
+        aliases: <String>['TypeScript', 'ts', 'typescript'],
+        extensions: <String>['.ts', '.tsx', '.cts', '.mts'],
+        mimetypes: <String>['text/typescript'],
+        firstLine: r'^#!.*\b(deno|bun|ts-node)\b',
+      ),
+      MonacoLanguageMetadata(
+        id: cssLanguage.id,
+        aliases: cssLanguage.aliases,
+        extensions: cssLanguage.extensions,
+        mimetypes: cssLanguage.mimetypes,
+      ),
+      MonacoLanguageMetadata(
+        id: htmlLanguage.id,
+        aliases: htmlLanguage.aliases,
+        extensions: htmlLanguage.extensions,
+        mimetypes: htmlLanguage.mimetypes,
+      ),
+      // VS Code `extensions/typescript-basics/package.json` jsonc contribution
+      // (filenames + filenamePatterns; there is no jsonc extension there).
+      const MonacoLanguageMetadata(
+        id: 'jsonc',
+        filenames: <String>['tsconfig.json', 'jsconfig.json'],
+        filenamePatterns: <String>[
+          'tsconfig.*.json',
+          'jsconfig.*.json',
+          'tsconfig-*.json',
+          'jsconfig-*.json',
+        ],
+      ),
+      // VS Code `extensions/typescript-basics/package.json` json contribution.
+      const MonacoLanguageMetadata(
+        id: 'json',
+        extensions: <String>['.tsbuildinfo'],
+      ),
+    ]);
+
+/// Minimal port of upstream `LanguagesRegistry` / `ILanguageService`
+/// (`languagesRegistry.ts`, `languageService.ts`) covering the language
+/// metadata that standalone `createModel` reads: mime types, extensions,
+/// filenames, filename patterns, first-line regexes and aliases.
+///
+/// The built-in definitions are [builtinLanguageMetadata] (available on
+/// [Monaco.languages]). They are merged with dynamic contributions added
+/// through [register] exactly like upstream `ModesRegistry` +
+/// `LanguagesRegistry`: every contribution is kept in registration order and
+/// the looked-up state is rebuilt from the full contribution list after a
+/// registration change (`languagesRegistry.ts:111-152`). [getLanguages]
+/// returns the raw contribution list (`modesRegistry.ts:46-48`).
+///
+/// Upstream `monaco.languages.register`/`getLanguages` are thin wrappers over
+/// `ModesRegistry` (`standaloneLanguages.ts:34-46`); duplicate ids are not
+/// rejected — contributions merge per `_mergeLanguage`: extensions, filenames,
+/// patterns, mime types and aliases accumulate, the first mime type wins, a
+/// later non-empty alias list renames the language, and later associations win
+/// filename/pattern/extension ties because they are appended last.
+///
+/// Associations are resolved exactly like upstream
+/// `languagesAssociations.ts`: path/filename first, then filename patterns,
+/// then the longest matching extension, all case-insensitively; a first-line
+/// regex is checked only when the path exists but none of the path
+/// associations match. Ties are won by the last registered association.
+///
+/// Also covers upstream `LanguagesRegistry.onDidChange`
+/// (`languagesRegistry.ts:70-71,151`) as [onDidChange],
+/// `monaco.languages.onLanguage` (`standaloneLanguages.ts:65-76`) as
+/// [onLanguage] via [requestRichLanguageFeatures]
+/// (`languageService.ts:140-150`), and
+/// `monaco.languages.setLanguageConfiguration`
+/// (`standaloneLanguages.ts:103-113`) as [setLanguageConfiguration].
+class MonacoLanguageRegistry {
+  /// Creates a registry from [definitions] (upstream `ModesRegistry`
+  /// contributions, in registration order).
+  ///
+  /// Definitions with the same [MonacoLanguageMetadata.id] are merged like
+  /// upstream `LanguagesRegistry._mergeLanguage`: extensions, filenames,
+  /// patterns, mime types and aliases accumulate, and each contribution's
+  /// associations are appended in contribution order.
+  ///
+  /// [languageConfigurations] is the registry that
+  /// [setLanguageConfiguration] writes to; it defaults to the
+  /// standalone-global [defaultLanguageConfigurations] (the registry
+  /// controllers use unless given one explicitly).
+  MonacoLanguageRegistry(
+    Iterable<MonacoLanguageMetadata> definitions, {
+    LanguageConfigurationRegistry? languageConfigurations,
+  }) : _builtinContributions = List<MonacoLanguageMetadata>.of(definitions),
+       languageConfigurations =
+           languageConfigurations ?? defaultLanguageConfigurations {
+    _rebuildFromContributions();
+  }
+
+  /// The built-in registry used by [Monaco.languages].
+  factory MonacoLanguageRegistry.builtin() =>
+      MonacoLanguageRegistry(builtinLanguageMetadata);
+
+  final List<MonacoLanguageMetadata> _builtinContributions;
+  /// Registry receiving `setLanguageConfiguration` registrations.
+  ///
+  /// Defaults to the standalone-global [defaultLanguageConfigurations], the
+  /// same registry `MonacoEditorController` falls back to, so a controller
+  /// created through `Monaco.createEditor` sees these configurations and
+  /// their disposals through its `languageConfiguration` getter/listener.
+  final LanguageConfigurationRegistry languageConfigurations;
+  final List<MonacoLanguageMetadata> _dynamicContributions =
+      <MonacoLanguageMetadata>[];
+  final Map<String, _ResolvedLanguage> _languages =
+      <String, _ResolvedLanguage>{};
+  final List<_LanguageAssociation> _associations = <_LanguageAssociation>[];
+  final Map<String, String> _mimeTypesMap = <String, String>{};
+  final Map<String, String> _lowercaseNameMap = <String, String>{};
+  final Set<String> _requestedRichLanguages = <String>{};
+  final List<_OnLanguageRequestListener> _onLanguageListeners =
+      <_OnLanguageRequestListener>[];
+  int _revision = 0;
+
+  /// Upstream `LanguagesRegistry.onDidChange` (`Event<void>`,
+  /// `languagesRegistry.ts:70-71,151`), exposed as a disposable
+  /// [MonacoEvent]. The payload is the incrementing registry revision (Dart
+  /// has no payload-less `Event<void>`).
+  ///
+  /// Fires after every successful [register] and after a registration is
+  /// disposed, once the registry has been re-resolved from its contribution
+  /// list. Disposal firing is a port extension: upstream's `ModesRegistry`
+  /// disposable removes the definition without notifying its listeners.
+  final MonacoEvent<int> onDidChange = MonacoEvent<int>();
+
+  void _rebuildFromContributions() {
+    _languages.clear();
+    _associations.clear();
+    _mimeTypesMap.clear();
+    _lowercaseNameMap.clear();
+    for (final MonacoLanguageMetadata definition in <MonacoLanguageMetadata>[
+      ..._builtinContributions,
+      ..._dynamicContributions,
+    ]) {
+      _merge(definition);
+    }
+    _rebuildFastPathMaps();
+  }
+
+  void _publishDidChange() {
+    _revision += 1;
+    onDidChange.emit(_revision);
+  }
+
+  /// Upstream `monaco.languages.register(language)`
+  /// (`standaloneLanguages.ts:34-38` → `ModesRegistry.registerLanguage`).
+  ///
+  /// Appends [language] to the contribution list and re-resolves the registry
+  /// from the full list, exactly like `LanguagesRegistry` rebuilding from
+  /// `ModesRegistry.getLanguages()`. Registering an existing id (including a
+  /// built-in such as `json` or `plaintext`) does not reject: the
+  /// contribution is merged with the earlier ones (see the class docs).
+  ///
+  /// Upstream `monaco.languages.register` returns `void`; the port returns a
+  /// [MonacoSubscription] so a dynamic language can be removed again.
+  /// Disposing removes exactly this contribution (by identity; registering
+  /// the same metadata object twice yields two independent registrations) and
+  /// immediately re-resolves the registry, firing [onDidChange]. Disposing
+  /// twice is harmless.
+  ///
+  /// Port deviation: upstream's `ModesRegistry` disposable removes the
+  /// definition from its array but does not fire `onDidChangeLanguages`
+  /// (`modesRegistry.ts:40-45`), leaving the language service stale until a
+  /// later registration rebuilds it; the port always rebuilds so disposal is
+  /// immediately observable.
+  MonacoSubscription register(MonacoLanguageMetadata language) {
+    if (language.id.isEmpty) {
+      throw ArgumentError.value(
+        language.id,
+        'language.id',
+        'must not be empty',
+      );
+    }
+    _dynamicContributions.add(language);
+    _rebuildFromContributions();
+    _publishDidChange();
+    return MonacoSubscription(() {
+      if (_dynamicContributions.remove(language)) {
+        _rebuildFromContributions();
+        _publishDidChange();
+      }
+    });
+  }
+
+  /// Upstream `monaco.languages.getLanguages()`
+  /// (`standaloneLanguages.ts:43-46` → `ModesRegistry.getLanguages()`): the
+  /// raw `ILanguageExtensionPoint` contributions in registration order, not
+  /// the merged per-id view. Built-in contributions come first (in
+  /// [builtinLanguageMetadata] order), followed by dynamic registrations in
+  /// the order they were registered.
+  ///
+  /// A language contributed more than once therefore appears more than once
+  /// (for example the built-in `jsonc` / `json` TS-package extras), just like
+  /// upstream's array of contributions. Use [getRegisteredLanguageIds] for
+  /// the merged id list. The returned list is unmodifiable.
+  List<MonacoLanguageMetadata> getLanguages() =>
+      List<MonacoLanguageMetadata>.unmodifiable(<MonacoLanguageMetadata>[
+        ..._builtinContributions,
+        ..._dynamicContributions,
+      ]);
+
+  /// Upstream `monaco.languages.onLanguage(languageId, callback)`
+  /// (`standaloneLanguages.ts:65-76`): invokes [callback] once, the first time
+  /// [languageId] is requested for rich language features — in the port, when
+  /// a model is created with that language ([Monaco.createModel] /
+  /// [MonacoModelService.createModel]) or [Monaco.setModelLanguage] selects
+  /// it (upstream `textModel.ts:406,2101` →
+  /// `ILanguageService.requestRichLanguageFeatures`,
+  /// `languageService.ts:140-150`).
+  ///
+  /// Like upstream, the subscription disposes itself before invoking
+  /// [callback], and subscribing after [languageId] was already requested
+  /// never fires. Registering or disposing a language does not fire this
+  /// event (`onLanguage` is about model association, not registration); see
+  /// [onDidChange] for registration changes. The callback runs at most once
+  /// per subscription.
+  MonacoSubscription onLanguage(String languageId, void Function() callback) {
+    final _OnLanguageRequestListener listener = _OnLanguageRequestListener(
+      languageId,
+      callback,
+    );
+    _onLanguageListeners.add(listener);
+    return MonacoSubscription(() => _onLanguageListeners.remove(listener));
+  }
+
+  /// Upstream `ILanguageService.requestRichLanguageFeatures`
+  /// (`languageService.ts:140-150`): records the first request for
+  /// [languageId] and fires every matching [onLanguage] listener once, in
+  /// registration order. Repeated requests for the same id are no-ops.
+  ///
+  /// The port calls this for the model's actual language id from model
+  /// creation and language changes; it accepts any id (including an explicit
+  /// unregistered id kept verbatim, e.g. `dart`), matching upstream's
+  /// unvalidated service method.
+  void requestRichLanguageFeatures(String languageId) {
+    if (!_requestedRichLanguages.add(languageId)) return;
+    for (final _OnLanguageRequestListener listener
+        in List<_OnLanguageRequestListener>.of(_onLanguageListeners)) {
+      if (listener.languageId != languageId) continue;
+      // Upstream removes the listener before invoking the callback
+      // (`standaloneLanguages.ts:70-73`), so a self-dispose or an exception
+      // cannot leave it subscribed. A listener disposed earlier in this pass
+      // is skipped.
+      if (!_onLanguageListeners.remove(listener)) continue;
+      listener.callback();
+    }
+  }
+
+  void _merge(MonacoLanguageMetadata definition) {
+    final String id = definition.id;
+    if (id.isEmpty) {
+      throw ArgumentError.value(id, 'definition.id', 'must not be empty');
+    }
+    final _ResolvedLanguage language = _languages.putIfAbsent(
+      id,
+      () => _ResolvedLanguage(id),
+    );
+
+    // `languagesRegistry.ts:181-204`: a contribution without mime types gets
+    // the synthetic primary mime `text/x-<id>`; a later contribution without
+    // mime types adds that synthetic mime again (harmless for the map).
+    final List<String> mimeTypes = definition.mimetypes;
+    final String primaryMime = mimeTypes.isNotEmpty
+        ? mimeTypes.first
+        : 'text/x-$id';
+    language.mimetypes.addAll(
+      mimeTypes.isNotEmpty ? mimeTypes : <String>[primaryMime],
+    );
+
+    for (final String extension in definition.extensions) {
+      language.extensions.add(extension);
+      _associations.add(_LanguageAssociation(id: id, extension: extension));
+    }
+    for (final String filename in definition.filenames) {
+      language.filenames.add(filename);
+      _associations.add(_LanguageAssociation(id: id, filename: filename));
+    }
+    for (final String pattern in definition.filenamePatterns) {
+      language.filenamePatterns.add(pattern);
+      _associations.add(_LanguageAssociation(id: id, filenamePattern: pattern));
+    }
+
+    // `languagesRegistry.ts:218-232`: anchor with `^` when missing, compile,
+    // and skip an invalid regex (upstream warns; the port silently skips).
+    final String? firstLine = definition.firstLine;
+    if (firstLine != null && firstLine.isNotEmpty) {
+      final String anchored = firstLine.startsWith('^')
+          ? firstLine
+          : '^$firstLine';
+      try {
+        final RegExp regex = RegExp(anchored);
+        _associations.add(_LanguageAssociation(id: id, firstLine: regex));
+      } on FormatException {
+        // Invalid firstLine contribution: skipped, as upstream does.
+      }
+    }
+
+    // `languagesRegistry.ts:234-261`: the id is always an alias; a
+    // contribution's first alias names the language. Upstream distinguishes
+    // `aliases: undefined` (no name change unless the language has none yet,
+    // then the id is the fallback) from `aliases: []` (a `[null]` sentinel:
+    // the language gets no name and an existing name is left alone). A later
+    // non-empty alias list with the same id overwrites the name
+    // (`languagesRegistry.test.ts` "issue #5278").
+    final List<String>? aliases = definition.aliases;
+    language.aliases.add(id);
+    if (aliases != null) {
+      for (final String alias in aliases) {
+        if (alias.isNotEmpty) language.aliases.add(alias);
+      }
+    }
+    if (aliases != null && aliases.isEmpty) {
+      // `aliases: []` -> `langAliases = [null]`: no name is assigned.
+    } else {
+      final bool hasAliases = aliases != null && aliases.isNotEmpty;
+      final String bestName = hasAliases
+          ? (aliases.first.isEmpty ? id : aliases.first)
+          : id;
+      if (hasAliases || language.name == null) {
+        language.name = bestName;
+      }
+    }
+  }
+
+  void _rebuildFastPathMaps() {
+    _mimeTypesMap.clear();
+    _lowercaseNameMap.clear();
+    for (final _ResolvedLanguage language in _languages.values) {
+      for (final String alias in language.aliases) {
+        _lowercaseNameMap[alias.toLowerCase()] = language.id;
+      }
+      for (final String mimeType in language.mimetypes) {
+        _mimeTypesMap[mimeType] = language.id;
+      }
+    }
+  }
+
+  /// Upstream `LanguagesRegistry.getRegisteredLanguageIds`.
+  List<String> getRegisteredLanguageIds() =>
+      List<String>.unmodifiable(_languages.keys);
+
+  /// Upstream `ILanguageService.isRegisteredLanguageId`.
+  bool isRegisteredLanguageId(String? languageId) =>
+      languageId != null && _languages.containsKey(languageId);
+
+  /// Upstream `ILanguageService.getMimeType`: the first mime type of the
+  /// language (its contributed primary mime, or the synthetic
+  /// `text/x-<id>`), or `null` for an unknown id.
+  String? getMimeType(String languageId) {
+    final _ResolvedLanguage? language = _languages[languageId];
+    if (language == null || language.mimetypes.isEmpty) return null;
+    return language.mimetypes.first;
+  }
+
+  /// Upstream `ILanguageService.getExtensions`; empty for an unknown id.
+  List<String> getExtensions(String languageId) => List<String>.unmodifiable(
+    _languages[languageId]?.extensions ?? const <String>[],
+  );
+
+  /// Upstream `ILanguageService.getFilenames`; empty for an unknown id.
+  List<String> getFilenames(String languageId) => List<String>.unmodifiable(
+    _languages[languageId]?.filenames ?? const <String>[],
+  );
+
+  /// The filename patterns contributed for [languageId] (a port getter; the
+  /// upstream `ILanguageService` has no public pattern getter).
+  List<String> getFilenamePatterns(String languageId) =>
+      List<String>.unmodifiable(
+        _languages[languageId]?.filenamePatterns ?? const <String>[],
+      );
+
+  /// Upstream `LanguagesRegistry.getLanguageIdByMimeType`: exact,
+  /// case-sensitive lookup (`languagesRegistry.ts:351-360`).
+  String? getLanguageIdByMimeType(String? mimeType) {
+    if (mimeType == null || mimeType.isEmpty) return null;
+    return _mimeTypesMap[mimeType];
+  }
+
+  /// Upstream `LanguagesRegistry.getLanguageIdByLanguageName`: the input is
+  /// lowercased and matched against aliases (`languagesRegistry.ts:343-349`).
+  String? getLanguageIdByLanguageName(String languageName) =>
+      _lowercaseNameMap[languageName.toLowerCase()];
+
+  /// Upstream `LanguagesRegistry.getLanguageName`: the contribution's first
+  /// alias, or the language id when no alias was contributed; `null` for an
+  /// unknown id.
+  String? getLanguageName(String languageId) => _languages[languageId]?.name;
+
+  /// Upstream `ILanguageService.guessLanguageIdByFilepathOrFirstLine` /
+  /// `LanguagesRegistry.guessLanguageIdByFilepathOrFirstLine`
+  /// (`languageService.ts:99-102`, `languagesRegistry.ts:361-366`).
+  ///
+  /// [uri] is the port's string model URI ([MonacoModel.id]); [firstLine] is
+  /// the first line of the model value (upstream splits at the first `\n`).
+  ///
+  /// Returns the matched built-in language id, or `null` when nothing
+  /// matches. Upstream's registry method returns the pseudo id `'unknown'` in
+  /// that case (`languagesAssociations.ts:188`); the port returns `null`
+  /// and [resolveCreateModelLanguageId] applies the plaintext fallback.
+  ///
+  /// Upstream associates by path first: exact filename, then filename
+  /// pattern, then longest extension, scanning associations from last
+  /// registered to first; the first line is only consulted when the URI has
+  /// a non-empty path and no path association matched. A leading U+FEFF on
+  /// the first line is stripped before matching
+  /// (`languagesAssociations.ts:245-268`).
+  String? guessLanguageIdByFilepathOrFirstLine(String? uri, String? firstLine) {
+    final String? path = _languageDetectionPath(uri);
+    if (path == null || path.isEmpty) return null;
+    final String lowerPath = path.toLowerCase();
+    final String filename = _basename(lowerPath);
+    final _LanguageAssociation? byPath = _associationByPath(
+      lowerPath,
+      filename,
+    );
+    if (byPath != null) return byPath.id;
+    if (firstLine != null && firstLine.isNotEmpty) {
+      return _associationByFirstLine(firstLine);
+    }
+    return null;
+  }
+
+  /// Resolves an explicit language argument that may be a contributed mime
+  /// type or a language id, the way the standalone entry points do:
+  /// `getLanguageIdByMimeType(language) || language`
+  /// (`standaloneEditor.ts:227,242`, `standaloneCodeEditor.ts:475`).
+  ///
+  /// Returns `null` when [language] is `null` or empty so callers can apply
+  /// their own default: `setModelLanguage` uses `PLAINTEXT_LANGUAGE_ID`
+  /// (`standaloneEditor.ts:242`), `createEditor` does the same when it has no
+  /// model to attach (`standaloneCodeEditor.ts:475`).
+  ///
+  /// Port deviation (shared by [resolveCreateModelLanguageId]): a non-empty
+  /// value that is neither a contributed mime type nor a registered language
+  /// id is returned verbatim (e.g. `dart`). Upstream `createById` would
+  /// resolve it to `plaintext` (`languageService.ts:124-131`); keeping it
+  /// lets custom tokenizer languages keep working across the standalone
+  /// facade's entry points.
+  String? resolveLanguageIdOrMimeType(String? language) {
+    // standaloneEditor.ts:227: `getLanguageIdByMimeType(language) || language`.
+    final String? byMimeType = getLanguageIdByMimeType(language);
+    if (byMimeType != null) return byMimeType;
+    if (language == null || language.isEmpty) return null;
+    return language;
+  }
+
+  /// Selects the language id for a standalone model, mirroring upstream
+  /// `createModel` + `createTextModel` (`standaloneEditor.ts:224-235`,
+  /// `standaloneCodeEditor.ts:600-616`), including
+  /// `getLanguageIdByMimeType(language) || language`.
+  ///
+  /// [language] is the explicit language id or mime type (the port's
+  /// `languageId` argument); `null` or empty means "infer". [firstLine] is
+  /// the model's first line. The result is never empty: no explicit
+  /// language and no match selects `plaintext`, matching upstream
+  /// `createById`'s fallback for an unknown inference.
+  ///
+  /// A mime type is mapped to its language id even when another language
+  /// also matches the URI/first line (explicit language wins). Port
+  /// deviation: an explicit non-empty language string that is neither a
+  /// registered mime type nor a registered language id is returned verbatim.
+  /// Upstream `createById` would resolve it to `plaintext`
+  /// (`languageService.ts:119-130`); keeping it lets custom languages (e.g.
+  /// `dart`) use the port's tokenizer registry as before.
+  String resolveCreateModelLanguageId({
+    String? language,
+    String? uri,
+    String? firstLine,
+  }) {
+    // standaloneEditor.ts:227: `getLanguageIdByMimeType(language) || language`.
+    final String? explicit = resolveLanguageIdOrMimeType(language);
+    if (explicit != null) return explicit;
+    // standaloneCodeEditor.ts:600-609: no language id -> first line +
+    // `createByFilepathOrFirstLine`; its unknown fallback is plaintext.
+    return guessLanguageIdByFilepathOrFirstLine(uri, firstLine) ?? 'plaintext';
+  }
+
+  /// Upstream `monaco.languages.setColorMap(colorMap: string[] | null)`
+  /// (`standaloneLanguages.ts:370-386`, `monaco.d.ts:6788` — the `languages`
+  /// namespace, not `editor`): changes the colour table used for token
+  /// colours.
+  ///
+  /// Supported hex formats are `#RGB`, `#RGBA`, `#RRGGBB` and `#RRGGBBAA`.
+  /// Index 0 of the input is ignored; entries from index 1 are converted
+  /// with `Color.fromHex` semantics and installed as the standalone-global
+  /// override (`Color.fromHex` falls back to `Color.red` for any other
+  /// shape). Passing `null` clears the override so the current theme's table
+  /// is used again; an empty list is not a clear — upstream builds `[null]`
+  /// for it. See [MonacoThemeService.setColorMap] for the exact rules.
+  ///
+  /// Like the theme itself ([Monaco.setTheme] → `MonacoThemes.setTheme`),
+  /// this is standalone-global state: every live [Monaco] facade's tokenizer
+  /// registry is updated and announces `changedColorMap: true` with every
+  /// registered language, which makes bound model token stores drop their
+  /// caches and re-tokenize. [Monaco.setColorMap] and
+  /// [MonacoEditorAPI.setColorMap] are aliases for this method.
+  void setColorMap(List<String?>? colorMap) =>
+      MonacoThemeService.setColorMap(colorMap);
+
+  /// Upstream `monaco.languages.setLanguageConfiguration(languageId,
+  /// configuration)` (`standaloneLanguages.ts:103-113`, `monaco.d.ts:6688`):
+  /// registers an editing configuration for a registered language and returns
+  /// the disposable that removes exactly that registration.
+  ///
+  /// * Unknown ids throw a `StateError` with upstream's `Cannot set
+  ///   configuration for unknown language` message plus the id, mirroring
+  ///   upstream after
+  ///   `languageService.isRegisteredLanguageId(languageId)`
+  ///   (`standaloneLanguages.ts:104-107`). "Registered" means built-in
+  ///   metadata or a live [register] contribution.
+  /// * The registration goes through [languageConfigurations] with upstream's
+  ///   fixed priority `100` (`languageConfigurationService.register(...,
+  ///   100)`, `:111-112`): higher than default-priority (`0`) registrations.
+  ///   Duplicate `setLanguageConfiguration` calls for one language compose
+  ///   like [LanguageConfigurationRegistry.register] — higher priority wins
+  ///   per field, equal priorities let the later registration win, undeclared
+  ///   fields fall back to lower entries — and disposing the subscription
+  ///   removes only its entry, reverting to the previous composition.
+  /// * [configuration] is a [MonacoLanguageConfiguration] or a JSON-like map
+  ///   decoded from a `language-configuration.json`; see
+  ///   [MonacoLanguageConfiguration.fromJson]. Malformed maps throw
+  ///   [FormatException] before the registry is touched. The port-internal
+  ///   [LanguageConfiguration] is also accepted as-is for port callers (it is
+  ///   already in the registry's shape, including the reversed on-enter
+  ///   pattern names). Any other value throws [ArgumentError].
+  /// * [languageConfigurations] defaults to the standalone-global
+  ///   [defaultLanguageConfigurations], the registry controllers use when no
+  ///   registry is passed explicitly. A live controller subscribed to that
+  ///   registry is notified via its language-configuration change listener
+  ///   and re-resolves `languageConfiguration` on registration and disposal.
+  ///   A controller constructed with an unrelated explicit registry cannot
+  ///   observe registrations made here (port extension point).
+  ///
+  /// Upstream's `ILanguageConfigurationService` is a process-global
+  /// singleton; the port keeps that effective global default while accepting
+  /// an explicit registry through the constructor for isolated tests/hosts.
+  ///
+  /// Port limitations (tracked gaps): `lineComment.noIndent`, regex flags,
+  /// `colorizedBracketPairs` and `__electricCharacterSupport` are not modeled;
+  /// `autoCloseBefore` and `autoClosingPairs[].notIn`/`beforeText` are stored
+  /// and composed but the auto-closing helper does not consume them yet. The
+  /// registration goes through the registry directly (upstream calls
+  /// `ILanguageConfigurationService.register`, which delegates to the same
+  /// registry); controllers still subscribe to the registry rather than the
+  /// wave125 service layer.
+  MonacoSubscription setLanguageConfiguration(
+    String languageId,
+    Object configuration,
+  ) {
+    if (!isRegisteredLanguageId(languageId)) {
+      throw StateError(
+        'Cannot set configuration for unknown language $languageId',
+      );
+    }
+    final MonacoLanguageConfiguration typed;
+    if (configuration is MonacoLanguageConfiguration) {
+      typed = configuration;
+    } else if (configuration is Map) {
+      typed = MonacoLanguageConfiguration.fromJson(configuration);
+    } else if (configuration is LanguageConfiguration) {
+      final void Function() registration = languageConfigurations.register(
+        languageId,
+        configuration,
+        100,
+      );
+      return MonacoSubscription(registration);
+    } else {
+      throw ArgumentError.value(
+        configuration,
+        'configuration',
+        'expected a MonacoLanguageConfiguration, a LanguageConfiguration or '
+            'a JSON-like Map',
+      );
+    }
+    final void Function() registration = languageConfigurations.register(
+      languageId,
+      typed.toLanguageConfiguration(),
+      100,
+    );
+    return MonacoSubscription(registration);
+  }
+
+  _LanguageAssociation? _associationByPath(String path, String filename) {
+    _LanguageAssociation? filenameMatch;
+    _LanguageAssociation? patternMatch;
+    _LanguageAssociation? extensionMatch;
+    // `languagesAssociations.ts:198-202`: scan from the last registered
+    // association backwards so later registrations win ties.
+    for (int i = _associations.length - 1; i >= 0; i--) {
+      final _LanguageAssociation association = _associations[i];
+
+      // First: exact name match (case-insensitive, the filename is lowercased).
+      final String? exactName = association.filename;
+      if (exactName != null && filename == exactName.toLowerCase()) {
+        filenameMatch = association;
+        break;
+      }
+
+      // Second: longest filename pattern match.
+      final String? pattern = association.filenamePattern;
+      if (pattern != null &&
+          (patternMatch == null ||
+              pattern.length > patternMatch.filenamePattern!.length)) {
+        final String target = association.patternOnPath ? path : filename;
+        if (association.patternRegExp!.hasMatch(target)) {
+          patternMatch = association;
+        }
+      }
+
+      // Third: longest extension match.
+      final String? extension = association.extension;
+      if (extension != null &&
+          (extensionMatch == null ||
+              extension.length > extensionMatch.extension!.length)) {
+        if (filename.endsWith(extension.toLowerCase())) {
+          extensionMatch = association;
+        }
+      }
+    }
+    return filenameMatch ?? patternMatch ?? extensionMatch;
+  }
+
+  String? _associationByFirstLine(String firstLine) {
+    String line = firstLine;
+    if (startsWithUTF8BOM(line)) line = line.substring(1);
+    if (line.isEmpty) return null;
+    // `languagesAssociations.ts:246-264`: last registered firstLine wins.
+    for (int i = _associations.length - 1; i >= 0; i--) {
+      final RegExp? firstLineMatch = _associations[i].firstLine;
+      if (firstLineMatch == null) continue;
+      if (firstLineMatch.hasMatch(line)) return _associations[i].id;
+    }
+    return null;
+  }
+}
+
+class _ResolvedLanguage {
+  _ResolvedLanguage(this.id);
+
+  final String id;
+  String? name;
+  final List<String> aliases = <String>[];
+  final List<String> extensions = <String>[];
+  final List<String> filenames = <String>[];
+  final List<String> filenamePatterns = <String>[];
+  final List<String> mimetypes = <String>[];
+}
+
+/// One `onLanguage(languageId, callback)` subscription; identity is the
+/// subscription, so the same callback may be subscribed twice independently.
+class _OnLanguageRequestListener {
+  _OnLanguageRequestListener(this.languageId, this.callback);
+
+  final String languageId;
+  final void Function() callback;
+}
+
+class _LanguageAssociation {
+  _LanguageAssociation({
+    required this.id,
+    this.extension,
+    this.filename,
+    String? filenamePattern,
+    this.firstLine,
+  }) : filenamePattern = filenamePattern,
+       patternOnPath = filenamePattern != null && filenamePattern.contains('/'),
+       patternRegExp = filenamePattern == null
+           ? null
+           : _globToRegExp(filenamePattern);
+
+  final String id;
+  final String? extension;
+  final String? filename;
+  final String? filenamePattern;
+  final RegExp? firstLine;
+  final bool patternOnPath;
+  final RegExp? patternRegExp;
+}
+
+/// Translate the glob subset used by built-in `filenamePatterns` into a
+/// case-insensitive regexp.
+///
+/// Supported (upstream `glob.ts` semantics): `*` matches any run of
+/// non-`/` characters, `**` matches any run including `/`, `**/` matches zero
+/// or more leading path segments, and `?` matches one non-`/` character.
+/// Everything else is literal. `{a,b}` alternation and `[...]` character
+/// classes are documented as unsupported (no built-in pattern uses them).
+RegExp _globToRegExp(String pattern) {
+  final StringBuffer regex = StringBuffer('^');
+  int i = 0;
+  while (i < pattern.length) {
+    final String char = pattern[i];
+    if (char == '*') {
+      if (i + 1 < pattern.length && pattern[i + 1] == '*') {
+        i += 2;
+        if (i < pattern.length && pattern[i] == '/') {
+          regex.write(r'(?:.*/)?');
+          i++;
+        } else {
+          regex.write('.*');
+        }
+      } else {
+        regex.write(r'[^/]*');
+        i++;
+      }
+    } else if (char == '?') {
+      regex.write(r'[^/]');
+      i++;
+    } else {
+      regex.write(_escapeRegExpChar(char));
+      i++;
+    }
+  }
+  regex.write(r'$');
+  return RegExp(regex.toString(), caseSensitive: false);
+}
+
+String _escapeRegExpChar(String char) {
+  const String special = r'\.^$+()[]{}|';
+  return special.contains(char) ? '\\$char' : char;
+}
+
+/// Upstream `languagesAssociations.ts:139-162`: derive the path used for
+/// language detection from the model URI.
+///
+/// The port's model identity is a string; Dart's [Uri] supplies the scheme and
+/// decoded path. `file:` uses its decoded path (upstream `fsPath`), every other
+/// scheme its `path`, `data:` its `label:` metadata, and
+/// `vscode-notebook-cell:` no path at all. Returns `null` when the URI has no
+/// usable path (upstream then resolves to `unknown`, without first-line
+/// matching).
+String? _languageDetectionPath(String? uri) {
+  if (uri == null || uri.isEmpty) return null;
+  if (uri.length > 5 && uri.substring(0, 5).toLowerCase() == 'data:') {
+    return _dataUriLabel(uri);
+  }
+  final Uri? parsed = Uri.tryParse(uri);
+  if (parsed == null) return null;
+  if (parsed.scheme.toLowerCase() == 'vscode-notebook-cell') return null;
+  final String rawPath = parsed.path;
+  try {
+    return Uri.decodeComponent(rawPath);
+  } on ArgumentError {
+    return rawPath;
+  }
+}
+
+/// Upstream `DataUri.parseMetaData(resource).get('label')`
+/// (`src/vs/base/common/resources.ts:423-444`) on the raw `data:` string: the
+/// metadata lives between the first and last `;` as `key:value` properties.
+String? _dataUriLabel(String uri) {
+  final int schemeEnd = uri.indexOf(':');
+  if (schemeEnd < 0) return null;
+  final String rest = uri.substring(schemeEnd + 1);
+  final int firstSemicolon = rest.indexOf(';');
+  final int lastSemicolon = rest.lastIndexOf(';');
+  if (firstSemicolon < 0 || lastSemicolon <= firstSemicolon) return null;
+  final String meta = rest.substring(firstSemicolon + 1, lastSemicolon);
+  for (final String property in meta.split(';')) {
+    final List<String> parts = property.split(':');
+    if (parts.length < 2) continue;
+    final String key = parts[0];
+    final String value = parts[1];
+    if (key != 'label' || value.isEmpty) continue;
+    try {
+      return Uri.decodeComponent(value);
+    } on ArgumentError {
+      return value;
+    }
+  }
+  return null;
+}
+
+/// Basename of a lowercased path (`src/vs/base/common/path.ts` `basename`,
+/// posix flavour): trailing slashes are ignored.
+String _basename(String path) {
+  int end = path.length;
+  while (end > 1 && path[end - 1] == '/') {
+    end--;
+  }
+  final String trimmed = path.substring(0, end);
+  final int slash = trimmed.lastIndexOf('/');
+  final int backslash = trimmed.lastIndexOf(r'\');
+  final int index = slash > backslash ? slash : backslash;
+  return index < 0 ? trimmed : trimmed.substring(index + 1);
 }
 
 /// One model owned by [MonacoModelService].
@@ -277,6 +1817,13 @@ class MonacoModelService {
   /// Upstream `ModelService.createModel` throws when a model with the same URI
   /// already exists (`ModelService: Cannot add model because it already
   /// exists!`); [StateError] is the Dart equivalent.
+  ///
+  /// Upstream `ModelService.createModel` receives an already-selected
+  /// language; standalone `createModel` (the [Monaco.createModel] /
+  /// [MonacoEditorAPI.createModel] facade) performs the mime-type/URI/first-
+  /// line language inference before delegating here. Calling this service
+  /// method directly therefore keeps the explicit default `'plaintext'` and
+  /// does not infer a language.
   MonacoModel createModel({
     required String id,
     String text = '',
@@ -307,8 +1854,13 @@ class MonacoModelService {
   MonacoModel? getModel(String id) => _models[id];
   Iterable<MonacoModel> get models => _models.values;
 
-  /// Upstream `setModelLanguage` / `ITextModel.setLanguage`: a same-language
-  /// write is a no-op and does not fire a language-change event.
+  /// Upstream `ITextModel.setLanguage`: a same-language write is a no-op and
+  /// does not fire a language-change event.
+  ///
+  /// This service method receives an already-selected language id (upstream
+  /// `model.setLanguage(languageService.createById(...))`); the standalone
+  /// [Monaco.setModelLanguage] facade performs the mime-type mapping and the
+  /// `plaintext` default before delegating here.
   void setModelLanguage(MonacoModel model, String languageId) {
     model.languageId = languageId;
   }
@@ -1659,10 +3211,15 @@ class MonacoEditorAPI {
 
   final Monaco _monaco;
 
+  /// Creates a model; see [Monaco.createModel] for the full language
+  /// selection rules. [languageId] accepts a language id or a mime type
+  /// (`getLanguageIdByMimeType(language) || language`); when omitted or
+  /// empty, the language is inferred from [id]'s path and the first line of
+  /// the value, falling back to `plaintext`.
   MonacoModel createModel({
     required String id,
     String text = '',
-    String languageId = 'plaintext',
+    String? languageId,
     Document? document,
   }) => _monaco.createModel(
     id: id,
@@ -1707,6 +3264,8 @@ class MonacoEditorAPI {
   MonacoEvent<MonacoModel?> get onDidChangeMarkers =>
       _monaco.onDidChangeMarkers;
 
+  /// Creates an editor; see [Monaco.createEditor] for language selection
+  /// ([languageId] accepts a language id or a mime type).
   MonacoEditorController create({
     String? text,
     String? languageId,
@@ -1751,6 +3310,19 @@ class MonacoEditorAPI {
 
   void setTheme(String id) => _monaco.setTheme(id);
 
+  /// Alias for `monaco.languages.setColorMap(colorMap)` on the port's
+  /// `MonacoEditorAPI` convenience facade.
+  ///
+  /// Upstream exposes this function on the `languages` namespace
+  /// (`standaloneLanguages.ts:370-386`, `monaco.d.ts:6788`), not on
+  /// `monaco.editor`; the port's upstream-faithful entry point is
+  /// `Monaco.languages.setColorMap` ([MonacoLanguageRegistry.setColorMap]).
+  /// This `editor`-namespace alias exists because `MonacoEditorAPI` is the
+  /// port's `createMonacoEditorAPI()` namespace object; it has the same
+  /// standalone-global override semantics and is implemented by
+  /// [Monaco.setColorMap].
+  void setColorMap(List<String?>? colorMap) => _monaco.setColorMap(colorMap);
+
   /// Upstream `monaco.editor.registerLinkOpener`
   /// (`standaloneEditor.ts:444-454,567`): same registration lifecycle and
   /// order as [Monaco.registerLinkOpener] (last registered runs first;
@@ -1793,6 +3365,23 @@ class Monaco {
   /// `text` tokens carry `isFallback: true`.
   final LanguageTokenizationRegistry tokenizers =
       LanguageTokenizationRegistry();
+
+  /// Language metadata registry (mime types, extensions, filenames, filename
+  /// patterns, first-line regexes, aliases) used by [createModel] to infer a
+  /// language (`standaloneEditor.ts:224-235`,
+  /// `standaloneCodeEditor.ts:600-616`, `languagesRegistry.ts`,
+  /// `languagesAssociations.ts`).
+  ///
+  /// Starts with [builtinLanguageMetadata] and extends it with
+  /// [MonacoLanguageRegistry.register] (`monaco.languages.register`),
+  /// [MonacoLanguageRegistry.getLanguages], [MonacoLanguageRegistry.onLanguage],
+  /// [MonacoLanguageRegistry.onDidChange] and
+  /// [MonacoLanguageRegistry.setLanguageConfiguration]
+  /// (`monaco.languages.setLanguageConfiguration`, backed by
+  /// [defaultLanguageConfigurations] so editors created through
+  /// [createEditor] observe the registration). See [MonacoLanguageRegistry]
+  /// for the upstream semantics and documented port deviations.
+  final MonacoLanguageRegistry languages = MonacoLanguageRegistry.builtin();
   final Map<String, ({MonacoEditorCommandHandler handler, bool allowReadOnly})>
   _commands =
       <String, ({MonacoEditorCommandHandler handler, bool allowReadOnly})>{};
@@ -1846,9 +3435,35 @@ class Monaco {
 
   Monaco() {
     registerBuiltinTokenizers(tokenizers);
+    // Upstream's theme service installs the active theme's token colour table
+    // on the tokenization registry as soon as the standalone environment is
+    // configured (`standaloneThemeService.ts:404,415`; the workbench TextMate
+    // feature does the same in `_updateTheme`, `textMateTokenizationFeatureImpl.ts:342-357`)
+    // and again on every theme change (`_updateThemeOrColorMap`). Each
+    // `Monaco` facade owns its own [tokenizers] registry, so this is the
+    // counterpart of that theme-service wiring: install the current theme's
+    // table now and follow `MonacoThemes.current` for later switches.
+    //
+    // `_updateThemeOrColorMap` (`standaloneThemeService.ts:404`) uses
+    // `_colorMapOverride || _theme.tokenTheme.getColorMap()` and runs both on
+    // a theme switch and on `setColorMapOverride`; the facade therefore also
+    // follows [MonacoThemeService]'s override state.
+    _applyThemeTokenColorMap();
+    MonacoThemes.current.addListener(_onThemeChanged);
+    MonacoThemeService.addListener(_onThemeChanged);
+    // Upstream `TextModel` requests rich language features on construction
+    // (`textModel.ts:406`), before the model-created event reaches listeners.
+    // Register the language request first so `onLanguage` callbacks observe
+    // the model language before `onDidCreateModel` subscribers run.
+    models.addCreateListener((MonacoModel model) {
+      languages.requestRichLanguageFeatures(model.languageId);
+    });
     models.addCreateListener(onDidCreateModel.emit);
     models.addWillDisposeListener(onWillDisposeModel.emit);
     models.addLanguageListener((MonacoModel model, String language) {
+      // Upstream `TextModel._setLanguage` requests rich features for the new
+      // language (`textModel.ts:2101`).
+      languages.requestRichLanguageFeatures(language);
       for (final MonacoEditorController controller in <MonacoEditorController>{
         ..._editors,
         ..._attachedEditors,
@@ -1904,6 +3519,40 @@ class Monaco {
   );
 
   void setTheme(String id) => MonacoThemes.setTheme(id);
+
+  /// `monaco.languages.setColorMap(colorMap: string[] | null)`
+  /// (`standaloneLanguages.ts:370-386`, `monaco.d.ts:6788`) through the
+  /// facade root; same standalone-global override semantics as
+  /// [MonacoLanguageRegistry.setColorMap] (see [MonacoThemeService.setColorMap]
+  /// for the hex conversion, invalid-input fallback and clear rules).
+  void setColorMap(List<String?>? colorMap) =>
+      MonacoThemeService.setColorMap(colorMap);
+
+  /// `_updateThemeOrColorMap` (`standaloneThemeService.ts:382-416`) after a
+  /// theme change or a colour-map override change: computes
+  /// `colorMap = _colorMapOverride || _theme.tokenTheme.getColorMap()`
+  /// (`:404`) and calls `TokenizationRegistry.setColorMap(colorMap)` (`:415`).
+  /// The registry stores the new table and fires one colour-map change for
+  /// every registered language, which makes bound model token stores drop
+  /// their caches and re-tokenize from line 1
+  /// (`tokenizerSyntaxTokenBackend.ts:51-57`; the port's counterpart is
+  /// `TextModelTokenization._handleRegistryChanged`).
+  ///
+  /// The theme table comes from [MonacoThemeService.themeColorMapFor], which
+  /// compiles [MonacoTheme.tokenTheme] with `Theme.createFromRawTheme` so the
+  /// registry's table and the highlighter's table agree for built-in themes.
+  /// While an override is active (`MonacoThemeService.colorMapFor`) every
+  /// theme switch keeps pushing the override table, exactly like upstream.
+  void _applyThemeTokenColorMap() {
+    tokenizers.setColorMap(
+      MonacoThemeService.colorMapFor(MonacoThemes.currentTheme),
+    );
+  }
+
+  /// Re-applies the effective colour table on a global theme switch or
+  /// override change; both `MonacoThemes.current` and
+  /// `MonacoThemeService`'s override notifier use this listener.
+  void _onThemeChanged() => _applyThemeTokenColorMap();
 
   /// Toggles between the current theme and its high-contrast counterpart;
   /// subsequent calls restore the previously active theme. Dart equivalent of
@@ -2110,23 +3759,79 @@ class Monaco {
     }
   }
 
+  /// Creates a model registered under [id] (its URI).
+  ///
+  /// Mirrors upstream standalone `createModel(value, language?, uri?)`
+  /// (`standaloneEditor.ts:224-235`) + `createTextModel`
+  /// (`standaloneCodeEditor.ts:600-616`):
+  ///   * [languageId] is the explicit language id **or mime type**
+  ///     (`getLanguageIdByMimeType(language) || language`), e.g. `'text/css'`
+  ///     selects `'css'`. An explicit language always wins over URI/first-line
+  ///     inference. As a documented port deviation, an explicit id that is
+  ///     not a built-in (e.g. `'dart'`) is kept verbatim and not turned into
+  ///     `plaintext`, so custom tokenizer languages keep working.
+  ///   * When [languageId] is omitted or empty, the language is inferred from
+  ///     [id]'s path (exact filename, then filename pattern, then longest
+  ///     extension, case-insensitively) and — only when the URI has a path but
+  ///     no path association matched — from the value's first line (e.g.
+  ///     `#!/usr/bin/env node` → `'javascript'`, stripping a leading U+FEFF).
+  ///     No match selects `'plaintext'`.
+  ///   * The value is [document]'s current content when [document] is given,
+  ///     otherwise [text]; the first line ends at the first `\n`.
+  ///
+  /// The metadata comes from [Monaco.languages] (the built-ins plus any
+  /// dynamic [MonacoLanguageRegistry.register] contributions); see
+  /// [MonacoLanguageRegistry] for the covered metadata and the upstream
+  /// sources. For example a registered custom language with `.mylang` or
+  /// `text/x-mylang` resolves through the same path as a built-in.
   MonacoModel createModel({
     required String id,
     String text = '',
-    String languageId = 'plaintext',
+    String? languageId,
     Document? document,
-  }) => models.createModel(
-    id: id,
-    text: text,
-    languageId: languageId,
-    document: document,
-  );
+  }) {
+    final String value = document == null ? text : document.getValue();
+    final int firstLF = value.indexOf('\n');
+    final String firstLine = firstLF == -1
+        ? value
+        : value.substring(0, firstLF);
+    final String resolvedLanguageId = languages.resolveCreateModelLanguageId(
+      language: languageId,
+      uri: id,
+      firstLine: firstLine,
+    );
+    return models.createModel(
+      id: id,
+      text: text,
+      languageId: resolvedLanguageId,
+      document: document,
+    );
+  }
 
   MonacoModel? getModel(String id) => models.getModel(id);
   Iterable<MonacoModel> getModels() => models.models;
 
-  void setModelLanguage(MonacoModel model, String languageId) =>
-      models.setModelLanguage(model, languageId);
+  /// Changes [model]'s language, mirroring upstream standalone
+  /// `setModelLanguage(model, mimeTypeOrLanguageId)`
+  /// (`standaloneEditor.ts:240-244`):
+  /// `getLanguageIdByMimeType(mimeTypeOrLanguageId) || mimeTypeOrLanguageId || PLAINTEXT_LANGUAGE_ID`,
+  /// then `model.setLanguage(languageService.createById(languageId))`.
+  ///
+  /// A mime type is therefore mapped to its language id first (e.g.
+  /// `'application/json'` selects `'json'`), an empty argument selects
+  /// `'plaintext'`, and a write that resolves to the model's current language
+  /// is a no-op that fires no [onDidChangeModelLanguage] event.
+  ///
+  /// Port deviation (same as [createModel]): a non-empty explicit value that
+  /// is neither a contributed mime type nor a registered language id (e.g.
+  /// `'dart'`) is kept verbatim instead of upstream `createById`'s plaintext
+  /// fallback, so custom tokenizer languages keep working.
+  void setModelLanguage(MonacoModel model, String languageId) {
+    models.setModelLanguage(
+      model,
+      languages.resolveLanguageIdOrMimeType(languageId) ?? 'plaintext',
+    );
+  }
 
   void setModelMarkers(
     MonacoModel model,
@@ -2189,6 +3894,25 @@ class Monaco {
     if (!model.isDisposed) model.dispose();
   }
 
+  /// Creates an editor and, when no [model] is attached, its initial model.
+  ///
+  /// Mirrors standalone `createEditor` selecting the language for the model
+  /// it owns (`standaloneCodeEditor.ts:473-481`):
+  /// `getLanguageIdByMimeType(options.language) || options.language || PLAINTEXT_LANGUAGE_ID`.
+  /// [languageId] therefore accepts a language id or a mime type (e.g.
+  /// `'application/json'` selects `'json'`); an omitted or empty [languageId]
+  /// with no [model] selects `'plaintext'`.
+  ///
+  /// Attaching an existing [model] keeps that model's language
+  /// (`standaloneCodeEditor.ts:478-481`). In this port a plain [Document]
+  /// carries no language, so without an explicit [languageId] the language of
+  /// the facade model that owns [model] (when there is one) is used, keeping
+  /// the existing Dart contract; an explicit [languageId] still wins.
+  ///
+  /// Port deviation (same as [createModel]): a non-empty explicit value that
+  /// is neither a contributed mime type nor a registered language id (e.g.
+  /// `'dart'`) is kept verbatim instead of upstream `createById`'s plaintext
+  /// fallback, so custom tokenizer languages keep working.
   MonacoEditorController createEditor({
     String? text,
     String? languageId,
@@ -2199,12 +3923,21 @@ class Monaco {
     DocumentFormattingService? formattingService,
     DocumentRangeFormattingService? rangeFormattingService,
   }) {
-    // Upstream editor creation with an existing model keeps the model's
-    // language; an explicit `languageId` still wins.
-    final String resolvedLanguageId =
-        languageId ??
-        (model == null ? null : _modelForResource(model)?.languageId) ??
-        'plaintext';
+    // standaloneCodeEditor.ts:475:
+    // `getLanguageIdByMimeType(options.language) || options.language || PLAINTEXT_LANGUAGE_ID`.
+    final String? attachedModelLanguageId = model == null
+        ? null
+        : _modelForResource(model)?.languageId;
+    final String resolvedLanguageId = languageId != null
+        ? (languages.resolveLanguageIdOrMimeType(languageId) ?? 'plaintext')
+        : (attachedModelLanguageId ?? 'plaintext');
+    // Upstream `createEditor` without a model calls `createTextModel`
+    // (`standaloneCodeEditor.ts:473-476`), whose `TextModel` constructor
+    // requests rich language features (`textModel.ts:406`). The port creates
+    // the controller directly, so request the same event here; the dedupe in
+    // [MonacoLanguageRegistry.requestRichLanguageFeatures] makes this a no-op
+    // when the language was already requested by a created model.
+    languages.requestRichLanguageFeatures(resolvedLanguageId);
     final MonacoEditorController controller = MonacoEditorController(
       text: text,
       languageId: resolvedLanguageId,
@@ -2355,6 +4088,16 @@ class Monaco {
   /// [tokenizeResult]/[tokenize] path does not strip the BOM, matching
   /// upstream `monaco.editor.tokenize` (`standaloneEditor.ts:386-397`), which
   /// splits the text as given.
+  ///
+  /// [languageId] is a language id, not a mime type: upstream
+  /// `monaco.editor.colorize` (`standaloneEditor.ts:353-357`) forwards its
+  /// argument unchanged to `Colorizer.colorize`, which only checks
+  /// `languageService.isRegisteredLanguageId(languageId)` and then asks the
+  /// tokenization registry (`colorizer.ts:52-73`). The `getLanguageIdByMimeType`
+  /// lookup exists only in `Colorizer.colorizeElement` (`colorizer.ts:39`), a
+  /// DOM-only entry point that is UnsupportedError in the port. A mime type
+  /// such as `application/json` is therefore unregistered here and takes the
+  /// null-tokenization fallback, matching upstream.
   String colorize(
     String text, {
     String languageId = 'plaintext',
@@ -2511,6 +4254,15 @@ class Monaco {
   /// [MonacoTokenizationSource.nullTokenization]; they must not be mistaken for
   /// a language tokenizer. Pass `allowFallback: false` (a port-only guard —
   /// upstream always uses the safe support) to fail instead.
+  ///
+  /// [languageId] is a language id, not a mime type: upstream `tokenize`
+  /// (`standaloneEditor.ts:386-390`) calls
+  /// `TokenizationRegistry.getOrCreate(languageId)` and
+  /// `getSafeTokenizationSupport(languageId)` (`standaloneEditor.ts:372-380`)
+  /// without a `getLanguageIdByMimeType` lookup, so a mime type is unregistered
+  /// and takes the null-tokenization fallback. Call
+  /// [MonacoLanguageRegistry.getLanguageIdByMimeType] first to tokenize by mime
+  /// type.
   MonacoTokenizationResult tokenizeResult(
     String text, {
     String languageId = 'plaintext',
@@ -2595,6 +4347,11 @@ class Monaco {
   /// `allowFallback: false` to throw a [StateError] instead of using the null
   /// fallback. Full TextMate tokenization for widget hosts remains available
   /// through [SyntaxHighlighter].
+  ///
+  /// Like upstream `tokenize` (`standaloneEditor.ts:386-390`), [languageId] is
+  /// used as a language id and is not mime-mapped: a mime type such as
+  /// `'application/json'` is unregistered and takes the fallback (or throws
+  /// with `allowFallback: false`). See [tokenizeResult].
   List<MonacoToken> tokenize(
     String text, {
     String languageId = 'plaintext',
@@ -2669,6 +4426,12 @@ class Monaco {
   MonacoEditorAPI createMonacoEditorAPI() => MonacoEditorAPI(this);
 
   void dispose() {
+    // Upstream `StandaloneThemeService.dispose` drops its theme-change
+    // subscription; a disposed facade must no longer push colour maps into
+    // its [tokenizers] registry — neither on a `MonacoThemes` switch nor on a
+    // `setColorMapOverride` / `monaco.languages.setColorMap` change.
+    MonacoThemes.current.removeListener(_onThemeChanged);
+    MonacoThemeService.removeListener(_onThemeChanged);
     for (final MonacoEditorController controller
         in _tokenLimitOptionListeners.keys.toList()) {
       _stopObservingMaxTokenizationLineLength(controller);

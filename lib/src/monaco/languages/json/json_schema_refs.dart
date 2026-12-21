@@ -36,20 +36,35 @@
 //     `unevaluatedProperties`, `definitions`, `$defs`, `properties`,
 //     `patternProperties`, `dependencies`, `dependentSchemas`, `anyOf`,
 //     `allOf`, `oneOf`, `prefixItems`, and `items` (object or array form).
+//   * unsupported meta-schema feature tracking (upstream
+//     `usesUnsupportedFeatures`): `$recursiveRef` and `$dynamicRef` are
+//     recorded whenever `resolveRefs` walks a node (after dereferencing its
+//     `$ref`s), and `$recursiveAnchor` / `$dynamicAnchor` are recorded while
+//     `collectAnchors` walks a handle (so only when an anchor `$ref` actually
+//     triggers `collectAnchors`, like upstream). The feature names keep the
+//     upstream insertion order and are exposed on
+//     [JsonSchemaRefResolution.unsupportedFeatures]; the resolver composes the
+//     single upstream warning message (see `json_schema.dart`). The keywords
+//     themselves are left in the schema untouched and ignored by validation,
+//     exactly as upstream does.
 //
-// Not supported (documented gaps): fetching remote schemas from the network,
-// `$schema` bodies for the bundled draft meta-schemas (`http://json-schema.org/
-// draft-07/schema#` etc.), `$recursiveRef`/`$dynamicRef`/`$recursiveAnchor`/
-// `$dynamicAnchor` (upstream only records "unsupported feature" warnings for
-// these), and relative `$schema` values on the document (this file only
-// resolves references *inside* schemas; `JsonSchemaResolver` still matches the
-// document's `$schema` as a literal id). Resolution errors are collected in
-// [JsonSchemaRefResolution.errors]; `JsonSchemaResolver` exposes them on
-// `JsonSchemaResolution.resolveErrors` and `JsonLanguageService.validate`
-// reports the first one as a `SchemaResolveError` diagnostic (code 768, see
-// `json_schema_validation.dart` and `json_language_service.dart`).
+// Not supported (documented gaps): fetching remote schemas referenced by
+// `$ref` from the network (the async `JsonSchemaResolver.resolveAsync` loads a
+// document's `$schema` and external `fileMatch` schemas, but an external `$ref`
+// inside a schema still has to point at a registered schema),
+// and `$schema` bodies for the bundled draft meta-schemas (`http://json-schema.org/
+// draft-07/schema#` etc.). Relative external `$ref`s are resolved with the caller-supplied
+// `relativePathResolver` (default [resolveJsonSchemaRelativePath], the JSON
+// server / Monaco worker `workspaceContext.resolveRelativePath`). Resolution
+// errors are collected in [JsonSchemaRefResolution.errors];
+// `JsonSchemaResolver` exposes them on `JsonSchemaResolution.resolveErrors` and
+// `JsonLanguageService.validate` reports the first one as a
+// `SchemaResolveError` diagnostic (code 768, see `json_schema_validation.dart`
+// and `json_language_service.dart`).
 //
 // Pure Dart: no Flutter, no controller, no `Document`.
+
+import 'json_schema_request.dart';
 
 /// Registry entry for `$ref` resolution: a schema id and its locally available
 /// content. [schema] is `null` when the schema is registered but not available
@@ -65,7 +80,11 @@ class JsonSchemaSource {
 
 /// Result of resolving `$ref`s in one schema root.
 class JsonSchemaRefResolution {
-  const JsonSchemaRefResolution({required this.schema, required this.errors});
+  const JsonSchemaRefResolution({
+    required this.schema,
+    required this.errors,
+    this.unsupportedFeatures = const <String>[],
+  });
 
   /// The resolved schema. This is a deep copy; the input map is unchanged.
   final Map<String, Object?> schema;
@@ -75,6 +94,16 @@ class JsonSchemaRefResolution {
   /// `JsonSchemaResolution.resolveErrors`; the first one becomes a
   /// `SchemaResolveError` diagnostic in `JsonLanguageService.validate`.
   final List<String> errors;
+
+  /// Upstream `usesUnsupportedFeatures` in insertion order: the meta-schema
+  /// keywords (`$recursiveRef`, `$dynamicRef`, `$recursiveAnchor`,
+  /// `$dynamicAnchor`) encountered while resolving this schema root.
+  /// `JsonSchemaResolver` joins them into the single upstream
+  /// "The schema uses meta-schema features (...) that are not yet supported by
+  /// the validator." warning (`SchemaUnsupportedFeature`, code 769). Empty when
+  /// no such feature was seen or when no anchor `$ref` triggered anchor
+  /// collection.
+  final List<String> unsupportedFeatures;
 }
 
 /// Resolves JSON Schema `$ref`s the way upstream `resolveSchemaContent` does.
@@ -85,13 +114,21 @@ class JsonSchemaRefResolver {
   /// id (the base for relative external references) and [registry] as the set
   /// of locally registered schemas.
   ///
+  /// [relativePathResolver] resolves relative external `$ref`s against the
+  /// referenced schema's URI; `null` uses [resolveJsonSchemaRelativePath]
+  /// (the JSON server / Monaco worker `workspaceContext.resolveRelativePath`).
+  ///
   /// Returns a new schema; [schema] and the registry maps are not modified.
   static JsonSchemaRefResolution resolve(
     Map<String, Object?> schema, {
     required String schemaUri,
     List<JsonSchemaSource> registry = const <JsonSchemaSource>[],
+    JsonSchemaRelativePathResolver? relativePathResolver,
   }) {
-    final _RefResolutionSession session = _RefResolutionSession(registry);
+    final _RefResolutionSession session = _RefResolutionSession(
+      registry,
+      relativePathResolver ?? resolveJsonSchemaRelativePath,
+    );
     return session.resolve(schema, schemaUri);
   }
 }
@@ -99,12 +136,17 @@ class JsonSchemaRefResolver {
 /// Internal state of one resolution run: cloned handles for every schema the
 /// run touches, plus the collected resolve errors.
 class _RefResolutionSession {
-  _RefResolutionSession(List<JsonSchemaSource> sources) : _sources = sources;
+  _RefResolutionSession(
+    List<JsonSchemaSource> sources,
+    this._relativePathResolver,
+  ) : _sources = sources;
 
   final List<JsonSchemaSource> _sources;
+  final JsonSchemaRelativePathResolver _relativePathResolver;
   final Map<String, _SchemaHandle> _handlesByUri = <String, _SchemaHandle>{};
   final Map<int, _SchemaHandle> _handlesBySource = <int, _SchemaHandle>{};
   final List<String> _errors = <String>[];
+  final Set<String> _unsupportedFeatures = <String>{};
 
   /// Guards mutually recursive external references (pathological schemas; the
   /// upstream async handle cache has the same shape of problem).
@@ -126,6 +168,7 @@ class _RefResolutionSession {
     return JsonSchemaRefResolution(
       schema: root,
       errors: List<String>.unmodifiable(_errors),
+      unsupportedFeatures: List<String>.unmodifiable(_unsupportedFeatures),
     );
   }
 
@@ -177,6 +220,14 @@ class _RefResolutionSession {
         if (seenRefs.add(ref)) {
           _mergeRef(next, parentRoot, parentHandle, refSegment);
         }
+      }
+
+      // Upstream `resolveRefs` checks these after dereferencing `$ref`s.
+      if (_truthy(next[r'$recursiveRef'])) {
+        _unsupportedFeatures.add(r'$recursiveRef');
+      }
+      if (_truthy(next[r'$dynamicRef'])) {
+        _unsupportedFeatures.add(r'$dynamicRef');
       }
 
       for (final Map<String, Object?> child in _childSchemas(next)) {
@@ -344,6 +395,15 @@ class _RefResolutionSession {
           result[anchor] = next;
         }
       }
+      // Upstream `collectAnchors` records these; since anchors are collected
+      // lazily (only for a non-pointer anchor `$ref`), the warning appears
+      // only when anchor collection actually happened.
+      if (_truthy(next[r'$recursiveAnchor'])) {
+        _unsupportedFeatures.add(r'$recursiveAnchor');
+      }
+      if (_truthy(next[r'$dynamicAnchor'])) {
+        _unsupportedFeatures.add(r'$dynamicAnchor');
+      }
       for (final Map<String, Object?> child in _childSchemas(next)) {
         if (!seen.contains(child)) toWalk.add(child);
       }
@@ -401,20 +461,10 @@ class _RefResolutionSession {
     _resolveRefs(next, handle.schema, handle, depth + 1);
   }
 
-  /// Upstream `workspaceContext.resolveRelativePath` from
-  /// `extensions/json-language-features/server/src/jsonServer.ts`:
-  /// `Utils.resolvePath(URI.parse(base), relativePath).toString()` where
-  /// `base = resource.substring(0, resource.lastIndexOf('/') + 1)`.
+  /// Upstream `workspaceContext.resolveRelativePath`; defaults to
+  /// [resolveJsonSchemaRelativePath].
   String _resolveRelativePath(String relativePath, String resource) {
-    final int lastSlash = resource.lastIndexOf('/');
-    final String base = lastSlash >= 0
-        ? resource.substring(0, lastSlash + 1)
-        : '';
-    try {
-      return Uri.parse(base).resolve(relativePath).toString();
-    } catch (_) {
-      return '$base$relativePath';
-    }
+    return _relativePathResolver(relativePath, resource);
   }
 
   _SchemaHandle? _handleFor(String normalizedUri) {

@@ -20,11 +20,18 @@
 //     schema matching follows upstream `getMatchingSchemas` through the shared
 //     validation traversal (`json_schema.dart` / `json_schema_validation.dart`:
 //     `not` inversion, `if`/`then`/`else`, `dependentSchemas`,
-//     `anyOf`/`oneOf` best-branch selection and draft-dependent array items);
+//     `anyOf`/`oneOf` best-branch selection and draft-dependent array items).
+//     One `matchingSchemasForAll` call runs over the single resolved root;
+//     several `fileMatch` schemas resolve to upstream's synthetic
+//     `{allOf: [...]}` wrapper (`createCombinedSchema`, 2020-12 default draft),
+//     so branch draft declarations do not override the wrapper's draft;
 //     schema `$ref`s (local pointers,
 //     anchors, external absolute/relative references to locally registered
-//     schemas) are resolved by `JsonSchemaResolver.resolve` before matching
-//     (`json_schema_refs.dart`), while remote schema loading is not supported.
+//     schemas) are resolved before matching (`json_schema_refs.dart`).
+//     `hoverAsync` / `JsonHoverComputer.hover(resolution:)` accept the schema
+//     resolution from `JsonSchemaResolver.resolveAsync`, so relative/remote
+//     `$schema` and external `fileMatch` schemas loaded by the host request
+//     callback are used; the synchronous `hover` path resolves locally only.
 //
 // [JsonHover.upstreamMarkdown] keeps the upstream-compatible portion (title /
 // description / enum value description) separate from the extension lines so
@@ -211,11 +218,16 @@ class JsonHoverComputer {
   /// without it. Returns `null` when there is no node at the position or when
   /// the position is inside an object/array (not on its braces), matching
   /// upstream.
+  ///
+  /// [resolution] is an already-resolved schema set (from
+  /// `JsonSchemaResolver.resolveAsync`, used by `JsonLanguageService.hoverAsync`
+  /// for remote/relative `$schema` loading); `null` resolves locally.
   static JsonHover? hover({
     required String text,
     required Position position,
     String? uri,
     List<JsonSchemaAssociation> schemas = const <JsonSchemaAssociation>[],
+    JsonSchemaResolution? resolution,
   }) {
     final JsonTextDocument document = JsonTextDocument(text);
     final JsonDocument doc = JsonParser.parse(document, languageId: 'json');
@@ -267,21 +279,23 @@ class JsonHoverComputer {
       path = jsonNodePath(node);
     }
 
-    final JsonSchemaResolution resolution = JsonSchemaResolver.resolve(
-      document: doc,
-      uri: uri,
-      schemas: schemas,
-    );
+    final JsonSchemaResolution resolved =
+        resolution ??
+        JsonSchemaResolver.resolve(document: doc, uri: uri, schemas: schemas);
     final List<JsonSchemaMatch> matches = <JsonSchemaMatch>[];
-    if (resolution.schemas.isNotEmpty && doc.root != null) {
-      for (final Map<String, Object?> schema in resolution.schemas) {
-        for (final JsonSchemaMatch match in JsonSchemaMatcher.matchingSchemas(
-          doc.root!,
-          schema,
-          focusOffset: node.offset,
-        )) {
-          if (match.node == node && !match.inverted) matches.add(match);
-        }
+    if (resolved.schemas.isNotEmpty && doc.root != null) {
+      // Upstream `JSONHover`: ONE `doc.getMatchingSchemas(schema.schema,
+      // node.offset)` call over the resolved root. Several `fileMatch`
+      // schemas resolve to the synthetic `{allOf: [...]}` wrapper
+      // (`createCombinedSchema`); its missing `$schema` selects the 2020-12
+      // default draft, so branch drafts do not apply.
+      for (final JsonSchemaMatch match
+          in JsonSchemaMatcher.matchingSchemasForAll(
+            doc.root!,
+            resolved.schemas,
+            focusOffset: node.offset,
+          )) {
+        if (match.node == node && !match.inverted) matches.add(match);
       }
     }
 
@@ -367,7 +381,7 @@ class JsonHoverComputer {
     }
 
     final String? upstreamMarkdown = _composeUpstreamMarkdown(
-      schemaPresent: resolution.isPresent,
+      schemaPresent: resolved.isPresent,
       title: title,
       description: description,
       descriptionIsMarkdown: descriptionIsMarkdown,
@@ -379,11 +393,11 @@ class JsonHoverComputer {
 
     // ---- property-schema fallback (cursor after a colon, no value yet) -----
     if (node.type == JsonNodeType.property &&
-        resolution.schemas.isNotEmpty &&
+        resolved.schemas.isNotEmpty &&
         propertyKey != null) {
       final Map<String, Object?>? fallback = _propertySchemaFor(
         doc,
-        resolution.schemas,
+        resolved.schemas,
         node,
         propertyKey,
       );
@@ -443,13 +457,13 @@ class JsonHoverComputer {
       if (objectNode != null &&
           objectNode.type == JsonNodeType.object &&
           propertyNode != null) {
-        if (resolution.schemas.isNotEmpty) {
+        if (resolved.schemas.isNotEmpty) {
           required = requiredPropertiesForObject(
             doc,
-            resolution.schemas,
+            resolved.schemas,
             objectNode,
           ).contains(propertyKey);
-        } else if (resolution.isPresent) {
+        } else if (resolved.isPresent) {
           required = false;
         }
       }
@@ -500,7 +514,7 @@ class JsonHoverComputer {
       defaultValue: defaultValue,
       required: required,
       fromSchema: fromSchema,
-      schemaPresent: resolution.isPresent,
+      schemaPresent: resolved.isPresent,
       upstreamMarkdown: upstreamMarkdown,
     );
   }
@@ -519,35 +533,37 @@ class JsonHoverComputer {
     if (objectNode == null || objectNode.type != JsonNodeType.object) {
       return null;
     }
-    for (final Map<String, Object?> schema in schemas) {
-      for (final JsonSchemaMatch match in JsonSchemaMatcher.matchingSchemas(
-        objectNode,
-        schema,
-        focusOffset: objectNode.offset,
-      )) {
-        if (match.node != objectNode || match.inverted) continue;
-        final Map<String, Object?> map = match.schema;
-        final Map<String, Object?>? properties = mapOfJsonSchema(
-          map['properties'],
-        );
-        final Object? property = properties?[key];
-        if (property is Map) return mapOfJsonSchema(property);
-        final Map<String, Object?>? patternProperties = mapOfJsonSchema(
-          map['patternProperties'],
-        );
-        if (patternProperties != null) {
-          for (final MapEntry<String, Object?> entry
-              in patternProperties.entries) {
-            final RegExp? regex = tryJsonSchemaRegex(entry.key);
-            if (regex != null && regex.hasMatch(key) && entry.value is Map) {
-              return mapOfJsonSchema(entry.value);
-            }
+    // Port extension (hovering a property whose value is missing): match the
+    // object node through the same combined resolved root as the main hover
+    // path, so a multi-fileMatch draft-07 `items` object behaves like the
+    // 2020-12 wrapper.
+    for (final JsonSchemaMatch match in JsonSchemaMatcher.matchingSchemasForAll(
+      objectNode,
+      schemas,
+      focusOffset: objectNode.offset,
+    )) {
+      if (match.node != objectNode || match.inverted) continue;
+      final Map<String, Object?> map = match.schema;
+      final Map<String, Object?>? properties = mapOfJsonSchema(
+        map['properties'],
+      );
+      final Object? property = properties?[key];
+      if (property is Map) return mapOfJsonSchema(property);
+      final Map<String, Object?>? patternProperties = mapOfJsonSchema(
+        map['patternProperties'],
+      );
+      if (patternProperties != null) {
+        for (final MapEntry<String, Object?> entry
+            in patternProperties.entries) {
+          final RegExp? regex = tryJsonSchemaRegex(entry.key);
+          if (regex != null && regex.hasMatch(key) && entry.value is Map) {
+            return mapOfJsonSchema(entry.value);
           }
         }
-        final Object? additional = map['additionalProperties'];
-        if (additional is Map) return mapOfJsonSchema(additional);
-        if (additional == true) return const <String, Object?>{};
       }
+      final Object? additional = map['additionalProperties'];
+      if (additional is Map) return mapOfJsonSchema(additional);
+      if (additional == true) return const <String, Object?>{};
     }
     return null;
   }

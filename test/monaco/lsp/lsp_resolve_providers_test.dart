@@ -4,6 +4,7 @@
 // untracked documents follow the bridge contract.
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:semi_design_flutter/src/monaco/language/completion.dart';
 import 'package:semi_design_flutter/src/monaco/language/language_features.dart';
 import 'package:semi_design_flutter/src/monaco/lsp/lsp.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/document.dart';
@@ -31,7 +32,7 @@ void main() {
         expect(log.data, <String, Object?>{'item': 'log'});
 
         final LspCompletionItem? resolved = await f.features.completion
-            .resolveCompletionItem(f.document, log, liveToken());
+            .resolveCompletionItemDetailed(f.document, log, liveToken());
         expect(f.server.requestsFor('completionItem/resolve'), hasLength(1));
         final Map<String, Object?> params = f.singleParams(
           'completionItem/resolve',
@@ -54,7 +55,11 @@ void main() {
         expect(resolved.detail, 'resolved detail');
         expect(resolved.documentation, '**resolved** doc');
         expect(resolved.isSnippet, isTrue);
-        expect(resolved.insertText, 'log(msg)');
+        expect(resolved.insertText, r'log(${1:msg})$0');
+        expect(
+          resolved.toCompletionItem().insertTextRules,
+          CompletionItemInsertTextRule.insertAsSnippet,
+        );
         expect(resolved.additionalTextEdits.single.newText, '// resolved');
         expect(resolved.additionalTextEdits.single.range, Range(3, 1, 3, 1));
         expect(resolved.data, <String, Object?>{'item': 'log'});
@@ -83,11 +88,12 @@ void main() {
               liveToken(),
             );
         expect(
-          await noResolveFixture.features.completion.resolveCompletionItem(
-            noResolveFixture.document,
-            result!.items.first,
-            liveToken(),
-          ),
+          await noResolveFixture.features.completion
+              .resolveCompletionItemDetailed(
+                noResolveFixture.document,
+                result!.items.first,
+                liveToken(),
+              ),
           isNull,
         );
         expect(
@@ -101,7 +107,7 @@ void main() {
         addTearDown(off.dispose);
         expect(off.features.completion.supportsResolve, isFalse);
         expect(
-          await off.features.completion.resolveCompletionItem(
+          await off.features.completion.resolveCompletionItemDetailed(
             off.document,
             const LspCompletionItem(label: 'x', insertText: 'x'),
             liveToken(),
@@ -125,7 +131,7 @@ void main() {
 
         final Document untracked = Document.create('void main() {}');
         expect(
-          await f.features.completion.resolveCompletionItem(
+          await f.features.completion.resolveCompletionItemDetailed(
             untracked,
             item,
             liveToken(),
@@ -137,7 +143,7 @@ void main() {
         final CancellationTokenSource cancelled = CancellationTokenSource()
           ..cancel();
         expect(
-          await f.features.completion.resolveCompletionItem(
+          await f.features.completion.resolveCompletionItemDetailed(
             f.document,
             item,
             cancelled.token,
@@ -151,7 +157,7 @@ void main() {
           (JsonRpcRequest _) => null,
         );
         expect(
-          await f.features.completion.resolveCompletionItem(
+          await f.features.completion.resolveCompletionItemDetailed(
             f.document,
             item,
             liveToken(),
@@ -164,7 +170,7 @@ void main() {
           (JsonRpcRequest _) => 'not-an-item',
         );
         Object? malformed = await captureThrown(
-          f.features.completion.resolveCompletionItem(
+          f.features.completion.resolveCompletionItemDetailed(
             f.document,
             item,
             liveToken(),
@@ -185,7 +191,7 @@ void main() {
           (JsonRpcRequest _) => throw const LspResponseError(-32603, 'boom'),
         );
         final Object? error = await captureThrown(
-          f.features.completion.resolveCompletionItem(
+          f.features.completion.resolveCompletionItemDetailed(
             f.document,
             item,
             liveToken(),

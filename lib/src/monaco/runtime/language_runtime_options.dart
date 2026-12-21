@@ -2,6 +2,8 @@
 // built-in JSON options, plus the description of a language server the runtime
 // should own (transport factory, root, language filter, restart policy, ...).
 
+import '../controller/monaco_editor_controller.dart';
+import '../language/marker_service.dart';
 import '../languages/json/json.dart';
 import '../lsp/lsp.dart';
 import '../textbuffer/document.dart';
@@ -57,6 +59,7 @@ class MonacoLanguageRuntimeOptions {
     this.bindJsonDiagnostics = true,
     this.jsonDiagnosticsDebounce = const Duration(milliseconds: 500),
     this.uriResolver,
+    this.onMarkerControllerOpened,
   });
 
   /// Workspace root used for:
@@ -130,8 +133,30 @@ class MonacoLanguageRuntimeOptions {
   /// Host URI resolver, consulted before the default workspace-root /
   /// `documentName` derivation. Receives the model and the attach-time
   /// `documentName` (`null` for service calls on documents the runtime does
-  /// not manage). Returning `null`/empty falls back to the default derivation.
+  /// not manage, and for multi-file marker resource naming of an unattached,
+  /// unregistered document). Returning `null`/empty falls back to the default
+  /// derivation.
   final String? Function(Document model, String? documentName)? uriResolver;
+
+  /// Called when the runtime's default marker opener creates a controller for
+  /// a registered, controller-less marker model (see
+  /// `MonacoLanguageRuntime.registerModel`).
+  ///
+  /// Upstream `MarkerController.navigate` asks
+  /// `ICodeEditorService.openCodeEditor` to open an editor for the marker's
+  /// resource (`gotoError.ts:155-166`) and then navigates the returned
+  /// editor's marker controller. The runtime has no Flutter view, so it can
+  /// only create and attach the target `MonacoEditorController`; a UI host
+  /// that wants the marker popup on screen uses this callback to build a
+  /// `SemiCodeEditor` for [controller] (and may reveal the marker near the
+  /// top of its viewport here — upstream passes
+  /// `selectionRevealType: NearTop` to `openCodeEditor`, which the runtime
+  /// cannot do itself). The target selection is already collapsed onto the
+  /// marker start when the callback runs; the marker popup state is set
+  /// right after this callback returns. Called once per created controller,
+  /// never for an already-attached controller.
+  final void Function(MonacoEditorController controller, MarkerData marker)?
+  onMarkerControllerOpened;
 }
 
 /// Description of one LSP server owned by the runtime.

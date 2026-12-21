@@ -14,21 +14,53 @@
 //    from the current placeholder text by `SnippetSession` when leaving the tab
 //    stop (upstream `OneSnippet.move`) or from the resolved variable value
 //    (upstream `Variable.resolve`).
-//  * Variables are resolved against the supplied `variables` map, like upstream
-//    `TextmateSnippet.resolveVariables`. An unresolvable variable keeps its
-//    default children and renders empty when it has none.
-//  * Environment variables live in `snippetVariables.ts` upstream. The pure
-//    time functions are ported here (`snippetTimeVariables`, upstream
-//    `TimeBasedVariableResolver`); the rest need editor state (clipboard,
-//    workspace, comments, randomness) and come from the caller-supplied
-//    `variables` map. `CURRENT_TIMEZONE_NAME` has no pure-Dart equivalent
-//    (upstream uses `Intl.DateTimeFormat().resolvedOptions().timeZone`).
+//  * Variables are resolved against the supplied `variables` map and/or a host
+//    [SnippetVariableResolver] (upstream `VariableResolver` +
+//    `TextmateSnippet.resolveVariables`). Explicit map entries win; a resolver
+//    is asked once per distinct variable name the map does not define, and its
+//    answers are snapshotted on the [Snippet] so `adjustSnippetWhitespace`
+//    replays the same values. An unresolvable variable keeps its default
+//    children and renders empty when it has none. [CompositeSnippetVariableResolver]
+//    mirrors upstream's first-non-null delegate order and
+//    [MapSnippetVariableResolver] exposes a host environment map through it.
+//  * Environment variables live in `snippetVariables.ts` upstream.
+//    [SnippetTimeVariableResolver] / [snippetTimeVariables] port
+//    `TimeBasedVariableResolver` (all `CURRENT_*` names). `CURRENT_TIMEZONE_NAME`
+//    is an IANA zone name the host injects (`timezoneName`), because Dart has
+//    no IANA timezone lookup; without it the variable stays unresolved. The
+//    editor-state variables (clipboard, selection, workspace, comments,
+//    randomness) still come from the caller-supplied map/resolver. In
+//    `SnippetSession.applyEdits` and `merge` the host builds them per
+//    edit/selection from `SnippetVariableContext` through a
+//    `SnippetVariableResolverFactory`, mirroring upstream's per-edit
+//    `CompositeSnippetVariableResolver` (`snippetSession.ts:636-647,554-575`);
+//    resolved variables are then materialized to their text before the port's
+//    template round-trip (`Snippet.resolvedTemplateString`), like upstream's
+//    `preExistingVariables` guard.
 //  * The choice picker is a suggestion-widget concern upstream
 //    (`snippetController2`); this file parses choices and `SnippetSession`
 //    exposes the options plus a programmatic way to apply one.
-//  * Regexp flags `y`, `d` and `v` are not supported (Dart's ECMAScript
-//    `RegExp` has no equivalent here). Every invalid flag or pattern makes the
-//    transform fall back to literal text, exactly like upstream `_parseTransform`.
+//  * Transform regexp flags are compiled like upstream `new RegExp(pattern,
+//    options)` (`snippetParser.ts:1052`): `g i m s u y d v` in any order, no
+//    duplicates, `u` and `v` mutually exclusive; any other flag or invalid
+//    pattern makes the transform fall back to literal text, exactly like
+//    upstream `_parseTransform`. Dart's `RegExp` maps `i`/`m`/`s`/`u`
+//    directly. `d` (`hasIndices`) only adds `.indices` to match results, which
+//    `Transform` never reads, so it is accepted and has no observable effect.
+//    `y` (sticky) is emulated with `RegExp.matchAsPrefix` at the regexp's
+//    `lastIndex` (kept across `resolve` calls for non-global sticky, like a JS
+//    `RegExp` object): a sticky match only starts at `lastIndex`; with `g` it
+//    continues from the end of each match and stops at the first position that
+//    does not match; empty matches advance one code unit, or one code point
+//    when `u`/`v` is active (`String.prototype.replace` semantics).
+//    `v` (`unicodeSets`): Dart has no unicodeSets engine. Patterns whose v and
+//    u semantics coincide are compiled with `unicode: true`; v-only set
+//    notation (`&&`, `--`, nested classes inside a class), `\q{...}`, string
+//    property escapes, and property escapes combined with `i` (V8 folds case
+//    differently for `\p`/`\P` sets in v mode) are rejected so the transform
+//    falls back instead of silently using different semantics. v-only
+//    strictness for punctuators inside classes is not reproduced (u-legal
+//    patterns such as `[()]` are accepted where upstream would reject them).
 //  * `SnippetSession.adjustWhitespace` (multi-line indentation normalization,
 //    upstream `snippetSession.ts:427-478`) is ported as
 //    [adjustSnippetWhitespace], which `SnippetSession.start` calls before
@@ -51,6 +83,7 @@ class SnippetTabStop {
     required this.end,
     this.choices = const <String>[],
     this.transform,
+    this.enclosingStops = const <SnippetTabStop>[],
   });
 
   final int index;
@@ -63,6 +96,12 @@ class SnippetTabStop {
   /// The transform attached to this occurrence (`${1/regex/format/options}`),
   /// or null. Upstream evaluates it when the tab stop is left.
   final SnippetTransform? transform;
+
+  /// The placeholders enclosing this occurrence, nearest first, like upstream
+  /// `TextmateSnippet.enclosingPlaceholders` (the parent chain). The session
+  /// uses this for `OneSnippet.move`'s "placeholders enclosing active
+  /// placeholders" decoration stickiness (`snippetSession.ts:169-175`).
+  final List<SnippetTabStop> enclosingStops;
 }
 
 class Snippet {
@@ -71,14 +110,20 @@ class Snippet {
     required this.tabStops,
     this.textmateString,
   }) : _unresolvedTree = null,
-       _variables = const <String, String>{};
+       _variables = const <String, String>{},
+       _isTrivialSnippet = null,
+       transportTextmateString = null,
+       resolvedTemplateString = null;
 
   const Snippet._(
     this._unresolvedTree,
-    this._variables, {
+    this._variables,
+    this._isTrivialSnippet, {
     required this.text,
     required this.tabStops,
     this.textmateString,
+    this.transportTextmateString,
+    this.resolvedTemplateString,
   });
 
   /// The insertable text, i.e. `TextmateSnippet.toString()`.
@@ -92,6 +137,24 @@ class Snippet {
   /// by hand.
   final String? textmateString;
 
+  /// Serialization that preserves every transform flag, for
+  /// `SnippetSession.applyEdits`' template merge (upstream parses the edit
+  /// fragments into one marker tree and never loses flags; this port
+  /// serializes and re-parses, where upstream `toTextmateString` would drop
+  /// everything except `i`/`g`).
+  final String? transportTextmateString;
+
+  /// Serialization used by `SnippetSession.applyEdits`' template merge: like
+  /// [transportTextmateString] it preserves every transform flag, and every
+  /// variable is written as the text it resolved to in this snippet instead
+  /// of as `${NAME:value}`. Upstream parses each edit fragment into the same
+  /// marker tree and resolves only the newly parsed variables
+  /// (`snippetSession.ts:636-647`), so an already resolved variable is a
+  /// `Text` child (`snippetParser.ts:496-505`) and is never re-resolved when a
+  /// later fragment is parsed; materializing it keeps that property across
+  /// this port's serialize-and-reparse merge.
+  final String? resolvedTemplateString;
+
   /// The marker tree as parsed, before variable resolution and before
   /// `adjustWhitespace`. Upstream runs `adjustWhitespace` at that point
   /// (`SnippetSession.createEditsAndSnippetsFromSelections`), so keeping it
@@ -104,6 +167,27 @@ class Snippet {
   /// adjusted tree again.
   final Map<String, String> _variables;
 
+  /// Whether the snippet is trivial in upstream `OneSnippet.isTrivialSnippet`
+  /// terms: it has no placeholders, or only a final tab stop that is the
+  /// snippet's right-most descendant. Computed from the resolved marker tree,
+  /// so a final tab stop followed by text or an unresolved variable is not
+  /// trivial. Null for a [Snippet] built by hand; the getter then uses the
+  /// best approximation available from [tabStops] and [text].
+  final bool? _isTrivialSnippet;
+
+  bool get isTrivialSnippet {
+    final bool? known = _isTrivialSnippet;
+    if (known != null) return known;
+    if (tabStops.isEmpty) return true;
+    if (tabStops.length == 1) {
+      final SnippetTabStop stop = tabStops.first;
+      return stop.index == 0 &&
+          stop.start == text.length &&
+          stop.end == text.length;
+    }
+    return false;
+  }
+
   SnippetTabStop? stopAt(int index) {
     for (final SnippetTabStop stop in tabStops) {
       if (stop.index == index) return stop;
@@ -111,7 +195,17 @@ class Snippet {
     return null;
   }
 
-  String toTextmateString() => textmateString ?? text;
+  String toTextmateString({bool preserveTransformFlags = false}) =>
+      (preserveTransformFlags
+          ? (transportTextmateString ?? textmateString)
+          : textmateString) ??
+      text;
+
+  /// Template serialization for `SnippetSession.applyEdits`: every transform
+  /// flag is preserved and every variable is materialized to its resolved
+  /// text (see [resolvedTemplateString]). Falls back to [text] for a [Snippet]
+  /// built by hand.
+  String toResolvedTemplateString() => resolvedTemplateString ?? text;
 }
 
 /// Port of upstream `FormatString`: one replacement part of a transform.
@@ -268,6 +362,12 @@ class SnippetTransform {
     required this.options,
     required this.ignoreCase,
     required this.global,
+    required this.multiLine,
+    required this.dotAll,
+    required this.unicode,
+    required this.sticky,
+    required this.hasIndices,
+    required this.unicodeSets,
   });
 
   /// The regexp source as written in the snippet.
@@ -276,12 +376,45 @@ class SnippetTransform {
   /// The raw option string as written in the snippet.
   final String options;
 
+  /// `i` flag: case-insensitive matching.
   final bool ignoreCase;
+
+  /// `g` flag: replace every match instead of only the first one.
   final bool global;
+
+  /// `m` flag: `^` / `$` also match at line breaks.
+  final bool multiLine;
+
+  /// `s` flag: `.` also matches line breaks.
+  final bool dotAll;
+
+  /// `u` flag: Unicode (`u`) mode; Dart's `RegExp(unicode: true)`.
+  final bool unicode;
+
+  /// `y` flag: sticky matching, emulated on top of [_regexp].
+  final bool sticky;
+
+  /// `d` flag: JS `hasIndices`. Transform output only reads match groups and
+  /// text, never the added `indices` array, so this is accepted and ignored.
+  final bool hasIndices;
+
+  /// `v` flag: JS `unicodeSets`. Only exercised by [_buildTransform] (patterns
+  /// that need real unicodeSets semantics are rejected there).
+  final bool unicodeSets;
+
   final RegExp _regexp;
 
   /// Replacement parts: literal [String] values and [SnippetFormatString]s.
   final List<Object> _parts;
+
+  /// `lastIndex` of a JS `RegExp` for a sticky, non-global regexp. JS
+  /// `String.prototype.replace` reads it when the regexp is sticky and does
+  /// not reset it for a non-global replace, so a reused transform observes the
+  /// end of its previous match (an empty match leaves it unchanged).
+  int _stickyLastIndex = 0;
+
+  /// JS `fullUnicode` (`u` or `v`): empty matches advance by a code point.
+  bool get _fullUnicode => unicode || unicodeSets;
 
   /// Port of upstream `Transform.resolve`.
   String resolve(String value) {
@@ -295,9 +428,16 @@ class SnippetTransform {
       return _replace(groups);
     }
 
-    String result = global
-        ? value.replaceAllMapped(_regexp, replaceMatch)
-        : value.replaceFirstMapped(_regexp, replaceMatch);
+    String result;
+    if (sticky) {
+      result = global
+          ? _replaceStickyGlobal(value, replaceMatch)
+          : _replaceStickyFirst(value, replaceMatch);
+    } else {
+      result = global
+          ? value.replaceAllMapped(_regexp, replaceMatch)
+          : value.replaceFirstMapped(_regexp, replaceMatch);
+    }
 
     // When the regexp did not match and there are else branches, run those.
     if (!didMatch &&
@@ -308,6 +448,72 @@ class SnippetTransform {
       result = _replace(const <String?>[]);
     }
     return result;
+  }
+
+  /// Emulates `value.replace(/pattern/gy, ...)`: sticky matching starts at 0
+  /// and continues at the end of each match, stopping at the first position
+  /// that does not match (`RegExpBuiltinExec` fails and `@@replace` stops).
+  /// Empty matches advance to the next code unit (code point with `u`/`v`).
+  String _replaceStickyGlobal(
+    String value,
+    String Function(Match match) replaceMatch,
+  ) {
+    final StringBuffer buffer = StringBuffer();
+    int copiedUpTo = 0;
+    int index = 0;
+    while (index <= value.length) {
+      final Match? match = _regexp.matchAsPrefix(value, index);
+      if (match == null || match.start != index) break;
+      buffer.write(value.substring(copiedUpTo, match.start));
+      buffer.write(replaceMatch(match));
+      copiedUpTo = match.end;
+      index = match.end == match.start
+          ? _advanceIndex(value, match.start)
+          : match.end;
+    }
+    buffer.write(value.substring(copiedUpTo));
+    return buffer.toString();
+  }
+
+  /// Emulates a non-global sticky `String.prototype.replace`: a single
+  /// anchored match attempt at the regexp's `lastIndex` (0 initially). A
+  /// non-empty match sets `lastIndex` to its end; a failed attempt resets it
+  /// to 0; an empty match leaves it unchanged. The match itself is replaced
+  /// in place.
+  String _replaceStickyFirst(
+    String value,
+    String Function(Match match) replaceMatch,
+  ) {
+    final int start = _stickyLastIndex;
+    if (start > value.length) {
+      _stickyLastIndex = 0;
+      return value;
+    }
+    final Match? match = _regexp.matchAsPrefix(value, start);
+    if (match == null || match.start != start) {
+      _stickyLastIndex = 0;
+      return value;
+    }
+    final String result =
+        value.substring(0, match.start) +
+        replaceMatch(match) +
+        value.substring(match.end);
+    if (match.end != match.start) {
+      _stickyLastIndex = match.end;
+    }
+    return result;
+  }
+
+  /// JS `AdvanceStringIndex`: skip a surrogate pair when Unicode mode is on.
+  int _advanceIndex(String value, int index) {
+    if (_fullUnicode &&
+        index + 1 < value.length &&
+        value.codeUnitAt(index) >= 0xD800 &&
+        value.codeUnitAt(index) <= 0xDBFF) {
+      final int trail = value.codeUnitAt(index + 1);
+      if (trail >= 0xDC00 && trail <= 0xDFFF) return index + 2;
+    }
+    return index + 1;
   }
 
   String _replace(List<String?> groups) {
@@ -325,7 +531,35 @@ class SnippetTransform {
     return result.toString();
   }
 
-  String toTextmateString() {
+  /// A fresh transform with the same regexp, parts and flags but `lastIndex`
+  /// back at 0. `adjustSnippetWhitespace` replays variable resolution from the
+  /// unresolved tree; upstream parses a fresh transform, adjusts whitespace and
+  /// only then resolves variables once, so the replay must not inherit sticky
+  /// state from the eager resolution `SnippetParser.parse` already performed.
+  SnippetTransform _copyForReplay() => SnippetTransform._(
+    _regexp,
+    _parts,
+    pattern: pattern,
+    options: options,
+    ignoreCase: ignoreCase,
+    global: global,
+    multiLine: multiLine,
+    dotAll: dotAll,
+    unicode: unicode,
+    sticky: sticky,
+    hasIndices: hasIndices,
+    unicodeSets: unicodeSets,
+  );
+
+  /// Upstream `Transform.toTextmateString` (`snippetParser.ts:355-357`): only
+  /// the `i` and `g` flags are written back.
+  String toTextmateString() => _serializeTransform(preserveAllFlags: false);
+
+  /// Internal round-trip form used by `SnippetSession.applyEdits`: upstream
+  /// parses the edit fragments directly into one marker tree, so every valid
+  /// transform flag survives; the port's template merge goes through text and
+  /// therefore has to write the flags that `toTextmateString` drops.
+  String _serializeTransform({required bool preserveAllFlags}) {
     final StringBuffer value = StringBuffer('/');
     value.write(pattern);
     value.write('/');
@@ -337,12 +571,61 @@ class SnippetTransform {
       );
     }
     value.write('/');
-    // Like upstream `Transform.toTextmateString`, only the `i` and `g` flags
-    // are serialized back.
-    value.write(ignoreCase ? 'i' : '');
-    value.write(global ? 'g' : '');
+    if (preserveAllFlags) {
+      // The raw option string was already validated by `_buildTransform`;
+      // writing it verbatim keeps `m`, `s`, `u`, `y`, `d` and `v` on re-parse.
+      value.write(options);
+    } else {
+      value.write(ignoreCase ? 'i' : '');
+      value.write(global ? 'g' : '');
+    }
     return value.toString();
   }
+}
+
+/// Port of upstream `VariableResolver` (`snippetParser.ts:530-532`).
+///
+/// Upstream passes the parsed `Variable` marker to `resolve(variable)` and
+/// treats `undefined` as "not resolved". The port passes the variable's name
+/// and represents the same result with `null`: an unresolved variable keeps
+/// its default children (upstream `Variable.resolve`).
+abstract class SnippetVariableResolver {
+  const SnippetVariableResolver();
+
+  /// Returns the value of the variable called [name], or null when this
+  /// resolver does not define it.
+  String? resolve(String name);
+}
+
+/// Port of upstream `CompositeSnippetVariableResolver`
+/// (`snippetVariables.ts:62-77`): the first delegate that returns a non-null
+/// value wins, later delegates are not consulted.
+class CompositeSnippetVariableResolver implements SnippetVariableResolver {
+  const CompositeSnippetVariableResolver(this.resolvers);
+
+  final List<SnippetVariableResolver> resolvers;
+
+  @override
+  String? resolve(String name) {
+    for (final SnippetVariableResolver resolver in resolvers) {
+      final String? value = resolver.resolve(name);
+      if (value != null) return value;
+    }
+    return null;
+  }
+}
+
+/// Adapts a host-injectable variable map (for example an environment map or
+/// values derived from the editor state) to the [SnippetVariableResolver]
+/// seam, so it can be composed with [SnippetTimeVariableResolver] or another
+/// resolver. A missing key resolves to null, like upstream's `undefined`.
+class MapSnippetVariableResolver implements SnippetVariableResolver {
+  const MapSnippetVariableResolver(this.values);
+
+  final Map<String, String> values;
+
+  @override
+  String? resolve(String name) => values[name];
 }
 
 /// Port of upstream `SnippetParser`.
@@ -351,9 +634,13 @@ class SnippetParser {
 
   /// Parses [source] and expands it to insertable text.
   ///
-  /// Variables are resolved from [variables]; unresolved variables without a
+  /// Variables are resolved from [variables] and, for names the map does not
+  /// define, from the optional host [resolver] (like upstream
+  /// `TextmateSnippet.resolveVariables`); unresolved variables without a
   /// default render empty (upstream `Variable.resolve` returns false and the
-  /// variable keeps its children, which are empty).
+  /// variable keeps its children, which are empty). The resolver is queried
+  /// at most once per distinct variable name and the answers are snapshotted
+  /// on the returned [Snippet].
   ///
   /// [insertFinalTabstop] matches upstream `SnippetParser.parse(..., true, ...)`
   /// and appends a final tab stop when the snippet uses placeholders but has
@@ -361,6 +648,7 @@ class SnippetParser {
   static Snippet parse(
     String source, {
     Map<String, String> variables = const <String, String>{},
+    SnippetVariableResolver? resolver,
     bool insertFinalTabstop = false,
     bool enforceFinalTabstop = false,
   }) {
@@ -370,11 +658,14 @@ class SnippetParser {
     // final tab stops already ensured) and before variable resolution. Keep
     // that tree so `adjustSnippetWhitespace` can replay the same order.
     final _SnippetTree unresolvedTree = tree.clone();
-    tree.resolveVariables(variables);
+    final Map<String, String> resolved = tree.resolveVariables(
+      variables,
+      resolver,
+    );
     return _toSnippet(
       tree,
       unresolvedTree: unresolvedTree,
-      variables: Map<String, String>.of(variables),
+      variables: resolved,
     );
   }
 
@@ -477,35 +768,114 @@ const List<String> _monthNamesShort = <String>[
   'Dec',
 ];
 
+/// Port of upstream `TimeBasedVariableResolver` (`snippetVariables.ts:270-325`).
+///
+/// Like upstream, the clock is captured when the resolver is created, so all
+/// `CURRENT_*` variables of one snippet resolve against the same instant. The
+/// clock is injected so callers (and tests) control it.
+///
+/// `CURRENT_TIMEZONE_NAME` is an IANA timezone name upstream (for example
+/// `Europe/Berlin`, read from `Intl.DateTimeFormat().resolvedOptions().timeZone`).
+/// Dart only exposes the platform abbreviation and offset, so the host injects
+/// [timezoneName]. Without it `CURRENT_TIMEZONE_NAME` resolves to null, like
+/// any unknown variable (leaving a default untouched).
+class SnippetTimeVariableResolver implements SnippetVariableResolver {
+  SnippetTimeVariableResolver(DateTime now, {String? timezoneName})
+      : _now = now,
+        // ignore: prefer_initializing_formals
+        _timezoneName = timezoneName;
+
+  final DateTime _now;
+  final String? _timezoneName;
+
+  @override
+  String? resolve(String name) {
+    switch (name) {
+      case 'CURRENT_YEAR':
+        return '${_now.year}';
+      case 'CURRENT_YEAR_SHORT':
+        final String year = '${_now.year}';
+        return year.length > 2 ? year.substring(year.length - 2) : year;
+      case 'CURRENT_MONTH':
+        return _pad(_now.month, 2);
+      case 'CURRENT_DATE':
+        return _pad(_now.day, 2);
+      case 'CURRENT_HOUR':
+        return _pad(_now.hour, 2);
+      case 'CURRENT_MINUTE':
+        return _pad(_now.minute, 2);
+      case 'CURRENT_SECOND':
+        return _pad(_now.second, 2);
+      case 'CURRENT_MILLISECOND':
+        return _pad(_now.millisecond, 3);
+      case 'CURRENT_DAY_NAME':
+        return _dayNames[_now.weekday % 7];
+      case 'CURRENT_DAY_NAME_SHORT':
+        return _dayNamesShort[_now.weekday % 7];
+      case 'CURRENT_MONTH_NAME':
+        return _monthNames[_now.month - 1];
+      case 'CURRENT_MONTH_NAME_SHORT':
+        return _monthNamesShort[_now.month - 1];
+      case 'CURRENT_SECONDS_UNIX':
+        return '${_now.millisecondsSinceEpoch ~/ 1000}';
+      case 'CURRENT_MILLISECONDS_UNIX':
+        return '${_now.millisecondsSinceEpoch}';
+      case 'CURRENT_TIMEZONE_OFFSET':
+        return _timezoneOffset(_now);
+      case 'CURRENT_TIMEZONE_NAME':
+        return _timezoneName;
+    }
+    return null;
+  }
+
+  /// The values this resolver defines, in the shape of the `variables` map
+  /// [SnippetParser.parse] accepts. `CURRENT_TIMEZONE_NAME` is present only
+  /// when the host supplied a timezone name.
+  Map<String, String> toVariables() {
+    final Map<String, String> values = <String, String>{};
+    for (final String name in _currentTimeVariableNames) {
+      final String? value = resolve(name);
+      if (value != null) values[name] = value;
+    }
+    return values;
+  }
+}
+
+// The `CURRENT_*` names upstream `TimeBasedVariableResolver.resolve` handles,
+// in the order the port's map returned them. `CURRENT_TIMEZONE_NAME` is last
+// and only present when the host injected a timezone name.
+const List<String> _currentTimeVariableNames = <String>[
+  'CURRENT_YEAR',
+  'CURRENT_YEAR_SHORT',
+  'CURRENT_MONTH',
+  'CURRENT_DATE',
+  'CURRENT_HOUR',
+  'CURRENT_MINUTE',
+  'CURRENT_SECOND',
+  'CURRENT_MILLISECOND',
+  'CURRENT_DAY_NAME',
+  'CURRENT_DAY_NAME_SHORT',
+  'CURRENT_MONTH_NAME',
+  'CURRENT_MONTH_NAME_SHORT',
+  'CURRENT_SECONDS_UNIX',
+  'CURRENT_MILLISECONDS_UNIX',
+  'CURRENT_TIMEZONE_OFFSET',
+  'CURRENT_TIMEZONE_NAME',
+];
+
 /// Values for the `CURRENT_*` variables of upstream `TimeBasedVariableResolver`.
 ///
-/// The clock is injected so callers (and tests) control it. `CURRENT_TIMEZONE_NAME`
-/// is omitted: Dart has no IANA timezone name without an extra dependency.
-Map<String, String> snippetTimeVariables(DateTime now) {
-  final String year = '${now.year}';
-  final String yearShort = year.length > 2
-      ? year.substring(year.length - 2)
-      : year;
-  final int weekday = now.weekday % 7; // 1..7 (Mon..Sun) -> 0 == Sunday.
-  final String offset = _timezoneOffset(now);
-  return <String, String>{
-    'CURRENT_YEAR': year,
-    'CURRENT_YEAR_SHORT': yearShort,
-    'CURRENT_MONTH': _pad(now.month, 2),
-    'CURRENT_DATE': _pad(now.day, 2),
-    'CURRENT_HOUR': _pad(now.hour, 2),
-    'CURRENT_MINUTE': _pad(now.minute, 2),
-    'CURRENT_SECOND': _pad(now.second, 2),
-    'CURRENT_MILLISECOND': _pad(now.millisecond, 3),
-    'CURRENT_DAY_NAME': _dayNames[weekday],
-    'CURRENT_DAY_NAME_SHORT': _dayNamesShort[weekday],
-    'CURRENT_MONTH_NAME': _monthNames[now.month - 1],
-    'CURRENT_MONTH_NAME_SHORT': _monthNamesShort[now.month - 1],
-    'CURRENT_SECONDS_UNIX': '${now.millisecondsSinceEpoch ~/ 1000}',
-    'CURRENT_MILLISECONDS_UNIX': '${now.millisecondsSinceEpoch}',
-    'CURRENT_TIMEZONE_OFFSET': offset,
-  };
-}
+/// The clock is injected so callers (and tests) control it. Pass
+/// [timezoneName] (the host's IANA zone name, for example `Europe/Berlin`) to
+/// include `CURRENT_TIMEZONE_NAME`; without it the map omits that variable
+/// because Dart has no IANA timezone lookup.
+Map<String, String> snippetTimeVariables(
+  DateTime now, {
+  String? timezoneName,
+}) => SnippetTimeVariableResolver(
+  now,
+  timezoneName: timezoneName,
+).toVariables();
 
 String _pad(int value, int width) => '$value'.padLeft(width, '0');
 
@@ -525,14 +895,38 @@ Snippet _toSnippet(
   required Map<String, String> variables,
 }) {
   final List<SnippetTabStop> stops = <SnippetTabStop>[];
-  _collectStops(tree, tree, 0, stops);
+  _collectStops(tree, tree, 0, stops, const <SnippetTabStop>[]);
   return Snippet._(
     unresolvedTree,
     variables,
+    _isTrivialSnippet(tree),
     text: tree.toString(),
     tabStops: List<SnippetTabStop>.unmodifiable(stops),
     textmateString: tree.toTextmateString(),
+    transportTextmateString: tree.toTextmateString(
+      preserveTransformFlags: true,
+    ),
+    resolvedTemplateString: tree.toTextmateString(
+      preserveTransformFlags: true,
+      resolvedVariablesAsText: true,
+    ),
   );
+}
+
+/// Port of upstream `OneSnippet.isTrivialSnippet` (`snippetSession.ts:227-240`)
+/// evaluated on the resolved marker tree: no placeholder, or only a final tab
+/// stop that is the snippet's right-most descendant.
+bool _isTrivialSnippet(_SnippetTree tree) {
+  final List<_Placeholder> placeholders = tree.placeholders;
+  if (placeholders.isEmpty) return true;
+  if (placeholders.length == 1) {
+    final _Placeholder placeholder = placeholders.first;
+    if (placeholder.isFinalTabstop &&
+        identical(tree.rightMostDescendant, placeholder)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /// Port of the text-normalizing part of upstream
@@ -567,6 +961,15 @@ Snippet adjustSnippetWhitespace(
   final _SnippetTree? unresolvedTree = snippet._unresolvedTree;
   if (unresolvedTree == null) return snippet;
   final _SnippetTree tree = unresolvedTree.clone();
+  // Marker clones share transform instances. Replaying variable resolution
+  // must start from a fresh JS `RegExp` (`lastIndex` 0), as upstream resolves
+  // variables only once after `adjustWhitespace`.
+  tree.walk((_Marker marker) {
+    if (marker is _TransformableMarker && marker.transform != null) {
+      marker.transform = marker.transform!._copyForReplay();
+    }
+    return true;
+  });
   tree.adjustWhitespace(
     lineLeadingWhitespace: lineLeadingWhitespace,
     tabSize: tabSize,
@@ -587,26 +990,31 @@ void _collectStops(
   _Marker marker,
   int start,
   List<SnippetTabStop> stops,
+  List<SnippetTabStop> ancestors,
 ) {
+  List<SnippetTabStop> childAncestors = ancestors;
   if (marker is _Placeholder) {
     final _Choice? choice = marker.choice;
-    stops.add(
-      SnippetTabStop(
-        index: marker.index,
-        start: start,
-        end: start + tree.fullLen(marker),
-        choices: choice == null
-            ? const <String>[]
-            : List<String>.unmodifiable(
-                choice.options.map((_Text option) => option.value),
-              ),
-        transform: marker.transform,
+    final SnippetTabStop stop = SnippetTabStop(
+      index: marker.index,
+      start: start,
+      end: start + tree.fullLen(marker),
+      choices: choice == null
+          ? const <String>[]
+          : List<String>.unmodifiable(
+              choice.options.map((_Text option) => option.value),
+            ),
+      transform: marker.transform,
+      enclosingStops: List<SnippetTabStop>.unmodifiable(
+        ancestors.reversed,
       ),
     );
+    stops.add(stop);
+    childAncestors = <SnippetTabStop>[...ancestors, stop];
   }
   int childStart = start;
   for (final _Marker child in marker.children) {
-    _collectStops(tree, child, childStart, stops);
+    _collectStops(tree, child, childStart, stops, childAncestors);
     childStart += tree.fullLen(child);
   }
 }
@@ -623,6 +1031,11 @@ abstract class _Marker {
   List<_Marker> _children = <_Marker>[];
 
   List<_Marker> get children => _children;
+
+  /// Port of upstream `Marker.rightMostDescendant`: the last leaf in the
+  /// subtree, following the last child while there is one.
+  _Marker get rightMostDescendant =>
+      _children.isEmpty ? this : _children.last.rightMostDescendant;
 
   void appendChild(_Marker child) {
     if (child is _Text && _children.isNotEmpty && _children.last is _Text) {
@@ -659,7 +1072,16 @@ abstract class _Marker {
   /// Upstream `Marker.len`: only text and choices contribute.
   int get len => 0;
 
-  String toTextmateString();
+  /// Upstream `Marker.toTextmateString`. [preserveTransformFlags] is a port
+  /// extension used only when the adjusted snippet is serialized back to a
+  /// template and re-parsed in `SnippetSession.applyEdits`: it keeps every
+  /// transform flag instead of only `i`/`g`. [resolvedVariablesAsText] is a
+  /// second applyEdits-only extension: a variable is written as the text its
+  /// children resolved to (see [Snippet.resolvedTemplateString]).
+  String toTextmateString({
+    bool preserveTransformFlags = false,
+    bool resolvedVariablesAsText = false,
+  });
 
   _Marker clone();
 }
@@ -686,7 +1108,11 @@ class _Text extends _Marker {
   int get len => value.length;
 
   @override
-  String toTextmateString() => SnippetParser.escape(value);
+  String toTextmateString({
+    bool preserveTransformFlags = false,
+    bool resolvedVariablesAsText = false,
+  }) =>
+      SnippetParser.escape(value);
 
   @override
   _Marker clone() => _Text(value);
@@ -710,14 +1136,18 @@ class _Choice extends _Marker {
   int get len => options.first.len;
 
   @override
-  String toTextmateString() => options
-      .map(
-        (_Text option) => option.value.replaceAllMapped(
-          RegExp(r'[|,\\]'),
-          (Match match) => '\\${match[0]}',
-        ),
-      )
-      .join(',');
+  String toTextmateString({
+    bool preserveTransformFlags = false,
+    bool resolvedVariablesAsText = false,
+  }) =>
+      options
+          .map(
+            (_Text option) => option.value.replaceAllMapped(
+              RegExp(r'[|,\\]'),
+              (Match match) => '\\${match[0]}',
+            ),
+          )
+          .join(',');
 
   @override
   _Marker clone() {
@@ -747,18 +1177,23 @@ class _Placeholder extends _TransformableMarker {
   }
 
   @override
-  String toTextmateString() {
+  String toTextmateString({
+    bool preserveTransformFlags = false,
+    bool resolvedVariablesAsText = false,
+  }) {
     final String transformString = transform == null
         ? ''
-        : (transform!.toTextmateString());
+        : transform!._serializeTransform(
+            preserveAllFlags: preserveTransformFlags,
+          );
     if (_children.isEmpty && transform == null) {
       return '\$$index';
     } else if (_children.isEmpty) {
       return '\${$index$transformString}';
     } else if (choice != null) {
-      return '\${$index|${choice!.toTextmateString()}|$transformString}';
+      return '\${$index|${choice!.toTextmateString(preserveTransformFlags: preserveTransformFlags, resolvedVariablesAsText: resolvedVariablesAsText)}|$transformString}';
     } else {
-      return '\${$index:${_children.map((_Marker child) => child.toTextmateString()).join()}$transformString}';
+      return '\${$index:${_children.map((_Marker child) => child.toTextmateString(preserveTransformFlags: preserveTransformFlags, resolvedVariablesAsText: resolvedVariablesAsText)).join()}$transformString}';
     }
   }
 
@@ -792,14 +1227,33 @@ class _Variable extends _TransformableMarker {
   }
 
   @override
-  String toTextmateString() {
+  String toTextmateString({
+    bool preserveTransformFlags = false,
+    bool resolvedVariablesAsText = false,
+  }) {
+    if (resolvedVariablesAsText) {
+      // A variable's children are its resolved value (or its default when the
+      // variable was not resolved); writing them as text is what upstream's
+      // resolved marker tree renders and keeps a later fragment's parse from
+      // resolving this variable again (`snippetSession.ts:636-647`).
+      return _children
+          .map(
+            (_Marker child) => child.toTextmateString(
+              preserveTransformFlags: preserveTransformFlags,
+              resolvedVariablesAsText: resolvedVariablesAsText,
+            ),
+          )
+          .join();
+    }
     final String transformString = transform == null
         ? ''
-        : (transform!.toTextmateString());
+        : transform!._serializeTransform(
+            preserveAllFlags: preserveTransformFlags,
+          );
     if (_children.isEmpty) {
       return '\${$name$transformString}';
     } else {
-      return '\${$name:${_children.map((_Marker child) => child.toTextmateString()).join()}$transformString}';
+      return '\${$name:${_children.map((_Marker child) => child.toTextmateString(preserveTransformFlags: preserveTransformFlags, resolvedVariablesAsText: resolvedVariablesAsText)).join()}$transformString}';
     }
   }
 
@@ -853,11 +1307,33 @@ class _SnippetTree extends _Marker {
     return ret;
   }
 
-  void resolveVariables(Map<String, String> variables) {
+  /// Port of upstream `TextmateSnippet.resolveVariables` (`snippetParser.ts:611-621`).
+  ///
+  /// Resolves every variable in walk order and returns the effective values:
+  /// [variables] plus the non-null answers of the optional host [resolver].
+  /// Like upstream, resolving a variable replaces its children before the
+  /// walk descends, so variables inside a replaced default are not visited.
+  /// The port's map-shaped model asks [resolver] once per distinct unresolved
+  /// name (upstream's `VariableResolver` is called per `Variable` marker).
+  Map<String, String> resolveVariables(
+    Map<String, String> variables, [
+    SnippetVariableResolver? resolver,
+  ]) {
+    final Map<String, String> effective = Map<String, String>.of(variables);
+    final Set<String> asked = <String>{};
     walk((_Marker marker) {
-      if (marker is _Variable) marker.resolve(variables);
+      if (marker is _Variable) {
+        if (resolver != null &&
+            !effective.containsKey(marker.name) &&
+            asked.add(marker.name)) {
+          final String? value = resolver.resolve(marker.name);
+          if (value != null) effective[marker.name] = value;
+        }
+        marker.resolve(effective);
+      }
       return true;
     });
+    return effective;
   }
 
   /// Port of upstream `SnippetParser.ensureFinalTabstop`.
@@ -927,8 +1403,18 @@ class _SnippetTree extends _Marker {
   }
 
   @override
-  String toTextmateString() =>
-      _children.map((_Marker child) => child.toTextmateString()).join();
+  String toTextmateString({
+    bool preserveTransformFlags = false,
+    bool resolvedVariablesAsText = false,
+  }) =>
+      _children
+          .map(
+            (_Marker child) => child.toTextmateString(
+              preserveTransformFlags: preserveTransformFlags,
+              resolvedVariablesAsText: resolvedVariablesAsText,
+            ),
+          )
+          .join();
 
   @override
   _SnippetTree clone() {
@@ -1521,39 +2007,69 @@ class _SnippetParser {
 /// Builds a transform, or returns null when the regexp or flags are invalid
 /// (upstream relies on `new RegExp` throwing, which makes the parse fall back
 /// to literal text).
+///
+/// Flag validation follows JS `RegExp`: `g i m s u y d v` in any order, no
+/// duplicates, and `u` / `v` are mutually exclusive. Dart's `RegExp` has no
+/// `y`, `d` or `v` flag; `y` is emulated by [SnippetTransform], `d` is a no-op
+/// for transform output, and `v` is compiled as `u` only for patterns whose
+/// v and u semantics coincide (see [_unicodeSetsNeedsUnicodeMode]).
 SnippetTransform? _buildTransform(
   String pattern,
   String options,
   List<Object> parts,
 ) {
+  final Set<String> seen = <String>{};
   bool ignoreCase = false;
   bool global = false;
   bool multiLine = false;
   bool dotAll = false;
-    bool unicode = false;
-    for (int i = 0; i < options.length; i++) {
-      final String flag = options[i];
-      if (flag == 'g') {
-        global = true;
-      } else if (flag == 'i') {
-        ignoreCase = true;
-      } else if (flag == 'm') {
-        multiLine = true;
-      } else if (flag == 's') {
-        dotAll = true;
-      } else if (flag == 'u') {
-        unicode = true;
-      } else {
-        return null;
-      }
+  bool unicode = false;
+  bool sticky = false;
+  bool hasIndices = false;
+  bool unicodeSets = false;
+  for (int i = 0; i < options.length; i++) {
+    final String flag = options[i];
+    // `new RegExp` throws SyntaxError for a duplicate flag.
+    if (!seen.add(flag)) return null;
+    if (flag == 'g') {
+      global = true;
+    } else if (flag == 'i') {
+      ignoreCase = true;
+    } else if (flag == 'm') {
+      multiLine = true;
+    } else if (flag == 's') {
+      dotAll = true;
+    } else if (flag == 'u') {
+      unicode = true;
+    } else if (flag == 'y') {
+      sticky = true;
+    } else if (flag == 'd') {
+      hasIndices = true;
+    } else if (flag == 'v') {
+      unicodeSets = true;
+    } else {
+      return null;
     }
+  }
+  // `new RegExp` throws for `u` and `v` together.
+  if (unicode && unicodeSets) return null;
+  if (unicodeSets &&
+      _unicodeSetsNeedsUnicodeMode(pattern, ignoreCase: ignoreCase)) {
+    // Real unicodeSets semantics cannot be reproduced by Dart's `u` engine.
+    // Reject the pattern (parse falls back to literal text) instead of
+    // silently accepting a different meaning.
+    return null;
+  }
   try {
     final RegExp regexp = RegExp(
       pattern,
       caseSensitive: !ignoreCase,
       multiLine: multiLine,
       dotAll: dotAll,
-      unicode: unicode,
+      // Valid `v` patterns in the supported subset have the same semantics as
+      // `u` mode; string property escapes (`\p{RGI_Emoji}`) etc. are unknown
+      // to the `u` engine and throw, so they fall back as well.
+      unicode: unicode || unicodeSets,
     );
     return SnippetTransform._(
       regexp,
@@ -1562,8 +2078,57 @@ SnippetTransform? _buildTransform(
       options: options,
       ignoreCase: ignoreCase,
       global: global,
+      multiLine: multiLine,
+      dotAll: dotAll,
+      unicode: unicode,
+      sticky: sticky,
+      hasIndices: hasIndices,
+      unicodeSets: unicodeSets,
     );
   } on FormatException {
     return null;
   }
+}
+
+/// Whether a `v` (`unicodeSets`) flag pattern uses v-only syntax or semantics
+/// that Dart's `unicode: true` (`u`) engine cannot reproduce.
+///
+/// Compared with `u` mode, V8's `v` mode adds set notation (`&&`, `--`, nested
+/// classes inside a class), `\q{...}` string literals, string property escapes
+/// and a different case-folding path for `\p`/`\P` property sets: e.g.
+/// `/\p{ASCII}/iu` matches the Kelvin sign and long s while `/\p{ASCII}/iv`
+/// does not, and `\P{Lowercase_Letter}/iv` folds the complement unlike `iu`.
+/// Patterns combining `v` + `i` with any property escape are therefore
+/// rejected as well; positive property escapes without `i` behave like `u`.
+/// String property escapes are rejected later by the Dart engine (`u` unknown
+/// property) even though this scanner does not special-case them.
+bool _unicodeSetsNeedsUnicodeMode(String pattern, {required bool ignoreCase}) {
+  bool inClass = false;
+  for (int i = 0; i < pattern.length; i++) {
+    final String ch = pattern[i];
+    if (ch == '\\') {
+      if (i + 1 >= pattern.length) break; // dangling escape; RegExp rejects it
+      final String escaped = pattern[i + 1];
+      if (escaped == 'q') return true;
+      if (ignoreCase && (escaped == 'p' || escaped == 'P')) return true;
+      i++;
+      continue;
+    }
+    if (inClass) {
+      if (ch == ']') {
+        inClass = false;
+      } else if (ch == '[') {
+        // v-only nested class / set operand (`[[a-z]--[aeiou]]`).
+        return true;
+      } else if (i + 1 < pattern.length &&
+          ((ch == '&' && pattern[i + 1] == '&') ||
+              (ch == '-' && pattern[i + 1] == '-'))) {
+        // v-only set intersection / subtraction.
+        return true;
+      }
+    } else if (ch == '[') {
+      inClass = true;
+    }
+  }
+  return false;
 }

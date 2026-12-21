@@ -1,0 +1,1544 @@
+{
+  "meta": {
+    "schema": "monaco-json-schema-loading-reference/v1",
+    "capturedWith": "vscode-json-languageservice@5.3.11 + jsonc-parser (from monaco-editor node_modules)",
+    "monacoCheckout": "MONACO_CHECKOUT env var, or ~/Documents/Code/Html/monaco-editor (local default)",
+    "monacoCommit": "85549d05",
+    "jsoncParserVersion": "3.2.1",
+    "jsonLanguageServiceVersion": "5.3.11",
+    "coordinates": "1-based lines and columns; positions are [line, column]; ranges are [startLine, startColumn, endLine, endColumn]",
+    "captureScript": "test/monaco/languages/json/tools/capture_schema_loading.mjs",
+    "notes": [
+      "Upstream is called with ClientCapabilities.LATEST, the JSON server workspaceContext.resolveRelativePath implementation from extensions/json-language-features/server/src/jsonServer.ts, and a fake schemaRequestService that returns or throws the per-fixture request map entries.",
+      "`requests` records the URI sequence passed to schemaRequestService, in call order.",
+      "Validation options: validate=true, allowComments=true, comments=error, trailingCommas=error, schemaValidation/schemaRequest unset unless the fixture sets them.",
+      "Cache fixtures configure the language service once and call doValidation repeatedly; upstream SchemaHandle caching calls loadSchema once per requested URI (failures included) until resetSchema(uri).",
+      "The Dart port uses the same fake request map; error text thrown as a JS Error is stripped of its `Error: ` prefix and trailing period by upstream loadSchema."
+    ]
+  },
+  "validation": [
+    {
+      "name": "relative_dot_schema_loaded",
+      "text": "{\n  \"$schema\": \"./schema.json\",\n  \"a\": \"x\",\n  \"name\": \"Bob\"\n}",
+      "uri": "file:///work/project/config.json",
+      "schemas": [],
+      "request": {
+        "file:///work/project/schema.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"number\",\"description\":\"A number\"},\"name\":{\"type\":\"string\",\"description\":\"The person name\",\"default\":\"Bob\"},\"age\":{\"type\":\"integer\",\"description\":\"Age in years\"},\"email\":{\"type\":\"string\",\"description\":\"Email address\"},\"person\":{\"type\":\"object\",\"description\":\"A person record\",\"properties\":{\"name\":{\"type\":\"string\",\"description\":\"The person name\"},\"age\":{\"type\":\"integer\",\"description\":\"Age in years\"}},\"required\":[\"name\"]},\"color\":{\"type\":\"string\",\"format\":\"color\",\"description\":\"A color\"}},\"required\":[\"name\"]}"
+        }
+      },
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "file:///work/project/schema.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            3,
+            8,
+            3,
+            11
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"number\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "relative_parent_schema_loaded",
+      "text": "{\"$schema\": \"../shared/schema.json\", \"b\": 1}",
+      "uri": "file:///work/project/config.json",
+      "schemas": [],
+      "request": {
+        "file:///work/shared/schema.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"b\":{\"type\":\"string\",\"description\":\"Shared b\"},\"person\":{\"type\":\"object\",\"properties\":{\"nick\":{\"type\":\"string\",\"description\":\"Nickname\"}}}}}"
+        }
+      },
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "file:///work/shared/schema.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            43,
+            1,
+            44
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"string\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "relative_bare_schema_loaded",
+      "text": "{\"$schema\": \"schema.json\", \"a\": \"x\"}",
+      "uri": "file:///work/project/config.json",
+      "schemas": [],
+      "request": {
+        "file:///work/project/schema.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"number\",\"description\":\"A number\"},\"name\":{\"type\":\"string\",\"description\":\"The person name\",\"default\":\"Bob\"},\"age\":{\"type\":\"integer\",\"description\":\"Age in years\"},\"email\":{\"type\":\"string\",\"description\":\"Email address\"},\"person\":{\"type\":\"object\",\"description\":\"A person record\",\"properties\":{\"name\":{\"type\":\"string\",\"description\":\"The person name\"},\"age\":{\"type\":\"integer\",\"description\":\"Age in years\"}},\"required\":[\"name\"]},\"color\":{\"type\":\"string\",\"format\":\"color\",\"description\":\"A color\"}},\"required\":[\"name\"]}"
+        }
+      },
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "file:///work/project/schema.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "warning",
+          "message": "Missing property \"name\".",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            33,
+            1,
+            36
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"number\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "relative_absolute_path_loaded",
+      "text": "{\"$schema\": \"/root-schema.json\", \"r\": \"x\"}",
+      "uri": "file:///work/project/config.json",
+      "schemas": [],
+      "request": {
+        "file:///root-schema.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"r\":{\"type\":\"number\"}}}"
+        }
+      },
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "file:///root-schema.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            39,
+            1,
+            42
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"number\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "http_schema_loaded",
+      "text": "{\"$schema\": \"http://example.com/schema.json\", \"d\": 1}",
+      "uri": "file:///work/project/config.json",
+      "schemas": [],
+      "request": {
+        "http://example.com/schema.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"d\":{\"type\":\"boolean\"}}}"
+        }
+      },
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "http://example.com/schema.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            52,
+            1,
+            53
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"boolean\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "https_schema_loaded",
+      "text": "{\"$schema\": \"https://example.com/schema.json\", \"c\": 1}",
+      "uri": "file:///work/project/config.json",
+      "schemas": [],
+      "request": {
+        "https://example.com/schema.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"c\":{\"type\":\"boolean\"}}}"
+        }
+      },
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "https://example.com/schema.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            53,
+            1,
+            54
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"boolean\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "json_schema_org_http_rewritten_to_https",
+      "text": "{\"$schema\": \"http://json-schema.org/custom-schema.json\", \"e\": 1}",
+      "uri": "file:///work/project/config.json",
+      "schemas": [],
+      "request": {
+        "https://json-schema.org/custom-schema.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"e\":{\"type\":\"boolean\"}}}"
+        }
+      },
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "https://json-schema.org/custom-schema.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            63,
+            1,
+            64
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"boolean\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "relative_schema_matches_inline_association_without_request",
+      "text": "{\"$schema\": \"./inline-schema.json\", \"a\": \"x\"}",
+      "uri": "file:///work/project/config.json",
+      "schemas": [
+        {
+          "uri": "file:///work/project/inline-schema.json",
+          "fileMatch": [],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            }
+          }
+        }
+      ],
+      "request": {},
+      "noRequestService": false,
+      "options": {},
+      "requests": [],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            42,
+            1,
+            45
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"number\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "relative_schema_matches_registered_handle_without_content",
+      "text": "{\"$schema\": \"./schema.json\", \"a\": \"x\"}",
+      "uri": "file:///work/project/config.json",
+      "schemas": [
+        {
+          "uri": "file:///work/project/schema.json",
+          "fileMatch": [],
+          "schema": null
+        }
+      ],
+      "request": {
+        "file:///work/project/schema.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"number\",\"description\":\"A number\"},\"name\":{\"type\":\"string\",\"description\":\"The person name\",\"default\":\"Bob\"},\"age\":{\"type\":\"integer\",\"description\":\"Age in years\"},\"email\":{\"type\":\"string\",\"description\":\"Email address\"},\"person\":{\"type\":\"object\",\"description\":\"A person record\",\"properties\":{\"name\":{\"type\":\"string\",\"description\":\"The person name\"},\"age\":{\"type\":\"integer\",\"description\":\"Age in years\"}},\"required\":[\"name\"]},\"color\":{\"type\":\"string\",\"format\":\"color\",\"description\":\"A color\"}},\"required\":[\"name\"]}"
+        }
+      },
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "file:///work/project/schema.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "warning",
+          "message": "Missing property \"name\".",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            35,
+            1,
+            38
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"number\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "file_schema_uri_not_found_displayed_as_path",
+      "text": "{\"$schema\": \"file:///schemas/missing.json\", \"a\": 1}",
+      "uri": "file:///work/project/config.json",
+      "schemas": [],
+      "request": {
+        "file:///schemas/missing.json": {
+          "throwString": "HTTP 404"
+        }
+      },
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "file:///schemas/missing.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            13,
+            1,
+            43
+          ],
+          "severity": "warning",
+          "message": "Unable to load schema from '/schemas/missing.json': HTTP 404.",
+          "code": 768,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "request_throws_string",
+      "text": "{\"$schema\": \"./fail.json\", \"a\": 1}",
+      "uri": "file:///work/project/config.json",
+      "schemas": [],
+      "request": {
+        "file:///work/project/fail.json": {
+          "throwString": "HTTP 404"
+        }
+      },
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "file:///work/project/fail.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            13,
+            1,
+            26
+          ],
+          "severity": "warning",
+          "message": "Unable to load schema from '/work/project/fail.json': HTTP 404.",
+          "code": 768,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "request_throws_js_error_with_trailing_period",
+      "text": "{\"$schema\": \"./fail.json\", \"a\": 1}",
+      "uri": "file:///work/project/config.json",
+      "schemas": [],
+      "request": {
+        "file:///work/project/fail.json": {
+          "throwError": "HTTP 500."
+        }
+      },
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "file:///work/project/fail.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            13,
+            1,
+            26
+          ],
+          "severity": "warning",
+          "message": "Unable to load schema from '/work/project/fail.json': HTTP 500.",
+          "code": 768,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "request_throws_raw_object_text",
+      "text": "{\"$schema\": \"./fail.json\", \"a\": 1}",
+      "uri": "file:///work/project/config.json",
+      "schemas": [],
+      "request": {
+        "file:///work/project/fail.json": {
+          "throwObject": "HTTP 503."
+        }
+      },
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "file:///work/project/fail.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            13,
+            1,
+            26
+          ],
+          "severity": "warning",
+          "message": "Unable to load schema from '/work/project/fail.json': HTTP 503.",
+          "code": 768,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "request_returns_null_content",
+      "text": "{\"$schema\": \"./null.json\", \"a\": 1}",
+      "uri": "file:///work/project/config.json",
+      "schemas": [],
+      "request": {
+        "file:///work/project/null.json": {
+          "content": null
+        }
+      },
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "file:///work/project/null.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            13,
+            1,
+            26
+          ],
+          "severity": "warning",
+          "message": "Unable to load schema from '/work/project/null.json': No content.",
+          "code": 768,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "request_returns_empty_content",
+      "text": "{\"$schema\": \"./empty.json\", \"a\": 1}",
+      "uri": "file:///work/project/config.json",
+      "schemas": [],
+      "request": {
+        "file:///work/project/empty.json": {
+          "content": ""
+        }
+      },
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "file:///work/project/empty.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            13,
+            1,
+            27
+          ],
+          "severity": "warning",
+          "message": "Unable to load schema from '/work/project/empty.json': No content.",
+          "code": 768,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "no_request_service_relative_schema",
+      "text": "{\"$schema\": \"./schema.json\", \"a\": 1}",
+      "uri": "file:///work/project/config.json",
+      "schemas": [],
+      "request": {},
+      "noRequestService": true,
+      "options": {},
+      "requests": [],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            13,
+            1,
+            28
+          ],
+          "severity": "warning",
+          "message": "Unable to load schema from '/work/project/schema.json'. No schema request service available",
+          "code": 768,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "no_request_service_absolute_file_schema",
+      "text": "{\"$schema\": \"file:///schemas/missing.json\", \"a\": 1}",
+      "uri": "file:///work/project/config.json",
+      "schemas": [],
+      "request": {},
+      "noRequestService": true,
+      "options": {},
+      "requests": [],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            13,
+            1,
+            43
+          ],
+          "severity": "warning",
+          "message": "Unable to load schema from '/schemas/missing.json'. No schema request service available",
+          "code": 768,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "loaded_schema_parse_error_eof_after_comma",
+      "text": "{\"$schema\": \"./bad.json\", \"a\": 1}",
+      "uri": "file:///work/project/config.json",
+      "schemas": [],
+      "request": {
+        "file:///work/project/bad.json": {
+          "content": "{\"type\": \"object\","
+        }
+      },
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "file:///work/project/bad.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            13,
+            1,
+            25
+          ],
+          "severity": "warning",
+          "message": "Unable to parse content from '/work/project/bad.json': Parse error at offset 18.",
+          "code": 768,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "loaded_schema_parse_error_trailing_comma",
+      "text": "{\"$schema\": \"./bad.json\", \"a\": 1}",
+      "uri": "file:///work/project/config.json",
+      "schemas": [],
+      "request": {
+        "file:///work/project/bad.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"t\":{\"type\":\"number\"}},}"
+        }
+      },
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "file:///work/project/bad.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            13,
+            1,
+            25
+          ],
+          "severity": "warning",
+          "message": "Unable to parse content from '/work/project/bad.json': Parse error at offset 54.",
+          "code": 768,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "loaded_schema_parse_error_missing_value",
+      "text": "{\"$schema\": \"./bad.json\", \"a\": 1}",
+      "uri": "file:///work/project/config.json",
+      "schemas": [],
+      "request": {
+        "file:///work/project/bad.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"p\":{\"type\":\"string\"}},\"broken\":}"
+        }
+      },
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "file:///work/project/bad.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            13,
+            1,
+            25
+          ],
+          "severity": "warning",
+          "message": "Unable to parse content from '/work/project/bad.json': Parse error at offset 63.",
+          "code": 768,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "loaded_schema_bom_error",
+      "text": "{\"$schema\": \"./bom.json\", \"z\": \"x\"}",
+      "uri": "file:///work/project/config.json",
+      "schemas": [],
+      "request": {
+        "file:///work/project/bom.json": {
+          "content": "﻿{\"type\":\"object\",\"properties\":{\"z\":{\"type\":\"number\"}}}"
+        }
+      },
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "file:///work/project/bom.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            13,
+            1,
+            25
+          ],
+          "severity": "warning",
+          "message": "Problem reading content from '/work/project/bom.json': UTF-8 with BOM detected, only UTF 8 is allowed.",
+          "code": 768,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "loaded_schema_with_internal_ref",
+      "text": "{\"$schema\": \"./schema.json\", \"a\": \"x\"}",
+      "uri": "file:///work/project/config.json",
+      "schemas": [],
+      "request": {
+        "file:///work/project/schema.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"a\":{\"$ref\":\"#/definitions/num\"}},\"definitions\":{\"num\":{\"type\":\"number\",\"description\":\"A ref number\"}}}"
+        }
+      },
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "file:///work/project/schema.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            35,
+            1,
+            38
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"number\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "schema_request_ignore_suppresses_load_error",
+      "text": "{\"$schema\": \"./missing.json\", \"a\": 1}",
+      "uri": "file:///work/project/config.json",
+      "schemas": [],
+      "request": {
+        "file:///work/project/missing.json": {
+          "throwString": "HTTP 404"
+        }
+      },
+      "noRequestService": false,
+      "options": {
+        "schemaRequest": "ignore"
+      },
+      "requests": [
+        "file:///work/project/missing.json"
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "loaded_schema_validation_error_severity",
+      "text": "{\"$schema\": \"./schema.json\", \"a\": \"x\"}",
+      "uri": "file:///work/project/config.json",
+      "schemas": [],
+      "request": {
+        "file:///work/project/schema.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"number\",\"description\":\"A number\"},\"name\":{\"type\":\"string\",\"description\":\"The person name\",\"default\":\"Bob\"},\"age\":{\"type\":\"integer\",\"description\":\"Age in years\"},\"email\":{\"type\":\"string\",\"description\":\"Email address\"},\"person\":{\"type\":\"object\",\"description\":\"A person record\",\"properties\":{\"name\":{\"type\":\"string\",\"description\":\"The person name\"},\"age\":{\"type\":\"integer\",\"description\":\"Age in years\"}},\"required\":[\"name\"]},\"color\":{\"type\":\"string\",\"format\":\"color\",\"description\":\"A color\"}},\"required\":[\"name\"]}"
+        }
+      },
+      "noRequestService": false,
+      "options": {
+        "schemaValidation": "error"
+      },
+      "requests": [
+        "file:///work/project/schema.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "error",
+          "message": "Missing property \"name\".",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            35,
+            1,
+            38
+          ],
+          "severity": "error",
+          "message": "Incorrect type. Expected \"number\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "filematch_single_missing_no_service",
+      "text": "{\"a\": 1}",
+      "uri": "file:///work/project/a.json",
+      "schemas": [
+        {
+          "uri": "file:///work/project/missing-fm.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        }
+      ],
+      "request": {},
+      "noRequestService": true,
+      "options": {},
+      "requests": [],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "warning",
+          "message": "Unable to load schema from '/work/project/missing-fm.json'. No schema request service available",
+          "code": 768,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "filematch_single_fetched",
+      "text": "{\"a\": \"x\"}",
+      "uri": "file:///work/project/a.json",
+      "schemas": [
+        {
+          "uri": "file:///work/project/schema.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        }
+      ],
+      "request": {
+        "file:///work/project/schema.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"number\",\"description\":\"A number\"},\"name\":{\"type\":\"string\",\"description\":\"The person name\",\"default\":\"Bob\"},\"age\":{\"type\":\"integer\",\"description\":\"Age in years\"},\"email\":{\"type\":\"string\",\"description\":\"Email address\"},\"person\":{\"type\":\"object\",\"description\":\"A person record\",\"properties\":{\"name\":{\"type\":\"string\",\"description\":\"The person name\"},\"age\":{\"type\":\"integer\",\"description\":\"Age in years\"}},\"required\":[\"name\"]},\"color\":{\"type\":\"string\",\"format\":\"color\",\"description\":\"A color\"}},\"required\":[\"name\"]}"
+        }
+      },
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "file:///work/project/schema.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "warning",
+          "message": "Missing property \"name\".",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            7,
+            1,
+            10
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"number\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "filematch_two_one_missing_no_service",
+      "text": "{\"a\": 1}",
+      "uri": "file:///work/project/a.json",
+      "schemas": [
+        {
+          "uri": "file:///work/project/inline-fm.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        {
+          "uri": "file:///work/project/missing-fm.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        }
+      ],
+      "request": {},
+      "noRequestService": true,
+      "options": {},
+      "requests": [],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "warning",
+          "message": "Problems loading reference 'file:///work/project/missing-fm.json': Unable to load schema from '/work/project/missing-fm.json'. No schema request service available",
+          "code": 768,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "filematch_two_both_missing_no_service",
+      "text": "{\"a\": 1}",
+      "uri": "file:///work/project/a.json",
+      "schemas": [
+        {
+          "uri": "file:///work/project/missing-fm-1.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        },
+        {
+          "uri": "file:///work/project/missing-fm-2.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        }
+      ],
+      "request": {},
+      "noRequestService": true,
+      "options": {},
+      "requests": [],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "warning",
+          "message": "Problems loading reference 'file:///work/project/missing-fm-2.json': Unable to load schema from '/work/project/missing-fm-2.json'. No schema request service available",
+          "code": 768,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "filematch_two_one_fetched_one_inline",
+      "text": "{\"a\": \"x\", \"b\": 1}",
+      "uri": "file:///work/project/a.json",
+      "schemas": [
+        {
+          "uri": "file:///work/project/inline-fm.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            }
+          }
+        },
+        {
+          "uri": "file:///work/shared/schema.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        }
+      ],
+      "request": {
+        "file:///work/shared/schema.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"b\":{\"type\":\"string\",\"description\":\"Shared b\"},\"person\":{\"type\":\"object\",\"properties\":{\"nick\":{\"type\":\"string\",\"description\":\"Nickname\"}}}}}"
+        }
+      },
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "file:///work/shared/schema.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            7,
+            1,
+            10
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"number\".",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            17,
+            1,
+            18
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"string\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    }
+  ],
+  "cache": [
+    {
+      "name": "root_schema_load_cached_per_uri",
+      "text": "{\"$schema\": \"./schema.json\", \"a\": \"x\"}",
+      "uri": "file:///work/project/config.json",
+      "otherUri": "file:///work/project/other.json",
+      "request": {
+        "file:///work/project/schema.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"number\",\"description\":\"A number\"},\"name\":{\"type\":\"string\",\"description\":\"The person name\",\"default\":\"Bob\"},\"age\":{\"type\":\"integer\",\"description\":\"Age in years\"},\"email\":{\"type\":\"string\",\"description\":\"Email address\"},\"person\":{\"type\":\"object\",\"description\":\"A person record\",\"properties\":{\"name\":{\"type\":\"string\",\"description\":\"The person name\"},\"age\":{\"type\":\"integer\",\"description\":\"Age in years\"}},\"required\":[\"name\"]},\"color\":{\"type\":\"string\",\"format\":\"color\",\"description\":\"A color\"}},\"required\":[\"name\"]}"
+        }
+      },
+      "schemas": [],
+      "requestsAfterThreeValidations": [
+        "file:///work/project/schema.json"
+      ],
+      "resetResult": true,
+      "requestsAfterResetValidation": [
+        "file:///work/project/schema.json",
+        "file:///work/project/schema.json"
+      ]
+    },
+    {
+      "name": "failed_load_cached_per_uri",
+      "text": "{\"$schema\": \"./bad.json\"}",
+      "uri": "file:///work/project/bad-client.json",
+      "request": {
+        "file:///work/project/bad.json": {
+          "throwError": "HTTP 500"
+        }
+      },
+      "schemas": [],
+      "requests": [
+        "file:///work/project/bad.json"
+      ],
+      "firstDiagnostic": "Unable to load schema from '/work/project/bad.json': HTTP 500.",
+      "secondDiagnostic": "Unable to load schema from '/work/project/bad.json': HTTP 500."
+    },
+    {
+      "name": "filematch_external_schema_cached",
+      "text": "{\"a\": \"x\"}",
+      "uri": "file:///work/project/fm.json",
+      "request": {
+        "file:///work/project/fm-schema.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"number\",\"description\":\"A number\"},\"name\":{\"type\":\"string\",\"description\":\"The person name\",\"default\":\"Bob\"},\"age\":{\"type\":\"integer\",\"description\":\"Age in years\"},\"email\":{\"type\":\"string\",\"description\":\"Email address\"},\"person\":{\"type\":\"object\",\"description\":\"A person record\",\"properties\":{\"name\":{\"type\":\"string\",\"description\":\"The person name\"},\"age\":{\"type\":\"integer\",\"description\":\"Age in years\"}},\"required\":[\"name\"]},\"color\":{\"type\":\"string\",\"format\":\"color\",\"description\":\"A color\"}},\"required\":[\"name\"]}"
+        }
+      },
+      "schemas": [
+        {
+          "uri": "file:///work/project/fm-schema.json",
+          "fileMatch": [
+            "fm.json"
+          ]
+        }
+      ],
+      "requestsAfterTwoValidations": [
+        "file:///work/project/fm-schema.json"
+      ],
+      "resetResult": true,
+      "requestsAfterResetValidation": [
+        "file:///work/project/fm-schema.json",
+        "file:///work/project/fm-schema.json"
+      ]
+    },
+    {
+      "name": "reset_unknown_uri_returns_false",
+      "text": "{\"$schema\": \"./schema.json\"}",
+      "uri": "file:///work/project/config.json",
+      "request": {
+        "file:///work/project/schema.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"number\",\"description\":\"A number\"},\"name\":{\"type\":\"string\",\"description\":\"The person name\",\"default\":\"Bob\"},\"age\":{\"type\":\"integer\",\"description\":\"Age in years\"},\"email\":{\"type\":\"string\",\"description\":\"Email address\"},\"person\":{\"type\":\"object\",\"description\":\"A person record\",\"properties\":{\"name\":{\"type\":\"string\",\"description\":\"The person name\"},\"age\":{\"type\":\"integer\",\"description\":\"Age in years\"}},\"required\":[\"name\"]},\"color\":{\"type\":\"string\",\"format\":\"color\",\"description\":\"A color\"}},\"required\":[\"name\"]}"
+        }
+      },
+      "schemas": [],
+      "resetResult": false
+    }
+  ],
+  "completion": [
+    {
+      "name": "loaded_relative_schema_root_keys",
+      "text": "{\n  \"$schema\": \"./schema.json\",\n  \"\"\n}",
+      "position": [
+        3,
+        4
+      ],
+      "uri": "file:///work/project/config.json",
+      "languageId": "json",
+      "schemas": [],
+      "request": {
+        "file:///work/project/schema.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"number\",\"description\":\"A number\"},\"name\":{\"type\":\"string\",\"description\":\"The person name\",\"default\":\"Bob\"},\"age\":{\"type\":\"integer\",\"description\":\"Age in years\"},\"email\":{\"type\":\"string\",\"description\":\"Email address\"},\"person\":{\"type\":\"object\",\"description\":\"A person record\",\"properties\":{\"name\":{\"type\":\"string\",\"description\":\"The person name\"},\"age\":{\"type\":\"integer\",\"description\":\"Age in years\"}},\"required\":[\"name\"]},\"color\":{\"type\":\"string\",\"format\":\"color\",\"description\":\"A color\"}},\"required\":[\"name\"]}"
+        }
+      },
+      "noRequestService": false,
+      "requests": [
+        "file:///work/project/schema.json"
+      ],
+      "result": {
+        "isIncomplete": false,
+        "items": [
+          {
+            "label": "a",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"a\": ${1:0}",
+            "filterText": "\"a\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A number"
+            },
+            "textEdit": {
+              "range": [
+                3,
+                3,
+                3,
+                5
+              ],
+              "newText": "\"a\": ${1:0}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "name",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"name\": \"${1:Bob}\"",
+            "filterText": "\"name\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The person name"
+            },
+            "textEdit": {
+              "range": [
+                3,
+                3,
+                3,
+                5
+              ],
+              "newText": "\"name\": \"${1:Bob}\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "age",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"age\": ${1:0}",
+            "filterText": "\"age\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Age in years"
+            },
+            "textEdit": {
+              "range": [
+                3,
+                3,
+                3,
+                5
+              ],
+              "newText": "\"age\": ${1:0}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "email",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"email\": \"$1\"",
+            "filterText": "\"email\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Email address"
+            },
+            "textEdit": {
+              "range": [
+                3,
+                3,
+                3,
+                5
+              ],
+              "newText": "\"email\": \"$1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "person",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"person\": {$1}",
+            "filterText": "\"person\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A person record"
+            },
+            "textEdit": {
+              "range": [
+                3,
+                3,
+                3,
+                5
+              ],
+              "newText": "\"person\": {$1}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "color",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"color\": \"$1\"",
+            "filterText": "\"color\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A color"
+            },
+            "textEdit": {
+              "range": [
+                3,
+                3,
+                3,
+                5
+              ],
+              "newText": "\"color\": \"$1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "loaded_parent_schema_nested_keys",
+      "text": "{\n  \"$schema\": \"../shared/schema.json\",\n  \"person\": {\n    \"\"\n  }\n}",
+      "position": [
+        4,
+        6
+      ],
+      "uri": "file:///work/project/config.json",
+      "languageId": "json",
+      "schemas": [],
+      "request": {
+        "file:///work/shared/schema.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"b\":{\"type\":\"string\",\"description\":\"Shared b\"},\"person\":{\"type\":\"object\",\"properties\":{\"nick\":{\"type\":\"string\",\"description\":\"Nickname\"}}}}}"
+        }
+      },
+      "noRequestService": false,
+      "requests": [
+        "file:///work/shared/schema.json"
+      ],
+      "result": {
+        "isIncomplete": false,
+        "items": [
+          {
+            "label": "nick",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"nick\": \"$1\"",
+            "filterText": "\"nick\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Nickname"
+            },
+            "textEdit": {
+              "range": [
+                4,
+                5,
+                4,
+                7
+              ],
+              "newText": "\"nick\": \"$1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "loaded_http_schema_value_enum",
+      "text": "{\n  \"$schema\": \"http://example.com/enum-schema.json\",\n  \"mode\": \"\"\n}",
+      "position": [
+        3,
+        12
+      ],
+      "uri": "file:///work/project/config.json",
+      "languageId": "json",
+      "schemas": [],
+      "request": {
+        "http://example.com/enum-schema.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"mode\":{\"type\":\"string\",\"enum\":[\"fast\",\"slow\"],\"enumDescriptions\":[\"Fast mode\",\"Slow mode\"],\"description\":\"Mode\"}}}"
+        }
+      },
+      "noRequestService": false,
+      "requests": [
+        "http://example.com/enum-schema.json"
+      ],
+      "result": {
+        "isIncomplete": false,
+        "items": [
+          {
+            "label": "\"fast\"",
+            "kind": "value",
+            "insertTextFormat": "snippet",
+            "insertText": "\"fast\"",
+            "filterText": null,
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Fast mode"
+            },
+            "textEdit": {
+              "range": [
+                3,
+                11,
+                3,
+                13
+              ],
+              "newText": "\"fast\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "\"slow\"",
+            "kind": "value",
+            "insertTextFormat": "snippet",
+            "insertText": "\"slow\"",
+            "filterText": null,
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Slow mode"
+            },
+            "textEdit": {
+              "range": [
+                3,
+                11,
+                3,
+                13
+              ],
+              "newText": "\"slow\""
+            },
+            "command": null,
+            "commitCharacters": null
+          }
+        ]
+      }
+    }
+  ],
+  "hover": [
+    {
+      "name": "loaded_relative_schema_key_hover",
+      "text": "{\n  \"$schema\": \"./schema.json\",\n  \"name\": \"Bob\"\n}",
+      "position": [
+        3,
+        6
+      ],
+      "uri": "file:///work/project/config.json",
+      "languageId": "json",
+      "schemas": [],
+      "request": {
+        "file:///work/project/schema.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"number\",\"description\":\"A number\"},\"name\":{\"type\":\"string\",\"description\":\"The person name\",\"default\":\"Bob\"},\"age\":{\"type\":\"integer\",\"description\":\"Age in years\"},\"email\":{\"type\":\"string\",\"description\":\"Email address\"},\"person\":{\"type\":\"object\",\"description\":\"A person record\",\"properties\":{\"name\":{\"type\":\"string\",\"description\":\"The person name\"},\"age\":{\"type\":\"integer\",\"description\":\"Age in years\"}},\"required\":[\"name\"]},\"color\":{\"type\":\"string\",\"format\":\"color\",\"description\":\"A color\"}},\"required\":[\"name\"]}"
+        }
+      },
+      "noRequestService": false,
+      "requests": [
+        "file:///work/project/schema.json"
+      ],
+      "hover": {
+        "contents": [
+          {
+            "kind": "plaintext",
+            "value": "The person name"
+          }
+        ],
+        "range": [
+          3,
+          3,
+          3,
+          9
+        ]
+      }
+    },
+    {
+      "name": "loaded_relative_schema_value_hover",
+      "text": "{\n  \"$schema\": \"./schema.json\",\n  \"name\": \"Bob\"\n}",
+      "position": [
+        3,
+        13
+      ],
+      "uri": "file:///work/project/config.json",
+      "languageId": "json",
+      "schemas": [],
+      "request": {
+        "file:///work/project/schema.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"number\",\"description\":\"A number\"},\"name\":{\"type\":\"string\",\"description\":\"The person name\",\"default\":\"Bob\"},\"age\":{\"type\":\"integer\",\"description\":\"Age in years\"},\"email\":{\"type\":\"string\",\"description\":\"Email address\"},\"person\":{\"type\":\"object\",\"description\":\"A person record\",\"properties\":{\"name\":{\"type\":\"string\",\"description\":\"The person name\"},\"age\":{\"type\":\"integer\",\"description\":\"Age in years\"}},\"required\":[\"name\"]},\"color\":{\"type\":\"string\",\"format\":\"color\",\"description\":\"A color\"}},\"required\":[\"name\"]}"
+        }
+      },
+      "noRequestService": false,
+      "requests": [
+        "file:///work/project/schema.json"
+      ],
+      "hover": {
+        "contents": [
+          {
+            "kind": "plaintext",
+            "value": "The person name"
+          }
+        ],
+        "range": [
+          3,
+          11,
+          3,
+          16
+        ]
+      }
+    },
+    {
+      "name": "loaded_http_schema_enum_value_hover",
+      "text": "{\n  \"$schema\": \"http://example.com/enum-schema.json\",\n  \"mode\": \"fast\"\n}",
+      "position": [
+        3,
+        13
+      ],
+      "uri": "file:///work/project/config.json",
+      "languageId": "json",
+      "schemas": [],
+      "request": {
+        "http://example.com/enum-schema.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"mode\":{\"type\":\"string\",\"enum\":[\"fast\",\"slow\"],\"enumDescriptions\":[\"Fast mode\",\"Slow mode\"],\"description\":\"Mode\"}}}"
+        }
+      },
+      "noRequestService": false,
+      "requests": [
+        "http://example.com/enum-schema.json"
+      ],
+      "hover": {
+        "contents": [
+          {
+            "kind": "plaintext",
+            "value": "Mode\n\n`fast`: Fast mode"
+          }
+        ],
+        "range": [
+          3,
+          11,
+          3,
+          17
+        ]
+      }
+    }
+  ],
+  "colors": [
+    {
+      "name": "loaded_relative_schema_color",
+      "text": "{\"$schema\": \"./schema.json\", \"color\": \"#ff0000\"}",
+      "uri": "file:///work/project/config.json",
+      "schemas": [],
+      "request": {
+        "file:///work/project/schema.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"number\",\"description\":\"A number\"},\"name\":{\"type\":\"string\",\"description\":\"The person name\",\"default\":\"Bob\"},\"age\":{\"type\":\"integer\",\"description\":\"Age in years\"},\"email\":{\"type\":\"string\",\"description\":\"Email address\"},\"person\":{\"type\":\"object\",\"description\":\"A person record\",\"properties\":{\"name\":{\"type\":\"string\",\"description\":\"The person name\"},\"age\":{\"type\":\"integer\",\"description\":\"Age in years\"}},\"required\":[\"name\"]},\"color\":{\"type\":\"string\",\"format\":\"color\",\"description\":\"A color\"}},\"required\":[\"name\"]}"
+        }
+      },
+      "noRequestService": false,
+      "requests": [
+        "file:///work/project/schema.json"
+      ],
+      "colors": [
+        {
+          "range": [
+            1,
+            39,
+            1,
+            48
+          ],
+          "red": 1,
+          "green": 0,
+          "blue": 0,
+          "alpha": 1
+        }
+      ]
+    },
+    {
+      "name": "loaded_filematch_schema_color",
+      "text": "{\"color\": \"#00ff00\"}",
+      "uri": "file:///work/project/colors.json",
+      "schemas": [
+        {
+          "uri": "file:///work/project/color-schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": null
+        }
+      ],
+      "request": {
+        "file:///work/project/color-schema.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"color\":{\"type\":\"string\",\"format\":\"color\"}}}"
+        }
+      },
+      "noRequestService": false,
+      "requests": [
+        "file:///work/project/color-schema.json"
+      ],
+      "colors": [
+        {
+          "range": [
+            1,
+            11,
+            1,
+            20
+          ],
+          "red": 0,
+          "green": 1,
+          "blue": 0,
+          "alpha": 1
+        }
+      ]
+    }
+  ]
+}

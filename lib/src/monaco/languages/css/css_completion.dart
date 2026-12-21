@@ -8,6 +8,36 @@
 // pseudo-class/pseudo-element selector completions, existing class selectors,
 // HTML5/SVG element names, and top-level at-directives.
 //
+// CSS custom properties (upstream `getVariableProposals` /
+// `getVariableProposalsForCSSVarFunction`):
+//   * declaration values always get the document's `--name` declarations
+//     appended as `kind: variable` (or `color` when the declaration value is a
+//     color string), `sortText: 'z'`, textEdit replacing the current value
+//     node with `var(--name)`;
+//   * the first argument of a lower-case `var()` (and the whole `var()` body
+//     when it has no argument nodes) gets *all* declared custom properties,
+//     then `--name` identifiers referenced anywhere else in the document that
+//     have no declaration (no documentation, no sortText). Declared items carry
+//     the declaration's value text as plain documentation (limited to 140
+//     characters + `…`), a `kind: variable`/`color` and a textEdit that
+//     replaces `itemDefaults.editRange` with the bare name;
+//   * proposals are not prefix-filtered server-side (upstream returns every
+//     variable regardless of `currentWord`; the client filters);
+//   * duplicate declarations are deduplicated by name, first declaration in
+//     document order wins; custom properties are document-global (no rule
+//     nesting/scope like SCSS variables);
+//   * a custom-property *declaration name* (`--name:` at property position) is
+//     not a variable proposal: upstream only returns the regular CSS property
+//     list there (see `getPropertyProposals`).
+//
+// Upstream references (vscode-css-languageservice 6.2.14, in the Monaco
+// checkout's node_modules): `services/cssCompletion.js` `doComplete` (78),
+// `getVariableProposals` (407, called at 345), `getVariableProposalsForCSSVarFunction`
+// (431), `getCompletionsForFunctionArgument` (831), `VariableCollector` (1046);
+// `parser/cssSymbolScope.js` `ScopeBuilder.visitCustomPropertyDeclarationNode`
+// (190) and `Symbols.findSymbolsAtOffset` (207); `languageFacts/colors.js`
+// `isColorString` (342); `utils/strings.js` `getLimitedString` (87).
+//
 // Upstream data comes from `css_completion_data.dart` (generated from the
 // default `webCustomData` provider + `languageFacts`), so completion item
 // order, documentation, `sortText` and replace ranges follow the upstream
@@ -36,12 +66,16 @@
 //     when it produced items or the offset is past its start.
 //
 // Documented deviations (upstream not ported):
-//   * `getVariableProposals` / `getVariableProposalsForCSSVarFunction`
-//     (custom-property symbol scope) and `getTermProposals` (SCSS/LESS
-//     function declarations) are not implemented; inside `var()` function
-//     arguments completion therefore returns no items where upstream may
-//     return variables. `getCompletionsForFunctionArgument` is represented by
-//     an empty handler so the traversal short-circuit matches upstream;
+//   * `getTermProposals` (SCSS/LESS function declarations/variables) is not
+//     implemented; only CSS custom-property variables are proposed. SCSS
+//     `$variable` declarations/arguments and interpolation nodes are not
+//     modelled by the Dart parser;
+//   * `var()` second-and-later arguments never produce proposals (upstream
+//     `getCompletionsForFunctionArgument` only accepts the first argument);
+//     the `var()` identifier is matched case-sensitively like upstream
+//     `Identifier.matches('var')`. Custom-property *sets* (`--x: { ... }`) are
+//     parsed as nested rules by the Dart parser, so they do not register as
+//     variable symbols here;
 //   * `getCompletionsForSupportsCondition` / media-feature completion
 //     (`@supports (|)` / `@media (|)`) is not ported: the Dart parser keeps
 //     those as prelude nodes without a `Declarations` ancestor, so completion
@@ -62,6 +96,7 @@
 import '../../textbuffer/position.dart';
 import '../../textbuffer/range.dart';
 import 'css_completion_data.dart';
+import 'css_data.dart';
 import 'css_entry_description.dart';
 import 'css_formatter.dart' show CssTextEdit;
 import 'css_parser.dart';
@@ -119,6 +154,18 @@ enum CssCompletionItemTag {
   final int lspValue;
 }
 
+/// LSP `InsertTextMode` (`CompletionItem.insertTextMode`, LSP 3.16):
+/// `asIs = 1`, `adjustIndentation = 2`. The CSS service never emits it today;
+/// the type mirrors the LSP `CompletionItem` shape like the other fields.
+enum CssInsertTextMode {
+  asIs(1),
+  adjustIndentation(2);
+
+  const CssInsertTextMode(this.lspValue);
+
+  final int lspValue;
+}
+
 /// Completion documentation: upstream returns a `MarkupContent` (markdown)
 /// object for data-entry documentation and a plain string for language-fact
 /// tables (colors, CSS-wide keywords/functions copy).
@@ -132,15 +179,25 @@ class CssCompletionDocumentation {
 
 /// Upstream retrigger command (`editor.action.triggerSuggest`).
 class CssCompletionCommand {
-  const CssCompletionCommand({required this.title, required this.command});
+  const CssCompletionCommand({
+    required this.title,
+    required this.command,
+    this.arguments = const <Object?>[],
+  });
 
   final String title;
   final String command;
+  final List<Object?> arguments;
 }
 
-/// One CSS completion item. Nullable fields match upstream's optional
-/// properties (`insertTextFormat`, `sortText`, `documentation`, `detail`,
-/// `command`, `tags`).
+/// One CSS completion item. The required fields match what the upstream
+/// service emits today; the optional LSP `CompletionItem` fields
+/// (`filterText`, `insertRange`, `preselect`, `commitCharacters`,
+/// `additionalTextEdits`, `command`, `data`, `insertTextMode`) mirror
+/// `vscode-languageserver-types`
+/// `CompletionItem` so the provider binding can forward all of them (Monaco
+/// `CompletionAdapter.provideCompletionItems` maps the same set:
+/// `src/languages/features/common/lspLanguageFeatures.ts:194-226`).
 class CssCompletionItem {
   const CssCompletionItem({
     required this.label,
@@ -152,6 +209,13 @@ class CssCompletionItem {
     this.detail,
     this.command,
     this.tags,
+    this.filterText,
+    this.insertRange,
+    this.preselect = false,
+    this.commitCharacters = const <String>[],
+    this.additionalTextEdits = const <CssTextEdit>[],
+    this.data,
+    this.insertTextMode,
   });
 
   final String label;
@@ -165,6 +229,32 @@ class CssCompletionItem {
 
   /// `null` = upstream omitted `tags`; empty list = upstream emitted `tags: []`.
   final List<CssCompletionItemTag>? tags;
+
+  /// LSP `CompletionItem.filterText` (upstream CSS completion does not emit
+  /// it today; the binding still forwards it when present).
+  final String? filterText;
+
+  /// LSP `CompletionItem.textEdit` as `InsertReplaceEdit`
+  /// (`{insert, replace, newText}`): [textEdit] then carries the *replace*
+  /// range and this is the *insert* range. `null` for the plain
+  /// `{range, newText}` `TextEdit` shape (insert and replace coincide).
+  final Range? insertRange;
+
+  /// LSP `CompletionItem.preselect`.
+  final bool preselect;
+
+  /// LSP `CompletionItem.commitCharacters`.
+  final List<String> commitCharacters;
+
+  /// LSP `CompletionItem.additionalTextEdits` in document coordinates (the
+  /// binding converts them to `MonacoTextEdit` on accept).
+  final List<CssTextEdit> additionalTextEdits;
+
+  /// LSP `CompletionItem.data` (opaque provider payload).
+  final Object? data;
+
+  /// LSP `CompletionItem.insertTextMode`.
+  final CssInsertTextMode? insertTextMode;
 
   @override
   String toString() => 'CssCompletionItem($label, ${kind.lspValue})';
@@ -221,6 +311,7 @@ const CssCompletionCommand _retriggerCommand = CssCompletionCommand(
 const String _sortEnum = ' ';
 const String _sortNormal = 'd';
 const String _sortVendorPrefixed = 'x';
+const String _sortVariable = 'z';
 
 /// Upstream `getCurrentWord` stop characters.
 const String _wordStopCharacters = ' \t\n\r":{[()]},*>+';
@@ -248,6 +339,35 @@ final RegExp _colorFunctionPattern = RegExp(
   r'^(rgb|rgba|hsl|hsla|hwb)$',
   caseSensitive: false,
 );
+
+/// Upstream `colors.js` `isColorString`: hex colors, named colors and the two
+/// color keywords (case-insensitive), used to emit `kind: color` for custom
+/// property completions whose value is a color string.
+final RegExp _colorStringPattern = RegExp(
+  '^(${cssNamedColors.keys.join('|')}|currentColor|transparent)\$',
+  caseSensitive: false,
+);
+
+/// Upstream `strings.getLimitedString`: values shorter than 140 code units are
+/// kept as written; longer values are cut to 140 plus a horizontal ellipsis.
+String _limitedString(String str) {
+  if (str.isEmpty) return '';
+  if (str.length < 140) return str;
+  return '${str.substring(0, 140)}\u2026';
+}
+
+bool _isColorString(String value) =>
+    _hexColorPattern.hasMatch(value) || _colorStringPattern.hasMatch(value);
+
+/// One CSS custom-property symbol (upstream `Symbol` with
+/// `ReferenceType.Variable`, CSS subset): the declared name and the raw text of
+/// its declaration value (`''` when the declaration has no value).
+class _CssVariableSymbol {
+  const _CssVariableSymbol(this.name, this.value);
+
+  final String name;
+  final String value;
+}
 
 class _CssCompletionRun {
   _CssCompletionRun(this.parsed, this.position, this.options);
@@ -296,8 +416,7 @@ class _CssCompletionRun {
           _getCompletionsForSelector(_enclosingRuleSet(node));
           break;
         case CssNodeType.function:
-          // Upstream `getCompletionsForFunctionArgument(null, node)`: only
-          // custom-property proposals for `var()`, which are not ported.
+          _getCompletionsForFunctionArgument(node as CssFunction);
           break;
         case CssNodeType.declarations:
           _getCompletionsForDeclarations(node as CssDeclarations);
@@ -527,6 +646,76 @@ class _CssCompletionRun {
   // Declaration value proposals.
   // -------------------------------------------------------------------------
 
+  /// Upstream `getCompletionsForFunctionArgument` with `arg == null` (the
+  /// function node itself) and with the first-argument match for `var()`.
+  ///
+  /// The Dart parser has no `FunctionArgument` node, so the "is this the first
+  /// argument" decision is made from the argument list's text: every offset
+  /// from the opening `(` through the end of the first argument expression
+  /// (last node before the first top-level comma) accepts variable proposals.
+  /// A `var()` with no argument nodes accepts them anywhere inside the
+  /// function, matching upstream `!func.getArguments().hasChildren()`.
+  void _getCompletionsForFunctionArgument(CssFunction func) {
+    if (func.name != 'var') return;
+    final CssArguments? arguments = func.arguments;
+    if (arguments == null) return;
+    if (arguments.children.isEmpty) {
+      _getVariableProposalsForCSSVarFunction();
+      return;
+    }
+    final int firstArgumentEnd = _firstArgumentEnd(arguments);
+    if (offset >= arguments.start && offset <= firstArgumentEnd) {
+      _getVariableProposalsForCSSVarFunction();
+    }
+  }
+
+  /// End offset of the first argument expression (the last node before the
+  /// first top-level comma). Whitespace before the comma is not part of the
+  /// argument, so a cursor there gets no proposals (like upstream).
+  int _firstArgumentEnd(CssArguments arguments) {
+    final String text = parsed.text;
+    final int end = arguments.end.clamp(0, text.length);
+    int comma = -1;
+    int parenDepth = 0;
+    int bracketDepth = 0;
+    // Quotes only matter for commas inside strings; track them so a string
+    // argument's comma is not treated as an argument separator.
+    String? quote;
+    for (int i = arguments.start.clamp(0, text.length); i < end; i++) {
+      final String char = text.substring(i, i + 1);
+      if (quote != null) {
+        if (char == '\\') {
+          i++;
+        } else if (char == quote) {
+          quote = null;
+        }
+        continue;
+      }
+      if (char == '"' || char == "'") {
+        quote = char;
+      } else if (char == '(') {
+        parenDepth++;
+      } else if (char == ')' && parenDepth > 0) {
+        parenDepth--;
+      } else if (char == '[') {
+        bracketDepth++;
+      } else if (char == ']' && bracketDepth > 0) {
+        bracketDepth--;
+      } else if (char == ',' &&
+          parenDepth == 0 &&
+          bracketDepth == 0) {
+        comma = i;
+        break;
+      }
+    }
+    int result = arguments.start;
+    for (final CssNode child in arguments.children) {
+      if (comma != -1 && child.start >= comma) continue;
+      if (child.end > result) result = child.end;
+    }
+    return result;
+  }
+
   void _getCompletionsForDeclarationValue(CssDeclaration declaration) {
     final String propertyName = declaration.property.name;
     final CssDataEntry? entry = _propertyByName(propertyName);
@@ -594,7 +783,118 @@ class _CssCompletionRun {
         );
       }
     }
-    // `getVariableProposals` / `getTermProposals` are not ported (see header).
+    // Upstream `getVariableProposals(existingNode, result)`; `getTermProposals`
+    // (SCSS/LESS) is not ported (see header).
+    _getVariableProposals(existingNode);
+  }
+
+  // -------------------------------------------------------------------------
+  // Custom-property variable proposals.
+  // -------------------------------------------------------------------------
+
+  /// Upstream `getVariableProposals`: custom-property symbols proposed for a
+  /// declaration value as `var(--name)` (the prefix check upstream applies to
+  /// `--` symbols is always true for CSS custom properties).
+  void _getVariableProposals(CssNode? existingNode) {
+    for (final _CssVariableSymbol symbol in _customPropertySymbols()) {
+      final String value = symbol.value.isEmpty
+          ? symbol.value
+          : _limitedString(symbol.value);
+      items.add(
+        CssCompletionItem(
+          label: symbol.name,
+          documentation: CssCompletionDocumentation.plainText(value),
+          textEdit: CssTextEdit(
+            range: _completionRange(existingNode),
+            newText: 'var(${symbol.name})',
+          ),
+          kind: _isColorString(value)
+              ? CssCompletionItemKind.color
+              : CssCompletionItemKind.variable,
+          sortText: _sortVariable,
+        ),
+      );
+    }
+  }
+
+  /// Upstream `getVariableProposalsForCSSVarFunction`: declared custom
+  /// properties in document order, then referenced-only `--name` identifiers
+  /// (both deduplicated by name, first occurrence wins). The textEdit replaces
+  /// the current word / `itemDefaults.editRange` with the bare name and no
+  /// `sortText` is emitted.
+  void _getVariableProposalsForCSSVarFunction() {
+    final Set<String> allReferencedVariables = <String>{};
+    void visit(CssNode node) {
+      String? name;
+      if (node is CssProperty && node.name.startsWith('--')) {
+        name = node.name;
+      } else if (node is CssTerm &&
+          node.kind == CssTermKind.identifier &&
+          node.value.startsWith('--')) {
+        name = node.value;
+      }
+      if (name != null && (offset < node.start || node.end < offset)) {
+        allReferencedVariables.add(name);
+      }
+      for (final CssNode child in node.children) {
+        visit(child);
+      }
+    }
+
+    visit(parsed.stylesheet);
+
+    for (final _CssVariableSymbol symbol in _customPropertySymbols()) {
+      if (!symbol.name.startsWith('--')) continue;
+      final String value = symbol.value.isEmpty
+          ? symbol.value
+          : _limitedString(symbol.value);
+      items.add(
+        CssCompletionItem(
+          label: symbol.name,
+          documentation: CssCompletionDocumentation.plainText(value),
+          textEdit: CssTextEdit(
+            range: _completionRange(null),
+            newText: symbol.name,
+          ),
+          kind: _isColorString(value)
+              ? CssCompletionItemKind.color
+              : CssCompletionItemKind.variable,
+        ),
+      );
+      allReferencedVariables.remove(symbol.name);
+    }
+    for (final String name in allReferencedVariables) {
+      if (!name.startsWith('--')) continue;
+      items.add(
+        CssCompletionItem(
+          label: name,
+          textEdit: CssTextEdit(
+            range: _completionRange(null),
+            newText: name,
+          ),
+          kind: CssCompletionItemKind.variable,
+        ),
+      );
+    }
+  }
+
+  /// Upstream `ScopeBuilder.visitCustomPropertyDeclarationNode`: every
+  /// `--name` declaration registers a Variable symbol in the global scope,
+  /// `findSymbolsAtOffset` deduplicates by name keeping the first declaration.
+  List<_CssVariableSymbol> _customPropertySymbols() {
+    final List<_CssVariableSymbol> symbols = <_CssVariableSymbol>[];
+    final Set<String> names = <String>{};
+    parsed.stylesheet.walk((CssNode node) {
+      if (node is! CssDeclaration) return;
+      final String name = node.property.name;
+      if (!name.startsWith('--') || !names.add(name)) return;
+      final CssValueExpression? valueNode = node.value;
+      final String value = valueNode == null
+          ? ''
+          : parsed.text.substring(valueNode.start, valueNode.end);
+      symbols.add(_CssVariableSymbol(name, value));
+    });
+    return symbols;
   }
 
   void _getValueEnumProposals(CssDataEntry entry, CssNode? existingNode) {

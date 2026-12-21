@@ -275,7 +275,7 @@ lib/src/monaco/lsp/
 | documentColor | `textDocument/documentColor`、`textDocument/colorPresentation` | `DocumentColorProvider`（`MonacoColorInformation`/`MonacoColor`） | `provideColorPresentations` → `List<LspColorPresentation>` |
 | linkedEditing | `textDocument/linkedEditingRange` | `LinkedEditingRangeProvider`（`LinkedEditingRanges`） | `wordPattern` 保留源串并尽力编译为 `RegExp` |
 | documentLink | `textDocument/documentLink`、`documentLink/resolve` | `DocumentLinkProvider`（`MonacoDocumentLink`，丢弃 `data`） | `provideDocumentLinksDetailed` → `List<LspDocumentLink>`；`resolveDocumentLink` |
-| completion resolve | `completionItem/resolve` | —（`CompletionProvider` 无 resolve） | `resolveCompletionItem` |
+| completion resolve | `completionItem/resolve` | `CompletionProvider` + `CompletionItemResolveProvider`（`CompletionItem`；provider 身份经 `Expando` 链接回 `LspCompletionItem`） | `resolveCompletionItemDetailed` → `LspCompletionItem?`；capability `resolveCompletionItem` 供 `CompletionService` 自动调用（`provideCompletionItems` 的投影与解析结果都保留链接） |
 | codeAction resolve | `codeAction/resolve` | —（`CodeActionProvider` 无 resolve） | `resolveCodeAction` |
 | workspace symbol | `workspace/symbol` | `WorkspaceSymbolProvider`（`WorkspaceSymbol`） | — |
 | executeCommand | `workspace/executeCommand` | —（命令不自动执行） | `LspLanguageFeatures.executeCommand` → `LspCommandExecution` |
@@ -297,7 +297,7 @@ lib/src/monaco/lsp/
 ### 7.4 与现有 `language/` 接口的偏差（新增部分）
 
 1. **colorPresentation**：`language/color.dart` 无对应 provider/service；仅在 LSP 层提供 `LspColorPresentation`，未修改 `language/`。
-2. **inlayHint resolve / documentLink resolve / completionItem resolve / codeAction resolve**：现有接口无 resolve 回调；LSP 层提供独立方法（`LspInlayHintProvider.resolveInlayHint`、`LspDocumentLinkProvider.resolveDocumentLink`、`LspCompletionProvider.resolveCompletionItem`、`LspCodeActionProvider.resolveCodeAction`）；现有 `*Service` 不会自动调用它们。
+2. **inlayHint resolve / documentLink resolve / codeAction resolve**：现有接口无 resolve 回调；LSP 层提供独立方法（`LspInlayHintProvider.resolveInlayHint`、`LspDocumentLinkProvider.resolveDocumentLink`、`LspCodeActionProvider.resolveCodeAction`）；现有 `*Service` 不会自动调用它们。**completionItem resolve** 已接回 `language/` 层：`CompletionItemResolveProvider`（`resolveCompletionItem(model, item, token)`）是 `CompletionProvider` 的可选能力，`CompletionService.resolveCompletionItem` 按产出 provider 调用；`LspCompletionProvider` 实现该能力（富方法改名 `resolveCompletionItemDetailed`），suggest widget 在 focus/accept 时自动解析。
 3. **codeLens 刷新**：`CodeLensService` 无变更通知；`onDidChangeCodeLens`（及 features/provider 上的流）由宿主监听后自行重新查询。无状态缓存/自动重新 resolve。
 4. **codeLens data 保留**：现有 `MonacoCodeLens` 无 `data`；`provideCodeLenses` 用 identity map 暂存本次结果的 `data` 供 `CodeLensService.resolveCodeLenses` 流程使用，下一次 `provideCodeLenses` 会清空该 map；长期持有请用 `LspCodeLens` + `provideCodeLensesDetailed`/`resolveCodeLensDetailed`。
 5. **semantic tokens**：`SemanticTokens` 已有 `resultId`/`rawData`；`SemanticTokensService` 消费 `SemanticTokensEdits` 做 delta 合并，而 LSP 适配器在自身缓存里合并 delta 后仍返回 full `SemanticTokens`（`LspSemanticTokensResult` 另带 `edits`）。`SemanticTokensService` 不暴露 legend，宿主需从 provider/`LspLanguageFeatures.semanticTokensLegend` 读取（`DocumentRangeSemanticTokensService.legendFor` 已可读 range 设计的 legend）。

@@ -35,12 +35,18 @@
 //     [CssDocumentSymbolProvider] returns the hierarchical
 //     `findDocumentSymbols2` tree (task requirement), and
 //     [CssSymbolInformationProvider] preserves the flat worker shape;
-//   * the existing `CompletionItem` has no snippet/insert-text-format field,
-//     so [CssCompletionProvider] renders upstream snippet text as plain text by
-//     default (`$0`/`${1:name}` markers stripped; pass `snippets: true` to keep
-//     the upstream `newText` verbatim). It also cannot express upstream's
-//     markdown-vs-string documentation distinction, so documentation is passed
-//     as its string value;
+//   * completion items follow Monaco's `CompletionAdapter`
+//     (`src/languages/features/common/lspLanguageFeatures.ts:194-226`):
+//     `textEdit.newText` is kept verbatim and `insertTextFormat: snippet` sets
+//     `CompletionItemInsertTextRule.insertAsSnippet` (the template is expanded
+//     on accept by the snippet session, never pre-expanded here); `textEdit`
+//     becomes `range`/`insertRange`, and `additionalTextEdits`, `preselect`,
+//     `tags` (`deprecated`), `commitCharacters`, `filterText`, `documentation`
+//     and `detail` are forwarded, as are `command` (the triggerSuggest
+//     command; its arguments/title become a `MonacoCommand` so the accept path
+//     can re-trigger suggestions), `data` and `insertTextMode`. The
+//     markdown-vs-string documentation distinction is flattened to its string
+//     value. The provider does not implement `CompletionItemResolveProvider`;
 //   * the existing `MonacoHover` carries a single string, so
 //     [CssHoverProvider] renders selector hovers with
 //     [CssHover.toMarkdownString] (html marked strings become fenced `html`
@@ -57,6 +63,7 @@ import 'dart:async';
 
 import '../../language/color.dart';
 import '../../language/completion.dart';
+import '../../language/code_lens.dart' show MonacoCommand;
 import '../../language/document_highlight.dart';
 import '../../language/document_symbol.dart';
 import '../../language/folding_range.dart';
@@ -212,33 +219,66 @@ CompletionItemKind cssToCompletionItemKind(CssCompletionItemKind kind) {
   }
 }
 
-/// Strips upstream snippet placeholders (`$0`, `$1`, `${1:name}`) into plain
-/// text for the existing [CompletionItem] interface (which has no
-/// insert-text-format field).
-String cssPlainInsertText(String snippet) {
-  String text = snippet.replaceAllMapped(
-    RegExp(r'\$\{\d+:([^}]*)\}'),
-    (Match match) => match.group(1)!,
-  );
-  text = text.replaceAll(RegExp(r'\$\d+'), '');
-  text = text.replaceAll(r'$0', '');
-  return text;
-}
-
 /// Adapts a `CssCompletionItem` to the existing [CompletionItem] shape.
-CompletionItem cssToCompletionItem(
-  CssCompletionItem item, {
-  bool snippets = false,
-}) {
+///
+/// Mirrors Monaco's `CompletionAdapter.provideCompletionItems`
+/// (`src/languages/features/common/lspLanguageFeatures.ts:194-226`):
+/// `textEdit.newText` is the insert text; an `InsertReplaceEdit`
+/// (`item.insertRange != null`) contributes the insert end while
+/// `textEdit.range` is the replace range; `insertTextFormat: snippet` sets
+/// `insertTextRules` to `InsertAsSnippet` with the raw template intact. The
+/// item is never snippet-expanded here — the suggest accept path parses the
+/// template. `additionalTextEdits` are converted from document coordinates to
+/// `MonacoTextEdit`; `tags` containing `Deprecated` become
+/// `CompletionItem.deprecated`; `command` (id/title/arguments), `data` and
+/// `insertTextMode` are forwarded to the typed `CompletionItem` fields.
+CompletionItem cssToCompletionItem(CssCompletionItem item) {
+  final bool isSnippet = item.insertTextFormat == CssInsertTextFormat.snippet;
   return CompletionItem(
     label: item.label,
-    insertText: snippets ? item.textEdit.newText : cssPlainInsertText(item.textEdit.newText),
+    insertText: item.textEdit.newText,
     detail: item.detail,
     documentation: item.documentation?.value,
     kind: cssToCompletionItemKind(item.kind),
     sortText: item.sortText,
+    filterText: item.filterText,
+    commitCharacters: item.commitCharacters,
     range: item.textEdit.range,
+    insertRange: item.insertRange,
+    deprecated:
+        item.tags?.contains(CssCompletionItemTag.deprecated) ?? false,
+    preselect: item.preselect,
+    insertTextRules: isSnippet
+        ? CompletionItemInsertTextRule.insertAsSnippet
+        : CompletionItemInsertTextRule.none,
+    additionalTextEdits: <MonacoTextEdit>[
+      for (final CssTextEdit edit in item.additionalTextEdits)
+        cssToMonacoTextEdit(edit),
+    ],
+    command: item.command == null
+        ? null
+        : MonacoCommand(
+            id: item.command!.command,
+            title: item.command!.title,
+            arguments: item.command!.arguments,
+          ),
+    data: item.data,
+    insertTextMode: _cssInsertTextModeToMonaco(item.insertTextMode),
   );
+}
+
+/// Maps the CSS item's LSP `InsertTextMode` to the suggest layer enum.
+CompletionItemInsertTextMode? _cssInsertTextModeToMonaco(
+  CssInsertTextMode? mode,
+) {
+  switch (mode) {
+    case null:
+      return null;
+    case CssInsertTextMode.asIs:
+      return CompletionItemInsertTextMode.asIs;
+    case CssInsertTextMode.adjustIndentation:
+      return CompletionItemInsertTextMode.adjustIndentation;
+  }
 }
 
 /// Adapts `CssColor` (0..1 channels) to [MonacoColor] (8-bit ARGB).
@@ -280,15 +320,12 @@ List<MarkerData> cssDiagnosticsToMarkers(List<CssDiagnostic> diagnostics) {
 /// proposals, item defaults, `isIncomplete`); every adapter call is
 /// version-guarded like the other CSS providers.
 class CssCompletionProvider implements CompletionProvider {
-  CssCompletionProvider(this.service, {this.options, this.snippets = false});
+  CssCompletionProvider(this.service, {this.options});
 
   final CssLanguageService service;
 
   /// Completion document settings; defaults to `service.completionOptions`.
   final CssCompletionOptions? options;
-
-  /// Keep upstream snippet `newText` verbatim instead of stripping markers.
-  final bool snippets;
 
   @override
   Future<CompletionList?> provideCompletionItems(
@@ -313,7 +350,7 @@ class CssCompletionProvider implements CompletionProvider {
     return CompletionList(
       items: <CompletionItem>[
         for (final CssCompletionItem item in list.items)
-          cssToCompletionItem(item, snippets: snippets),
+          cssToCompletionItem(item),
       ],
       isIncomplete: list.isIncomplete,
     );

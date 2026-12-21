@@ -11,6 +11,12 @@
 //      - a response whose model version moved on is applied to the *previous*
 //        token set only after the pending edits are replayed over it
 //        (`area.applyEdit`), then re-requested;
+//      - an unapplicable delta takes `rejectInvalidEdits(true)` (:331-343):
+//        release the invalid edits' resultId, clear the tokens
+//        (`setSemanticTokens(null, true)`), `schedule(0)` a full refresh and
+//        return;
+//      - a response that lands after cancel/dispose is dropped, but the
+//        resultId the service accepted for it is released (:316-321);
 //      - `setSemanticTokens(null, isComplete: true)` clears them when the
 //        provider goes away;
 //      - theme change clears the tokens and refetches with the new styling;
@@ -399,11 +405,34 @@ class SemanticTokenRendering {
       error = caught;
     }
     _requestTokenSource = null;
-    if (tokenSource.isCancelled) return;
+    if (tokenSource.isCancelled) {
+      // 1:1: `_setDocumentSemanticTokens`'s `_isDisposed` branch
+      // (`documentSemanticTokens.ts:316-321`): a response that lands after the
+      // request was cancelled by `dispose()` is dropped, but the resultId the
+      // service accepted for it must still be released
+      // (`provider.releaseDocumentSemanticTokens(tokens.resultId)`). The
+      // service's cancellation gate used to hide this case by returning null;
+      // the service itself no longer drops cancelled results, like upstream
+      // `getDocumentSemanticTokens`.
+      service.releaseLastResult();
+      return;
+    }
 
     final List<DocumentContentChangedEvent> pendingChanges =
         List<DocumentContentChangedEvent>.of(_pendingChanges);
     _pendingChanges.clear();
+
+    // 1:1: `rejectInvalidEdits(true)` (`documentSemanticTokens.ts:331-343`).
+    // The service could not apply the provider's delta and already disposed the
+    // previous response and released the invalid edits' own resultId. Mirror
+    // `this._model.tokenization.setSemanticTokens(null, true)` and
+    // `this._fetchDocumentSemanticTokens.schedule(0)`, then return: the loop
+    // stopped at the invalid delta, so no later provider's result is applied.
+    if (service.consumeInvalidDeltaRefresh()) {
+      _setDocumentSemanticTokens(null, complete: true);
+      schedule(Duration.zero);
+      return;
+    }
 
     if (error != null) {
       // A failed request keeps the previous tokens (they are still the best

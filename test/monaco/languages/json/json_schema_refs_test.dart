@@ -8,8 +8,11 @@
 // `#/$defs/...`, `~0`/`~1`, percent-decoded paths, list indices), `$anchor` /
 // `$id: '#foo'` / legacy `id: '#foo'` anchors, chained and recursive
 // references, sibling keyword merge, and external absolute/relative references
-// against locally registered schemas. Observable completion/hover/color parity
-// with the real upstream implementation is asserted separately in
+// against locally registered schemas, plus unsupported meta-schema feature
+// tracking (`$recursiveRef`/`$dynamicRef` during traversal;
+// `$recursiveAnchor`/`$dynamicAnchor` only when an anchor `$ref` triggers
+// anchor collection) for the code 769 warning. Observable completion/hover/color
+// parity with the real upstream implementation is asserted separately in
 // `json_schema_refs_reference_test.dart`.
 
 import 'package:flutter_test/flutter_test.dart';
@@ -1285,6 +1288,122 @@ void main() {
       expect(resolution.schemas, isEmpty);
       expect(resolution.isPresent, isFalse);
       expect(resolution.resolveErrors, isEmpty);
+    });
+  });
+
+  group('unsupported meta-schema features (upstream usesUnsupportedFeatures)', () {
+    test('records \$recursiveRef / \$dynamicRef in LIFO traversal order', () {
+      final JsonSchemaRefResolution result = _resolve(<String, Object?>{
+        'type': 'object',
+        'properties': <String, Object?>{
+          'a': <String, Object?>{r'$dynamicRef': '#x'},
+          'b': <String, Object?>{r'$recursiveRef': '#'},
+        },
+      });
+      expect(result.errors, isEmpty);
+      // `properties` children are pushed in key order and popped last-first by
+      // upstream `traverseNodes`, so `b` is visited before `a`.
+      expect(result.unsupportedFeatures, <String>[
+        r'$recursiveRef',
+        r'$dynamicRef',
+      ]);
+      // The keywords stay in the resolved schema and are ignored by validation.
+      expect(
+        _at(result.schema, <String>['properties', 'a', r'$dynamicRef']),
+        '#x',
+      );
+    });
+
+    test('same-node order is \$recursiveRef then \$dynamicRef', () {
+      final JsonSchemaRefResolution result = _resolve(<String, Object?>{
+        'properties': <String, Object?>{
+          'a': <String, Object?>{r'$recursiveRef': '#', r'$dynamicRef': '#x'},
+        },
+      });
+      expect(result.unsupportedFeatures, <String>[
+        r'$recursiveRef',
+        r'$dynamicRef',
+      ]);
+    });
+
+    test('features are deduplicated in insertion order', () {
+      final JsonSchemaRefResolution result = _resolve(<String, Object?>{
+        'properties': <String, Object?>{
+          'a': <String, Object?>{r'$dynamicRef': '#x'},
+          'b': <String, Object?>{r'$dynamicRef': '#y'},
+          'c': <String, Object?>{r'$recursiveRef': '#'},
+        },
+      });
+      expect(result.unsupportedFeatures, <String>[
+        r'$recursiveRef',
+        r'$dynamicRef',
+      ]);
+    });
+
+    test('a falsy \$recursiveRef / \$dynamicRef is not recorded', () {
+      final JsonSchemaRefResolution result = _resolve(<String, Object?>{
+        'properties': <String, Object?>{
+          'a': <String, Object?>{r'$dynamicRef': ''},
+          'b': <String, Object?>{r'$recursiveRef': false},
+        },
+      });
+      expect(result.unsupportedFeatures, isEmpty);
+    });
+
+    test('anchor keywords are only recorded when collectAnchors runs', () {
+      // No anchor `$ref`: anchors are never collected, so no features.
+      final JsonSchemaRefResolution unusedAnchors = _resolve(<String, Object?>{
+        'type': 'object',
+        r'$recursiveAnchor': true,
+        r'$dynamicAnchor': 'x',
+        'properties': <String, Object?>{
+          'a': <String, Object?>{'type': 'number'},
+        },
+      });
+      expect(unusedAnchors.unsupportedFeatures, isEmpty);
+
+      // An anchor `$ref` triggers `collectAnchors` over the whole root tree.
+      final JsonSchemaRefResolution anchorRef = _resolve(<String, Object?>{
+        'properties': <String, Object?>{
+          'a': <String, Object?>{r'$ref': '#foo'},
+        },
+        'definitions': <String, Object?>{
+          'd': <String, Object?>{
+            r'$anchor': 'foo',
+            r'$recursiveAnchor': true,
+            'type': 'number',
+          },
+        },
+      });
+      expect(anchorRef.errors, isEmpty);
+      expect(anchorRef.unsupportedFeatures, <String>[r'$recursiveAnchor']);
+
+      // A pointer `$ref` does not call `collectAnchors`.
+      final JsonSchemaRefResolution pointerRef = _resolve(<String, Object?>{
+        r'$defs': <String, Object?>{
+          'd': <String, Object?>{r'$dynamicAnchor': 'foo', 'type': 'number'},
+        },
+        'properties': <String, Object?>{
+          'a': <String, Object?>{r'$ref': '#/\$defs/d'},
+        },
+      });
+      expect(pointerRef.errors, isEmpty);
+      expect(pointerRef.unsupportedFeatures, isEmpty);
+    });
+
+    test('features from an external \$ref target are collected', () {
+      final JsonSchemaRefResolution result = _resolve(
+        <String, Object?>{r'$ref': _sharedUri},
+        registry: <JsonSchemaSource>[
+          JsonSchemaSource(
+            uri: _sharedUri,
+            schema: <String, Object?>{r'$dynamicRef': '#x', 'type': 'number'},
+          ),
+        ],
+      );
+      expect(result.errors, isEmpty);
+      expect(result.unsupportedFeatures, <String>[r'$dynamicRef']);
+      expect(result.schema['type'], 'number');
     });
   });
 }

@@ -10,11 +10,12 @@ modified; the runtime is additive.
 | Symbol | Purpose |
 | --- | --- |
 | `MonacoLanguageRuntime` | Owns `MonacoLanguageServiceSet`, JSON/JSONC modes, LSP clients, URI/doc tracking and diagnostics bindings. |
-| `MonacoLanguageRuntimeOptions` | `workspaceRoot`, `schemas`, `enableJson`, `enableJsonc`, `bindJsonDiagnostics`, `jsonDiagnosticsDebounce`, `jsonDiagnostics`/`jsoncDiagnostics`, `jsonFormatting`/`jsoncFormatting`, marker owners, priorities, optional `uriResolver`. |
+| `MonacoLanguageRuntimeOptions` | `workspaceRoot`, `schemas`, `enableJson`, `enableJsonc`, `bindJsonDiagnostics`, `jsonDiagnosticsDebounce`, `jsonDiagnostics`/`jsoncDiagnostics`, `jsonFormatting`/`jsoncFormatting`, marker owners, priorities, optional `uriResolver`, optional `onMarkerControllerOpened`. |
 | `MonacoLspServerConfig` | Declarative LSP server: `id`, `createTransport`, optional `languageIds`, `rootUri`, `initializationOptions`, `restartPolicy`, `featureOptions`, callbacks/logger. |
-| `MonacoLanguageServiceSet` | All existing feature services + shared `MarkerService`; `toLspServiceSet()` feeds `LspLanguageFeatureBinding`. |
+| `MonacoLanguageServiceSet` | All existing feature services + shared `MarkerService` + `StructuralDiffService`; `toLspServiceSet()` feeds `LspLanguageFeatureBinding`. |
 | `MonacoLspClientHandle` | One attached server: `client`, `features`, `binding`, `track/untrack/setLanguageId`, `start/restart/shutdown/dispose`, `trackedUris`. |
 | `MonacoLanguageRuntimeBinding` | Per-controller handle: `uri`, `jsonMode`, `jsonDiagnostics`, `initialJsonValidation`, `validateJsonNow()`, `isLspTracked`, `detach()`. |
+| `registerModel` / `unregisterModel` / `registeredModels` | Controller-less documents (model-service style): a resource URI + language, no attached controller. They join runtime multi-file marker lists under that URI and the default marker opener creates + attaches a controller for them on demand. |
 | `attachTo(controller, ...)` | Top-level one-liner: creates a runtime (adopting the controller's existing `MarkerService`, or installing the runtime's), attaches the controller, optionally registers `lspServers`. Call `binding.startLsp()` to start them. |
 
 ## Wiring a controller
@@ -94,7 +95,32 @@ when wiring the widget layer.
   constructed with `markerService: runtime.markerService`.
 * `runtime.dispose()` detaches controllers (sending `didClose` and clearing
   markers), unregisters JSON/LSP providers, shuts down runtime-owned LSP
-  clients, and disposes the JSON modes. Controllers are not disposed.
+  clients, and disposes the JSON modes. Host controllers are not disposed;
+  controllers the runtime created itself in the default marker opener for a
+  registered model are runtime-owned and disposed by `detach` / `dispose`.
+* Structural diff (`MON-CORE-19`): `runtime.services.structuralDiff` (also
+  `runtime.structuralDiff`) is the counterpart of upstream
+  `ILanguageFeaturesService.structuralDiffProvider`. A host registers providers
+  with `registerProvider(...)` and computes with
+  `compute(structuralDiffTextDiffComputer(...), maxComputationTimeSetting,
+  originalModel, modifiedModel, token)`. The runtime registers no
+  structural-diff provider itself. It is not in `toLspServiceSet()`
+  (structural diff is not an LSP capability; upstream also exposes it only
+  through the extension host, not through standalone `monaco.languages`).
+  Providers are host-owned: service-set / runtime `dispose()` does not
+  unregister them; dispose the registration returned by `registerProvider`.
+* Multi-file marker navigation (`gotoError.ts:155-166`): a marker of another
+  attached controller activates that controller (selection collapsed on the
+  marker start) and continues navigation there. A marker of a document
+  registered with `registerModel` and still without a controller is "opened":
+  the runtime creates and attaches a `MonacoEditorController` for it (with the
+  registration's URI/language and the source controller's marker sort
+  order/models provider), collapses the selection, calls
+  `options.onMarkerControllerOpened(controller, marker)` (the host hook to
+  build a view / reveal NearTop) and returns its marker controller. No Flutter
+  view is created by this layer. Models that are neither attached nor
+  registered stay host-driven (the default opener returns null); a legacy
+  `onOpenMarkerDocument` callback alone also stays host-driven.
 
 ## Tests
 
@@ -102,4 +128,12 @@ when wiring the widget layer.
 `test/monaco/runtime/runtime_lsp_test.dart` (fake in-memory LSP server:
 tracking, providers, commands, diagnostics, language switch, detach/dispose,
 reconnect, priority/fallback, external client), plus
-`runtime_test_support.dart` fixtures.
+`runtime_test_support.dart` fixtures. Marker navigation runtime wiring:
+`marker_navigation_runtime_cross_resource_test.dart` (attached controllers),
+`marker_navigation_resource_order_runtime_test.dart` (URI ordering) and
+`marker_navigation_runtime_opened_controller_test.dart` (`registerModel` +
+on-demand controller creation). `structural_diff_runtime_test.dart` covers the
+structural-diff service in the service set/runtime: default and adopted
+identity, provider registration and compute through the real
+`DocumentDiffProvider`, modified-model language selection, priority,
+registration disposal and service-set/runtime dispose ownership.

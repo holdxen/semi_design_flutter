@@ -9,10 +9,13 @@
     "coordinates": "1-based lines and columns; positions are [line, column]; ranges are [startLine, startColumn, endLine, endColumn]",
     "captureScript": "test/monaco/languages/json/tools/capture_schema_matching.mjs",
     "notes": [
-      "Fixtures use one schema association per set (uri under https://example.com/schemas/, fileMatch *.json) so each schema combinator is isolated from the others.",
+      "Most fixture sets use one schema association (uri under https://example.com/schemas/, fileMatch *.json) so each schema combinator is isolated from the others. The `combined*` sets (`combinedDraft07Items`, `combinedDraft07UnevaluatedItems`, `combinedCombinators`, `combinedDraft07ItemsColors`, `combinedDraft07UnevaluatedItemsColors`) register TWO fileMatch schemas so upstream createCombinedSchema (jsonSchemaService.js: createCombinedSchema / getSchemaForResource) returns a synthetic `{allOf: [{$ref: id1}, {$ref: id2}]}` resolved root. The wrapper has no `$schema`, so getSchemaDraft falls back to 2020-12: a draft-07 branch's array-form `items`/`additionalItems` and its draft-dependent `unevaluatedItems`/contains processing are ignored, and every unprocessed item is matched by the branch's `unevaluatedItems` instead. Completion/hover consume that combined root like upstream (`doc.getMatchingSchemas(schema.schema, ...)`), so they see the same draft reset; colors already did.",
       "Upstream completion/hover call JSONDocument.getMatchingSchemas(schema.schema, focusOffset), i.e. the full validate() traversal with a SchemaCollector. `if` always contributes matches, `then`/`else` only when the condition validates, `dependentSchemas`/`dependencies` only when the trigger property is present, `not` matches are inverted and filtered out by completion/hover, and `anyOf`/`oneOf` select the best branch by ValidationResult metrics (merging equally valid or equally invalid branches).",
+      "`contains` validates items with NoOpSchemaCollector, so its sub-schema matches never reach completion/hover; `unevaluatedItems`/`unevaluatedProperties` validate unprocessed values with the collector (so their schema matches do contribute, and `false` contributes none); `contains` marks matching items processed only from draft 2020-12 on.",
       "Hover contents are normalized to {kind, value}; plain strings become {kind: \"plaintext\", value}. Hover on an object key is evaluated at its value node, with the hover range still covering the key (upstream jsonHover.js).",
-      "Documentation is normalized to {kind, value}; plain strings become {kind: \"plaintext\", value}."
+      "Documentation is normalized to {kind, value}; plain strings become {kind: \"plaintext\", value}.",
+      "Document colors are captured from findDocumentColors: upstream calls doc.getMatchingSchemas(schema.schema) (the same full validation traversal with a SchemaCollector) and keeps matches where !s.inverted, schema.format is color/color-hex and node.type is string. The first format-matching schema per node offset wins (visitedNode); the range covers the whole string node including quotes and the value is parsed by colorFromHex.",
+      "Color fixtures pin the matching consequences: if-subschema matches always contribute (then/else only for the selected branch); not matches are inverted and skipped; dependentSchemas/dependencies only contribute when their trigger property is present; anyOf/oneOf merge equally valid or equally invalid branches and otherwise keep the best branch; unevaluatedProperties/unevaluatedItems contribute matches for unprocessed keys/items and false contributes none; contains validates with NoOpSchemaCollector so it never contributes colors; draft-2019-09 array-form items contributes colors."
     ]
   },
   "completion": [
@@ -4090,6 +4093,1328 @@
           }
         ]
       }
+    },
+    {
+      "name": "unevaluated_properties_extra_value_enum",
+      "schemaSet": "unevaluatedProperties",
+      "text": "{\n  \"extra\": \"\"\n}",
+      "position": [
+        2,
+        13
+      ],
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/unevaluatedProperties.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "known": {
+                "type": "number",
+                "description": "Known field"
+              },
+              "listed": {
+                "type": "string",
+                "description": "Listed field",
+                "enum": [
+                  "l1",
+                  "l2"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "properties": {
+                  "fromAllOf": {
+                    "type": "string",
+                    "description": "From allOf",
+                    "enum": [
+                      "a1",
+                      "a2"
+                    ]
+                  }
+                }
+              }
+            ],
+            "unevaluatedProperties": {
+              "type": "string",
+              "description": "Catch-all field",
+              "enum": [
+                "x",
+                "y"
+              ],
+              "enumDescriptions": [
+                "X choice",
+                "Y choice"
+              ]
+            }
+          }
+        }
+      ],
+      "result": {
+        "isIncomplete": false,
+        "items": []
+      }
+    },
+    {
+      "name": "unevaluated_properties_known_value_enum",
+      "schemaSet": "unevaluatedProperties",
+      "text": "{\n  \"listed\": \"\"\n}",
+      "position": [
+        2,
+        14
+      ],
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/unevaluatedProperties.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "known": {
+                "type": "number",
+                "description": "Known field"
+              },
+              "listed": {
+                "type": "string",
+                "description": "Listed field",
+                "enum": [
+                  "l1",
+                  "l2"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "properties": {
+                  "fromAllOf": {
+                    "type": "string",
+                    "description": "From allOf",
+                    "enum": [
+                      "a1",
+                      "a2"
+                    ]
+                  }
+                }
+              }
+            ],
+            "unevaluatedProperties": {
+              "type": "string",
+              "description": "Catch-all field",
+              "enum": [
+                "x",
+                "y"
+              ],
+              "enumDescriptions": [
+                "X choice",
+                "Y choice"
+              ]
+            }
+          }
+        }
+      ],
+      "result": {
+        "isIncomplete": false,
+        "items": [
+          {
+            "label": "\"l1\"",
+            "kind": "value",
+            "insertTextFormat": "snippet",
+            "insertText": "\"l1\"",
+            "filterText": null,
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Listed field"
+            },
+            "textEdit": {
+              "range": [
+                2,
+                13,
+                2,
+                15
+              ],
+              "newText": "\"l1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "\"l2\"",
+            "kind": "value",
+            "insertTextFormat": "snippet",
+            "insertText": "\"l2\"",
+            "filterText": null,
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Listed field"
+            },
+            "textEdit": {
+              "range": [
+                2,
+                13,
+                2,
+                15
+              ],
+              "newText": "\"l2\""
+            },
+            "command": null,
+            "commitCharacters": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "unevaluated_properties_from_allOf_value_enum",
+      "schemaSet": "unevaluatedProperties",
+      "text": "{\n  \"fromAllOf\": \"\"\n}",
+      "position": [
+        2,
+        17
+      ],
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/unevaluatedProperties.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "known": {
+                "type": "number",
+                "description": "Known field"
+              },
+              "listed": {
+                "type": "string",
+                "description": "Listed field",
+                "enum": [
+                  "l1",
+                  "l2"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "properties": {
+                  "fromAllOf": {
+                    "type": "string",
+                    "description": "From allOf",
+                    "enum": [
+                      "a1",
+                      "a2"
+                    ]
+                  }
+                }
+              }
+            ],
+            "unevaluatedProperties": {
+              "type": "string",
+              "description": "Catch-all field",
+              "enum": [
+                "x",
+                "y"
+              ],
+              "enumDescriptions": [
+                "X choice",
+                "Y choice"
+              ]
+            }
+          }
+        }
+      ],
+      "result": {
+        "isIncomplete": false,
+        "items": [
+          {
+            "label": "\"a1\"",
+            "kind": "value",
+            "insertTextFormat": "snippet",
+            "insertText": "\"a1\"",
+            "filterText": null,
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "From allOf"
+            },
+            "textEdit": {
+              "range": [
+                2,
+                16,
+                2,
+                18
+              ],
+              "newText": "\"a1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "\"a2\"",
+            "kind": "value",
+            "insertTextFormat": "snippet",
+            "insertText": "\"a2\"",
+            "filterText": null,
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "From allOf"
+            },
+            "textEdit": {
+              "range": [
+                2,
+                16,
+                2,
+                18
+              ],
+              "newText": "\"a2\""
+            },
+            "command": null,
+            "commitCharacters": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "unevaluated_items_rest_value_enum",
+      "schemaSet": "unevaluatedItems",
+      "text": "[5, \"\"]",
+      "position": [
+        1,
+        6
+      ],
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/unevaluatedItems.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "number",
+                "description": "First item"
+              }
+            ],
+            "unevaluatedItems": {
+              "type": "string",
+              "description": "Rest item",
+              "enum": [
+                "aa",
+                "bb"
+              ],
+              "enumDescriptions": [
+                "AA choice",
+                "BB choice"
+              ]
+            }
+          }
+        }
+      ],
+      "result": {
+        "isIncomplete": false,
+        "items": []
+      }
+    },
+    {
+      "name": "contains_only_second_item_value_enum",
+      "schemaSet": "containsOnly",
+      "text": "[\"first\", \"\"]",
+      "position": [
+        1,
+        12
+      ],
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/containsOnly.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "string",
+                "description": "First item",
+                "enum": [
+                  "first"
+                ]
+              }
+            ],
+            "contains": {
+              "type": "string",
+              "description": "Contains only",
+              "enum": [
+                "a",
+                "b"
+              ],
+              "enumDescriptions": [
+                "A choice",
+                "B choice"
+              ]
+            }
+          }
+        }
+      ],
+      "result": {
+        "isIncomplete": false,
+        "items": []
+      }
+    },
+    {
+      "name": "contains_only_first_item_value_enum",
+      "schemaSet": "containsOnly",
+      "text": "[\"\", \"a\"]",
+      "position": [
+        1,
+        3
+      ],
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/containsOnly.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "string",
+                "description": "First item",
+                "enum": [
+                  "first"
+                ]
+              }
+            ],
+            "contains": {
+              "type": "string",
+              "description": "Contains only",
+              "enum": [
+                "a",
+                "b"
+              ],
+              "enumDescriptions": [
+                "A choice",
+                "B choice"
+              ]
+            }
+          }
+        }
+      ],
+      "result": {
+        "isIncomplete": false,
+        "items": []
+      }
+    },
+    {
+      "name": "unevaluated_items_draft2019_contains_not_processed_enum",
+      "schemaSet": "unevaluatedItemsDraft2019",
+      "text": "[\"p1\", \"\"]",
+      "position": [
+        1,
+        9
+      ],
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/unevaluatedItemsDraft2019.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "https://json-schema.org/draft/2019-09/schema",
+            "type": "array",
+            "items": [
+              {
+                "type": "string",
+                "description": "Positional item",
+                "enum": [
+                  "p1"
+                ]
+              }
+            ],
+            "contains": {
+              "type": "string"
+            },
+            "unevaluatedItems": {
+              "type": "string",
+              "description": "Unevaluated 2019 item",
+              "enum": [
+                "u1"
+              ]
+            }
+          }
+        }
+      ],
+      "result": {
+        "isIncomplete": false,
+        "items": []
+      }
+    },
+    {
+      "name": "unevaluated_items_draft2020_contains_processed_enum",
+      "schemaSet": "unevaluatedItemsDraft2020",
+      "text": "[\"p1\", \"\"]",
+      "position": [
+        1,
+        9
+      ],
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/unevaluatedItemsDraft2020.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "string",
+                "description": "Positional item",
+                "enum": [
+                  "p1"
+                ]
+              }
+            ],
+            "contains": {
+              "type": "string"
+            },
+            "unevaluatedItems": {
+              "type": "string",
+              "description": "Unevaluated 2020 item",
+              "enum": [
+                "u1"
+              ]
+            }
+          }
+        }
+      ],
+      "result": {
+        "isIncomplete": false,
+        "items": []
+      }
+    },
+    {
+      "name": "combined_file_match_draft07_item_object_keys",
+      "schemaSet": "combinedDraft07Items",
+      "text": "{\n  \"headers\": [\n    {\n      \"\"\n    }\n  ]\n}",
+      "position": [
+        4,
+        8
+      ],
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/combinedDraft07Items.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "properties": {
+              "headers": {
+                "type": "array",
+                "items": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "description": "Draft-07 header name",
+                        "enum": [
+                          "accept"
+                        ],
+                        "enumDescriptions": [
+                          "Accept header"
+                        ]
+                      },
+                      "value": {
+                        "type": "string",
+                        "description": "Draft-07 header value"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ]
+                  }
+                ],
+                "additionalItems": {
+                  "type": "object",
+                  "properties": {
+                    "fallback": {
+                      "type": "string",
+                      "description": "Draft-07 additional fallback",
+                      "enum": [
+                        "fb"
+                      ]
+                    }
+                  }
+                }
+              },
+              "kind": {
+                "type": "string",
+                "description": "Draft-07 kind"
+              }
+            }
+          }
+        },
+        {
+          "uri": "https://example.com/schemas/combinedDraft07ItemsDummy.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "other": {
+                "type": "string",
+                "description": "Other field"
+              }
+            }
+          }
+        }
+      ],
+      "result": {
+        "isIncomplete": false,
+        "items": []
+      }
+    },
+    {
+      "name": "combined_file_match_draft07_item_object_value_enum",
+      "schemaSet": "combinedDraft07Items",
+      "text": "{\n  \"headers\": [\n    {\n      \"name\": \"\"\n    }\n  ]\n}",
+      "position": [
+        4,
+        16
+      ],
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/combinedDraft07Items.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "properties": {
+              "headers": {
+                "type": "array",
+                "items": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "description": "Draft-07 header name",
+                        "enum": [
+                          "accept"
+                        ],
+                        "enumDescriptions": [
+                          "Accept header"
+                        ]
+                      },
+                      "value": {
+                        "type": "string",
+                        "description": "Draft-07 header value"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ]
+                  }
+                ],
+                "additionalItems": {
+                  "type": "object",
+                  "properties": {
+                    "fallback": {
+                      "type": "string",
+                      "description": "Draft-07 additional fallback",
+                      "enum": [
+                        "fb"
+                      ]
+                    }
+                  }
+                }
+              },
+              "kind": {
+                "type": "string",
+                "description": "Draft-07 kind"
+              }
+            }
+          }
+        },
+        {
+          "uri": "https://example.com/schemas/combinedDraft07ItemsDummy.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "other": {
+                "type": "string",
+                "description": "Other field"
+              }
+            }
+          }
+        }
+      ],
+      "result": {
+        "isIncomplete": false,
+        "items": []
+      }
+    },
+    {
+      "name": "combined_file_match_draft07_additional_item_object_keys",
+      "schemaSet": "combinedDraft07Items",
+      "text": "{\n  \"headers\": [\n    {\"name\": \"accept\"},\n    {\n      \"\"\n    }\n  ]\n}",
+      "position": [
+        5,
+        8
+      ],
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/combinedDraft07Items.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "properties": {
+              "headers": {
+                "type": "array",
+                "items": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "description": "Draft-07 header name",
+                        "enum": [
+                          "accept"
+                        ],
+                        "enumDescriptions": [
+                          "Accept header"
+                        ]
+                      },
+                      "value": {
+                        "type": "string",
+                        "description": "Draft-07 header value"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ]
+                  }
+                ],
+                "additionalItems": {
+                  "type": "object",
+                  "properties": {
+                    "fallback": {
+                      "type": "string",
+                      "description": "Draft-07 additional fallback",
+                      "enum": [
+                        "fb"
+                      ]
+                    }
+                  }
+                }
+              },
+              "kind": {
+                "type": "string",
+                "description": "Draft-07 kind"
+              }
+            }
+          }
+        },
+        {
+          "uri": "https://example.com/schemas/combinedDraft07ItemsDummy.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "other": {
+                "type": "string",
+                "description": "Other field"
+              }
+            }
+          }
+        }
+      ],
+      "result": {
+        "isIncomplete": false,
+        "items": []
+      }
+    },
+    {
+      "name": "combined_file_match_combinators_value_enums",
+      "schemaSet": "combinedCombinators",
+      "text": "{\n  \"a\": \"a1\",\n  \"c\": \"c1\",\n  \"kind\": \"x\",\n  \"both\": \"\"\n}",
+      "position": [
+        5,
+        12
+      ],
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/combinedCombinatorsA.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "both": {
+                "type": "string",
+                "description": "Root both from A"
+              }
+            },
+            "anyOf": [
+              {
+                "properties": {
+                  "a": {
+                    "type": "string",
+                    "description": "A branch",
+                    "enum": [
+                      "a1"
+                    ]
+                  },
+                  "both": {
+                    "type": "string",
+                    "description": "Choice A",
+                    "enum": [
+                      "xa"
+                    ]
+                  }
+                },
+                "required": [
+                  "a"
+                ]
+              },
+              {
+                "properties": {
+                  "b": {
+                    "type": "string",
+                    "description": "B branch",
+                    "enum": [
+                      "b1"
+                    ]
+                  },
+                  "both": {
+                    "type": "string",
+                    "description": "Choice B",
+                    "enum": [
+                      "xb"
+                    ]
+                  }
+                },
+                "required": [
+                  "b"
+                ]
+              }
+            ],
+            "dependentSchemas": {
+              "kind": {
+                "properties": {
+                  "dep": {
+                    "type": "string",
+                    "description": "Dependent from A",
+                    "enum": [
+                      "d1"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "uri": "https://example.com/schemas/combinedCombinatorsB.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "other": {
+                "type": "string",
+                "description": "Other field"
+              }
+            },
+            "oneOf": [
+              {
+                "properties": {
+                  "c": {
+                    "type": "string",
+                    "description": "C branch",
+                    "enum": [
+                      "c1"
+                    ]
+                  },
+                  "shared": {
+                    "type": "string",
+                    "description": "Shared C",
+                    "enum": [
+                      "sc"
+                    ]
+                  }
+                },
+                "required": [
+                  "c"
+                ]
+              },
+              {
+                "properties": {
+                  "d": {
+                    "type": "string",
+                    "description": "D branch",
+                    "enum": [
+                      "d1"
+                    ]
+                  },
+                  "shared": {
+                    "type": "string",
+                    "description": "Shared D",
+                    "enum": [
+                      "sd"
+                    ]
+                  }
+                },
+                "required": [
+                  "d"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "result": {
+        "isIncomplete": false,
+        "items": [
+          {
+            "label": "\"xa\"",
+            "kind": "value",
+            "insertTextFormat": "snippet",
+            "insertText": "\"xa\"",
+            "filterText": null,
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Choice A"
+            },
+            "textEdit": {
+              "range": [
+                5,
+                11,
+                5,
+                13
+              ],
+              "newText": "\"xa\""
+            },
+            "command": null,
+            "commitCharacters": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "combined_file_match_combinators_oneof_value_enum",
+      "schemaSet": "combinedCombinators",
+      "text": "{\n  \"a\": \"a1\",\n  \"c\": \"c1\",\n  \"kind\": \"x\",\n  \"shared\": \"\"\n}",
+      "position": [
+        5,
+        14
+      ],
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/combinedCombinatorsA.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "both": {
+                "type": "string",
+                "description": "Root both from A"
+              }
+            },
+            "anyOf": [
+              {
+                "properties": {
+                  "a": {
+                    "type": "string",
+                    "description": "A branch",
+                    "enum": [
+                      "a1"
+                    ]
+                  },
+                  "both": {
+                    "type": "string",
+                    "description": "Choice A",
+                    "enum": [
+                      "xa"
+                    ]
+                  }
+                },
+                "required": [
+                  "a"
+                ]
+              },
+              {
+                "properties": {
+                  "b": {
+                    "type": "string",
+                    "description": "B branch",
+                    "enum": [
+                      "b1"
+                    ]
+                  },
+                  "both": {
+                    "type": "string",
+                    "description": "Choice B",
+                    "enum": [
+                      "xb"
+                    ]
+                  }
+                },
+                "required": [
+                  "b"
+                ]
+              }
+            ],
+            "dependentSchemas": {
+              "kind": {
+                "properties": {
+                  "dep": {
+                    "type": "string",
+                    "description": "Dependent from A",
+                    "enum": [
+                      "d1"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "uri": "https://example.com/schemas/combinedCombinatorsB.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "other": {
+                "type": "string",
+                "description": "Other field"
+              }
+            },
+            "oneOf": [
+              {
+                "properties": {
+                  "c": {
+                    "type": "string",
+                    "description": "C branch",
+                    "enum": [
+                      "c1"
+                    ]
+                  },
+                  "shared": {
+                    "type": "string",
+                    "description": "Shared C",
+                    "enum": [
+                      "sc"
+                    ]
+                  }
+                },
+                "required": [
+                  "c"
+                ]
+              },
+              {
+                "properties": {
+                  "d": {
+                    "type": "string",
+                    "description": "D branch",
+                    "enum": [
+                      "d1"
+                    ]
+                  },
+                  "shared": {
+                    "type": "string",
+                    "description": "Shared D",
+                    "enum": [
+                      "sd"
+                    ]
+                  }
+                },
+                "required": [
+                  "d"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "result": {
+        "isIncomplete": false,
+        "items": [
+          {
+            "label": "\"sc\"",
+            "kind": "value",
+            "insertTextFormat": "snippet",
+            "insertText": "\"sc\"",
+            "filterText": null,
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Shared C"
+            },
+            "textEdit": {
+              "range": [
+                5,
+                13,
+                5,
+                15
+              ],
+              "newText": "\"sc\""
+            },
+            "command": null,
+            "commitCharacters": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "combined_file_match_combinators_dependent_value_enum",
+      "schemaSet": "combinedCombinators",
+      "text": "{\n  \"a\": \"a1\",\n  \"c\": \"c1\",\n  \"kind\": \"x\",\n  \"dep\": \"\"\n}",
+      "position": [
+        5,
+        11
+      ],
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/combinedCombinatorsA.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "both": {
+                "type": "string",
+                "description": "Root both from A"
+              }
+            },
+            "anyOf": [
+              {
+                "properties": {
+                  "a": {
+                    "type": "string",
+                    "description": "A branch",
+                    "enum": [
+                      "a1"
+                    ]
+                  },
+                  "both": {
+                    "type": "string",
+                    "description": "Choice A",
+                    "enum": [
+                      "xa"
+                    ]
+                  }
+                },
+                "required": [
+                  "a"
+                ]
+              },
+              {
+                "properties": {
+                  "b": {
+                    "type": "string",
+                    "description": "B branch",
+                    "enum": [
+                      "b1"
+                    ]
+                  },
+                  "both": {
+                    "type": "string",
+                    "description": "Choice B",
+                    "enum": [
+                      "xb"
+                    ]
+                  }
+                },
+                "required": [
+                  "b"
+                ]
+              }
+            ],
+            "dependentSchemas": {
+              "kind": {
+                "properties": {
+                  "dep": {
+                    "type": "string",
+                    "description": "Dependent from A",
+                    "enum": [
+                      "d1"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "uri": "https://example.com/schemas/combinedCombinatorsB.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "other": {
+                "type": "string",
+                "description": "Other field"
+              }
+            },
+            "oneOf": [
+              {
+                "properties": {
+                  "c": {
+                    "type": "string",
+                    "description": "C branch",
+                    "enum": [
+                      "c1"
+                    ]
+                  },
+                  "shared": {
+                    "type": "string",
+                    "description": "Shared C",
+                    "enum": [
+                      "sc"
+                    ]
+                  }
+                },
+                "required": [
+                  "c"
+                ]
+              },
+              {
+                "properties": {
+                  "d": {
+                    "type": "string",
+                    "description": "D branch",
+                    "enum": [
+                      "d1"
+                    ]
+                  },
+                  "shared": {
+                    "type": "string",
+                    "description": "Shared D",
+                    "enum": [
+                      "sd"
+                    ]
+                  }
+                },
+                "required": [
+                  "d"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "result": {
+        "isIncomplete": false,
+        "items": [
+          {
+            "label": "\"d1\"",
+            "kind": "value",
+            "insertTextFormat": "snippet",
+            "insertText": "\"d1\"",
+            "filterText": null,
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Dependent from A"
+            },
+            "textEdit": {
+              "range": [
+                5,
+                10,
+                5,
+                12
+              ],
+              "newText": "\"d1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          }
+        ]
+      }
     }
   ],
   "hover": [
@@ -5883,6 +7208,3541 @@
           9
         ]
       }
+    },
+    {
+      "name": "unevaluated_properties_extra_key_hover",
+      "schemaSet": "unevaluatedProperties",
+      "text": "{\n  \"extra\": \"x\"\n}",
+      "position": [
+        2,
+        6
+      ],
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/unevaluatedProperties.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "known": {
+                "type": "number",
+                "description": "Known field"
+              },
+              "listed": {
+                "type": "string",
+                "description": "Listed field",
+                "enum": [
+                  "l1",
+                  "l2"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "properties": {
+                  "fromAllOf": {
+                    "type": "string",
+                    "description": "From allOf",
+                    "enum": [
+                      "a1",
+                      "a2"
+                    ]
+                  }
+                }
+              }
+            ],
+            "unevaluatedProperties": {
+              "type": "string",
+              "description": "Catch-all field",
+              "enum": [
+                "x",
+                "y"
+              ],
+              "enumDescriptions": [
+                "X choice",
+                "Y choice"
+              ]
+            }
+          }
+        }
+      ],
+      "hover": {
+        "contents": [
+          {
+            "kind": "plaintext",
+            "value": "Catch\\-all field\n\n`x`: X choice"
+          }
+        ],
+        "range": [
+          2,
+          3,
+          2,
+          10
+        ]
+      }
+    },
+    {
+      "name": "unevaluated_properties_known_key_hover",
+      "schemaSet": "unevaluatedProperties",
+      "text": "{\n  \"known\": 1\n}",
+      "position": [
+        2,
+        6
+      ],
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/unevaluatedProperties.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "known": {
+                "type": "number",
+                "description": "Known field"
+              },
+              "listed": {
+                "type": "string",
+                "description": "Listed field",
+                "enum": [
+                  "l1",
+                  "l2"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "properties": {
+                  "fromAllOf": {
+                    "type": "string",
+                    "description": "From allOf",
+                    "enum": [
+                      "a1",
+                      "a2"
+                    ]
+                  }
+                }
+              }
+            ],
+            "unevaluatedProperties": {
+              "type": "string",
+              "description": "Catch-all field",
+              "enum": [
+                "x",
+                "y"
+              ],
+              "enumDescriptions": [
+                "X choice",
+                "Y choice"
+              ]
+            }
+          }
+        }
+      ],
+      "hover": {
+        "contents": [
+          {
+            "kind": "plaintext",
+            "value": "Known field"
+          }
+        ],
+        "range": [
+          2,
+          3,
+          2,
+          10
+        ]
+      }
+    },
+    {
+      "name": "unevaluated_properties_from_allOf_key_hover",
+      "schemaSet": "unevaluatedProperties",
+      "text": "{\n  \"fromAllOf\": \"a1\"\n}",
+      "position": [
+        2,
+        8
+      ],
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/unevaluatedProperties.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "known": {
+                "type": "number",
+                "description": "Known field"
+              },
+              "listed": {
+                "type": "string",
+                "description": "Listed field",
+                "enum": [
+                  "l1",
+                  "l2"
+                ]
+              }
+            },
+            "allOf": [
+              {
+                "properties": {
+                  "fromAllOf": {
+                    "type": "string",
+                    "description": "From allOf",
+                    "enum": [
+                      "a1",
+                      "a2"
+                    ]
+                  }
+                }
+              }
+            ],
+            "unevaluatedProperties": {
+              "type": "string",
+              "description": "Catch-all field",
+              "enum": [
+                "x",
+                "y"
+              ],
+              "enumDescriptions": [
+                "X choice",
+                "Y choice"
+              ]
+            }
+          }
+        }
+      ],
+      "hover": {
+        "contents": [
+          {
+            "kind": "plaintext",
+            "value": "From allOf"
+          }
+        ],
+        "range": [
+          2,
+          3,
+          2,
+          14
+        ]
+      }
+    },
+    {
+      "name": "unevaluated_items_rest_item_hover",
+      "schemaSet": "unevaluatedItems",
+      "text": "[5, \"bb\"]",
+      "position": [
+        1,
+        6
+      ],
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/unevaluatedItems.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "number",
+                "description": "First item"
+              }
+            ],
+            "unevaluatedItems": {
+              "type": "string",
+              "description": "Rest item",
+              "enum": [
+                "aa",
+                "bb"
+              ],
+              "enumDescriptions": [
+                "AA choice",
+                "BB choice"
+              ]
+            }
+          }
+        }
+      ],
+      "hover": {
+        "contents": [
+          {
+            "kind": "plaintext",
+            "value": "Rest item\n\n`bb`: BB choice"
+          }
+        ],
+        "range": [
+          1,
+          5,
+          1,
+          9
+        ]
+      }
+    },
+    {
+      "name": "unevaluated_items_first_item_hover",
+      "schemaSet": "unevaluatedItems",
+      "text": "[5, \"bb\"]",
+      "position": [
+        1,
+        2
+      ],
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/unevaluatedItems.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "number",
+                "description": "First item"
+              }
+            ],
+            "unevaluatedItems": {
+              "type": "string",
+              "description": "Rest item",
+              "enum": [
+                "aa",
+                "bb"
+              ],
+              "enumDescriptions": [
+                "AA choice",
+                "BB choice"
+              ]
+            }
+          }
+        }
+      ],
+      "hover": {
+        "contents": [
+          {
+            "kind": "plaintext",
+            "value": "First item"
+          }
+        ],
+        "range": [
+          1,
+          2,
+          1,
+          3
+        ]
+      }
+    },
+    {
+      "name": "contains_only_second_item_hover",
+      "schemaSet": "containsOnly",
+      "text": "[\"first\", \"a\"]",
+      "position": [
+        1,
+        12
+      ],
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/containsOnly.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "string",
+                "description": "First item",
+                "enum": [
+                  "first"
+                ]
+              }
+            ],
+            "contains": {
+              "type": "string",
+              "description": "Contains only",
+              "enum": [
+                "a",
+                "b"
+              ],
+              "enumDescriptions": [
+                "A choice",
+                "B choice"
+              ]
+            }
+          }
+        }
+      ],
+      "hover": {
+        "contents": [
+          {
+            "kind": "plaintext",
+            "value": ""
+          }
+        ],
+        "range": [
+          1,
+          11,
+          1,
+          14
+        ]
+      }
+    },
+    {
+      "name": "contains_only_first_item_hover",
+      "schemaSet": "containsOnly",
+      "text": "[\"first\", \"a\"]",
+      "position": [
+        1,
+        3
+      ],
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/containsOnly.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "string",
+                "description": "First item",
+                "enum": [
+                  "first"
+                ]
+              }
+            ],
+            "contains": {
+              "type": "string",
+              "description": "Contains only",
+              "enum": [
+                "a",
+                "b"
+              ],
+              "enumDescriptions": [
+                "A choice",
+                "B choice"
+              ]
+            }
+          }
+        }
+      ],
+      "hover": {
+        "contents": [
+          {
+            "kind": "plaintext",
+            "value": "First item"
+          }
+        ],
+        "range": [
+          1,
+          2,
+          1,
+          9
+        ]
+      }
+    },
+    {
+      "name": "unevaluated_items_draft2019_second_item_hover",
+      "schemaSet": "unevaluatedItemsDraft2019",
+      "text": "[\"p1\", \"u1\"]",
+      "position": [
+        1,
+        9
+      ],
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/unevaluatedItemsDraft2019.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "https://json-schema.org/draft/2019-09/schema",
+            "type": "array",
+            "items": [
+              {
+                "type": "string",
+                "description": "Positional item",
+                "enum": [
+                  "p1"
+                ]
+              }
+            ],
+            "contains": {
+              "type": "string"
+            },
+            "unevaluatedItems": {
+              "type": "string",
+              "description": "Unevaluated 2019 item",
+              "enum": [
+                "u1"
+              ]
+            }
+          }
+        }
+      ],
+      "hover": {
+        "contents": [
+          {
+            "kind": "plaintext",
+            "value": "Unevaluated 2019 item"
+          }
+        ],
+        "range": [
+          1,
+          8,
+          1,
+          12
+        ]
+      }
+    },
+    {
+      "name": "unevaluated_items_draft2020_second_item_hover",
+      "schemaSet": "unevaluatedItemsDraft2020",
+      "text": "[\"p1\", \"u1\"]",
+      "position": [
+        1,
+        9
+      ],
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/unevaluatedItemsDraft2020.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "string",
+                "description": "Positional item",
+                "enum": [
+                  "p1"
+                ]
+              }
+            ],
+            "contains": {
+              "type": "string"
+            },
+            "unevaluatedItems": {
+              "type": "string",
+              "description": "Unevaluated 2020 item",
+              "enum": [
+                "u1"
+              ]
+            }
+          }
+        }
+      ],
+      "hover": {
+        "contents": [
+          {
+            "kind": "plaintext",
+            "value": ""
+          }
+        ],
+        "range": [
+          1,
+          8,
+          1,
+          12
+        ]
+      }
+    },
+    {
+      "name": "combined_file_match_draft07_item_key_hover",
+      "schemaSet": "combinedDraft07Items",
+      "text": "{\n  \"headers\": [\n    {\n      \"name\": \"accept\"\n    }\n  ]\n}",
+      "position": [
+        4,
+        10
+      ],
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/combinedDraft07Items.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "properties": {
+              "headers": {
+                "type": "array",
+                "items": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "description": "Draft-07 header name",
+                        "enum": [
+                          "accept"
+                        ],
+                        "enumDescriptions": [
+                          "Accept header"
+                        ]
+                      },
+                      "value": {
+                        "type": "string",
+                        "description": "Draft-07 header value"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ]
+                  }
+                ],
+                "additionalItems": {
+                  "type": "object",
+                  "properties": {
+                    "fallback": {
+                      "type": "string",
+                      "description": "Draft-07 additional fallback",
+                      "enum": [
+                        "fb"
+                      ]
+                    }
+                  }
+                }
+              },
+              "kind": {
+                "type": "string",
+                "description": "Draft-07 kind"
+              }
+            }
+          }
+        },
+        {
+          "uri": "https://example.com/schemas/combinedDraft07ItemsDummy.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "other": {
+                "type": "string",
+                "description": "Other field"
+              }
+            }
+          }
+        }
+      ],
+      "hover": {
+        "contents": [
+          {
+            "kind": "plaintext",
+            "value": ""
+          }
+        ],
+        "range": [
+          4,
+          7,
+          4,
+          13
+        ]
+      }
+    },
+    {
+      "name": "combined_file_match_draft07_item_value_hover",
+      "schemaSet": "combinedDraft07Items",
+      "text": "{\n  \"headers\": [\n    {\n      \"name\": \"accept\"\n    }\n  ]\n}",
+      "position": [
+        4,
+        18
+      ],
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/combinedDraft07Items.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "properties": {
+              "headers": {
+                "type": "array",
+                "items": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "description": "Draft-07 header name",
+                        "enum": [
+                          "accept"
+                        ],
+                        "enumDescriptions": [
+                          "Accept header"
+                        ]
+                      },
+                      "value": {
+                        "type": "string",
+                        "description": "Draft-07 header value"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ]
+                  }
+                ],
+                "additionalItems": {
+                  "type": "object",
+                  "properties": {
+                    "fallback": {
+                      "type": "string",
+                      "description": "Draft-07 additional fallback",
+                      "enum": [
+                        "fb"
+                      ]
+                    }
+                  }
+                }
+              },
+              "kind": {
+                "type": "string",
+                "description": "Draft-07 kind"
+              }
+            }
+          }
+        },
+        {
+          "uri": "https://example.com/schemas/combinedDraft07ItemsDummy.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "other": {
+                "type": "string",
+                "description": "Other field"
+              }
+            }
+          }
+        }
+      ],
+      "hover": {
+        "contents": [
+          {
+            "kind": "plaintext",
+            "value": ""
+          }
+        ],
+        "range": [
+          4,
+          15,
+          4,
+          23
+        ]
+      }
+    },
+    {
+      "name": "combined_file_match_draft07_additional_item_key_hover",
+      "schemaSet": "combinedDraft07Items",
+      "text": "{\n  \"headers\": [\n    {\"name\": \"accept\"},\n    {\n      \"fallback\": \"fb\"\n    }\n  ]\n}",
+      "position": [
+        5,
+        12
+      ],
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/combinedDraft07Items.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "properties": {
+              "headers": {
+                "type": "array",
+                "items": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "description": "Draft-07 header name",
+                        "enum": [
+                          "accept"
+                        ],
+                        "enumDescriptions": [
+                          "Accept header"
+                        ]
+                      },
+                      "value": {
+                        "type": "string",
+                        "description": "Draft-07 header value"
+                      }
+                    },
+                    "required": [
+                      "name"
+                    ]
+                  }
+                ],
+                "additionalItems": {
+                  "type": "object",
+                  "properties": {
+                    "fallback": {
+                      "type": "string",
+                      "description": "Draft-07 additional fallback",
+                      "enum": [
+                        "fb"
+                      ]
+                    }
+                  }
+                }
+              },
+              "kind": {
+                "type": "string",
+                "description": "Draft-07 kind"
+              }
+            }
+          }
+        },
+        {
+          "uri": "https://example.com/schemas/combinedDraft07ItemsDummy.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "other": {
+                "type": "string",
+                "description": "Other field"
+              }
+            }
+          }
+        }
+      ],
+      "hover": {
+        "contents": [
+          {
+            "kind": "plaintext",
+            "value": ""
+          }
+        ],
+        "range": [
+          5,
+          7,
+          5,
+          17
+        ]
+      }
+    },
+    {
+      "name": "combined_file_match_draft07_unevaluated_first_item_hover",
+      "schemaSet": "combinedDraft07UnevaluatedItems",
+      "text": "[\"p1\", \"a1\"]",
+      "position": [
+        1,
+        3
+      ],
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/combinedDraft07UnevaluatedItems.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "array",
+            "items": [
+              {
+                "type": "string",
+                "description": "Draft-07 positional item",
+                "enum": [
+                  "p1"
+                ]
+              }
+            ],
+            "additionalItems": {
+              "type": "string",
+              "description": "Draft-07 additional item",
+              "enum": [
+                "a1"
+              ]
+            },
+            "unevaluatedItems": {
+              "type": "string",
+              "description": "Unevaluated rest item",
+              "enum": [
+                "u1"
+              ]
+            }
+          }
+        },
+        {
+          "uri": "https://example.com/schemas/combinedDraft07UnevaluatedItemsDummy.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array"
+          }
+        }
+      ],
+      "hover": {
+        "contents": [
+          {
+            "kind": "plaintext",
+            "value": "Unevaluated rest item"
+          }
+        ],
+        "range": [
+          1,
+          2,
+          1,
+          6
+        ]
+      }
+    },
+    {
+      "name": "combined_file_match_draft07_unevaluated_second_item_hover",
+      "schemaSet": "combinedDraft07UnevaluatedItems",
+      "text": "[\"p1\", \"a1\"]",
+      "position": [
+        1,
+        9
+      ],
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/combinedDraft07UnevaluatedItems.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "array",
+            "items": [
+              {
+                "type": "string",
+                "description": "Draft-07 positional item",
+                "enum": [
+                  "p1"
+                ]
+              }
+            ],
+            "additionalItems": {
+              "type": "string",
+              "description": "Draft-07 additional item",
+              "enum": [
+                "a1"
+              ]
+            },
+            "unevaluatedItems": {
+              "type": "string",
+              "description": "Unevaluated rest item",
+              "enum": [
+                "u1"
+              ]
+            }
+          }
+        },
+        {
+          "uri": "https://example.com/schemas/combinedDraft07UnevaluatedItemsDummy.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array"
+          }
+        }
+      ],
+      "hover": {
+        "contents": [
+          {
+            "kind": "plaintext",
+            "value": "Unevaluated rest item"
+          }
+        ],
+        "range": [
+          1,
+          8,
+          1,
+          12
+        ]
+      }
+    },
+    {
+      "name": "combined_file_match_combinators_anyof_hover",
+      "schemaSet": "combinedCombinators",
+      "text": "{\n  \"a\": \"a1\",\n  \"c\": \"c1\",\n  \"kind\": \"x\",\n  \"both\": \"xa\"\n}",
+      "position": [
+        5,
+        12
+      ],
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/combinedCombinatorsA.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "both": {
+                "type": "string",
+                "description": "Root both from A"
+              }
+            },
+            "anyOf": [
+              {
+                "properties": {
+                  "a": {
+                    "type": "string",
+                    "description": "A branch",
+                    "enum": [
+                      "a1"
+                    ]
+                  },
+                  "both": {
+                    "type": "string",
+                    "description": "Choice A",
+                    "enum": [
+                      "xa"
+                    ]
+                  }
+                },
+                "required": [
+                  "a"
+                ]
+              },
+              {
+                "properties": {
+                  "b": {
+                    "type": "string",
+                    "description": "B branch",
+                    "enum": [
+                      "b1"
+                    ]
+                  },
+                  "both": {
+                    "type": "string",
+                    "description": "Choice B",
+                    "enum": [
+                      "xb"
+                    ]
+                  }
+                },
+                "required": [
+                  "b"
+                ]
+              }
+            ],
+            "dependentSchemas": {
+              "kind": {
+                "properties": {
+                  "dep": {
+                    "type": "string",
+                    "description": "Dependent from A",
+                    "enum": [
+                      "d1"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "uri": "https://example.com/schemas/combinedCombinatorsB.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "other": {
+                "type": "string",
+                "description": "Other field"
+              }
+            },
+            "oneOf": [
+              {
+                "properties": {
+                  "c": {
+                    "type": "string",
+                    "description": "C branch",
+                    "enum": [
+                      "c1"
+                    ]
+                  },
+                  "shared": {
+                    "type": "string",
+                    "description": "Shared C",
+                    "enum": [
+                      "sc"
+                    ]
+                  }
+                },
+                "required": [
+                  "c"
+                ]
+              },
+              {
+                "properties": {
+                  "d": {
+                    "type": "string",
+                    "description": "D branch",
+                    "enum": [
+                      "d1"
+                    ]
+                  },
+                  "shared": {
+                    "type": "string",
+                    "description": "Shared D",
+                    "enum": [
+                      "sd"
+                    ]
+                  }
+                },
+                "required": [
+                  "d"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "hover": {
+        "contents": [
+          {
+            "kind": "plaintext",
+            "value": "Choice A"
+          }
+        ],
+        "range": [
+          5,
+          11,
+          5,
+          15
+        ]
+      }
+    },
+    {
+      "name": "combined_file_match_combinators_oneof_hover",
+      "schemaSet": "combinedCombinators",
+      "text": "{\n  \"a\": \"a1\",\n  \"c\": \"c1\",\n  \"kind\": \"x\",\n  \"shared\": \"sc\"\n}",
+      "position": [
+        5,
+        6
+      ],
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/combinedCombinatorsA.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "both": {
+                "type": "string",
+                "description": "Root both from A"
+              }
+            },
+            "anyOf": [
+              {
+                "properties": {
+                  "a": {
+                    "type": "string",
+                    "description": "A branch",
+                    "enum": [
+                      "a1"
+                    ]
+                  },
+                  "both": {
+                    "type": "string",
+                    "description": "Choice A",
+                    "enum": [
+                      "xa"
+                    ]
+                  }
+                },
+                "required": [
+                  "a"
+                ]
+              },
+              {
+                "properties": {
+                  "b": {
+                    "type": "string",
+                    "description": "B branch",
+                    "enum": [
+                      "b1"
+                    ]
+                  },
+                  "both": {
+                    "type": "string",
+                    "description": "Choice B",
+                    "enum": [
+                      "xb"
+                    ]
+                  }
+                },
+                "required": [
+                  "b"
+                ]
+              }
+            ],
+            "dependentSchemas": {
+              "kind": {
+                "properties": {
+                  "dep": {
+                    "type": "string",
+                    "description": "Dependent from A",
+                    "enum": [
+                      "d1"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "uri": "https://example.com/schemas/combinedCombinatorsB.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "other": {
+                "type": "string",
+                "description": "Other field"
+              }
+            },
+            "oneOf": [
+              {
+                "properties": {
+                  "c": {
+                    "type": "string",
+                    "description": "C branch",
+                    "enum": [
+                      "c1"
+                    ]
+                  },
+                  "shared": {
+                    "type": "string",
+                    "description": "Shared C",
+                    "enum": [
+                      "sc"
+                    ]
+                  }
+                },
+                "required": [
+                  "c"
+                ]
+              },
+              {
+                "properties": {
+                  "d": {
+                    "type": "string",
+                    "description": "D branch",
+                    "enum": [
+                      "d1"
+                    ]
+                  },
+                  "shared": {
+                    "type": "string",
+                    "description": "Shared D",
+                    "enum": [
+                      "sd"
+                    ]
+                  }
+                },
+                "required": [
+                  "d"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "hover": {
+        "contents": [
+          {
+            "kind": "plaintext",
+            "value": "Shared C"
+          }
+        ],
+        "range": [
+          5,
+          3,
+          5,
+          11
+        ]
+      }
+    },
+    {
+      "name": "combined_file_match_combinators_dependent_hover",
+      "schemaSet": "combinedCombinators",
+      "text": "{\n  \"a\": \"a1\",\n  \"c\": \"c1\",\n  \"kind\": \"x\",\n  \"dep\": \"d1\"\n}",
+      "position": [
+        5,
+        6
+      ],
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/combinedCombinatorsA.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "both": {
+                "type": "string",
+                "description": "Root both from A"
+              }
+            },
+            "anyOf": [
+              {
+                "properties": {
+                  "a": {
+                    "type": "string",
+                    "description": "A branch",
+                    "enum": [
+                      "a1"
+                    ]
+                  },
+                  "both": {
+                    "type": "string",
+                    "description": "Choice A",
+                    "enum": [
+                      "xa"
+                    ]
+                  }
+                },
+                "required": [
+                  "a"
+                ]
+              },
+              {
+                "properties": {
+                  "b": {
+                    "type": "string",
+                    "description": "B branch",
+                    "enum": [
+                      "b1"
+                    ]
+                  },
+                  "both": {
+                    "type": "string",
+                    "description": "Choice B",
+                    "enum": [
+                      "xb"
+                    ]
+                  }
+                },
+                "required": [
+                  "b"
+                ]
+              }
+            ],
+            "dependentSchemas": {
+              "kind": {
+                "properties": {
+                  "dep": {
+                    "type": "string",
+                    "description": "Dependent from A",
+                    "enum": [
+                      "d1"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "uri": "https://example.com/schemas/combinedCombinatorsB.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "other": {
+                "type": "string",
+                "description": "Other field"
+              }
+            },
+            "oneOf": [
+              {
+                "properties": {
+                  "c": {
+                    "type": "string",
+                    "description": "C branch",
+                    "enum": [
+                      "c1"
+                    ]
+                  },
+                  "shared": {
+                    "type": "string",
+                    "description": "Shared C",
+                    "enum": [
+                      "sc"
+                    ]
+                  }
+                },
+                "required": [
+                  "c"
+                ]
+              },
+              {
+                "properties": {
+                  "d": {
+                    "type": "string",
+                    "description": "D branch",
+                    "enum": [
+                      "d1"
+                    ]
+                  },
+                  "shared": {
+                    "type": "string",
+                    "description": "Shared D",
+                    "enum": [
+                      "sd"
+                    ]
+                  }
+                },
+                "required": [
+                  "d"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "hover": {
+        "contents": [
+          {
+            "kind": "plaintext",
+            "value": "Dependent from A"
+          }
+        ],
+        "range": [
+          5,
+          3,
+          5,
+          8
+        ]
+      }
+    }
+  ],
+  "colors": [
+    {
+      "name": "colors_if_then_branch",
+      "schemaSet": "conditionalColors",
+      "text": "{\n  \"kind\": \"person\",\n  \"root\": \"#404040\",\n  \"ifOnly\": \"#101010\",\n  \"thenOnly\": \"#202020\",\n  \"elseOnly\": \"#303030\"\n}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/conditionalColors.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "root": {
+                "type": "string",
+                "format": "color"
+              }
+            },
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "person"
+                },
+                "ifOnly": {
+                  "type": "string",
+                  "format": "color-hex"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "thenOnly": {
+                  "type": "string",
+                  "format": "color"
+                },
+                "root": {
+                  "type": "string",
+                  "format": "color"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "elseOnly": {
+                  "type": "string",
+                  "format": "color"
+                },
+                "root": {
+                  "type": "string",
+                  "format": "color"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "colors": [
+        {
+          "range": [
+            4,
+            13,
+            4,
+            22
+          ],
+          "red": 0.06274509803921569,
+          "green": 0.06274509803921569,
+          "blue": 0.06274509803921569,
+          "alpha": 1
+        },
+        {
+          "range": [
+            5,
+            15,
+            5,
+            24
+          ],
+          "red": 0.12549019607843137,
+          "green": 0.12549019607843137,
+          "blue": 0.12549019607843137,
+          "alpha": 1
+        },
+        {
+          "range": [
+            3,
+            11,
+            3,
+            20
+          ],
+          "red": 0.25098039215686274,
+          "green": 0.25098039215686274,
+          "blue": 0.25098039215686274,
+          "alpha": 1
+        }
+      ],
+      "presentations": [
+        {
+          "label": "#101010",
+          "newText": "\"#101010\"",
+          "range": [
+            4,
+            13,
+            4,
+            22
+          ]
+        },
+        {
+          "label": "#202020",
+          "newText": "\"#202020\"",
+          "range": [
+            5,
+            15,
+            5,
+            24
+          ]
+        },
+        {
+          "label": "#404040",
+          "newText": "\"#404040\"",
+          "range": [
+            3,
+            11,
+            3,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "name": "colors_if_else_branch",
+      "schemaSet": "conditionalColors",
+      "text": "{\n  \"kind\": \"company\",\n  \"root\": \"#404040\",\n  \"ifOnly\": \"#101010\",\n  \"thenOnly\": \"#202020\",\n  \"elseOnly\": \"#303030\"\n}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/conditionalColors.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string"
+              },
+              "root": {
+                "type": "string",
+                "format": "color"
+              }
+            },
+            "if": {
+              "properties": {
+                "kind": {
+                  "const": "person"
+                },
+                "ifOnly": {
+                  "type": "string",
+                  "format": "color-hex"
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "thenOnly": {
+                  "type": "string",
+                  "format": "color"
+                },
+                "root": {
+                  "type": "string",
+                  "format": "color"
+                }
+              }
+            },
+            "else": {
+              "properties": {
+                "elseOnly": {
+                  "type": "string",
+                  "format": "color"
+                },
+                "root": {
+                  "type": "string",
+                  "format": "color"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "colors": [
+        {
+          "range": [
+            4,
+            13,
+            4,
+            22
+          ],
+          "red": 0.06274509803921569,
+          "green": 0.06274509803921569,
+          "blue": 0.06274509803921569,
+          "alpha": 1
+        },
+        {
+          "range": [
+            6,
+            15,
+            6,
+            24
+          ],
+          "red": 0.18823529411764706,
+          "green": 0.18823529411764706,
+          "blue": 0.18823529411764706,
+          "alpha": 1
+        },
+        {
+          "range": [
+            3,
+            11,
+            3,
+            20
+          ],
+          "red": 0.25098039215686274,
+          "green": 0.25098039215686274,
+          "blue": 0.25098039215686274,
+          "alpha": 1
+        }
+      ],
+      "presentations": [
+        {
+          "label": "#101010",
+          "newText": "\"#101010\"",
+          "range": [
+            4,
+            13,
+            4,
+            22
+          ]
+        },
+        {
+          "label": "#303030",
+          "newText": "\"#303030\"",
+          "range": [
+            6,
+            15,
+            6,
+            24
+          ]
+        },
+        {
+          "label": "#404040",
+          "newText": "\"#404040\"",
+          "range": [
+            3,
+            11,
+            3,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "name": "colors_dependent_triggers_present",
+      "schemaSet": "dependentColors",
+      "text": "{\n  \"paymentMethod\": \"card\",\n  \"billing\": \"1 Main St\",\n  \"cardColor\": \"#111111\",\n  \"zipColor\": \"#222222\"\n}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/dependentColors.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "paymentMethod": {
+                "type": "string"
+              },
+              "billing": {
+                "type": "string"
+              }
+            },
+            "dependentSchemas": {
+              "paymentMethod": {
+                "properties": {
+                  "cardColor": {
+                    "type": "string",
+                    "format": "color"
+                  }
+                }
+              }
+            },
+            "dependencies": {
+              "billing": {
+                "properties": {
+                  "zipColor": {
+                    "type": "string",
+                    "format": "color-hex"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "colors": [
+        {
+          "range": [
+            4,
+            16,
+            4,
+            25
+          ],
+          "red": 0.06666666666666667,
+          "green": 0.06666666666666667,
+          "blue": 0.06666666666666667,
+          "alpha": 1
+        },
+        {
+          "range": [
+            5,
+            15,
+            5,
+            24
+          ],
+          "red": 0.13333333333333333,
+          "green": 0.13333333333333333,
+          "blue": 0.13333333333333333,
+          "alpha": 1
+        }
+      ],
+      "presentations": [
+        {
+          "label": "#111111",
+          "newText": "\"#111111\"",
+          "range": [
+            4,
+            16,
+            4,
+            25
+          ]
+        },
+        {
+          "label": "#222222",
+          "newText": "\"#222222\"",
+          "range": [
+            5,
+            15,
+            5,
+            24
+          ]
+        }
+      ]
+    },
+    {
+      "name": "colors_dependent_triggers_absent",
+      "schemaSet": "dependentColors",
+      "text": "{\n  \"cardColor\": \"#111111\",\n  \"zipColor\": \"#222222\"\n}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/dependentColors.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "paymentMethod": {
+                "type": "string"
+              },
+              "billing": {
+                "type": "string"
+              }
+            },
+            "dependentSchemas": {
+              "paymentMethod": {
+                "properties": {
+                  "cardColor": {
+                    "type": "string",
+                    "format": "color"
+                  }
+                }
+              }
+            },
+            "dependencies": {
+              "billing": {
+                "properties": {
+                  "zipColor": {
+                    "type": "string",
+                    "format": "color-hex"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "colors": [],
+      "presentations": []
+    },
+    {
+      "name": "colors_not_forbidden_absent",
+      "schemaSet": "notColors",
+      "text": "{\n  \"allowed\": \"#111111\",\n  \"shared\": \"#222222\",\n  \"inner\": \"#333333\"\n}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/notColors.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "allowed": {
+                "type": "string",
+                "format": "color"
+              },
+              "shared": {
+                "type": "string",
+                "format": "color"
+              }
+            },
+            "not": {
+              "properties": {
+                "forbidden": {
+                  "type": "string",
+                  "format": "color"
+                },
+                "inner": {
+                  "type": "string",
+                  "format": "color-hex"
+                },
+                "shared": {
+                  "type": "string",
+                  "format": "color"
+                }
+              },
+              "required": [
+                "forbidden"
+              ]
+            }
+          }
+        }
+      ],
+      "colors": [
+        {
+          "range": [
+            2,
+            14,
+            2,
+            23
+          ],
+          "red": 0.06666666666666667,
+          "green": 0.06666666666666667,
+          "blue": 0.06666666666666667,
+          "alpha": 1
+        },
+        {
+          "range": [
+            3,
+            13,
+            3,
+            22
+          ],
+          "red": 0.13333333333333333,
+          "green": 0.13333333333333333,
+          "blue": 0.13333333333333333,
+          "alpha": 1
+        }
+      ],
+      "presentations": [
+        {
+          "label": "#111111",
+          "newText": "\"#111111\"",
+          "range": [
+            2,
+            14,
+            2,
+            23
+          ]
+        },
+        {
+          "label": "#222222",
+          "newText": "\"#222222\"",
+          "range": [
+            3,
+            13,
+            3,
+            22
+          ]
+        }
+      ]
+    },
+    {
+      "name": "colors_not_forbidden_present",
+      "schemaSet": "notColors",
+      "text": "{\n  \"allowed\": \"#111111\",\n  \"shared\": \"#222222\",\n  \"forbidden\": \"#333333\",\n  \"inner\": \"#444444\"\n}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/notColors.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "allowed": {
+                "type": "string",
+                "format": "color"
+              },
+              "shared": {
+                "type": "string",
+                "format": "color"
+              }
+            },
+            "not": {
+              "properties": {
+                "forbidden": {
+                  "type": "string",
+                  "format": "color"
+                },
+                "inner": {
+                  "type": "string",
+                  "format": "color-hex"
+                },
+                "shared": {
+                  "type": "string",
+                  "format": "color"
+                }
+              },
+              "required": [
+                "forbidden"
+              ]
+            }
+          }
+        }
+      ],
+      "colors": [
+        {
+          "range": [
+            2,
+            14,
+            2,
+            23
+          ],
+          "red": 0.06666666666666667,
+          "green": 0.06666666666666667,
+          "blue": 0.06666666666666667,
+          "alpha": 1
+        },
+        {
+          "range": [
+            3,
+            13,
+            3,
+            22
+          ],
+          "red": 0.13333333333333333,
+          "green": 0.13333333333333333,
+          "blue": 0.13333333333333333,
+          "alpha": 1
+        }
+      ],
+      "presentations": [
+        {
+          "label": "#111111",
+          "newText": "\"#111111\"",
+          "range": [
+            2,
+            14,
+            2,
+            23
+          ]
+        },
+        {
+          "label": "#222222",
+          "newText": "\"#222222\"",
+          "range": [
+            3,
+            13,
+            3,
+            22
+          ]
+        }
+      ]
+    },
+    {
+      "name": "colors_anyof_a_only",
+      "schemaSet": "anyOfColors",
+      "text": "{\n  \"common\": \"#010101\",\n  \"a\": \"1\",\n  \"aColor\": \"#111111\",\n  \"bColor\": \"#222222\",\n  \"both\": \"#333333\"\n}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/anyOfColors.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "common": {
+                "type": "string",
+                "format": "color"
+              }
+            },
+            "anyOf": [
+              {
+                "properties": {
+                  "a": {
+                    "type": "string"
+                  },
+                  "aColor": {
+                    "type": "string",
+                    "format": "color"
+                  },
+                  "both": {
+                    "type": "string",
+                    "format": "color"
+                  }
+                },
+                "required": [
+                  "a"
+                ]
+              },
+              {
+                "properties": {
+                  "b": {
+                    "type": "string"
+                  },
+                  "bColor": {
+                    "type": "string",
+                    "format": "color"
+                  },
+                  "both": {
+                    "type": "string",
+                    "format": "color"
+                  }
+                },
+                "required": [
+                  "b"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "colors": [
+        {
+          "range": [
+            4,
+            13,
+            4,
+            22
+          ],
+          "red": 0.06666666666666667,
+          "green": 0.06666666666666667,
+          "blue": 0.06666666666666667,
+          "alpha": 1
+        },
+        {
+          "range": [
+            6,
+            11,
+            6,
+            20
+          ],
+          "red": 0.2,
+          "green": 0.2,
+          "blue": 0.2,
+          "alpha": 1
+        },
+        {
+          "range": [
+            2,
+            13,
+            2,
+            22
+          ],
+          "red": 0.00392156862745098,
+          "green": 0.00392156862745098,
+          "blue": 0.00392156862745098,
+          "alpha": 1
+        }
+      ],
+      "presentations": [
+        {
+          "label": "#111111",
+          "newText": "\"#111111\"",
+          "range": [
+            4,
+            13,
+            4,
+            22
+          ]
+        },
+        {
+          "label": "#333333",
+          "newText": "\"#333333\"",
+          "range": [
+            6,
+            11,
+            6,
+            20
+          ]
+        },
+        {
+          "label": "#010101",
+          "newText": "\"#010101\"",
+          "range": [
+            2,
+            13,
+            2,
+            22
+          ]
+        }
+      ]
+    },
+    {
+      "name": "colors_anyof_b_only",
+      "schemaSet": "anyOfColors",
+      "text": "{\n  \"b\": \"1\",\n  \"aColor\": \"#111111\",\n  \"bColor\": \"#222222\",\n  \"both\": \"#333333\"\n}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/anyOfColors.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "common": {
+                "type": "string",
+                "format": "color"
+              }
+            },
+            "anyOf": [
+              {
+                "properties": {
+                  "a": {
+                    "type": "string"
+                  },
+                  "aColor": {
+                    "type": "string",
+                    "format": "color"
+                  },
+                  "both": {
+                    "type": "string",
+                    "format": "color"
+                  }
+                },
+                "required": [
+                  "a"
+                ]
+              },
+              {
+                "properties": {
+                  "b": {
+                    "type": "string"
+                  },
+                  "bColor": {
+                    "type": "string",
+                    "format": "color"
+                  },
+                  "both": {
+                    "type": "string",
+                    "format": "color"
+                  }
+                },
+                "required": [
+                  "b"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "colors": [
+        {
+          "range": [
+            4,
+            13,
+            4,
+            22
+          ],
+          "red": 0.13333333333333333,
+          "green": 0.13333333333333333,
+          "blue": 0.13333333333333333,
+          "alpha": 1
+        },
+        {
+          "range": [
+            5,
+            11,
+            5,
+            20
+          ],
+          "red": 0.2,
+          "green": 0.2,
+          "blue": 0.2,
+          "alpha": 1
+        }
+      ],
+      "presentations": [
+        {
+          "label": "#222222",
+          "newText": "\"#222222\"",
+          "range": [
+            4,
+            13,
+            4,
+            22
+          ]
+        },
+        {
+          "label": "#333333",
+          "newText": "\"#333333\"",
+          "range": [
+            5,
+            11,
+            5,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "name": "colors_anyof_both_branches_valid",
+      "schemaSet": "anyOfColors",
+      "text": "{\n  \"a\": \"1\",\n  \"b\": \"2\",\n  \"aColor\": \"#111111\",\n  \"bColor\": \"#222222\",\n  \"both\": \"#333333\"\n}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/anyOfColors.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "common": {
+                "type": "string",
+                "format": "color"
+              }
+            },
+            "anyOf": [
+              {
+                "properties": {
+                  "a": {
+                    "type": "string"
+                  },
+                  "aColor": {
+                    "type": "string",
+                    "format": "color"
+                  },
+                  "both": {
+                    "type": "string",
+                    "format": "color"
+                  }
+                },
+                "required": [
+                  "a"
+                ]
+              },
+              {
+                "properties": {
+                  "b": {
+                    "type": "string"
+                  },
+                  "bColor": {
+                    "type": "string",
+                    "format": "color"
+                  },
+                  "both": {
+                    "type": "string",
+                    "format": "color"
+                  }
+                },
+                "required": [
+                  "b"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "colors": [
+        {
+          "range": [
+            4,
+            13,
+            4,
+            22
+          ],
+          "red": 0.06666666666666667,
+          "green": 0.06666666666666667,
+          "blue": 0.06666666666666667,
+          "alpha": 1
+        },
+        {
+          "range": [
+            6,
+            11,
+            6,
+            20
+          ],
+          "red": 0.2,
+          "green": 0.2,
+          "blue": 0.2,
+          "alpha": 1
+        },
+        {
+          "range": [
+            5,
+            13,
+            5,
+            22
+          ],
+          "red": 0.13333333333333333,
+          "green": 0.13333333333333333,
+          "blue": 0.13333333333333333,
+          "alpha": 1
+        }
+      ],
+      "presentations": [
+        {
+          "label": "#111111",
+          "newText": "\"#111111\"",
+          "range": [
+            4,
+            13,
+            4,
+            22
+          ]
+        },
+        {
+          "label": "#333333",
+          "newText": "\"#333333\"",
+          "range": [
+            6,
+            11,
+            6,
+            20
+          ]
+        },
+        {
+          "label": "#222222",
+          "newText": "\"#222222\"",
+          "range": [
+            5,
+            13,
+            5,
+            22
+          ]
+        }
+      ]
+    },
+    {
+      "name": "colors_anyof_no_branch_valid",
+      "schemaSet": "anyOfColors",
+      "text": "{\n  \"aColor\": \"#111111\",\n  \"bColor\": \"#222222\",\n  \"both\": \"#333333\"\n}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/anyOfColors.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "common": {
+                "type": "string",
+                "format": "color"
+              }
+            },
+            "anyOf": [
+              {
+                "properties": {
+                  "a": {
+                    "type": "string"
+                  },
+                  "aColor": {
+                    "type": "string",
+                    "format": "color"
+                  },
+                  "both": {
+                    "type": "string",
+                    "format": "color"
+                  }
+                },
+                "required": [
+                  "a"
+                ]
+              },
+              {
+                "properties": {
+                  "b": {
+                    "type": "string"
+                  },
+                  "bColor": {
+                    "type": "string",
+                    "format": "color"
+                  },
+                  "both": {
+                    "type": "string",
+                    "format": "color"
+                  }
+                },
+                "required": [
+                  "b"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "colors": [
+        {
+          "range": [
+            2,
+            13,
+            2,
+            22
+          ],
+          "red": 0.06666666666666667,
+          "green": 0.06666666666666667,
+          "blue": 0.06666666666666667,
+          "alpha": 1
+        },
+        {
+          "range": [
+            4,
+            11,
+            4,
+            20
+          ],
+          "red": 0.2,
+          "green": 0.2,
+          "blue": 0.2,
+          "alpha": 1
+        },
+        {
+          "range": [
+            3,
+            13,
+            3,
+            22
+          ],
+          "red": 0.13333333333333333,
+          "green": 0.13333333333333333,
+          "blue": 0.13333333333333333,
+          "alpha": 1
+        }
+      ],
+      "presentations": [
+        {
+          "label": "#111111",
+          "newText": "\"#111111\"",
+          "range": [
+            2,
+            13,
+            2,
+            22
+          ]
+        },
+        {
+          "label": "#333333",
+          "newText": "\"#333333\"",
+          "range": [
+            4,
+            11,
+            4,
+            20
+          ]
+        },
+        {
+          "label": "#222222",
+          "newText": "\"#222222\"",
+          "range": [
+            3,
+            13,
+            3,
+            22
+          ]
+        }
+      ]
+    },
+    {
+      "name": "colors_oneof_a_only",
+      "schemaSet": "oneOfColors",
+      "text": "{\n  \"a\": \"1\",\n  \"aColor\": \"#111111\",\n  \"bColor\": \"#222222\",\n  \"only\": \"#333333\"\n}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/oneOfColors.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "common": {
+                "type": "string",
+                "format": "color"
+              }
+            },
+            "oneOf": [
+              {
+                "properties": {
+                  "a": {
+                    "type": "string"
+                  },
+                  "aColor": {
+                    "type": "string",
+                    "format": "color"
+                  },
+                  "only": {
+                    "type": "string",
+                    "format": "color"
+                  }
+                },
+                "required": [
+                  "a"
+                ]
+              },
+              {
+                "properties": {
+                  "b": {
+                    "type": "string"
+                  },
+                  "bColor": {
+                    "type": "string",
+                    "format": "color"
+                  },
+                  "only": {
+                    "type": "string",
+                    "format": "color"
+                  }
+                },
+                "required": [
+                  "b"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "colors": [
+        {
+          "range": [
+            3,
+            13,
+            3,
+            22
+          ],
+          "red": 0.06666666666666667,
+          "green": 0.06666666666666667,
+          "blue": 0.06666666666666667,
+          "alpha": 1
+        },
+        {
+          "range": [
+            5,
+            11,
+            5,
+            20
+          ],
+          "red": 0.2,
+          "green": 0.2,
+          "blue": 0.2,
+          "alpha": 1
+        }
+      ],
+      "presentations": [
+        {
+          "label": "#111111",
+          "newText": "\"#111111\"",
+          "range": [
+            3,
+            13,
+            3,
+            22
+          ]
+        },
+        {
+          "label": "#333333",
+          "newText": "\"#333333\"",
+          "range": [
+            5,
+            11,
+            5,
+            20
+          ]
+        }
+      ]
+    },
+    {
+      "name": "colors_oneof_both_branches_valid",
+      "schemaSet": "oneOfColors",
+      "text": "{\n  \"a\": \"1\",\n  \"b\": \"2\",\n  \"aColor\": \"#111111\",\n  \"bColor\": \"#222222\",\n  \"only\": \"#333333\"\n}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/oneOfColors.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "common": {
+                "type": "string",
+                "format": "color"
+              }
+            },
+            "oneOf": [
+              {
+                "properties": {
+                  "a": {
+                    "type": "string"
+                  },
+                  "aColor": {
+                    "type": "string",
+                    "format": "color"
+                  },
+                  "only": {
+                    "type": "string",
+                    "format": "color"
+                  }
+                },
+                "required": [
+                  "a"
+                ]
+              },
+              {
+                "properties": {
+                  "b": {
+                    "type": "string"
+                  },
+                  "bColor": {
+                    "type": "string",
+                    "format": "color"
+                  },
+                  "only": {
+                    "type": "string",
+                    "format": "color"
+                  }
+                },
+                "required": [
+                  "b"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "colors": [
+        {
+          "range": [
+            4,
+            13,
+            4,
+            22
+          ],
+          "red": 0.06666666666666667,
+          "green": 0.06666666666666667,
+          "blue": 0.06666666666666667,
+          "alpha": 1
+        },
+        {
+          "range": [
+            6,
+            11,
+            6,
+            20
+          ],
+          "red": 0.2,
+          "green": 0.2,
+          "blue": 0.2,
+          "alpha": 1
+        },
+        {
+          "range": [
+            5,
+            13,
+            5,
+            22
+          ],
+          "red": 0.13333333333333333,
+          "green": 0.13333333333333333,
+          "blue": 0.13333333333333333,
+          "alpha": 1
+        }
+      ],
+      "presentations": [
+        {
+          "label": "#111111",
+          "newText": "\"#111111\"",
+          "range": [
+            4,
+            13,
+            4,
+            22
+          ]
+        },
+        {
+          "label": "#333333",
+          "newText": "\"#333333\"",
+          "range": [
+            6,
+            11,
+            6,
+            20
+          ]
+        },
+        {
+          "label": "#222222",
+          "newText": "\"#222222\"",
+          "range": [
+            5,
+            13,
+            5,
+            22
+          ]
+        }
+      ]
+    },
+    {
+      "name": "colors_oneof_no_branch_valid",
+      "schemaSet": "oneOfColors",
+      "text": "{\n  \"aColor\": \"#111111\",\n  \"bColor\": \"#222222\",\n  \"only\": \"#333333\"\n}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/oneOfColors.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "common": {
+                "type": "string",
+                "format": "color"
+              }
+            },
+            "oneOf": [
+              {
+                "properties": {
+                  "a": {
+                    "type": "string"
+                  },
+                  "aColor": {
+                    "type": "string",
+                    "format": "color"
+                  },
+                  "only": {
+                    "type": "string",
+                    "format": "color"
+                  }
+                },
+                "required": [
+                  "a"
+                ]
+              },
+              {
+                "properties": {
+                  "b": {
+                    "type": "string"
+                  },
+                  "bColor": {
+                    "type": "string",
+                    "format": "color"
+                  },
+                  "only": {
+                    "type": "string",
+                    "format": "color"
+                  }
+                },
+                "required": [
+                  "b"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "colors": [
+        {
+          "range": [
+            2,
+            13,
+            2,
+            22
+          ],
+          "red": 0.06666666666666667,
+          "green": 0.06666666666666667,
+          "blue": 0.06666666666666667,
+          "alpha": 1
+        },
+        {
+          "range": [
+            4,
+            11,
+            4,
+            20
+          ],
+          "red": 0.2,
+          "green": 0.2,
+          "blue": 0.2,
+          "alpha": 1
+        },
+        {
+          "range": [
+            3,
+            13,
+            3,
+            22
+          ],
+          "red": 0.13333333333333333,
+          "green": 0.13333333333333333,
+          "blue": 0.13333333333333333,
+          "alpha": 1
+        }
+      ],
+      "presentations": [
+        {
+          "label": "#111111",
+          "newText": "\"#111111\"",
+          "range": [
+            2,
+            13,
+            2,
+            22
+          ]
+        },
+        {
+          "label": "#333333",
+          "newText": "\"#333333\"",
+          "range": [
+            4,
+            11,
+            4,
+            20
+          ]
+        },
+        {
+          "label": "#222222",
+          "newText": "\"#222222\"",
+          "range": [
+            3,
+            13,
+            3,
+            22
+          ]
+        }
+      ]
+    },
+    {
+      "name": "colors_unevaluated_properties",
+      "schemaSet": "unevaluatedPropertiesColors",
+      "text": "{\n  \"known\": \"#111111\",\n  \"fromAllOf\": \"#222222\",\n  \"extra\": \"#333333\"\n}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/unevaluatedPropertiesColors.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "known": {
+                "type": "string",
+                "format": "color"
+              }
+            },
+            "allOf": [
+              {
+                "properties": {
+                  "fromAllOf": {
+                    "type": "string",
+                    "format": "color"
+                  }
+                }
+              }
+            ],
+            "unevaluatedProperties": {
+              "type": "string",
+              "format": "color-hex"
+            }
+          }
+        }
+      ],
+      "colors": [
+        {
+          "range": [
+            3,
+            16,
+            3,
+            25
+          ],
+          "red": 0.13333333333333333,
+          "green": 0.13333333333333333,
+          "blue": 0.13333333333333333,
+          "alpha": 1
+        },
+        {
+          "range": [
+            2,
+            12,
+            2,
+            21
+          ],
+          "red": 0.06666666666666667,
+          "green": 0.06666666666666667,
+          "blue": 0.06666666666666667,
+          "alpha": 1
+        },
+        {
+          "range": [
+            4,
+            12,
+            4,
+            21
+          ],
+          "red": 0.2,
+          "green": 0.2,
+          "blue": 0.2,
+          "alpha": 1
+        }
+      ],
+      "presentations": [
+        {
+          "label": "#222222",
+          "newText": "\"#222222\"",
+          "range": [
+            3,
+            16,
+            3,
+            25
+          ]
+        },
+        {
+          "label": "#111111",
+          "newText": "\"#111111\"",
+          "range": [
+            2,
+            12,
+            2,
+            21
+          ]
+        },
+        {
+          "label": "#333333",
+          "newText": "\"#333333\"",
+          "range": [
+            4,
+            12,
+            4,
+            21
+          ]
+        }
+      ]
+    },
+    {
+      "name": "colors_unevaluated_properties_false",
+      "schemaSet": "unevaluatedPropertiesFalseColors",
+      "text": "{\n  \"known\": \"#111111\",\n  \"extra\": \"#333333\"\n}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/unevaluatedPropertiesFalseColors.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "known": {
+                "type": "string",
+                "format": "color"
+              }
+            },
+            "unevaluatedProperties": false
+          }
+        }
+      ],
+      "colors": [
+        {
+          "range": [
+            2,
+            12,
+            2,
+            21
+          ],
+          "red": 0.06666666666666667,
+          "green": 0.06666666666666667,
+          "blue": 0.06666666666666667,
+          "alpha": 1
+        }
+      ],
+      "presentations": [
+        {
+          "label": "#111111",
+          "newText": "\"#111111\"",
+          "range": [
+            2,
+            12,
+            2,
+            21
+          ]
+        }
+      ]
+    },
+    {
+      "name": "colors_unevaluated_items",
+      "schemaSet": "unevaluatedItemsColors",
+      "text": "[1, \"#111111\", \"#222222\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/unevaluatedItemsColors.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "number"
+              }
+            ],
+            "unevaluatedItems": {
+              "type": "string",
+              "format": "color"
+            }
+          }
+        }
+      ],
+      "colors": [
+        {
+          "range": [
+            1,
+            5,
+            1,
+            14
+          ],
+          "red": 0.06666666666666667,
+          "green": 0.06666666666666667,
+          "blue": 0.06666666666666667,
+          "alpha": 1
+        },
+        {
+          "range": [
+            1,
+            16,
+            1,
+            25
+          ],
+          "red": 0.13333333333333333,
+          "green": 0.13333333333333333,
+          "blue": 0.13333333333333333,
+          "alpha": 1
+        }
+      ],
+      "presentations": [
+        {
+          "label": "#111111",
+          "newText": "\"#111111\"",
+          "range": [
+            1,
+            5,
+            1,
+            14
+          ]
+        },
+        {
+          "label": "#222222",
+          "newText": "\"#222222\"",
+          "range": [
+            1,
+            16,
+            1,
+            25
+          ]
+        }
+      ]
+    },
+    {
+      "name": "colors_contains_no_matches",
+      "schemaSet": "containsColors",
+      "text": "[\"#111111\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/containsColors.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "contains": {
+              "type": "string",
+              "format": "color"
+            }
+          }
+        }
+      ],
+      "colors": [],
+      "presentations": []
+    },
+    {
+      "name": "colors_draft2019_items_array",
+      "schemaSet": "itemsDraft2019Colors",
+      "text": "[\"#111111\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/itemsDraft2019Colors.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "https://json-schema.org/draft/2019-09/schema",
+            "type": "array",
+            "items": [
+              {
+                "type": "string",
+                "format": "color"
+              }
+            ]
+          }
+        }
+      ],
+      "colors": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            11
+          ],
+          "red": 0.06666666666666667,
+          "green": 0.06666666666666667,
+          "blue": 0.06666666666666667,
+          "alpha": 1
+        }
+      ],
+      "presentations": [
+        {
+          "label": "#111111",
+          "newText": "\"#111111\"",
+          "range": [
+            1,
+            2,
+            1,
+            11
+          ]
+        }
+      ]
+    },
+    {
+      "name": "colors_combined_draft2019_uses_2020_wrapper",
+      "schemaSet": "combinedDraft2019Colors",
+      "text": "[\"#111111\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/itemsDraft2019Colors.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "https://json-schema.org/draft/2019-09/schema",
+            "type": "array",
+            "items": [
+              {
+                "type": "string",
+                "format": "color"
+              }
+            ]
+          }
+        },
+        {
+          "uri": "https://example.com/schemas/combinedDraft2019Dummy.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array"
+          }
+        }
+      ],
+      "colors": [],
+      "presentations": []
+    },
+    {
+      "name": "colors_combined_file_match_schemas",
+      "schemaSet": "combinedObjectColors",
+      "text": "{\"a\": \"#111111\", \"b\": \"#222222\"}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/combinedObjectA.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "string",
+                "format": "color"
+              }
+            }
+          }
+        },
+        {
+          "uri": "https://example.com/schemas/combinedObjectB.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "b": {
+                "type": "string",
+                "format": "color-hex"
+              }
+            }
+          }
+        }
+      ],
+      "colors": [
+        {
+          "range": [
+            1,
+            7,
+            1,
+            16
+          ],
+          "red": 0.06666666666666667,
+          "green": 0.06666666666666667,
+          "blue": 0.06666666666666667,
+          "alpha": 1
+        },
+        {
+          "range": [
+            1,
+            23,
+            1,
+            32
+          ],
+          "red": 0.13333333333333333,
+          "green": 0.13333333333333333,
+          "blue": 0.13333333333333333,
+          "alpha": 1
+        }
+      ],
+      "presentations": [
+        {
+          "label": "#111111",
+          "newText": "\"#111111\"",
+          "range": [
+            1,
+            7,
+            1,
+            16
+          ]
+        },
+        {
+          "label": "#222222",
+          "newText": "\"#222222\"",
+          "range": [
+            1,
+            23,
+            1,
+            32
+          ]
+        }
+      ]
+    },
+    {
+      "name": "colors_combined_draft07_items_ignored_by_wrapper",
+      "schemaSet": "combinedDraft07ItemsColors",
+      "text": "{\"headers\": [{\"color\": \"#111111\"}, {\"extra\": \"#222222\"}]}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/combinedDraft07ItemsColors.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "object",
+            "properties": {
+              "headers": {
+                "type": "array",
+                "items": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "color": {
+                        "type": "string",
+                        "format": "color"
+                      }
+                    }
+                  }
+                ],
+                "additionalItems": {
+                  "type": "object",
+                  "properties": {
+                    "extra": {
+                      "type": "string",
+                      "format": "color-hex"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "uri": "https://example.com/schemas/combinedDraft07ItemsColorsDummy.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "other": {
+                "type": "string",
+                "description": "Other field"
+              }
+            }
+          }
+        }
+      ],
+      "colors": [],
+      "presentations": []
+    },
+    {
+      "name": "colors_combined_draft07_unevaluated_items",
+      "schemaSet": "combinedDraft07UnevaluatedItemsColors",
+      "text": "[\"#111111\", \"#222222\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "https://example.com/schemas/combinedDraft07UnevaluatedItemsColors.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "type": "array",
+            "items": [
+              {
+                "type": "string",
+                "format": "color"
+              }
+            ],
+            "additionalItems": false,
+            "unevaluatedItems": {
+              "type": "string",
+              "format": "color-hex"
+            }
+          }
+        },
+        {
+          "uri": "https://example.com/schemas/combinedDraft07UnevaluatedItemsColorsDummy.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array"
+          }
+        }
+      ],
+      "colors": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            11
+          ],
+          "red": 0.06666666666666667,
+          "green": 0.06666666666666667,
+          "blue": 0.06666666666666667,
+          "alpha": 1
+        },
+        {
+          "range": [
+            1,
+            13,
+            1,
+            22
+          ],
+          "red": 0.13333333333333333,
+          "green": 0.13333333333333333,
+          "blue": 0.13333333333333333,
+          "alpha": 1
+        }
+      ],
+      "presentations": [
+        {
+          "label": "#111111",
+          "newText": "\"#111111\"",
+          "range": [
+            1,
+            2,
+            1,
+            11
+          ]
+        },
+        {
+          "label": "#222222",
+          "newText": "\"#222222\"",
+          "range": [
+            1,
+            13,
+            1,
+            22
+          ]
+        }
+      ]
     }
   ]
 }

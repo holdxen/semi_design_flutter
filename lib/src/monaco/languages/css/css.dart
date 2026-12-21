@@ -45,9 +45,12 @@
 // (regenerate with `test/monaco/languages/css/tools/capture_upstream.mjs`).
 //
 // Not in this slice: code actions, document links, on-type formatting,
-// custom-property variable completion, SCSS/LESS, tokenization (existing
+// SCSS/LESS variables/terms, tokenization (existing
 // `css_tokenizer.dart`), a real worker/isolate transport, controller/UI
 // wiring, and the unimplemented lint rules listed in `css_diagnostics.dart`.
+// CSS custom-property completions (`var(--name)` first-argument proposals and
+// `--name` proposals appended to declaration values) are implemented in
+// `css_completion.dart`.
 // Navigation deviations (custom-property sets, grid-line names, unicode
 // ranges) are listed in `css_navigation.dart`.
 

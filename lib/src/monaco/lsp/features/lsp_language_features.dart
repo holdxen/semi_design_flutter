@@ -736,10 +736,20 @@ Map<String, Object?> _textDocumentPosition(String uri, Position position) =>
 /// is sent in the request (matching upstream, which only sends `context` when a
 /// trigger character is present).
 class LspCompletionProvider
-    implements CompletionProvider, CompletionTriggerCharacterProvider {
+    implements
+        CompletionProvider,
+        CompletionTriggerCharacterProvider,
+        CompletionItemResolveProvider {
   LspCompletionProvider(this._features);
 
   final LspLanguageFeatures _features;
+
+  /// Rich server items (`data`/`raw`) for the [CompletionItem] projections
+  /// handed to the suggest layer, so `completionItem/resolve` can echo the
+  /// original JSON back. An [Expando] is a weak identity map: items dropped
+  /// from the suggest list do not keep the source JSON alive.
+  final Expando<LspCompletionItem> _sourceByCompletionItem =
+      Expando<LspCompletionItem>('lspCompletionItemSource');
 
   @override
   Set<String> get triggerCharacters => _features.completionTriggerCharacters;
@@ -747,7 +757,7 @@ class LspCompletionProvider
   /// Whether the server advertised `completionProvider.resolveProvider`.
   bool get supportsResolve => _features.supportsCompletionResolve;
 
-  /// `completionItem/resolve` for a previously returned [item].
+  /// `completionItem/resolve` for a previously returned rich [LspCompletionItem].
   ///
   /// Sends the item's original JSON (including `data`) and overlays the
   /// server's resolved fields on it, so resolved documentation/detail/
@@ -755,7 +765,7 @@ class LspCompletionProvider
   /// Returns `null` when the client is not running, the document is not
   /// tracked, the server did not advertise resolve support, or the token was
   /// cancelled; errors/malformed responses throw [LspFeatureException].
-  Future<LspCompletionItem?> resolveCompletionItem(
+  Future<LspCompletionItem?> resolveCompletionItemDetailed(
     Document model,
     LspCompletionItem item,
     CancellationToken token,
@@ -774,6 +784,34 @@ class LspCompletionProvider
               lspMergeResolveJson(params, result, 'CompletionItem'),
             ),
     );
+  }
+
+  /// [CompletionItemResolveProvider.resolveCompletionItem]: resolves a
+  /// [CompletionItem] projection produced by [provideCompletionItems].
+  ///
+  /// The original [LspCompletionItem] (with its `data`/`raw` JSON) is looked
+  /// up through the identity link recorded at provide time; a projection not
+  /// coming from this provider falls back to reconstructing the LSP item from
+  /// the port's fields. The server answer is overlaid on the original JSON
+  /// (`lspMergeResolveJson`) and projected with
+  /// [LspCompletionItem.toCompletionItem], which keeps snippet rules,
+  /// `additionalTextEdits`, insert/replace ranges and tags.
+  @override
+  Future<CompletionItem?> resolveCompletionItem(
+    Document model,
+    CompletionItem item,
+    CancellationToken token,
+  ) async {
+    final LspCompletionItem? resolved = await resolveCompletionItemDetailed(
+      model,
+      _sourceByCompletionItem[item] ??
+          lspCompletionItemFromCompletionItem(item),
+      token,
+    );
+    if (resolved == null) return null;
+    final CompletionItem projected = resolved.toCompletionItem();
+    _sourceByCompletionItem[projected] = resolved;
+    return projected;
   }
 
   /// Rich completion result, or `null` when unavailable/cancelled/stale.
@@ -803,7 +841,14 @@ class LspCompletionProvider
       position,
       token,
     );
-    return result?.toCompletionList();
+    if (result == null) return null;
+    final List<CompletionItem> items = <CompletionItem>[];
+    for (final LspCompletionItem source in result.items) {
+      final CompletionItem projected = source.toCompletionItem();
+      _sourceByCompletionItem[projected] = source;
+      items.add(projected);
+    }
+    return CompletionList(items: items, isIncomplete: result.isIncomplete);
   }
 }
 

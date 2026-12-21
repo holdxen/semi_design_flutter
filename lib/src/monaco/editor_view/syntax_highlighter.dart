@@ -114,6 +114,19 @@ class SyntaxHighlighter {
   int _defaultForeground;
   int _maxTokenizationLineLength;
 
+  /// The token colour table the spans are resolved against, as set by the
+  /// constructor or [retheme] — `Theme.getColorMap()` of the TextMate theme
+  /// (`textmate/theme.dart`; upstream `TokenTheme.getColorMap()` is the same
+  /// `Color[]` table that `standaloneThemeService.ts:404` /
+  /// `textMateTokenizationFeatureImpl.ts:357` hand to
+  /// `TokenizationRegistry.setColorMap`).
+  ///
+  /// The view mirrors this table into the `Monaco` tokenization registry
+  /// (`SemiCodeEditor._syncHighlighterTokenColorMap`) so the registry's
+  /// `getColorMap()` / `getDefaultBackground()` describe the table the code is
+  /// actually painted with, including after a [retheme].
+  List<String?> get colorMap => _colorMap;
+
   /// `editor.maxTokenizationLineLength` for the TextMate path.
   ///
   /// Upstream `TokenizationSupportWithLineLimit`

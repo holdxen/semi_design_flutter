@@ -15,6 +15,7 @@
 //   json_completion.dart          completion (schema + schema-less, JSONC)
 //   json_hover.dart               hover (schema + AST type/key/value/path)
 //   json_schema.dart              schema resolution + matching subset
+//   json_schema_request.dart      host schema request seam + relative URI resolution
 //   json_schema_refs.dart         schema `$ref` resolution (JSON pointers,
 //                                 anchors, external absolute/relative refs)
 //   json_schema_validation.dart   schema validation diagnostics (focused
@@ -47,26 +48,55 @@
 // anchors, chained/recursive references, sibling-keyword merge and external
 // absolute/relative references to locally registered schemas) is ported in
 // `json_schema_refs.dart` and applied by `JsonSchemaResolver.resolve` before
-// completion/hover/colors matching and validation. Schema validation
+// completion/hover/colors matching and validation. Host schema loading for
+// remote/relative `$schema` values and external `fileMatch` associations is
+// ported in `json_schema_request.dart` + `JsonSchemaResolver.resolveAsync`:
+// `JsonDiagnosticsOptions.schemaRequestService` (or the `JsonLanguageService`
+// constructor) supplies a `Future<String?> Function(String uri)` callback,
+// relative `$schema` values resolve against the document URI before the
+// request, file URIs display as paths in load errors, and loads are cached per
+// requested URI (`resetSchema`). The synchronous service entry points cannot
+// await a request; `validateAsync` / `completeAsync` / `hoverAsync` /
+// `documentColorsAsync` (and the executor/mode/provider path) use it, and the
+// sync entry points keep the local-association behavior. Schema validation
 // diagnostics are a focused subset in `json_schema_validation.dart`
 // (type/enum/const/required/object/array/number/string/composition keywords
 // plus resolve errors and schema-selected comment/trailing-comma allowances;
-// supported keywords and remaining gaps are documented there).
-// Completion/hover schema *matching* shares that validation traversal with a
-// schema collector (`JsonSchemaMatcher` -> `JsonSchemaValidator.matchingSchemas`,
-// mirroring upstream `JSONDocument.getMatchingSchemas`), so `not` inversion,
-// `if`/`then`/`else`, `dependentSchemas`/`dependencies` and `anyOf`/`oneOf`
-// best-branch selection match upstream; document colors keep a separate
-// focused traversal (see `json_colors.dart`). Not in this slice: remote schema
-// loading (an external `$ref` must point at a registered schema), relative
-// `$schema` resolution, `unevaluatedProperties`/`unevaluatedItems`/`contains`/
-// `format` validation and 769 warnings, completion collection contributions,
+// supported keywords and remaining gaps are documented there). Schema
+// roots using draft-03 report the upstream "Draft-03 schemas are not
+// supported." error (code 768, skipping semantic validation), and unsupported
+// meta-schema features (`$recursiveRef`, `$dynamicRef`, plus
+// `$recursiveAnchor`/`$dynamicAnchor` when an anchor `$ref` triggers anchor
+// collection) report the upstream code 769 warning before semantic validation
+// (see `json_schema_validation.dart` / `json_schema_refs.dart`).
+// Completion/hover/document-color schema *matching* shares that validation
+// traversal with a schema collector (`JsonSchemaMatcher` ->
+// `JsonSchemaValidator.matchingSchemas`, mirroring upstream
+// `JSONDocument.getMatchingSchemas`), so `not` inversion, `if`/`then`/`else`,
+// `dependentSchemas`/`dependencies` and `anyOf`/`oneOf` best-branch selection,
+// `unevaluatedProperties`/`unevaluatedItems` schema matches and `contains`'s
+// no-op item matching (no item matches collected) match upstream; document
+// colors filter the same matches for `format: color`/`color-hex` string nodes
+// (see `json_colors.dart`). Not in this slice: transitive
+// remote `$ref` loading (an external `$ref` must point at a registered
+// schema), bundled `http://json-schema.org/...` draft meta-schema bodies,
 // tokenization (existing `json_tokenizer.dart`), a real worker/isolate
 // transport (`json_executor.dart` only defines the executor seam), on-type
 // formatting and controller/UI wiring. Completion/hover deviations and
 // extensions are documented in `json_completion.dart` / `json_hover.dart`;
-// completion resolve (`doResolve`) is included (identity unless resolve
-// contributions are registered, as in Monaco's configuration).
+// completion contributions are included ([JsonCompletionContribution]:
+// property/value/default collection hooks with upstream `uri`/`location`/
+// `currentWord`/`addValue`/`isLast`/`propertyKey` arguments and a
+// [JsonCompletionCollector], awaited by `completeAsync`), and completion
+// resolve (`doResolve`) is included (identity unless resolve contributions are
+// registered, as in Monaco's configuration). Completion items carry the full
+// LSP `CompletionItemKind` range (1..25; built-in JSON emits Module/Property/
+// Value, contributions can use any) and LSP `MarkupContent`-shaped
+// `documentation` (`plaintext`/`markdown` + `value`; schema
+// `markdownDescription`/`markdownEnumDescriptions` become markdown when
+// `supportsMarkdown` is true, the default matching Monaco's JSON worker
+// `ClientCapabilities.LATEST`); the provider binding flattens
+// `documentation.value` onto the package's `String?` completion documentation.
 
 export 'json_colors.dart';
 export 'json_completion.dart';
@@ -80,6 +110,7 @@ export 'json_language_service.dart';
 export 'json_parser.dart';
 export 'json_scanner.dart';
 export 'json_schema.dart';
+export 'json_schema_request.dart';
 export 'json_schema_refs.dart';
 export 'json_schema_validation.dart';
 export 'json_selection_ranges.dart';

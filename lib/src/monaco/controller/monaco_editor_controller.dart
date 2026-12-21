@@ -138,6 +138,104 @@ typedef MonacoEditorListener = void Function(MonacoEditorChange change);
 /// Executes a registered command with the optional argument.
 typedef MonacoEditorCommandHandler = void Function(Object? argument);
 
+/// Built-in snippet variables derived from a per-edit / per-selection
+/// [SnippetVariableContext], mirroring the selection- and model-based
+/// resolvers of upstream `snippetVariables.ts:79-210`:
+/// `SelectionBasedVariableResolver` (`SELECTION`/`TM_SELECTED_TEXT`,
+/// `TM_CURRENT_LINE`, `TM_CURRENT_WORD`, `TM_LINE_INDEX`, `TM_LINE_NUMBER`,
+/// `CURSOR_INDEX`, `CURSOR_NUMBER`) and `ModelBasedVariableResolver`
+/// (`TM_FILENAME`, `TM_FILENAME_BASE`).
+///
+/// Wave124's `SnippetSession.applyEdits` / `SnippetSession.merge` build one
+/// context per edit / selection and call the host factory with it, so the
+/// caller-supplied input order (`index`, `count`) and the edit/selection
+/// `selection` (its `position*` is the active end, like upstream) drive the
+/// values. Built-ins that need state this port does not expose to the
+/// synchronous snippet pipeline (clipboard, comment tokens, workspace,
+/// random, time, the directory/file-path model variables and the overtyping
+/// capturer) remain host-supplied through the explicit `variables` map or an
+/// optional resolver.
+class SnippetContextVariableResolver implements SnippetVariableResolver {
+  const SnippetContextVariableResolver(this.context);
+
+  /// The context the session built for the edit or selection being resolved.
+  final SnippetVariableContext context;
+
+  @override
+  String? resolve(String name) {
+    final SnippetVariableContext ctx = context;
+    final Selection selection = ctx.selection;
+    switch (name) {
+      case 'SELECTION':
+      case 'TM_SELECTED_TEXT':
+        // Upstream `SelectionBasedVariableResolver`: an empty selection is
+        // undefined (so the variable keeps its default / renders empty).
+        final String value = ctx.model.getValueInRange(ctx.range);
+        return value.isEmpty ? null : value;
+      case 'TM_CURRENT_LINE':
+        return ctx.model.getLineContent(selection.positionLineNumber);
+      case 'TM_CURRENT_WORD':
+        // Upstream `model.getWordAtPosition(selection.getPosition())`, using
+        // the language's configured `wordPattern` when one is registered.
+        final WordAtPosition? word = getWordAtPosition(
+          ctx.model,
+          selection.getPosition(),
+          wordPattern: ctx.controller.languageConfiguration?.wordPattern,
+        );
+        return word?.word;
+      case 'TM_LINE_INDEX':
+        return '${selection.positionLineNumber - 1}';
+      case 'TM_LINE_NUMBER':
+        return '${selection.positionLineNumber}';
+      case 'CURSOR_INDEX':
+        return '${ctx.index}';
+      case 'CURSOR_NUMBER':
+        return '${ctx.index + 1}';
+      case 'TM_FILENAME':
+        return ctx.controller.documentBaseName;
+      case 'TM_FILENAME_BASE':
+        // Upstream: `name.lastIndexOf('.')`; a leading dot (".git") or no dot
+        // keeps the whole name.
+        final String base = ctx.controller.documentBaseName;
+        final int dot = base.lastIndexOf('.');
+        return dot <= 0 ? base : base.substring(0, dot);
+    }
+    return null;
+  }
+}
+
+/// The per-context resolver wrapper the real insertion paths use: the built-in
+/// [SnippetContextVariableResolver] first, then the optional host [hostResolver]
+/// as a fallback for variables the built-ins do not derive.
+///
+/// This follows wave124's `_variableResolverFor` precedence: explicit
+/// `variables` map entries win over every resolver, the factory's
+/// (built-in) resolver is consulted before a shared host resolver. A host that
+/// must override a built-in value passes it in the `variables` map.
+SnippetVariableResolver snippetVariableResolverForContext(
+  SnippetVariableContext context, {
+  SnippetVariableResolver? hostResolver,
+}) {
+  final SnippetVariableResolver builtIn = SnippetContextVariableResolver(
+    context,
+  );
+  if (hostResolver == null) return builtIn;
+  return CompositeSnippetVariableResolver(<SnippetVariableResolver>[
+    builtIn,
+    hostResolver,
+  ]);
+}
+
+/// The [SnippetVariableResolverFactory] used by the editor's insertion paths
+/// (snippet completion accept, drop/paste combined edits and
+/// `MonacoEditorController.insertSnippet`): builds
+/// [snippetVariableResolverForContext] for every edit / selection context the
+/// session passes.
+SnippetVariableResolverFactory snippetVariableResolverFactory({
+  SnippetVariableResolver? hostResolver,
+}) => (SnippetVariableContext context) =>
+    snippetVariableResolverForContext(context, hostResolver: hostResolver);
+
 /// Public editor controller. Obtain one with the factory constructor.
 abstract interface class MonacoEditorController {
   factory MonacoEditorController({
@@ -235,6 +333,34 @@ abstract interface class MonacoEditorController {
 
   /// Effective language configuration for [languageId], if any (M3).
   LanguageConfiguration? get languageConfiguration;
+
+  /// The language-configuration registry behind [languageConfiguration].
+  ///
+  /// Upstream exposes `ILanguageConfigurationService` to the model and its
+  /// contributions (`viewModelImpl.ts:528-533`, `folding.ts:250`,
+  /// `bracketMatching.ts:159`, `sectionHeaders.ts:55-63`). The port's
+  /// controller owns the registry; the host can register or dispose a
+  /// configuration while an editor is mounted, and the model's tokenization
+  /// part (adopted by [attachViewModel], upstream `textModel.ts:408-411`) and
+  /// the mounted view (tracked by
+  /// [addLanguageConfigurationChangeListener]) react without a rebuild.
+  LanguageConfigurationRegistry get languageConfigurationRegistry;
+
+  /// Registers a listener for changes of the configuration of the current
+  /// [languageId] in [languageConfigurationRegistry].
+  ///
+  /// Mirrors upstream `ITextModel.onDidChangeLanguageConfiguration`
+  /// (`common/model.ts:1365`, forwarded from
+  /// `common/model/tokens/tokenizationTextModelPart.ts:127-131`) and
+  /// `ICodeEditor.onDidChangeModelLanguageConfiguration`, which the
+  /// `viewModelImpl`, folding, bracket-matching and section-header
+  /// contributions subscribe to. The controller filters the registry event by
+  /// the language it affects (`e.affects(languageId)`), so a change to another
+  /// language never reaches a listener.
+  void addLanguageConfigurationChangeListener(void Function() listener);
+
+  /// Removes a listener added with [addLanguageConfigurationChangeListener].
+  void removeLanguageConfigurationChangeListener(void Function() listener);
 
   /// Tokenization registry used by token-aware commands.
   ///
@@ -532,12 +658,14 @@ abstract interface class MonacoEditorController {
 
   /// Other models that may own markers for `nextInFiles` / `prevInFiles`.
   ///
-  /// The provider order is the multi-file navigation order (upstream orders the
-  /// unfiltered list by `resource.toString()`; the port has no URI ordering,
-  /// so a stable provider order shared by every controller is the equivalent).
-  /// The current document is prepended when the provider omits it, so it is
-  /// always included. Because `MarkerService` is keyed by the model object (not
-  /// by a URI resource) and cannot enumerate its models, the host supplies the
+  /// The multi-file list is ordered by resource name like upstream's
+  /// `resource.toString()` ordering: controllers attached to a
+  /// `MonacoLanguageRuntime` get the runtime's assigned model URI as the
+  /// resource name (`MarkerList.resourceNameProvider`), while a provider-only
+  /// list without resource names keeps the provider order. The current
+  /// document is prepended when the provider omits it, so it is always
+  /// included. Because `MarkerService` is keyed by the model object (not by a
+  /// URI resource) and cannot enumerate its models, the host supplies the
   /// other open documents here; a null provider makes multi-file navigation
   /// equivalent to single-file.
   Iterable<Object> Function()? get markerModelsProvider;
@@ -892,6 +1020,39 @@ abstract interface class MonacoEditorController {
   /// gone. Upstream command registrations are disposable in the same way.
   bool unregisterCommand(String id);
 
+  /// Inserts a Monaco snippet at the current selection and starts (or merges
+  /// into) the snippet session. See the implementation for the upstream
+  /// `SnippetController2._doInsert` merge semantics.
+  ///
+  /// Built-in selection/model variables (`$CURSOR_INDEX`, `$CURSOR_NUMBER`,
+  /// `$SELECTION`/`$TM_SELECTED_TEXT`, `$TM_CURRENT_LINE`,
+  /// `$TM_CURRENT_WORD`, `$TM_LINE_INDEX`, `$TM_LINE_NUMBER`, `$TM_FILENAME`,
+  /// `$TM_FILENAME_BASE`) resolve from the selection(s) through
+  /// [snippetVariableResolverFactory]. [variables] entries (the
+  /// `editor.action.insertSnippet` argument's `variables`) win over every
+  /// resolver; [resolver], when given, is consulted after the built-in
+  /// resolver for the other host-defined variables.
+  SnippetSession insertSnippet(
+    String source, {
+    Map<String, String> variables = const <String, String>{},
+    SnippetVariableResolver? resolver,
+  });
+
+  /// The snippet session started by [insertSnippet] while snippet mode is
+  /// active, else null. Views read it, together with their own completion
+  /// session and the drop/paste controller's `activeSnippetSession`, to drive
+  /// interactive snippet keys.
+  SnippetSession? get activeSnippetSession;
+
+  /// Cancels and disposes the snippet session started by [insertSnippet], like
+  /// upstream `SnippetController2.cancel`. Returns whether a session was
+  /// active.
+  bool cancelActiveSnippetSession();
+
+  /// Clears [activeSnippetSession] and disposes [session] when [session] is
+  /// the controller's current snippet session. Returns whether it was owned.
+  bool releaseSnippetSession(SnippetSession session);
+
   void addListener(MonacoEditorListener listener);
   void removeListener(MonacoEditorListener listener);
 
@@ -985,6 +1146,14 @@ class _MonacoEditorController implements MonacoEditorController {
       applyEdits: _applyLinkedEditingMirrorEdits,
       onDecorationsChanged: () => _emit(decorations: true),
     );
+    // `textModel.ts:408-411`: the model subscribes to
+    // `languageConfigurationService.onDidChange` for its whole lifetime and
+    // forwards the event to the tokenization part. The controller owns that
+    // subscription; `attachViewModel` binds each projection's tokenization
+    // part to the same registry.
+    _languageConfigurationSubscription = _languageConfigurations.onDidChange(
+      _handleLanguageConfigurationChanged,
+    );
     _markerNavigation = MarkerNavigationController(
       markerService: () => _markerService,
       document: () => _document,
@@ -1021,6 +1190,14 @@ class _MonacoEditorController implements MonacoEditorController {
   final MonacoClipboard? _clipboard;
   final LanguageConfigurationRegistry _languageConfigurations;
   LanguageTokenizationRegistry? _tokenizationRegistry;
+
+  /// The registry subscription that forwards language-configuration changes
+  /// for the current language to [_languageConfigurationListeners].
+  MonacoDisposable? _languageConfigurationSubscription;
+
+  /// Listeners for [MonacoEditorController.addLanguageConfigurationChangeListener].
+  final List<void Function()> _languageConfigurationListeners =
+      <void Function()>[];
 
   /// The registry listener `InspectTokensController` registers for
   /// `TokenizationRegistry.onDidChange` (`inspectTokens.ts:49`): any support
@@ -1187,6 +1364,10 @@ class _MonacoEditorController implements MonacoEditorController {
       _languageConfigurations.get(_languageId);
 
   @override
+  LanguageConfigurationRegistry get languageConfigurationRegistry =>
+      _languageConfigurations;
+
+  @override
   LanguageTokenizationRegistry? get tokenizationRegistry =>
       _tokenizationRegistry;
 
@@ -1257,6 +1438,12 @@ class _MonacoEditorController implements MonacoEditorController {
     final bool wasInspecting = _inspectTokensVisible;
     _inspectTokensVisible = false;
     _languageId = value;
+    // Upstream `TextModel.setLanguage` (`textModel.ts:2089-2102`) updates the
+    // model's language id through the tokenization part, so
+    // `onDidChangeLanguage` and the language-configuration filter see the new
+    // id. The projection's `TextModel` wraps the same `Document`; keep it in
+    // sync.
+    _viewModel?.model.setLanguage(value);
     // `InspectTokensController` stops on `onDidChangeModelLanguage`.
     _emit(language: true, inspectTokens: wasInspecting);
   }
@@ -1326,6 +1513,33 @@ class _MonacoEditorController implements MonacoEditorController {
     _announcementListeners.remove(listener);
   }
 
+  @override
+  void addLanguageConfigurationChangeListener(void Function() listener) {
+    _languageConfigurationListeners.add(listener);
+  }
+
+  @override
+  void removeLanguageConfigurationChangeListener(void Function() listener) {
+    _languageConfigurationListeners.remove(listener);
+  }
+
+  /// Upstream `TextModel` forwards a language-configuration change affecting
+  /// its language to `onDidChangeLanguageConfiguration`
+  /// (`textModel.ts:408-411`, `tokenizationTextModelPart.ts:127-131`). The
+  /// registry event names exactly the language whose configuration changed, so
+  /// the model-level `e.affects(languageId)` filter is an equality check
+  /// against the current language id.
+  void _handleLanguageConfigurationChanged(
+    LanguageConfigurationChangeEvent event,
+  ) {
+    if (_disposed || event.languageId != _languageId) return;
+    // Work on a snapshot so a listener may add/remove listeners safely.
+    for (final void Function() listener
+        in List<void Function()>.of(_languageConfigurationListeners)) {
+      listener();
+    }
+  }
+
   /// Upstream `aria.alert`: notifies accessibility listeners. The editor view
   /// forwards these to `SemanticsService.announce`.
   void _announce(String message) {
@@ -1375,6 +1589,10 @@ class _MonacoEditorController implements MonacoEditorController {
     _mightContainUnusualLineTerminators = containsUnusualLineTerminators(
       _lastKnownValue,
     );
+    // The old projection's tokenization part was bound to this controller's
+    // registry by `attachViewModel`; the view rebuilds (and re-attaches) a new
+    // one after this event, so detach the stale subscription first.
+    _viewModel?.model.tokenization.unbindLanguageConfigurationRegistry();
     _viewModel = null;
     _document.addContentListener(_documentListener);
     _document.addDecorationListener(_handleModelDecorationsChanged);
@@ -1594,7 +1812,26 @@ class _MonacoEditorController implements MonacoEditorController {
 
   @override
   void attachViewModel(ViewModel? viewModel) {
+    if (identical(_viewModel, viewModel)) return;
+    // A view model owns a `TextModel` that wraps the edited `Document`. That
+    // model's tokenization part is the port's `ITokenizationTextModelPart`,
+    // whose upstream `TextModel` subscribes to
+    // `languageConfigurationService.onDidChange` for its whole lifetime
+    // (`textModel.ts:408-411`). Bind it here so every mounted projection of
+    // this controller (standalone editor, plain view, diff pane) gets the
+    // model-level subscription, and detach the previous projection's.
+    _viewModel?.model.tokenization.unbindLanguageConfigurationRegistry();
     _viewModel = viewModel;
+    if (viewModel == null) return;
+    // The editor's language id and the model's language id are the same thing
+    // upstream (`TextModel` is the editor's model). The port's view model wraps
+    // the shared `Document` in a fresh `TextModel` defaulting to `plaintext`;
+    // sync it before binding so `e.affects(languageId)` matches the editor's
+    // language (`TextModel.setLanguage` also resets tokens like upstream).
+    viewModel.model.setLanguage(_languageId);
+    viewModel.model.tokenization.bindLanguageConfigurationRegistry(
+      _languageConfigurations,
+    );
   }
 
   @override
@@ -5024,20 +5261,115 @@ class _MonacoEditorController implements MonacoEditorController {
 
   /// Inserts a Monaco snippet at the current selection and starts its tab-stop
   /// session. The returned session can be advanced with Tab/Shift+Tab.
+  ///
+  /// Upstream `SnippetController2._doInsert` (`snippetController2.ts:132-228`):
+  /// when a snippet session is already in snippet mode and the new insertion
+  /// is a string template, the template is merged into the active placeholder
+  /// (`SnippetSession.merge`, `snippetSession.ts:728-765`) instead of replacing
+  /// the session. A session that is no longer in snippet mode (for example at
+  /// its final tab stop) is cancelled first, like upstream
+  /// `SnippetController2._updateState` (`snippetController2.ts:230-261`).
+  @override
   SnippetSession insertSnippet(
     String source, {
     Map<String, String> variables = const <String, String>{},
+    SnippetVariableResolver? resolver,
   }) {
     _checkNotDisposed();
+    final SnippetSession? active = _snippetSession;
+    if (active != null && active.modeState.inSnippetMode) {
+      // Upstream `_doInsert`: `this._session.merge(template, opts)`
+      // (`snippetController2.ts:153-160`). Arrays/`ISnippetEdit[]` cancel the
+      // session first (`:148-151`); the port's apply-edits path
+      // (`SnippetSession.applyEdits`, used by drop/paste) disposes its previous
+      // session itself.
+      active.merge(
+        source,
+        variables: variables,
+        // `merge` builds one `SnippetVariableContext` per selection
+        // (upstream `createEditsAndSnippetsFromSelections`,
+        // `snippetSession.ts:554-575`), so `$CURSOR_INDEX`/`$TM_*` vary per
+        // cursor like upstream's per-selection composite resolver.
+        resolverFactory: snippetVariableResolverFactory(
+          hostResolver: resolver,
+        ),
+      );
+      if (!active.modeState.inSnippetMode) {
+        active.dispose();
+        _snippetSession = null;
+      }
+      return active;
+    }
     _snippetSession?.dispose();
+    // A fresh `insertSnippet` inserts at the primary selection only (the
+    // port's existing single-selection `SnippetSession.start`), so its
+    // built-in variables use the upstream selection-based resolver context
+    // for that one selection: active end = selection position, caller order 0
+    // of a batch of 1.
+    final SnippetVariableContext context = SnippetVariableContext(
+      controller: this,
+      index: 0,
+      count: 1,
+      template: source,
+      selection: primarySelection,
+    );
     final SnippetSession session = SnippetSession.fromSource(
       controller: this,
       source: source,
       variables: variables,
+      resolver: snippetVariableResolverForContext(
+        context,
+        hostResolver: resolver,
+      ),
     );
     _snippetSession = session;
     session.start();
+    if (!session.modeState.inSnippetMode) {
+      // Upstream `_doInsert` ends with `_updateState`, which cancels a snippet
+      // without placeholders or one that starts at its final tab stop
+      // (`snippetController2.ts:242-251`). The returned session stays readable
+      // but is no longer the controller's active snippet session.
+      session.dispose();
+      _snippetSession = null;
+    }
     return session;
+  }
+
+  /// The snippet session started by [insertSnippet] while snippet mode is
+  /// active, else null. Upstream `SnippetController2` is the editor's single
+  /// snippet controller (`snippetController2.ts:70`); the widget reads this
+  /// session, together with its own completion session and the drop/paste
+  /// controller's [DropIntoEditorController.activeSnippetSession], so
+  /// Tab/Shift+Tab/Escape handle whichever session is in snippet mode (see
+  /// [SnippetSession.modeState]).
+  @override
+  SnippetSession? get activeSnippetSession => _snippetSession;
+
+  /// Cancels and disposes the snippet session started by [insertSnippet], like
+  /// upstream `SnippetController2.cancel` (`snippetController2.ts:296-315`).
+  /// Returns whether a session was active. Called when a snippet completion,
+  /// drop or paste replaces the session: upstream has one snippet session per
+  /// editor (`snippetController2.ts:148-160`).
+  @override
+  bool cancelActiveSnippetSession() {
+    final SnippetSession? session = _snippetSession;
+    if (session == null) return false;
+    _snippetSession = null;
+    final bool wasActive = session.isActive;
+    session.dispose();
+    return wasActive;
+  }
+
+  /// Clears [activeSnippetSession] and disposes [session] when [session] is
+  /// the controller's current snippet session (upstream
+  /// `SnippetController2` disposes its session when snippet mode ends,
+  /// `snippetController2.ts:248-251,296-315`). Returns whether it was owned.
+  @override
+  bool releaseSnippetSession(SnippetSession session) {
+    if (!identical(_snippetSession, session)) return false;
+    _snippetSession = null;
+    session.dispose();
+    return true;
   }
 
   void _insertSnippetCommand(Object? argument) {
@@ -5064,8 +5396,21 @@ class _MonacoEditorController implements MonacoEditorController {
 
   void _insertTab() {
     final SnippetSession? snippet = _snippetSession;
-    if (snippet != null && snippet.isActive) {
-      if (!snippet.next()) {
+    if (snippet != null && !snippet.modeState.inSnippetMode) {
+      // Upstream `SnippetController2._updateState` cancels as soon as snippet
+      // mode ends (`snippetController2.ts:230-261`); a session left at the
+      // final placeholder or outside its placeholders must not become active
+      // again if a later selection re-enters a placeholder.
+      snippet.dispose();
+      _snippetSession = null;
+    }
+    if (snippet != null && snippet.modeState.inSnippetMode) {
+      // Upstream `jumpToNextSnippetPlaceholder` (`snippetController2.ts:348-357`)
+      // runs only while `InSnippetMode && HasNextTabstop`; reaching the final
+      // tab stop cancels snippet mode (`_updateState`, `:248-251`), so a later
+      // Tab indents normally.
+      snippet.next();
+      if (!snippet.modeState.inSnippetMode) {
         snippet.dispose();
         _snippetSession = null;
       }
@@ -9128,8 +9473,25 @@ class _MonacoEditorController implements MonacoEditorController {
 
   void _changeLineIndent({required bool indent, List<int>? lines}) {
     final SnippetSession? snippet = _snippetSession;
-    if (!indent && lines == null && snippet != null && snippet.isActive) {
+    if (snippet != null && !snippet.modeState.inSnippetMode) {
+      // Same cancel-on-mode-end as in `_insertTab` (upstream
+      // `SnippetController2._updateState`, `snippetController2.ts:230-261`).
+      snippet.dispose();
+      _snippetSession = null;
+    }
+    if (!indent &&
+        lines == null &&
+        snippet != null &&
+        snippet.modeState.inSnippetMode &&
+        snippet.modeState.hasPrevTabstop) {
+      // Upstream `jumpToPrevSnippetPlaceholder` (`snippetController2.ts:359-368`)
+      // requires `InSnippetMode && HasPrevTabstop`; Shift+Tab at the first
+      // placeholder therefore falls through to outdent.
       snippet.previous();
+      if (!snippet.modeState.inSnippetMode) {
+        snippet.dispose();
+        _snippetSession = null;
+      }
       return;
     }
     final bool insertSpaces = this.insertSpaces;
@@ -11138,6 +11500,11 @@ class _MonacoEditorController implements MonacoEditorController {
     _snippetSession = null;
     _smartSelectState = null;
     _smartSelectPositions = null;
+    _languageConfigurationSubscription?.call();
+    _languageConfigurationSubscription = null;
+    _languageConfigurationListeners.clear();
+    _viewModel?.model.tokenization.unbindLanguageConfigurationRegistry();
+    _viewModel = null;
     _disposed = true;
     _listeners.clear();
     _commands.clear();

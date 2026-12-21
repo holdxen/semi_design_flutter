@@ -712,21 +712,32 @@ void main() {
       expect(_messages(c.markerNavigationMarkers), <String>['current-2']);
       c.closeMarkersNavigation();
 
-      // Multi-file list from 3:1 (after the current marker): the next would be
-      // the first marker of the next model, which is a cross-file selection.
+      // Multi-file list from 3:1 (after the current marker): upstream
+      // `_initIdx` finds no current marker at/after the cursor and wraps
+      // forward to the first marker of the whole list (`current-2`), not to the
+      // next resource's marker (markerNavigationService.ts:162-164).
       final List<({Object model, MarkerData marker})> opened =
           <({Object model, MarkerData marker})>[];
       c.onOpenMarkerDocument = (Object model, MarkerData marker) =>
           opened.add((model: model, marker: marker));
       c.setSelections(<Selection>[Selection.collapsed(const Position(3, 1))]);
       selected = c.navigateMarker(next: true, multiFile: true);
+      expect(selected!.marker.message, 'current-2');
+      expect(selected.model, same(c.model));
+      expect(opened, isEmpty);
+      expect(c.markersNavigationVisible, isTrue);
+      expect(c.primarySelection.getPosition(), const Position(2, 1));
+
+      // The following move advances through the list to the other resource.
+      selected = c.navigateMarker(next: true, multiFile: true);
       expect(selected!.marker.message, 'other-2');
       expect(selected.model, same(other));
       expect(opened, hasLength(1));
       expect(opened.single.model, same(other));
       expect(opened.single.marker.message, 'other-2');
-      // The current editor's selection is untouched and the popup is closed.
-      expect(c.primarySelection.getPosition(), const Position(3, 1));
+      // The current editor's selection is untouched by the cross-resource
+      // hand-off and the popup is closed.
+      expect(c.primarySelection.getPosition(), const Position(2, 1));
       expect(c.markersNavigationVisible, isFalse);
 
       // Backward before the first current marker wraps to the last marker of

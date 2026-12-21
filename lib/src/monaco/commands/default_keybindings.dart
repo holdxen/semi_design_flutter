@@ -998,16 +998,35 @@ List<KeybindingRule> defaultMonacoKeybindings({
   //   * closeReferenceSearch   — Escape, secondary Shift+Escape
   //     (`referenceSearchVisible && !config.editor.stablePeek`, weight
   //     `WorkbenchContrib + 50` = 250);
+  //   * revealReference        — Enter, mac secondary Cmd+DownArrow
+  //     (`referenceSearchVisible && WorkbenchListFocusContextKey &&
+  //     !WorkbenchTreeElementCanCollapse && !WorkbenchTreeElementCanExpand`,
+  //     weight `WorkbenchContrib` = 200);
+  //   * openReferenceToSide    — Ctrl+Enter (`primary: CtrlCmd+Enter`,
+  //     `mac: WinCtrl+Enter`; `WinCtrl` is Control on mac, so the chord is
+  //     Ctrl+Enter on every platform), same when, weight `EditorContrib` = 100;
+  //   * openReference          — `CommandsRegistry` command, no keybinding;
   //   * editor.gotoNextSymbolFromResult        — F12 (`hasSymbols`, weight
   //     `EditorContrib` = 100);
   //   * editor.gotoNextSymbolFromResult.cancel — Escape (`hasSymbols`, same
   //     weight).
   //
   // The port keeps the same relative ordering with its 1000-based contrib
-  // weights: `EditorContrib` is 1100, so `EditorContrib - 10` is 1090 and the
+  // weights: `EditorContrib` is 1100, `WorkbenchContrib` is 1200 (see the
+  // inline-suggestion block below), so `EditorContrib - 10` is 1090 and the
   // higher `WorkbenchContrib + 50` Escape rule sits above every other Escape
   // rule in this file (the marker navigation rule uses 1150, the linked
-  // editing cancel 1200 and the inline message 1300).
+  // editing cancel 1200 and the inline message 1300). That keeps Enter for
+  // `revealReference` (1200) above the core/sticky/color-picker Enter rules
+  // (0/1100/1180) and Ctrl+Enter for `openReferenceToSide` (1100) above
+  // `editor.action.insertLineAfter` (0).
+  //
+  // Upstream additionally gates the three reference commands on the focused
+  // results list and the focused tree element's collapse/expand state
+  // (`WorkbenchListFocusContextKey`, `WorkbenchTreeElementCanCollapse`,
+  // `WorkbenchTreeElementCanExpand`); the port publishes none of those context
+  // keys, so the rules use the view-owned `referenceSearchVisible` key, like
+  // the navigation/close rules above.
   //
   // Upstream's `secondary` chords become separate rules with the same `when`
   // and weight because [KeybindingRule] has no secondary list.
@@ -1040,6 +1059,27 @@ List<KeybindingRule> defaultMonacoKeybindings({
     'goToPreviousReference',
     'referenceSearchVisible',
     weight: 1090,
+  );
+  addWhen(
+    _c(EditorKey.enter),
+    'revealReference',
+    'referenceSearchVisible',
+    weight: 1200,
+  );
+  if (mac) {
+    // `mac: { primary: Enter, secondary: [KeyMod.CtrlCmd | KeyCode.DownArrow] }`.
+    addWhen(
+      _c(EditorKey.arrowDown, meta: true),
+      'revealReference',
+      'referenceSearchVisible',
+      weight: 1200,
+    );
+  }
+  addWhen(
+    _c(EditorKey.enter, ctrl: true),
+    'openReferenceToSide',
+    'referenceSearchVisible',
+    weight: 1100,
   );
   addWhen(
     _c(EditorKey.escape),

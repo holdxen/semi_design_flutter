@@ -76,14 +76,17 @@
 //  * `ReferencePeekGeometry` (anchor row top, line height, viewport size) when
 //    the overlay placement is used;
 //  * callbacks `onClose` (`closeReferenceSearch`), `onOpenReference`
-//    (`ReferencesController.openReference`), `onPreviewReference`
-//    (`ReferenceWidget.setSelection` → embedded editor).
+//    (`ReferencesController.openReference`), `onRevealReference`
+//    (`revealReference`), `onOpenReferenceToSide` (`openReferenceToSide`),
+//    `onPreviewReference` (`ReferenceWidget.setSelection` → embedded editor).
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../codicon/codicon_widget.dart';
+import '../commands/keybinding.dart' show MonacoOperatingSystem;
+import '../input/flutter_keymap.dart' show currentMonacoOperatingSystem;
 import '../language/navigation.dart' show referenceSearchVisibleContextKey;
 import '../language/references_model.dart';
 import '../textbuffer/position.dart';
@@ -555,6 +558,8 @@ class ReferencePeekWidget extends StatefulWidget {
     this.autofocus = false,
     this.onClose,
     this.onOpenReference,
+    this.onRevealReference,
+    this.onOpenReferenceToSide,
     this.onPreviewReference,
     this.focusNode,
   });
@@ -577,6 +582,21 @@ class ReferencePeekWidget extends StatefulWidget {
 
   /// `ReferencesController.openReference` (`kind: 'goto'`).
   final void Function(OneReference reference)? onOpenReference;
+
+  /// `revealReference` (Enter; mac secondary Cmd+DownArrow):
+  /// `ReferenceWidget.revealReference` → `ReferencesController._gotoReference`.
+  ///
+  /// When omitted, Enter falls back to [onOpenReference] (the port's original
+  /// Enter behavior).
+  final void Function(OneReference reference)? onRevealReference;
+
+  /// `openReferenceToSide` (Ctrl+Enter):
+  /// `ReferencesController.openReference(reference, true, true)` — open the
+  /// focused reference in another pane while the widget stays open.
+  ///
+  /// When omitted, Ctrl+Enter falls back to [onOpenReference] /
+  /// [onRevealReference] (the pre-side-by-side behavior).
+  final void Function(OneReference reference)? onOpenReferenceToSide;
 
   /// `ReferenceWidget.setSelection` → reveal in the preview editor.
   final void Function(OneReference reference)? onPreviewReference;
@@ -623,10 +643,14 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
     if (mounted) setState(() {});
   }
 
-  void _openSelected() {
+  /// `revealReference`: reveal the focused reference. Falls back to the older
+  /// `onOpenReference` callback when no dedicated reveal callback is supplied.
+  void _revealSelected() {
     final OneReference? reference = widget.controller.selected;
     if (reference == null) return;
-    widget.onOpenReference?.call(reference);
+    final void Function(OneReference reference)? reveal =
+        widget.onRevealReference ?? widget.onOpenReference;
+    reveal?.call(reference);
   }
 
   KeyEventResult _handleKey(FocusNode node, KeyEvent event) {
@@ -639,6 +663,12 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
     final bool shift =
         pressed.contains(LogicalKeyboardKey.shiftLeft) ||
         pressed.contains(LogicalKeyboardKey.shiftRight);
+    final bool ctrl =
+        pressed.contains(LogicalKeyboardKey.controlLeft) ||
+        pressed.contains(LogicalKeyboardKey.controlRight);
+    final bool meta =
+        pressed.contains(LogicalKeyboardKey.metaLeft) ||
+        pressed.contains(LogicalKeyboardKey.metaRight);
     final LogicalKeyboardKey key = event.logicalKey;
     if (key == LogicalKeyboardKey.escape) {
       // `closeReferenceSearch` (Escape / Shift+Escape).
@@ -650,13 +680,30 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
       controller.nextOrPrevious(next: !shift);
       return KeyEventResult.handled;
     }
-    if (key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.arrowUp) {
-      controller.nextOrPrevious(next: key == LogicalKeyboardKey.arrowDown);
+    if (key == LogicalKeyboardKey.enter) {
+      // `openReferenceToSide` (Ctrl+Enter; upstream `CtrlCmd+Enter` with the
+      // mac override `WinCtrl+Enter`, where `WinCtrl` is Control).
+      final void Function(OneReference reference)? toSide =
+          widget.onOpenReferenceToSide;
+      if (ctrl && toSide != null) {
+        final OneReference? reference = controller.selected;
+        if (reference != null) toSide(reference);
+        return KeyEventResult.handled;
+      }
+      // `revealReference` (Enter).
+      _revealSelected();
       return KeyEventResult.handled;
     }
-    if (key == LogicalKeyboardKey.enter) {
-      // `revealReference` (Enter).
-      _openSelected();
+    if (key == LogicalKeyboardKey.arrowDown &&
+        meta &&
+        currentMonacoOperatingSystem() == MonacoOperatingSystem.mac) {
+      // `revealReference`'s mac secondary chord (`KeyMod.CtrlCmd |
+      // KeyCode.DownArrow` = Cmd+DownArrow).
+      _revealSelected();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.arrowUp) {
+      controller.nextOrPrevious(next: key == LogicalKeyboardKey.arrowDown);
       return KeyEventResult.handled;
     }
     return KeyEventResult.ignored;
@@ -1007,6 +1054,8 @@ class ReferencePeekOverlay extends StatelessWidget {
     this.autofocus = false,
     this.onClose,
     this.onOpenReference,
+    this.onRevealReference,
+    this.onOpenReferenceToSide,
     this.onPreviewReference,
   });
 
@@ -1017,6 +1066,8 @@ class ReferencePeekOverlay extends StatelessWidget {
   final bool autofocus;
   final VoidCallback? onClose;
   final void Function(OneReference reference)? onOpenReference;
+  final void Function(OneReference reference)? onRevealReference;
+  final void Function(OneReference reference)? onOpenReferenceToSide;
   final void Function(OneReference reference)? onPreviewReference;
 
   @override
@@ -1029,6 +1080,8 @@ class ReferencePeekOverlay extends StatelessWidget {
       autofocus: autofocus,
       onClose: onClose,
       onOpenReference: onOpenReference,
+      onRevealReference: onRevealReference,
+      onOpenReferenceToSide: onOpenReferenceToSide,
       onPreviewReference: onPreviewReference,
     );
   }

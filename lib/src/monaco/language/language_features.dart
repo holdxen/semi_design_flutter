@@ -9,6 +9,23 @@
 /// Disposes one registration. Calling it twice is harmless.
 typedef MonacoDisposable = void Function();
 
+/// Upstream `CancellationError` (`base/common/errors.ts`): thrown when an
+/// operation is cancelled through its [CancellationToken] (or raced against
+/// one). The port's older services keep throwing `StateError` from
+/// [CancellationToken.throwIfCancelled]; new code that needs to distinguish
+/// cancellation from provider failure can use this type.
+class CancellationError implements Exception {
+  const CancellationError([this.message = 'Operation cancelled']);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// 1:1: `isCancellationError` (`base/common/errors.ts`).
+bool isCancellationError(Object error) => error is CancellationError;
+
 /// Minimal cancellation token; providers may poll [isCancelled] while working.
 class CancellationToken {
   CancellationToken._(this._source);
@@ -17,23 +34,81 @@ class CancellationToken {
 
   bool get isCancelled => _source._cancelled;
 
+  /// Upstream spelling of [isCancelled] (`CancellationToken
+  /// .isCancellationRequested`, `base/common/cancellation.ts:17`).
+  bool get isCancellationRequested => isCancelled;
+
   void throwIfCancelled() {
     if (isCancelled) throw StateError('Operation cancelled');
   }
+
+  /// 1:1: `CancellationToken.onCancellationRequested`
+  /// (`base/common/cancellation.ts:29-34`). [listener] fires at most once when
+  /// the token is cancelled; registering it on an already cancelled token
+  /// invokes it immediately. The returned disposable unregisters the listener.
+  ///
+  /// The port's token originally only supported polling (`isCancelled`); this
+  /// event is additive and lets services race a pending provider future
+  /// against cancellation like upstream `raceCancellationError`.
+  MonacoDisposable onCancellationRequested(void Function() listener) =>
+      _source._addListener(listener);
 }
 
 class CancellationTokenSource {
+  /// 1:1: `new CancellationTokenSource(parent?)`
+  /// (`base/common/cancellation.ts:165-167`): cancelling [parent] cancels this
+  /// source as well.
+  CancellationTokenSource([CancellationToken? parent]) {
+    if (parent != null) {
+      if (parent.isCancelled) {
+        _cancelled = true;
+      } else {
+        _parentListener = parent.onCancellationRequested(cancel);
+      }
+    }
+  }
+
   bool _cancelled = false;
   late final CancellationToken token = CancellationToken._(this);
+  MonacoDisposable? _parentListener;
+  final List<void Function()> _listeners = <void Function()>[];
 
   bool get isCancelled => _cancelled;
 
-  void cancel() {
-    _cancelled = true;
+  MonacoDisposable _addListener(void Function() listener) {
+    if (_cancelled) {
+      listener();
+      return () {};
+    }
+    _listeners.add(listener);
+    bool disposed = false;
+    return () {
+      if (disposed) return;
+      disposed = true;
+      _listeners.remove(listener);
+    };
   }
 
-  void dispose() {
+  void cancel() {
+    if (_cancelled) return;
     _cancelled = true;
+    // Snapshot so a listener that unregisters itself (or another listener)
+    // cannot corrupt the iteration, like upstream's Emitter delivery queue.
+    for (final void Function() listener
+        in List<void Function()>.of(_listeners)) {
+      listener();
+    }
+  }
+
+  /// Cancels the token (the port's documented behaviour; upstream's
+  /// `dispose(cancel = false)` default differs) and releases its listeners.
+  /// Pass `cancel: false` to only release listeners and the parent link, as
+  /// upstream `dispose()` does by default.
+  void dispose({bool cancel = true}) {
+    if (cancel) this.cancel();
+    _listeners.clear();
+    _parentListener?.call();
+    _parentListener = null;
   }
 }
 

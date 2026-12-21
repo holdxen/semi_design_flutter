@@ -404,6 +404,67 @@ void main() {
     },
   );
 
+  testWidgets(
+    'a per-language maxTokenizationLineLength override decides the inspector threshold',
+    (WidgetTester tester) async {
+      // Upstream `inspectTokens.ts:164` tokenizes through
+      // `getSafeTokenizationSupport(languageIdCodec, model.getLanguageId())`;
+      // the standalone Monarch tokenizer captured
+      // `editor.maxTokenizationLineLength` with
+      // `{ overrideIdentifier: languageId }` (`monarchLexer.ts:430-437`), i.e.
+      // a `"[json]": { "editor.maxTokenizationLineLength": 10 }` entry. The
+      // view must therefore resolve the limit for the inspected language
+      // instead of passing the global `_options.maxTokenizationLineLength`.
+      final Monaco monaco = Monaco();
+      addTearDown(monaco.dispose);
+      monaco.tokenizers.setMaxTokenizationLineLengthOverride('json', 10);
+
+      // `json` has the override (10): line 2 (14 chars) is at/above it and the
+      // inspector shows the null token, although the global option is 100.
+      final ({MonacoEditorController controller, FocusNode focus}) skipped =
+          await _pumpEditor(
+            tester,
+            text: json,
+            languageId: 'json',
+            monaco: monaco,
+            options: MonacoEditorOptions(maxTokenizationLineLength: 100),
+          );
+      skipped.controller.setSelections(<Selection>[
+        Selection.collapsed(const Position(2, 12)),
+      ]);
+      await tester.pump();
+      await _open(tester, skipped.controller);
+      expect(_textOf(tester, 'monaco-tokens-inspect-token'), '··"name":·true');
+      expect(_textOf(tester, 'monaco-tokens-inspect-token-length'), '14 chars');
+      expect(
+        _textOf(tester, 'monaco-tokens-inspect-list-title'),
+        '第 2 行 Token（1）',
+      );
+
+      // `jsonc` is registered with the same tokenizer but has no override, so
+      // the global option (100) applies and the real JSON tokens are shown.
+      final ({MonacoEditorController controller, FocusNode focus}) tokenized =
+          await _pumpEditor(
+            tester,
+            text: json,
+            languageId: 'jsonc',
+            monaco: monaco,
+            options: MonacoEditorOptions(maxTokenizationLineLength: 100),
+          );
+      tokenized.controller.setSelections(<Selection>[
+        Selection.collapsed(const Position(2, 12)),
+      ]);
+      await tester.pump();
+      await _open(tester, tokenized.controller);
+      expect(_textOf(tester, 'monaco-tokens-inspect-token'), 'true');
+      expect(_textOf(tester, 'monaco-tokens-inspect-token-length'), '4 chars');
+      expect(
+        _textOf(tester, 'monaco-tokens-inspect-list-title'),
+        '第 2 行 Token（5）',
+      );
+    },
+  );
+
   testWidgets('an empty line with no tokens shows the empty state', (
     WidgetTester tester,
   ) async {

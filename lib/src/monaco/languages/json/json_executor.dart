@@ -1,8 +1,11 @@
 // Lightweight request/executor layer for the JSON language features.
 //
 // The JSON core (`json_language_service.dart` + the `Json*` feature modules) is
-// pure, synchronous Dart. This file wraps every worker-shaped capability in a
-// plain-data request and dispatches it through a small executor interface:
+// pure Dart. Most feature methods are synchronous; validation, colors,
+// completion and hover also have `*Async` entry points so a host
+// `JsonSchemaRequestService` can load relative/remote `$schema` values and
+// external `fileMatch` schemas. This file wraps every worker-shaped capability
+// in a plain-data request and dispatches it through a small executor interface:
 //
 //   JsonLanguageRequest<T>              one request per worker method
 //   JsonLanguageExecutor                `Future<T> execute<T>(request)`
@@ -15,18 +18,29 @@
 // What this is NOT: a real isolate/worker transport. `dart:isolate` is not
 // used here, no message framing or serialization is implemented, and the
 // `compute` closures of the synchronous path stay in this isolate. The request
-// objects are deliberately closure-free and carry `languageId`, `text` and
-// `documentVersion` so a future `IsolateJsonLanguageExecutor` can translate
-// them to a message protocol without changing the provider/mode API. Results
-// are typed `Json*` value objects and would need JSON (de)serialization at
-// that boundary.
+// objects carry `languageId`, `text` and `documentVersion` plus plain method
+// parameters so a future `IsolateJsonLanguageExecutor` can translate them to a
+// message protocol without changing the provider/mode API. The exception is
+// `JsonValidateRequest.options`: a `JsonDiagnosticsOptions` may carry the
+// `schemaRequestService` / `relativePathResolver` closures, so a request that
+// uses per-request host hooks is not serializable; a worker transport should
+// configure those on the worker-side service instead. Results are typed
+// `Json*` value objects and would need JSON (de)serialization at that boundary.
+// Completion contributions (upstream `JSONWorkerContribution`) are closures
+// too and are likewise not carried by [JsonCompletionRequest]: configure them
+// on the service (`JsonLanguageService.completionContributions`) or the mode
+// (`JsonLanguageModeConfig.completionContributions`); the completion request
+// runs `JsonLanguageService.completeAsync`, which awaits their futures.
 //
 // Upstream comparison: the JSON worker (`jsonWorker.ts`) exposes
 // `doValidation`, `format`, `findDocumentSymbols`, `getFoldingRanges`,
 // `getSelectionRanges`, `findDocumentColors`, `doComplete` and `doHover`; each
 // request below mirrors one of those calls plus the document version that the
 // main isolate saw when it captured the text (the diagnostics adapter discards
-// stale results).
+// stale results). Upstream's worker awaits `doValidation`/`doComplete`/`doHover`
+// and `findDocumentColors` so host schema requests settle before the result is
+// returned; the default [SynchronousJsonLanguageExecutor] mirrors that by
+// awaiting the service's async methods.
 //
 // Note on cancellation: the package's existing [CancellationToken] is
 // poll-only (no listener hook). [JsonLanguageExecutorRunner] therefore polls
@@ -395,8 +409,12 @@ abstract interface class JsonLanguageExecutor {
   });
 }
 
-/// Default in-process executor: calls [JsonLanguageService] synchronously and
-/// returns the result as an already-completed future.
+/// Default in-process executor: calls [JsonLanguageService] in the caller's
+/// isolate. Requests that may load schemas (validation, document colors,
+/// completion, hover) await the service's async entry points so a configured
+/// host `JsonSchemaRequestService` participates; the other methods stay
+/// synchronous. Everything completes in this isolate (no worker/isolate
+/// transport), and a request that needs no schema load settles without I/O.
 ///
 /// No isolate, worker, debounce or I/O is involved. Requests whose
 /// [JsonLanguageRequest.languageId] does not match [service]'s language id are
@@ -411,21 +429,19 @@ class SynchronousJsonLanguageExecutor implements JsonLanguageExecutor {
   Future<T> execute<T>(
     JsonLanguageRequest<T> request, {
     CancellationToken? token,
-  }) {
+  }) async {
     if (token?.isCancelled ?? false) {
-      return Future<T>.error(_cancelled(request));
+      throw _cancelled(request);
     }
     if (request.languageId != service.languageId) {
-      return Future<T>.error(
-        JsonLanguageMismatchException(
-          method: request.method,
-          requestLanguageId: request.languageId,
-          serviceLanguageId: service.languageId,
-        ),
+      throw JsonLanguageMismatchException(
+        method: request.method,
+        requestLanguageId: request.languageId,
+        serviceLanguageId: service.languageId,
       );
     }
     final Object? result = switch (request) {
-      JsonValidateRequest r => service.validate(
+      JsonValidateRequest r => await service.validateAsync(
         r.text,
         options: r.options,
         uri: r.uri,
@@ -448,8 +464,11 @@ class SynchronousJsonLanguageExecutor implements JsonLanguageExecutor {
         r.text,
         r.positions,
       ),
-      JsonDocumentColorsRequest r => service.documentColors(r.text, uri: r.uri),
-      JsonCompletionRequest r => service.complete(
+      JsonDocumentColorsRequest r => await service.documentColorsAsync(
+        r.text,
+        uri: r.uri,
+      ),
+      JsonCompletionRequest r => await service.completeAsync(
         r.text,
         r.position,
         uri: r.uri,
@@ -457,20 +476,22 @@ class SynchronousJsonLanguageExecutor implements JsonLanguageExecutor {
         includeColorHexTemplates: r.includeColorHexTemplates,
         supportsCommitCharacters: r.supportsCommitCharacters,
       ),
-      JsonHoverRequest r => service.hover(r.text, r.position, uri: r.uri),
+      JsonHoverRequest r => await service.hoverAsync(
+        r.text,
+        r.position,
+        uri: r.uri,
+      ),
     };
     if (token?.isCancelled ?? false) {
-      return Future<T>.error(_cancelled(request));
+      throw _cancelled(request);
     }
     if (result is! T) {
-      return Future<T>.error(
-        StateError(
-          'SynchronousJsonLanguageExecutor produced ${result.runtimeType} for '
-          '${request.label}, expected $T',
-        ),
+      throw StateError(
+        'SynchronousJsonLanguageExecutor produced ${result.runtimeType} for '
+        '${request.label}, expected $T',
       );
     }
-    return Future<T>.value(result);
+    return result;
   }
 
   static JsonRequestCancelledException _cancelled(

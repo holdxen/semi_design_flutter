@@ -183,7 +183,8 @@ class LspWorkspaceEdit {
   ];
 }
 
-/// A completion item with the LSP fields [CompletionItem] cannot carry.
+/// A completion item carrying the LSP fields that need conversion before the
+/// suggest layer can use them.
 ///
 /// [toCompletionItem] is the projection used by [LspCompletionProvider];
 /// [range] is the replacement range (the `textEdit` range, the `replace` range
@@ -207,22 +208,27 @@ class LspCompletionItem {
     this.preselect = false,
     this.tags = const <int>[],
     this.data,
+    this.insertTextMode,
     this.raw,
   });
 
   final String label;
 
-  /// Plain text after snippet expansion (when [isSnippet] is true) and after
-  /// applying `textEdit.newText`/`insertText`; falls back to [label].
+  /// The `textEdit.newText` / `insertText` string, falling back to [label].
+  /// When [isSnippet] is true this is the raw snippet template (LSP
+  /// `insertTextFormat: 2`), not its expanded plain text; [toCompletionItem]
+  /// carries it through with the `InsertAsSnippet` rule so the suggest accept
+  /// path expands placeholders exactly like the extension host conversion
+  /// (`extHostLanguageFeatures.ts`: a `SnippetString` becomes
+  /// `SnippetString.value` + `CompletionItemInsertTextRule.InsertAsSnippet`).
   final String insertText;
 
   final CompletionItemKind kind;
   final String? detail;
   final String? documentation;
 
-  /// Whether the server sent `insertTextFormat: 2` (snippet). The existing
-  /// [CompletionItem] has no snippet flag, so [insertText] is already expanded
-  /// to plain text (same approach as the built-in JSON provider).
+  /// Whether the server sent `insertTextFormat: 2` (snippet); mapped to
+  /// [CompletionItemInsertTextRule.insertAsSnippet] by [toCompletionItem].
   final bool isSnippet;
 
   final String? sortText;
@@ -242,7 +248,8 @@ class LspCompletionItem {
   final List<MonacoTextEdit> additionalTextEdits;
   final LspCommand? command;
 
-  /// LSP `preselect`; the existing [CompletionItem] has no field for it.
+  /// LSP `preselect`; mapped to [CompletionItem.preselect] by
+  /// [toCompletionItem].
   final bool preselect;
 
   /// LSP `CompletionItemTag` values (`1` deprecated).
@@ -251,15 +258,37 @@ class LspCompletionItem {
   /// Opaque `CompletionItem.data` preserved for `completionItem/resolve`.
   final Object? data;
 
+  /// LSP `CompletionItem.insertTextMode` (`1` = asIs, `2` =
+  /// adjustIndentation), mapped to the suggest layer enum by
+  /// [toCompletionItem]. VS Code's core completion item has no such field and
+  /// Monaco's `CompletionAdapter` ignores it, so it is carried as typed
+  /// metadata only.
+  final CompletionItemInsertTextMode? insertTextMode;
+
   /// The original JSON object received from the server, if this item was
   /// parsed from a response. `completionItem/resolve` sends it back verbatim
   /// so server-side `data` and default fields survive the round trip; `null`
   /// for host-constructed items.
   final Map<String, Object?>? raw;
 
-  /// Projection to the existing provider type. Fields it cannot carry are
-  /// dropped: snippet flag (already expanded), additional edits, command,
-  /// preselect, tags and the separate insert range.
+  /// Projection to the suggest provider type:
+  ///  * `insertTextFormat: 2` (snippet) becomes
+  ///    [CompletionItemInsertTextRule.insertAsSnippet] with the raw template
+  ///    in [CompletionItem.insertText] (`extHostTypeConverters.ts`
+  ///    `CompletionItem.to` -> `SnippetString` ->
+  ///    `extHostLanguageFeatures.ts:1354-1358`);
+  ///  * `additionalTextEdits` become [CompletionItem.additionalTextEdits]
+  ///    (`extHostTypeConverters.ts:1364-1366`);
+  ///  * the separate `InsertReplaceEdit` ranges become
+  ///    [CompletionItem.range] / [CompletionItem.insertRange];
+  ///  * `preselect` and `tags` (`1` = Deprecated) are preserved.
+  ///  * `command` becomes the shared `MonacoCommand` (the VS Code extension
+  ///    host conversion keeps id/arguments for every command:
+  ///    `extHostLanguageFeatures.ts:1326-1344`,
+  ///    `mainThreadLanguageFeatures.ts:582-597`), and `data` /
+  ///    `insertTextMode` are carried on the typed [CompletionItem] fields.
+  ///    `raw` stays on this type only (it is the JSON sent back by
+  ///    `completionItem/resolve`).
   CompletionItem toCompletionItem() => CompletionItem(
     label: label,
     insertText: insertText,
@@ -270,6 +299,61 @@ class LspCompletionItem {
     filterText: filterText,
     commitCharacters: commitCharacters,
     range: range,
+    insertRange: insertRange,
+    deprecated: tags.contains(1),
+    preselect: preselect,
+    insertTextRules: isSnippet
+        ? CompletionItemInsertTextRule.insertAsSnippet
+        : CompletionItemInsertTextRule.none,
+    additionalTextEdits: additionalTextEdits,
+    command: command == null
+        ? null
+        : MonacoCommand(
+            id: command!.command,
+            title: command!.title,
+            arguments: command!.arguments,
+          ),
+    data: data,
+    insertTextMode: insertTextMode,
+  );
+}
+
+/// Reconstructs the rich [LspCompletionItem] from a suggest-layer
+/// [CompletionItem] projection when the original server item is not at hand
+/// (e.g. an item restored from suggest memory instead of returned by
+/// [LspCompletionProvider.provideCompletionItems]).
+///
+/// The typed `command`, `data` and `insertTextMode` are reconstructed from the
+/// suggest item; `raw` (the original server JSON) still cannot be, so a server
+/// that relies on raw fields for `completionItem/resolve` needs the item
+/// returned by the provider; the port keeps that identity link in an `Expando`
+/// for exactly this reason.
+LspCompletionItem lspCompletionItemFromCompletionItem(CompletionItem item) {
+  return LspCompletionItem(
+    label: item.label,
+    insertText: item.insertText ?? item.label,
+    kind: item.kind,
+    detail: item.detail,
+    documentation: item.documentation,
+    isSnippet: item.insertAsSnippet,
+    sortText: item.sortText,
+    filterText: item.filterText,
+    commitCharacters: item.commitCharacters,
+    range: item.range,
+    insertRange: item.insertRange,
+    replaceRange: item.insertRange ?? item.range,
+    additionalTextEdits: item.additionalTextEdits,
+    command: item.command == null
+        ? null
+        : LspCommand(
+            command: item.command!.id,
+            title: item.command!.title,
+            arguments: item.command!.arguments,
+          ),
+    data: item.data,
+    insertTextMode: item.insertTextMode,
+    preselect: item.preselect,
+    tags: item.deprecated ? const <int>[1] : const <int>[],
   );
 }
 

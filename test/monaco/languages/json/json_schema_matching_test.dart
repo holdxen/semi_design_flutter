@@ -14,7 +14,13 @@
 //   * `anyOf` / `oneOf` select the best branch by validation result metrics
 //     and merge equally valid/equally invalid branches;
 //   * `focusOffset`/`exclude` filtering and combined (`allOf`) schema matching;
-//   * matching follows the schema root's draft for array-form `items`.
+//   * matching follows the schema root's draft for array-form `items`;
+//   * `contains` validates items with a no-op collector, so it contributes no
+//     item matches;
+//   * `unevaluatedItems`/`unevaluatedProperties` schemas match the item/value
+//     nodes upstream leaves unprocessed (`false` contributes no match), and
+//     `contains` marks items processed for `unevaluatedItems` only in
+//     2020-12+ (2019-09 still matches them through `unevaluatedItems`).
 //
 // The observable completion/hover consequences are covered against the
 // upstream-captured reference in `json_schema_matching_reference_test.dart`.
@@ -565,6 +571,26 @@ void main() {
         reason: 'upstream createCombinedSchema wraps several schemas as allOf',
       );
     });
+
+    test('combinedSchema mirrors upstream createCombinedSchema', () {
+      const Map<String, Object?> schema1 = <String, Object?>{'type': 'object'};
+      const Map<String, Object?> schema2 = <String, Object?>{'type': 'array'};
+      expect(
+        JsonSchemaMatcher.combinedSchema(const <Map<String, Object?>>[]),
+        isNull,
+      );
+      expect(
+        JsonSchemaMatcher.combinedSchema(<Map<String, Object?>>[schema1]),
+        same(schema1),
+        reason: 'a single matched schema is returned unchanged (own draft)',
+      );
+      final Map<String, Object?>? combined = JsonSchemaMatcher.combinedSchema(
+        <Map<String, Object?>>[schema1, schema2],
+      );
+      expect(combined, <String, Object?>{
+        'allOf': <Map<String, Object?>>[schema1, schema2],
+      });
+    });
   });
 
   group('draft selection for array items', () {
@@ -669,4 +695,215 @@ void main() {
       );
     });
   });
+
+  group(
+    'contains / unevaluated* matching (jsonParser.js:691-743, 885-909)',
+    () {
+      test('contains item matches are not collected (NoOpSchemaCollector)', () {
+        const Map<String, Object?> schema = <String, Object?>{
+          'type': 'array',
+          'prefixItems': <Object?>[
+            <String, Object?>{'type': 'string', 'description': 'First item'},
+          ],
+          'contains': <String, Object?>{
+            'type': 'string',
+            'description': 'Contains only',
+            'enum': <Object?>['a', 'b'],
+          },
+        };
+        const String text = '["first", "a"]';
+        final JsonDocument doc = _parse(text);
+        final JsonNode second = _valueNodeAt(doc, text, '"a"');
+        final List<JsonSchemaMatch> raw = JsonSchemaMatcher.matchingSchemas(
+          doc.root!,
+          schema,
+          focusOffset: second.offset,
+        );
+        expect(
+          raw.where((JsonSchemaMatch m) => m.node == second),
+          isEmpty,
+          reason: 'upstream validates contains items with NoOpSchemaCollector',
+        );
+        // The array root match is still collected for the focus offset.
+        expect(
+          raw.where((JsonSchemaMatch m) => m.node == doc.root),
+          isNotEmpty,
+        );
+        expect(
+          JsonSchemaMatcher.matchingSchemasForNode(
+            doc.root!,
+            <Map<String, Object?>>[schema],
+            second,
+          ),
+          isEmpty,
+        );
+        // The first item keeps its positional prefixItems match.
+        expect(
+          _descriptionsFor(doc, text, <Map<String, Object?>>[
+            schema,
+          ], '"first"'),
+          <String?>['First item'],
+        );
+      });
+
+      test('unevaluatedItems schema matches unprocessed item nodes', () {
+        const Map<String, Object?> schema = <String, Object?>{
+          'type': 'array',
+          'prefixItems': <Object?>[
+            <String, Object?>{'type': 'integer', 'description': 'First item'},
+          ],
+          'unevaluatedItems': <String, Object?>{
+            'type': 'string',
+            'description': 'Rest item',
+            'enum': <Object?>['aa', 'bb'],
+          },
+        };
+        const String text = '[12, "bb"]';
+        final JsonDocument doc = _parse(text);
+        expect(
+          _descriptionsFor(doc, text, <Map<String, Object?>>[schema], '12'),
+          <String?>['First item'],
+        );
+        expect(
+          _descriptionsFor(doc, text, <Map<String, Object?>>[schema], '"bb"'),
+          <String?>['Rest item'],
+        );
+      });
+
+      test(
+        'unevaluatedProperties schema matches unprocessed property values',
+        () {
+          const Map<String, Object?> schema = <String, Object?>{
+            'type': 'object',
+            'properties': <String, Object?>{
+              'known': <String, Object?>{
+                'type': 'number',
+                'description': 'Known field',
+              },
+            },
+            'allOf': <Object?>[
+              <String, Object?>{
+                'properties': <String, Object?>{
+                  'covered': <String, Object?>{
+                    'type': 'string',
+                    'description': 'From allOf',
+                  },
+                },
+              },
+            ],
+            'unevaluatedProperties': <String, Object?>{
+              'type': 'string',
+              'description': 'Catch-all field',
+              'enum': <Object?>['x', 'y'],
+            },
+          };
+          const String text = '{"covered":"c","known":12,"extra":"x"}';
+          final JsonDocument doc = _parse(text);
+          expect(
+            _descriptionsFor(doc, text, <Map<String, Object?>>[schema], '12'),
+            <String?>['Known field'],
+          );
+          expect(
+            _descriptionsFor(doc, text, <Map<String, Object?>>[schema], '"c"'),
+            <String?>['From allOf'],
+          );
+          expect(
+            _descriptionsFor(doc, text, <Map<String, Object?>>[schema], '"x"'),
+            <String?>['Catch-all field'],
+          );
+        },
+      );
+
+      test(
+        'unevaluatedProperties: false does not match the rejected value',
+        () {
+          const Map<String, Object?> schema = <String, Object?>{
+            'properties': <String, Object?>{
+              'known': <String, Object?>{
+                'type': 'number',
+                'description': 'Known field',
+              },
+            },
+            'unevaluatedProperties': false,
+          };
+          const String text = '{"known":12,"extra":"x"}';
+          final JsonDocument doc = _parse(text);
+          expect(
+            _descriptionsFor(doc, text, <Map<String, Object?>>[schema], '"x"'),
+            isEmpty,
+          );
+          expect(
+            _descriptionsFor(doc, text, <Map<String, Object?>>[schema], '12'),
+            <String?>['Known field'],
+          );
+        },
+      );
+
+      test('contains marks processed items for unevaluatedItems matching only in 2020-12+', () {
+        const Map<String, Object?> draft2019 = <String, Object?>{
+          r'$schema': 'https://json-schema.org/draft/2019-09/schema',
+          'type': 'array',
+          'items': <Object?>[
+            <String, Object?>{
+              'type': 'string',
+              'description': 'Positional item',
+            },
+          ],
+          'contains': <String, Object?>{'type': 'string'},
+          'unevaluatedItems': <String, Object?>{
+            'type': 'string',
+            'description': 'Unevaluated 2019 item',
+            'enum': <Object?>['u1'],
+          },
+        };
+        const Map<String, Object?> draft2020 = <String, Object?>{
+          r'$schema': 'https://json-schema.org/draft/2020-12/schema',
+          'type': 'array',
+          'prefixItems': <Object?>[
+            <String, Object?>{
+              'type': 'string',
+              'description': 'Positional item',
+            },
+          ],
+          'contains': <String, Object?>{'type': 'string'},
+          'unevaluatedItems': <String, Object?>{
+            'type': 'string',
+            'description': 'Unevaluated 2020 item',
+            'enum': <Object?>['u1'],
+          },
+        };
+        const String text = '["p1", "u1"]';
+        final JsonDocument doc = _parse(text);
+        // 2019-09: the second item is not processed by contains, so
+        // unevaluatedItems validates (and matches) it as well.
+        expect(
+          _descriptionsFor(doc, text, <Map<String, Object?>>[
+            draft2019,
+          ], '"u1"'),
+          <String?>['Unevaluated 2019 item'],
+        );
+        // 2020-12: contains marks the matching second item processed, so no
+        // unevaluatedItems match exists.
+        expect(
+          _descriptionsFor(doc, text, <Map<String, Object?>>[
+            draft2020,
+          ], '"u1"'),
+          isEmpty,
+        );
+        // Positional items are processed in both drafts.
+        expect(
+          _descriptionsFor(doc, text, <Map<String, Object?>>[
+            draft2019,
+          ], '"p1"'),
+          <String?>['Positional item'],
+        );
+        expect(
+          _descriptionsFor(doc, text, <Map<String, Object?>>[
+            draft2020,
+          ], '"p1"'),
+          <String?>['Positional item'],
+        );
+      });
+    },
+  );
 }

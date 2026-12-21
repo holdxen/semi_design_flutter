@@ -13,12 +13,35 @@
 //     (`SchemaResolveError`, code 768) at the `$schema` value (when `$schema`
 //     is the first root property) or at the root start, using the
 //     `schemaRequest` severity (default warning) and skip semantic validation;
-//   * otherwise validate against the resolved schema(s) with the
-//     `schemaValidation` severity (default warning; `ignore` skips), then
-//     report syntax/policy diagnostics after the schema problems;
+//     this includes the draft-03 rejection: a resolved schema root whose own
+//     `$schema` normalizes to `http://json-schema.org/draft-03/schema`
+//     (`$schema` content, not the document's `$schema` property) resolves to
+//     `{}` with the error "Draft-03 schemas are not supported." (code 768);
+//   * otherwise report the resolved schema's unsupported-feature warning(s)
+//     (`SchemaUnsupportedFeature`, code 769) with the `schemaRequest` severity
+//     (default warning; suppressed by `schemaRequest: ignore` or
+//     `validate: false`), then validate against the resolved schema(s) with the
+//     `schemaValidation` severity (default warning; `ignore` skips both the
+//     warning and semantic validation), then report syntax/policy diagnostics
+//     after the schema problems;
 //   * honor schema-level `allowComments` / `allowTrailingCommas` (and the
 //     deprecated `allowsTrailingCommas` spelling, including the upstream
 //     `allOf` walk) to suppress comment / trailing-comma diagnostics.
+//
+// Unsupported meta-schema features mirror `jsonSchemaService.js`
+// `resolveSchemaContent`: `$recursiveRef` / `$dynamicRef` are recorded while
+// `resolveRefs` traverses (after dereferencing `$ref`s), and
+// `$recursiveAnchor` / `$dynamicAnchor` are recorded while `collectAnchors`
+// walks a root (so only when an anchor `$ref` actually triggers anchor
+// collection). Features are deduplicated in traversal order and joined into
+// the single upstream warning
+// "The schema uses meta-schema features (f1, f2) that are not yet supported by
+// the validator." (l10n placeholder `{0}`). Combined `fileMatch` schemas are
+// resolved like upstream's synthetic `{allOf: [...]}` root: features from all
+// branches are pooled into one warning in LIFO branch order, and a draft-03
+// branch is not rejected. Resolution errors take precedence: upstream's
+// `if (schema.errors.length) ... else if (schemaValidation) ...` means no
+// warning is emitted when a resolve error exists, even if features were seen.
 //
 // Supported validation keywords (same names/ranges/messages/severities/codes
 // as upstream):
@@ -30,9 +53,21 @@
 //   `dependentRequired`, `dependentSchemas`, `dependencies` (array form,
 //   schema form and boolean schema form),
 //   `prefixItems`, `items` (object or draft-07 array form), `additionalItems`,
-//   `minItems`, `maxItems`, `uniqueItems`,
+//   `contains`, `minContains`, `maxContains`, `unevaluatedItems`,
+//   `minItems`, `maxItems`, `uniqueItems`, `unevaluatedProperties`,
 //   `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`,
-//   `multipleOf`, `minLength`, `maxLength`, `pattern`.
+//   `multipleOf`, `minLength`, `maxLength`, `pattern`, and string `format`
+//   (`color-hex`, `date-time`, `date`, `time`, `email`, `hostname`, `ipv4`,
+//   `ipv6`, `uri`, `uri-reference`; other format names are ignored upstream).
+//   `format` problems use upstream's
+//   `patternErrorMessage || errorMessage || <format message>` precedence and
+//   follow the length/pattern problems, like `_validateStringNode`. They are
+//   schema-validation problems, so they obey `schemaValidation` severity the
+//   same way as any other keyword (default warning, `error`, or suppressed by
+//   `ignore` / `validate: false`). Only the 5.3.11 `formats` table is
+//   validated: `color` (colors/completion only) and newer formats such as
+//   `duration` are not checked, and the `uri`/`uri-reference` check does not
+//   reject spaces or backslashes.
 //
 // The draft is selected like upstream `JSONDocument.validate` (`getSchemaDraft`):
 // a schema root `$schema` naming draft-07 (or earlier) uses array-form `items`
@@ -41,28 +76,49 @@
 // as `{allOf: [...]}` and therefore uses the 2020-12 default, matching
 // upstream `createCombinedSchema` + `getSchemaDraft`.
 //
-// The same traversal also serves schema *matching* for completion/hover:
+// `contains` validates every array item against its schema with a no-op
+// collector (so those item matches are deliberately not collected) and counts
+// the problem-free items; an empty count reports the default message unless a
+// numeric `minContains` is present, and numeric `minContains`/`maxContains`
+// add their own "too few"/"too many" problems (keeping upstream's "contraint"
+// typo). `unevaluatedItems` and `unevaluatedProperties` share upstream's
+// `processedProperties` tracking: positional `prefixItems`/`items` (and
+// remaining non-array items / `additionalItems`) mark indices processed;
+// `properties`, `patternProperties` and `additionalProperties` mark keys
+// processed; `allOf`, the selected `anyOf`/`oneOf` branch, `if` and schema
+// `dependencies` merge processed properties like upstream
+// `ValidationResult.merge`, while `mergePropertyMatch` does not (so a schema
+// dependency's validated keys remain unevaluated — an upstream quirk kept
+// here). `contains` marks matching items processed only from draft 2020-12 on
+// (`context.schemaDraft >= SchemaDraft.v2020_12`), so 2019-09 and earlier
+// still reject those items through `unevaluatedItems: false`. The
+// `unevaluated*` loops also feed the `ValidationResult` match metrics
+// (`propertiesValueMatches` per array item; `mergePropertyMatch` for
+// `unevaluatedProperties` values) that `anyOf`/`oneOf` branch selection uses.
+//
+// The same traversal also serves schema *matching* for
+// completion/hover/document colors:
 // `JsonSchemaValidator.matchingSchemas` / `matchingSchemasForAll` run
 // `validate` with a schema collector instead of a diagnostics sink (upstream
 // `JSONDocument.getMatchingSchemas` passes a `SchemaCollector` where
 // validation passes `NoOpSchemaCollector`). That provides upstream-faithful
 // `not` inversion, `if`/`then`/`else` branch matching,
 // `dependentSchemas`/`dependencies` matching, `anyOf`/`oneOf` best-branch
-// selection and draft-dependent array-item matching; see `json_schema.dart`
-// for `JsonSchemaMatcher`. Document colors still uses its own focused
-// traversal (`json_colors.dart`).
+// selection, draft-dependent array-item matching and `unevaluated*` schema
+// matches (validated against unprocessed items/properties through the
+// collector; `contains` items are validated with the no-op collector and
+// therefore never contribute matches); see `json_schema.dart` for
+// `JsonSchemaMatcher`. Document colors filter the same matches for
+// `format: color`/`color-hex` string nodes (`json_colors.dart`).
 //
 // Remaining gaps (documented, not claimed):
-//   * `unevaluatedProperties` / `unevaluatedItems` (and the processed-property
-//     tracking they need), `contains` / `minContains` / `maxContains` (these
-//     also remain matching gaps, since matching shares this traversal);
-//   * string `format` validation (uri, email, date-time, color-hex, ...);
-//   * `$ref`/`$dynamicRef` unsupported-feature warnings (`SchemaUnsupportedFeature`
-//     code 769) and the draft-03 "not supported" error;
 //   * bundled draft meta-schema bodies (`$schema` set to a json-schema.org
 //     draft id is treated as a schema with no local content, i.e. the
-//     no-request-service load error), remote schema loading and relative
-//     `$schema` resolution (documented in `json_schema.dart`).
+//     no-request-service load error unless a host callback serves it), and
+//     transitive remote `$ref` loading (documented in `json_schema.dart`).
+//     Relative/remote `$schema` loading and external `fileMatch` schemas are
+//     handled by `JsonSchemaResolver.resolveAsync` /
+//     `JsonLanguageService.validateAsync` (see `json_schema_request.dart`).
 //   * pattern/patternProperties regexps compile through Dart's `RegExp`
 //     (`tryJsonSchemaRegex`, which mirrors upstream `extendedRegExp`'s `(?i)`
 //     prefix and Unicode-first fallback); JS/Dart regex flavor differences
@@ -91,7 +147,12 @@ enum _JsonSchemaDraft {
   final int number;
 
   /// Upstream `context.schemaDraft >= SchemaDraft.v2020_12`.
-  bool get supportsPrefixItems => number >= 20;
+  bool get is2020_12OrLater => number >= 20;
+
+  /// Upstream `context.schemaDraft >= SchemaDraft.v2020_12` (also decides
+  /// whether `contains` matches count as processed items for
+  /// `unevaluatedItems`, see `_validateArrayNode`).
+  bool get supportsPrefixItems => is2020_12OrLater;
 }
 
 const Map<String, _JsonSchemaDraft> _draftsById = <String, _JsonSchemaDraft>{
@@ -102,6 +163,81 @@ const Map<String, _JsonSchemaDraft> _draftsById = <String, _JsonSchemaDraft>{
   'https://json-schema.org/draft/2019-09/schema': _JsonSchemaDraft.v2019_09,
   'https://json-schema.org/draft/2020-12/schema': _JsonSchemaDraft.v2020_12,
 };
+
+/// One entry of upstream `jsonParser.js`'s `formats` table: a string
+/// `format` name validated with [pattern] and reported with [errorMessage]
+/// when the string is empty or does not match.
+class _JsonStringFormat {
+  const _JsonStringFormat(this.pattern, this.errorMessage);
+
+  final RegExp pattern;
+  final String errorMessage;
+}
+
+/// Upstream `formats` (`jsonParser.js`): exactly the string formats
+/// vscode-json-languageservice 5.3.11 validates. `uri` / `uri-reference` are
+/// special-cased separately (they do not live in this table).
+final Map<String, _JsonStringFormat> _stringFormats =
+    <String, _JsonStringFormat>{
+      'color-hex': _JsonStringFormat(
+        RegExp(r'^#([0-9A-Fa-f]{3,4}|([0-9A-Fa-f]{2}){3,4})$'),
+        'Invalid color format. Use #RGB, #RGBA, #RRGGBB or #RRGGBBAA.',
+      ),
+      'date-time': _JsonStringFormat(
+        RegExp(
+          r'^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):([0-5][0-9]):([0-5][0-9]|60)(\.[0-9]+)?(Z|(\+|-)([01][0-9]|2[0-3]):([0-5][0-9]))$',
+          caseSensitive: false,
+        ),
+        'String is not a RFC3339 date-time.',
+      ),
+      'date': _JsonStringFormat(
+        RegExp(
+          r'^(\d{4})-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$',
+          caseSensitive: false,
+        ),
+        'String is not a RFC3339 date.',
+      ),
+      'time': _JsonStringFormat(
+        RegExp(
+          r'^([01][0-9]|2[0-3]):([0-5][0-9]):([0-5][0-9]|60)(\.[0-9]+)?(Z|(\+|-)([01][0-9]|2[0-3]):([0-5][0-9]))$',
+          caseSensitive: false,
+        ),
+        'String is not a RFC3339 time.',
+      ),
+      'email': _JsonStringFormat(
+        RegExp(
+          r'^(([^<>()\[\]\\.,;:\s@"]+(\.[^<>()\[\]\\.,;:\s@"]+)*)|(".+"))@((\[[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}])|(([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}))$',
+        ),
+        'String is not an e-mail address.',
+      ),
+      'hostname': _JsonStringFormat(
+        RegExp(
+          r'^(?=.{1,253}\.?$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[-0-9a-z]{0,61}[0-9a-z])?)*\.?$',
+          caseSensitive: false,
+        ),
+        'String is not a hostname.',
+      ),
+      'ipv4': _JsonStringFormat(
+        RegExp(
+          r'^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$',
+        ),
+        'String is not an IPv4 address.',
+      ),
+      'ipv6': _JsonStringFormat(
+        RegExp(
+          r'^((([0-9a-f]{1,4}:){7}([0-9a-f]{1,4}|:))|(([0-9a-f]{1,4}:){6}(:[0-9a-f]{1,4}|((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3})|:))|(([0-9a-f]{1,4}:){5}(((:[0-9a-f]{1,4}){1,2})|:((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3})|:))|(([0-9a-f]{1,4}:){4}(((:[0-9a-f]{1,4}){1,3})|((:[0-9a-f]{1,4})?:((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}))|:))|(([0-9a-f]{1,4}:){3}(((:[0-9a-f]{1,4}){1,4})|((:[0-9a-f]{1,4}){0,2}:((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}))|:))|(([0-9a-f]{1,4}:){2}(((:[0-9a-f]{1,4}){1,5})|((:[0-9a-f]{1,4}){0,3}:((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}))|:))|(([0-9a-f]{1,4}:){1}(((:[0-9a-f]{1,4}){1,6})|((:[0-9a-f]{1,4}){0,4}:((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}))|:))|(:(((:[0-9a-f]{1,4}){1,7})|((:[0-9a-f]{1,4}){0,5}:((25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}))|:)))$',
+          caseSensitive: false,
+        ),
+        'String is not an IPv6 address.',
+      ),
+    };
+
+/// Upstream `_validateStringNode`'s URI grammar check:
+/// `/^(([^:/?#]+?):)?(\/\/([^/?#]*))?([^?#]*)(\?([^#]*))?(#(.*))?/`.
+/// Group 2 is the optional scheme (without the colon).
+final RegExp _uriSyntaxRegex = RegExp(
+  r'^(([^:/?#]+?):)?(//([^/?#]*))?([^?#]*)(\?([^#]*))?(#(.*))?',
+);
 
 /// Upstream `getSchemaDraft(schema, fallBack = SchemaDraft.v2020_12)`.
 ///
@@ -176,6 +312,20 @@ class JsonSchemaValidator {
     );
   }
 
+  /// Upstream `JSONSchemaService.createCombinedSchema`: several resolved
+  /// schema roots become one synthetic `{allOf: [...]}` schema; a single root
+  /// is returned unchanged (keeping its own `$schema` draft); none is `null`.
+  ///
+  /// The wrapper has no `$schema`, so matching it falls back to the 2020-12
+  /// default draft like upstream `getSchemaDraft`.
+  static Map<String, Object?>? combinedSchema(
+    List<Map<String, Object?>> schemas,
+  ) {
+    if (schemas.isEmpty) return null;
+    if (schemas.length == 1) return schemas.single;
+    return <String, Object?>{'allOf': schemas};
+  }
+
   /// Matches for several resolved schemas, equivalent to upstream's
   /// `createCombinedSchema` (`{allOf: [...]}` when more than one schema is
   /// associated with the document). A single schema keeps its own root draft;
@@ -186,18 +336,11 @@ class JsonSchemaValidator {
     int focusOffset = -1,
     JsonNode? exclude,
   }) {
-    if (schemas.isEmpty) return const <JsonSchemaMatch>[];
-    if (schemas.length == 1) {
-      return matchingSchemas(
-        root,
-        schemas.single,
-        focusOffset: focusOffset,
-        exclude: exclude,
-      );
-    }
+    final Map<String, Object?>? combined = combinedSchema(schemas);
+    if (combined == null) return const <JsonSchemaMatch>[];
     return matchingSchemas(
       root,
-      <String, Object?>{'allOf': schemas},
+      combined,
       focusOffset: focusOffset,
       exclude: exclude,
     );
@@ -992,6 +1135,54 @@ class _ValidationSession {
       }
     }
 
+    // --- unevaluatedProperties ---------------------------------------------
+    //
+    // Upstream `_validateObjectNode` (jsonParser.js:885-909): only properties
+    // still in `unprocessedProperties` that `validationResult.processedProperties`
+    // does not already contain (from `allOf`, the selected `anyOf`/`oneOf`
+    // branch, `if`, or a schema `dependencies` keyword) are considered.
+    // `false` rejects the key; `true` accepts silently; any other value
+    // validates the property value and collects its matches. Processed keys
+    // are then removed from `unprocessedProperties`.
+    if (schema.containsKey('unevaluatedProperties')) {
+      final Object? unevaluatedProperties = schema['unevaluatedProperties'];
+      final List<String> processed = <String>[];
+      for (final String propertyName in unprocessedProperties.toList()) {
+        if (validationResult.processedProperties.contains(propertyName)) {
+          continue;
+        }
+        processed.add(propertyName);
+        final JsonNode? child = seenKeys[propertyName];
+        if (child == null) continue;
+        if (unevaluatedProperties == false) {
+          final JsonNode? keyNode = child.parent?.keyNode;
+          if (keyNode != null) {
+            validationResult.problems.add(
+              _SchemaProblem(
+                keyNode.offset,
+                keyNode.length,
+                _errorMessage(schema, 'Property $propertyName is not allowed.'),
+              ),
+            );
+          }
+        } else if (unevaluatedProperties != true) {
+          final _ValidationResult propertyValidationResult =
+              _ValidationResult();
+          _validate(
+            child,
+            unevaluatedProperties,
+            propertyValidationResult,
+            depth + 1,
+            matchingSchemas,
+          );
+          validationResult.mergePropertyMatch(propertyValidationResult);
+        }
+      }
+      for (final String propertyName in processed) {
+        propertyProcessed(propertyName);
+      }
+    }
+
     // --- maxProperties / minProperties --------------------------------------
     final Object? maxProperties = schema['maxProperties'];
     if (maxProperties is num && node.properties.length > maxProperties) {
@@ -1179,20 +1370,120 @@ class _ValidationSession {
         final Map<String, Object?>? itemSchema = _asSchema(
           additionalItemSchema,
         );
-        if (itemSchema != null) {
-          for (; index < node.items.length; index++) {
+        // Upstream iterates every remaining item and marks it processed even
+        // when the schema value itself is not a boolean/object (`validate`
+        // treats it as an empty schema). Keeping the loop unconditional keeps
+        // `processedProperties`/match metrics aligned for `unevaluatedItems`.
+        for (; index < node.items.length; index++) {
+          final _ValidationResult itemValidationResult = _ValidationResult();
+          _validate(
+            node.items[index],
+            itemSchema,
+            itemValidationResult,
+            depth + 1,
+            matchingSchemas,
+          );
+          validationResult.mergePropertyMatch(itemValidationResult);
+          validationResult.processedProperties.add('$index');
+        }
+      }
+    }
+
+    // --- contains / minContains / maxContains ------------------------------
+    //
+    // Upstream `_validateArrayNode` (jsonParser.js:691-723): every item is
+    // validated against `contains` with `NoOpSchemaCollector` (no matches
+    // collected), and items without problems count towards `containsCount`.
+    // In 2020-12+ a matching item is marked processed for `unevaluatedItems`;
+    // 2019-09 and earlier do not do that.
+    final Map<String, Object?>? containsSchema = _asSchema(schema['contains']);
+    if (containsSchema != null) {
+      int containsCount = 0;
+      for (int i = 0; i < node.items.length; i++) {
+        final JsonNode item = node.items[i];
+        final _ValidationResult itemValidationResult = _ValidationResult();
+        // Upstream passes `NoOpSchemaCollector.instance`: no matches are
+        // collected for `contains` sub-schemas.
+        _validate(item, containsSchema, itemValidationResult, depth + 1);
+        if (!itemValidationResult.hasProblems) {
+          containsCount++;
+          if (_draft.is2020_12OrLater) {
+            validationResult.processedProperties.add('$i');
+          }
+        }
+      }
+      if (containsCount == 0 && schema['minContains'] is! num) {
+        validationResult.problems.add(
+          _SchemaProblem(
+            node.offset,
+            node.length,
+            _errorMessage(schema, 'Array does not contain required item.'),
+          ),
+        );
+      }
+      final Object? minContains = schema['minContains'];
+      if (minContains is num && containsCount < minContains) {
+        validationResult.problems.add(
+          _SchemaProblem(
+            node.offset,
+            node.length,
+            _errorMessage(
+              schema,
+              'Array has too few items that match the contains contraint. '
+              'Expected ${jsonNumberToString(minContains)} or more.',
+            ),
+          ),
+        );
+      }
+      final Object? maxContains = schema['maxContains'];
+      if (maxContains is num && containsCount > maxContains) {
+        validationResult.problems.add(
+          _SchemaProblem(
+            node.offset,
+            node.length,
+            _errorMessage(
+              schema,
+              'Array has too many items that match the contains contraint. '
+              'Expected ${jsonNumberToString(maxContains)} or less.',
+            ),
+          ),
+        );
+      }
+    }
+
+    // --- unevaluatedItems ---------------------------------------------------
+    //
+    // Upstream `_validateArrayNode` (jsonParser.js:724-743): each item not in
+    // `processedProperties` is rejected outright for `false` or validated
+    // against the `unevaluatedItems` schema (matches are collected through
+    // `matchingSchemas`); then every item is marked processed and counts as a
+    // `propertiesValueMatches` for branch selection.
+    if (schema.containsKey('unevaluatedItems')) {
+      final Object? unevaluatedItems = schema['unevaluatedItems'];
+      for (int i = 0; i < node.items.length; i++) {
+        if (!validationResult.processedProperties.contains('$i')) {
+          if (unevaluatedItems == false) {
+            validationResult.problems.add(
+              _SchemaProblem(
+                node.offset,
+                node.length,
+                'Item does not match any validation rule from the array.',
+              ),
+            );
+          } else {
             final _ValidationResult itemValidationResult = _ValidationResult();
             _validate(
-              node.items[index],
-              itemSchema,
+              node.items[i],
+              unevaluatedItems,
               itemValidationResult,
               depth + 1,
               matchingSchemas,
             );
             validationResult.mergePropertyMatch(itemValidationResult);
-            validationResult.processedProperties.add('$index');
           }
         }
+        validationResult.processedProperties.add('$i');
+        validationResult.propertiesValueMatches++;
       }
     }
 
@@ -1245,7 +1536,9 @@ class _ValidationSession {
   }
 
   // -------------------------------------------------------------------------
-  // String keywords (`_validateStringNode`); `format` is a documented gap.
+  // String keywords (`_validateStringNode`), including upstream's `format`
+  // table (`color-hex`, `date-time`, `date`, `time`, `email`, `hostname`,
+  // `ipv4`, `ipv6`) and the special-cased `uri`/`uri-reference` grammar check.
   // -------------------------------------------------------------------------
 
   void _validateStringNode(
@@ -1292,6 +1585,67 @@ class _ValidationSession {
             ),
           ),
         );
+      }
+    }
+    // Upstream:
+    //   if (schema.format) {
+    //     switch (schema.format) {
+    //       case 'uri': case 'uri-reference': ...
+    //       case 'color-hex': ... case 'ipv6': const format = formats[schema.format];
+    //         if (!node.value || !format.pattern.exec(node.value)) { ... }
+    //       default:
+    //     }
+    //   }
+    // Only the 5.3.11 `formats` table keys are checked; any other string is
+    // ignored by the switch. Problem messages use
+    // `patternErrorMessage || errorMessage || <format message>`.
+    final Object? format = schema['format'];
+    if (format is String) {
+      switch (format) {
+        case 'uri':
+        case 'uri-reference':
+          String? errorMessage;
+          if (value.isEmpty) {
+            errorMessage = 'URI expected.';
+          } else {
+            final RegExpMatch? match = _uriSyntaxRegex.firstMatch(value);
+            if (match == null) {
+              errorMessage = 'URI is expected.';
+            } else if (match.group(2) == null && format == 'uri') {
+              errorMessage = 'URI with a scheme is expected.';
+            }
+          }
+          if (errorMessage != null) {
+            validationResult.problems.add(
+              _SchemaProblem(
+                node.offset,
+                node.length,
+                _patternErrorMessage(
+                  schema,
+                  'String is not a URI: $errorMessage',
+                ),
+              ),
+            );
+          }
+        case 'color-hex':
+        case 'date-time':
+        case 'date':
+        case 'time':
+        case 'email':
+        case 'hostname':
+        case 'ipv4':
+        case 'ipv6':
+          final _JsonStringFormat? stringFormat = _stringFormats[format];
+          if (stringFormat != null &&
+              (value.isEmpty || !stringFormat.pattern.hasMatch(value))) {
+            validationResult.problems.add(
+              _SchemaProblem(
+                node.offset,
+                node.length,
+                _patternErrorMessage(schema, stringFormat.errorMessage),
+              ),
+            );
+          }
       }
     }
   }

@@ -20,11 +20,19 @@
 //   * `schemaValidation` / `schemaRequest` are `null` by default, which the
 //     validation path treats as upstream's warning severity for schema
 //     validation and schema load/resolve problems.
+//   * `schemaRequestService` / `relativePathResolver` are the host hook for
+//     remote/relative `$schema` loading (upstream `SchemaRequestService` +
+//     `WorkspaceContextService.resolveRelativePath`). They are consumed by
+//     `JsonLanguageService`'s async entry points and the executor/mode path;
+//     see `json_schema_request.dart`. A service-level callback passed to the
+//     `JsonLanguageService` constructor takes precedence over this default,
+//     and a non-null per-call `validate` override takes precedence over both.
 //
 // Pure Dart: only depends on `Range` and the pure marker types.
 
 import '../../language/marker_service.dart';
 import '../../textbuffer/range.dart';
+import 'json_schema_request.dart';
 
 /// Upstream `SeverityLevel` for the configurable diagnostic categories.
 enum JsonSeverity { error, warning, ignore }
@@ -41,6 +49,8 @@ class JsonDiagnosticsOptions {
     this.trailingCommas,
     this.schemaValidation,
     this.schemaRequest,
+    this.schemaRequestService,
+    this.relativePathResolver,
   });
 
   /// Whether validation runs at all.
@@ -66,6 +76,26 @@ class JsonDiagnosticsOptions {
   /// `ignore` suppresses schema resolve diagnostics (schema validation is then
   /// skipped, like upstream `schema.errors.length` taking precedence).
   final JsonSeverity? schemaRequest;
+
+  /// Host callback that loads remote/relative schemas (upstream
+  /// `LanguageServiceParams.schemaRequestService` / `SchemaRequestService`).
+  ///
+  /// Only the async JSON entry points (`JsonLanguageService.validateAsync`,
+  /// `validateMarkersAsync`, `completeAsync`, `hoverAsync`,
+  /// `documentColorsAsync`, `resolveSchemaAsync`) and the executor/mode path
+  /// can await a request. `null` means "no schema request service": documents
+  /// whose `$schema` (or matched `fileMatch` association without inline
+  /// content) cannot be resolved locally report upstream's
+  /// `Unable to load schema from '…'. No schema request service available`
+  /// error. The synchronous entry points never call it.
+  final JsonSchemaRequestService? schemaRequestService;
+
+  /// Resolver for relative `$schema` values against the document URI (and for
+  /// relative `$ref`s inside loaded schemas), mirroring upstream
+  /// `WorkspaceContextService.resolveRelativePath`. `null` uses
+  /// [resolveJsonSchemaRelativePath] (the VS Code JSON server / Monaco worker
+  /// implementation).
+  final JsonSchemaRelativePathResolver? relativePathResolver;
 
   /// Monaco `jsonDefaults` (allowComments=true, comments=error,
   /// trailingCommas=error).
@@ -93,6 +123,8 @@ class JsonDiagnosticsOptions {
     Object? trailingCommas = _unset,
     Object? schemaValidation = _unset,
     Object? schemaRequest = _unset,
+    Object? schemaRequestService = _unset,
+    Object? relativePathResolver = _unset,
   }) {
     return JsonDiagnosticsOptions(
       validate: validate ?? this.validate,
@@ -109,6 +141,12 @@ class JsonDiagnosticsOptions {
       schemaRequest: identical(schemaRequest, _unset)
           ? this.schemaRequest
           : schemaRequest as JsonSeverity?,
+      schemaRequestService: identical(schemaRequestService, _unset)
+          ? this.schemaRequestService
+          : schemaRequestService as JsonSchemaRequestService?,
+      relativePathResolver: identical(relativePathResolver, _unset)
+          ? this.relativePathResolver
+          : relativePathResolver as JsonSchemaRelativePathResolver?,
     );
   }
 }

@@ -8,11 +8,40 @@
 // explicit checks of the `#RGB/#RGBA/#RRGGBB/#RRGGBBAA` forms and the
 // upstream invalid-digit leniency.
 
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/languages/json/json.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
 
 import 'json_test_support.dart';
+
+/// Captured from `findDocumentColors` in `capture_schema_matching.mjs`; the
+/// same `getMatchingSchemas` traversal also drives completion/hover.
+Map<String, dynamic> _loadSchemaMatchingReference() {
+  final File file = File(
+    'test/monaco/languages/json/reference/'
+    'upstream_json_schema_matching_reference.json',
+  );
+  return jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
+}
+
+List<JsonSchemaAssociation> _associationsFromJson(List<dynamic> raw) {
+  return <JsonSchemaAssociation>[
+    for (final dynamic entry in raw)
+      JsonSchemaAssociation(
+        uri: (entry as Map<String, dynamic>)['uri'] as String,
+        fileMatch: <String>[
+          for (final dynamic pattern in entry['fileMatch'] as List<dynamic>)
+            pattern as String,
+        ],
+        schema: entry['schema'] == null
+            ? null
+            : Map<String, Object?>.from(entry['schema'] as Map),
+      ),
+  ];
+}
 
 final Map<String, Object?> _schema = <String, Object?>{
   'type': 'object',
@@ -109,6 +138,84 @@ void main() {
           );
         }
         expect(_presentationsToJson(service, infos), f['presentations']);
+      });
+    }
+  });
+
+  group('upstream reference: colors via full schema matching', () {
+    final Map<String, dynamic> reference = _loadSchemaMatchingReference();
+    final List<Map<String, dynamic>> fixtures =
+        (reference['colors'] as List<dynamic>).cast<Map<String, dynamic>>();
+
+    test('reference covers matching combinators and edge cases', () {
+      final Set<String> names = <String>{
+        for (final Map<String, dynamic> fixture in fixtures)
+          fixture['name'] as String,
+      };
+      expect(
+        names,
+        containsAll(<String>[
+          'colors_if_then_branch',
+          'colors_if_else_branch',
+          'colors_dependent_triggers_present',
+          'colors_dependent_triggers_absent',
+          'colors_not_forbidden_absent',
+          'colors_not_forbidden_present',
+          'colors_anyof_a_only',
+          'colors_anyof_b_only',
+          'colors_anyof_both_branches_valid',
+          'colors_anyof_no_branch_valid',
+          'colors_oneof_a_only',
+          'colors_oneof_both_branches_valid',
+          'colors_oneof_no_branch_valid',
+          'colors_unevaluated_properties',
+          'colors_unevaluated_properties_false',
+          'colors_unevaluated_items',
+          'colors_contains_no_matches',
+          'colors_draft2019_items_array',
+          'colors_combined_draft2019_uses_2020_wrapper',
+          'colors_combined_file_match_schemas',
+          'colors_combined_draft07_items_ignored_by_wrapper',
+          'colors_combined_draft07_unevaluated_items',
+        ]),
+      );
+    });
+
+    for (final Map<String, dynamic> fixture in fixtures) {
+      test(fixture['name'] as String, () {
+        final JsonLanguageService service = JsonLanguageService(
+          schemas: _associationsFromJson(fixture['schemas'] as List<dynamic>),
+        );
+        final List<JsonColorInformation> infos = service.documentColors(
+          fixture['text'] as String,
+          uri: fixture['uri'] as String,
+        );
+
+        final List<Map<String, dynamic>> expectedColors =
+            (fixture['colors'] as List<dynamic>).cast<Map<String, dynamic>>();
+        expect(infos, hasLength(expectedColors.length));
+        for (int i = 0; i < infos.length; i++) {
+          final JsonColorInformation info = infos[i];
+          final Map<String, dynamic> expected = expectedColors[i];
+          expect(rangeList(info.range), expected['range']);
+          expect(
+            info.color.red,
+            closeTo((expected['red'] as num).toDouble(), 1e-12),
+          );
+          expect(
+            info.color.green,
+            closeTo((expected['green'] as num).toDouble(), 1e-12),
+          );
+          expect(
+            info.color.blue,
+            closeTo((expected['blue'] as num).toDouble(), 1e-12),
+          );
+          expect(
+            info.color.alpha,
+            closeTo((expected['alpha'] as num).toDouble(), 1e-12),
+          );
+        }
+        expect(_presentationsToJson(service, infos), fixture['presentations']);
       });
     }
   });
@@ -534,6 +641,154 @@ void main() {
         ),
       );
       expect(color.hashCode, isNot(0));
+    });
+  });
+
+  group('documentColors resultLimit / onResultLimitExceeded', () {
+    // Upstream `findDocumentColors(document, doc, context)`
+    // (`services/jsonDocumentSymbols.js`): limit defaults to
+    // Number.MAX_VALUE; `visitedNode[offset]` is set on every first matching
+    // format string (parseable or not); after `limit--` the exhausting node's
+    // color is already pushed, then `onResultLimitExceeded(document.uri)` runs
+    // and traversal returns. `resultLimit: 0` / negative therefore still
+    // yields the first color.
+    const String uri = 'file:///test.json';
+    const String fourColors =
+        '{"color": "#111111", "bg": "#222222", "nested": {"c": "#333333"}, '
+        '"name": "no", "list": [{"tint": "#444444"}]}';
+
+    JsonLanguageService service() =>
+        JsonLanguageService(schemas: <JsonSchemaAssociation>[_association()]);
+
+    test('limit cuts after the boundary node and calls back with the URI', () {
+      final List<String?> callbacks = <String?>[];
+      final List<JsonColorInformation> colors = service().documentColors(
+        fourColors,
+        uri: uri,
+        resultLimit: 2,
+        onResultLimitExceeded: callbacks.add,
+      );
+      expect(colors, hasLength(2));
+      expect(
+        colors.map((JsonColorInformation c) => rangeList(c.range)).toList(),
+        <List<int>>[
+          singleLineRangeOf(fourColors, '"#111111"'),
+          singleLineRangeOf(fourColors, '"#222222"'),
+        ],
+      );
+      expect(callbacks, <String?>[uri]);
+    });
+
+    test('limit above the color count never calls back', () {
+      final List<String?> callbacks = <String?>[];
+      final List<JsonColorInformation> colors = service().documentColors(
+        fourColors,
+        uri: uri,
+        resultLimit: 5,
+        onResultLimitExceeded: callbacks.add,
+      );
+      expect(colors, hasLength(4));
+      expect(callbacks, isEmpty);
+    });
+
+    test(
+      'null limit is unlimited (Number.MAX_VALUE) and needs no callback',
+      () {
+        final List<JsonColorInformation> colors = service().documentColors(
+          fourColors,
+          uri: uri,
+        );
+        expect(colors, hasLength(4));
+        final List<String?> callbacks = <String?>[];
+        final List<JsonColorInformation> withCallback = service()
+            .documentColors(
+              fourColors,
+              uri: uri,
+              onResultLimitExceeded: callbacks.add,
+            );
+        expect(withCallback, hasLength(4));
+        expect(callbacks, isEmpty);
+      },
+    );
+
+    test(
+      'resultLimit 0 or negative still returns the first color, like upstream',
+      () {
+        for (final int limit in <int>[0, -1, -100]) {
+          final List<String?> callbacks = <String?>[];
+          final List<JsonColorInformation> colors = service().documentColors(
+            fourColors,
+            uri: uri,
+            resultLimit: limit,
+            onResultLimitExceeded: callbacks.add,
+          );
+          expect(colors, hasLength(1), reason: 'limit=$limit');
+          expect(
+            rangeList(colors.single.range),
+            singleLineRangeOf(fourColors, '"#111111"'),
+          );
+          expect(callbacks, <String?>[uri], reason: 'limit=$limit');
+        }
+      },
+    );
+
+    test('limit counts format string nodes that do not parse as colors', () {
+      const String text = '{"color": "red", "bg": "#222222"}';
+      final List<String?> callbacks = <String?>[];
+      final List<JsonColorInformation> one = service().documentColors(
+        text,
+        uri: uri,
+        resultLimit: 1,
+        onResultLimitExceeded: callbacks.add,
+      );
+      expect(one, isEmpty, reason: '"red" exhausts the budget without a color');
+      expect(callbacks, <String?>[uri]);
+
+      final List<String?> callbacks2 = <String?>[];
+      final List<JsonColorInformation> two = service().documentColors(
+        text,
+        uri: uri,
+        resultLimit: 2,
+        onResultLimitExceeded: callbacks2.add,
+      );
+      expect(two, hasLength(1));
+      expect(rangeList(two.single.range), singleLineRangeOf(text, '"#222222"'));
+      expect(callbacks2, <String?>[uri]);
+
+      final List<String?> callbacks3 = <String?>[];
+      final List<JsonColorInformation> three = service().documentColors(
+        text,
+        uri: uri,
+        resultLimit: 3,
+        onResultLimitExceeded: callbacks3.add,
+      );
+      expect(three, hasLength(1));
+      expect(callbacks3, isEmpty);
+    });
+
+    test('async documentColors accepts the same limit context', () async {
+      final List<String?> callbacks = <String?>[];
+      final List<JsonColorInformation> colors = await service()
+          .documentColorsAsync(
+            fourColors,
+            uri: uri,
+            resultLimit: 1,
+            onResultLimitExceeded: callbacks.add,
+          );
+      expect(colors, hasLength(1));
+      expect(callbacks, <String?>[uri]);
+    });
+
+    test('callback receives null when no URI was supplied (\$schema path)', () {
+      final List<String?> callbacks = <String?>[];
+      final List<JsonColorInformation> colors = service().documentColors(
+        '{"\$schema": "http://example.com/color-schema.json", '
+        '"color": "#111111", "bg": "#222222"}',
+        resultLimit: 1,
+        onResultLimitExceeded: callbacks.add,
+      );
+      expect(colors, hasLength(1));
+      expect(callbacks, <String?>[null]);
     });
   });
 }

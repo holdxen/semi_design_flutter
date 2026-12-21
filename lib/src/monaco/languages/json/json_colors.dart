@@ -7,20 +7,31 @@
 // Scope (see the upstream code): JSON colors only exist for string values
 // matched by a JSON schema whose `format` is `color` or `color-hex`. Without a
 // matching schema, the upstream JSON worker returns `[]`; this port does the
-// same. A focused subset of JSON Schema is traversed for matching:
-//   `properties`, `patternProperties`, `additionalProperties`, `items`,
-//   `prefixItems`, and `allOf` (plus nested combinations). Schema resolution
-// (including `$ref` dereferencing and `$schema`/`fileMatch` association
-// selection) is shared with completion/hover through `JsonSchemaResolver`
-// (`json_schema.dart` + `json_schema_refs.dart`).
-// Schema validation diagnostics live in `json_schema_validation.dart`;
-// `not`, `if`/`then`/`else`, `dependentSchemas`/`dependencies`, `anyOf`/`oneOf`
-// and `unevaluatedProperties`/`unevaluatedItems` matching for colors, relative
-// `$schema` resolution and remote schema loading are out of scope for this
-// slice and are not claimed (completion/hover use the validation-driven
-// matcher in `json_schema.dart`, colors keeps this separate traversal);
-// array-form `items` is ignored like upstream's default 2020-12 draft (use
-// `prefixItems`). `fileMatch` globs are simplified: a pattern without `/`
+// same. Upstream `findDocumentColors` calls
+// `JSONDocument.getMatchingSchemas(schema.schema)` (the full `validate`
+// traversal with a `SchemaCollector`, `parser/jsonParser.js:280`), then keeps
+// `!s.inverted && s.schema.format in {color, color-hex} && s.node.type ===
+// 'string'`, one result per node offset (`visitedNode`), with the full node
+// range (quotes included) and `colorFromHex` parsing. `JsonDocumentColors.find`
+// uses the same shared matcher (`JsonSchemaMatcher.matchingSchemasForAll`,
+// which applies upstream's combined `{allOf: [...]}` wrapper when several
+// schemas resolve), so colors honor `not` inversion, `if`/`then`/`else`,
+// `dependentSchemas`/`dependencies`, `anyOf`/`oneOf` best-branch selection,
+// `unevaluatedProperties`/`unevaluatedItems`, `contains`'s no-op collector and
+// the draft-dependent array keywords through the same `getMatchingSchemas`
+// validation traversal used by completion/hover. Schema validation diagnostics
+// live in `json_schema_validation.dart`.
+//
+// `JsonDocumentColors.find` accepts the resolved schema set from
+// `JsonLanguageService.documentColorsAsync`, so relative/remote `$schema` and
+// external `fileMatch` schemas loaded by the host are used for colors too; the
+// synchronous `documentColors` / `find` path resolves locally only.
+// `find` also mirrors upstream `findDocumentColors(document, doc, context)`'s
+// `resultLimit` and `onResultLimitExceeded`: the limit counts first-visited
+// format-matching string nodes (even values that do not parse as colors), the
+// exhausting node is still reported, then the callback fires with the URI and
+// traversal stops (`null` = unlimited, `0`/negative still yields one color).
+// `fileMatch` globs are simplified: a pattern without `/`
 // matches the basename, a pattern with `/` is matched as a `**/`-prefixed glob
 // against the URI path (upstream's globstar edge cases may differ).
 //
@@ -38,7 +49,12 @@ import '../../textbuffer/range.dart';
 import 'json_formatter.dart' show JsonTextEdit;
 import 'json_parser.dart';
 import 'json_schema.dart'
-    show JsonSchemaAssociation, JsonSchemaResolver;
+    show
+        JsonSchemaAssociation,
+        JsonSchemaMatch,
+        JsonSchemaMatcher,
+        JsonSchemaResolution,
+        JsonSchemaResolver;
 import 'json_text_document.dart';
 
 export 'json_schema.dart' show JsonSchemaAssociation;
@@ -105,30 +121,53 @@ class JsonDocumentColors {
   /// [uri] is the document URI used for `fileMatch`; `$schema` in the document
   /// takes precedence over `fileMatch` exactly like upstream
   /// `getSchemaForResource`.
+  ///
+  /// [resolution] is an already-resolved schema set (from
+  /// `JsonSchemaResolver.resolveAsync`, used by
+  /// `JsonLanguageService.documentColorsAsync` for remote/relative `$schema`
+  /// loading); `null` resolves locally from [jsonDocument], [uri] and [schemas].
+  ///
+  /// [resultLimit] and [onResultLimitExceeded] mirror upstream
+  /// `findDocumentColors(document, doc, context)` (`jsonDocumentSymbols.js`):
+  /// the limit counts every first-visited `format: color`/`color-hex` string
+  /// node, whether or not its value parses as a color. When the node that
+  /// exhausts the budget has been processed, `onResultLimitExceeded` is called
+  /// with [uri] (nullable here because the pure-text API can resolve a
+  /// document `$schema` without a URI) and matching stops; that last node is
+  /// still included. `null` means `Number.MAX_VALUE` (unlimited). A limit of
+  /// `0` or less therefore still yields the first color, like upstream.
   static List<JsonColorInformation> find({
     required JsonTextDocument document,
     required JsonDocument jsonDocument,
     String? uri,
     List<JsonSchemaAssociation> schemas = const <JsonSchemaAssociation>[],
+    JsonSchemaResolution? resolution,
+    int? resultLimit,
+    void Function(String? uri)? onResultLimitExceeded,
   }) {
     final JsonNode? root = jsonDocument.root;
     if (root == null) return <JsonColorInformation>[];
-    final List<Map<String, Object?>> schemaMaps = JsonSchemaResolver.resolve(
-      document: jsonDocument,
-      uri: uri,
-      schemas: schemas,
-    ).schemas;
+    final List<Map<String, Object?>> schemaMaps =
+        resolution?.schemas ??
+        JsonSchemaResolver.resolve(
+          document: jsonDocument,
+          uri: uri,
+          schemas: schemas,
+        ).schemas;
     if (schemaMaps.isEmpty) return <JsonColorInformation>[];
 
-    final List<({JsonNode node, Map<String, Object?> schema})> matches =
-        <({JsonNode node, Map<String, Object?> schema})>[];
-    for (final Map<String, Object?> schema in schemaMaps) {
-      _validate(root, schema, matches, 0);
-    }
+    // Upstream `findDocumentColors` runs `doc.getMatchingSchemas(schema.schema)`
+    // over the whole document (`focusOffset = -1`) and walks the validation
+    // traversal's matches in order. `matchingSchemasForAll` reproduces
+    // upstream's combined `{allOf: [...]}` schema for several resolved roots.
+    final List<JsonSchemaMatch> matches =
+        JsonSchemaMatcher.matchingSchemasForAll(root, schemaMaps);
 
     final List<JsonColorInformation> result = <JsonColorInformation>[];
     final Set<int> visitedOffsets = <int>{};
-    for (final ({JsonNode node, Map<String, Object?> schema}) match in matches) {
+    int? limit = resultLimit;
+    for (final JsonSchemaMatch match in matches) {
+      if (match.inverted) continue;
       final JsonNode node = match.node;
       if (node.type != JsonNodeType.string) continue;
       final Object? format = match.schema['format'];
@@ -143,6 +182,13 @@ class JsonDocumentColors {
             color: color,
           ),
         );
+      }
+      if (limit != null) {
+        limit = limit - 1;
+        if (limit <= 0) {
+          onResultLimitExceeded?.call(uri);
+          return result;
+        }
       }
     }
     return result;
@@ -230,155 +276,6 @@ class JsonDocumentColors {
       return charCode - lowerA + 10;
     }
     return 0;
-  }
-
-  // -------------------------------------------------------------------------
-  // Schema traversal for color-format matching.
-  // -------------------------------------------------------------------------
-
-  static Map<String, Object?>? _mapOf(Object? value) {
-    if (value is Map) {
-      return <String, Object?>{
-        for (final MapEntry<Object?, Object?> entry in value.entries)
-          entry.key.toString(): entry.value,
-      };
-    }
-    return null;
-  }
-
-  static RegExp? _tryRegex(String pattern) {
-    try {
-      return RegExp(pattern);
-    } catch (_) {
-      return null;
-    }
-  }
-
-  /// Walks [node] under [schemaRef] in the same order upstream
-  /// `JSONDocument.validate` does (allOf first, then type-specific children,
-  /// then the node's own matching schema), collecting `(node, schema)` pairs.
-  static void _validate(
-    JsonNode node,
-    Object? schemaRef,
-    List<({JsonNode node, Map<String, Object?> schema})> matches,
-    int depth,
-  ) {
-    if (depth > 64) return;
-    if (node.type == JsonNodeType.property) {
-      final JsonNode? valueNode = node.valueNode;
-      if (valueNode != null) {
-        _validate(valueNode, schemaRef, matches, depth + 1);
-      }
-      return;
-    }
-    final Map<String, Object?>? schema = _mapOf(schemaRef);
-    if (schema == null) return; // boolean schemas carry no format
-
-    final Object? allOf = schema['allOf'];
-    if (allOf is List) {
-      for (final Object? subSchema in allOf) {
-        _validate(node, subSchema, matches, depth + 1);
-      }
-    }
-
-    switch (node.type) {
-      case JsonNodeType.object:
-        _validateObject(node, schema, matches, depth);
-      case JsonNodeType.array:
-        _validateArray(node, schema, matches, depth);
-      case JsonNodeType.string:
-      case JsonNodeType.number:
-      case JsonNodeType.boolean:
-      case JsonNodeType.nullValue:
-      case JsonNodeType.property:
-        break;
-    }
-    matches.add((node: node, schema: schema));
-  }
-
-  static void _validateObject(
-    JsonNode node,
-    Map<String, Object?> schema,
-    List<({JsonNode node, Map<String, Object?> schema})> matches,
-    int depth,
-  ) {
-    final Map<String, JsonNode?> seenKeys = <String, JsonNode?>{};
-    final Set<String> unprocessed = <String>{};
-    for (final JsonNode property in node.properties) {
-      final String? key = property.keyNode?.value as String?;
-      if (key == null) continue;
-      seenKeys[key] = property.valueNode;
-      unprocessed.add(key);
-    }
-
-    final Map<String, Object?>? properties = _mapOf(schema['properties']);
-    if (properties != null) {
-      for (final MapEntry<String, Object?> entry in properties.entries) {
-        unprocessed.remove(entry.key);
-        final JsonNode? child = seenKeys[entry.key];
-        if (child != null) {
-          _validate(child, entry.value, matches, depth + 1);
-        }
-      }
-    }
-
-    final Map<String, Object?>? patternProperties =
-        _mapOf(schema['patternProperties']);
-    if (patternProperties != null) {
-      for (final MapEntry<String, Object?> entry
-          in patternProperties.entries) {
-        final RegExp? regex = _tryRegex(entry.key);
-        if (regex == null) continue;
-        final List<String> processed = <String>[];
-        for (final String propertyName in unprocessed) {
-          if (regex.hasMatch(propertyName)) {
-            processed.add(propertyName);
-            final JsonNode? child = seenKeys[propertyName];
-            if (child != null) {
-              _validate(child, entry.value, matches, depth + 1);
-            }
-          }
-        }
-        unprocessed.removeAll(processed);
-      }
-    }
-
-    if (schema.containsKey('additionalProperties')) {
-      final Object? additionalProperties = schema['additionalProperties'];
-      if (additionalProperties != null && additionalProperties != false) {
-        for (final String propertyName in unprocessed.toList()) {
-          final JsonNode? child = seenKeys[propertyName];
-          if (child != null) {
-            _validate(child, additionalProperties, matches, depth + 1);
-          }
-        }
-      }
-      unprocessed.clear();
-    }
-  }
-
-  static void _validateArray(
-    JsonNode node,
-    Map<String, Object?> schema,
-    List<({JsonNode node, Map<String, Object?> schema})> matches,
-    int depth,
-  ) {
-    int index = 0;
-    final Object? prefixItems = schema['prefixItems'];
-    if (prefixItems is List) {
-      final int max = prefixItems.length < node.items.length
-          ? prefixItems.length
-          : node.items.length;
-      for (; index < max; index++) {
-        _validate(node.items[index], prefixItems[index], matches, depth + 1);
-      }
-    }
-    final Object? items = schema['items'];
-    if (items != null && items is! List && index < node.items.length) {
-      for (; index < node.items.length; index++) {
-        _validate(node.items[index], items, matches, depth + 1);
-      }
-    }
   }
 
   static Range _rangeOf(JsonTextDocument document, JsonNode node) {

@@ -8,16 +8,38 @@
 // and then collects matching schemas for an AST node with
 // `JSONDocument.getMatchingSchemas`. This file ports:
 //
-//   * schema resolution for the local subset the JSON core supports
-//     (`$schema` id + `fileMatch` globs, no remote loading); the matched schema
-//     roots are returned with all `$ref`s resolved (local JSON pointers,
-//     `$defs`, anchors, chained references, external absolute/relative
-//     references to locally registered schemas; see `json_schema_refs.dart`)
-//     and `$ref`/load errors collected in `resolveErrors`. A root `$schema`
-//     with no locally registered content resolves to no schemas and the
-//     upstream "Unable to load schema ... No schema request service
-//     available" error (validation reports it as `SchemaResolveError`);
-//   * upstream `JSONDocument.getMatchingSchemas` matching for completion/hover:
+//   * schema resolution (`$schema` id + `fileMatch` globs). A root `$schema`
+//     takes precedence over `fileMatch`; relative `$schema` values are resolved
+//     against the document URI before lookup/request (upstream
+//     `getSchemaFromProperty` + `workspaceContext.resolveRelativePath`).
+//     `resolve` is the synchronous, local-association subset. `resolveAsync`
+//     adds host schema loading (`JsonSchemaRequestService`, upstream
+//     `JSONSchemaService.loadSchema`): relative/remote `$schema`s and matched
+//     `fileMatch` associations without inline `schema` content are fetched
+//     once per requested URI (`JsonSchemaCache`, mirroring upstream
+//     `SchemaHandle.unresolvedSchema`), parsed (BOM / JSON parse errors
+//     become upstream-shaped load errors) and resolved. Without a request
+//     service the upstream "Unable to load schema ... No schema request service
+//     available" error is reported. The matched schema roots are returned with
+//     all `$ref`s resolved (local JSON pointers, `$defs`, anchors, chained
+//     references, external absolute/relative references to locally registered
+//     schemas; see `json_schema_refs.dart`) and `$ref`/load errors collected in
+//     `resolveErrors`. Validation reports the first error as
+//     `SchemaResolveError`;
+//     `resolveWarnings` carries the upstream single unsupported-feature warning
+//     for meta-schema keywords (`$recursiveRef`, `$dynamicRef`, and
+//     `$recursiveAnchor`/`$dynamicAnchor` when an anchor `$ref` triggers anchor
+//     collection; see `json_schema_refs.dart`), joined in traversal order and
+//     reported by validation as `SchemaUnsupportedFeature` (code 769) before
+//     semantic validation. A schema root whose *own* `$schema` normalizes to
+//     `http://json-schema.org/draft-03/schema` resolves to `{}` with the
+//     upstream "Draft-03 schemas are not supported." error in `resolveErrors`
+//     (code 768, before any `$ref` resolution). Combined `fileMatch` branches
+//     are resolved like upstream's synthetic `{allOf: [...]}` root: a draft-03
+//     branch is not rejected (its `$schema` is not the combined root's) but its
+//     unsupported features are pooled into the one combined warning;
+//   * upstream `JSONDocument.getMatchingSchemas` matching for
+//     completion/hover/document colors:
 //     the validation traversal in `json_schema_validation.dart` run with a
 //     schema collector (`JsonSchemaValidator.matchingSchemas`, called by
 //     `JsonSchemaMatcher`). `not` submatches are inverted (completion/hover
@@ -28,44 +50,60 @@
 //     `ValidationResult` metrics (merging equally valid or equally invalid
 //     branches); `allOf`/`properties`/`patternProperties`/
 //     `additionalProperties`/`propertyNames`/array keywords contribute the
-//     same matches upstream produces. A single schema's root draft selects
-//     2020-12 `prefixItems`/`items` vs draft-07 array-form `items`;
-//     `matchingSchemasForAll`/`matchingSchemasForNode` match several resolved
-//     schemas through upstream's combined `{allOf: [...]}` wrapper (2020-12
-//     default), while completion/hover call `matchingSchemas` for each
-//     resolved schema root in turn. `required` is exposed for hover/completion
-//     hints; upstream does not use matching for validation. Document colors
-//     use a separate focused traversal (`json_colors.dart`), not this matcher.
+//     same matches upstream produces. `contains` validates items with a no-op
+//     collector (no item matches are collected), while
+//     `unevaluatedProperties`/`unevaluatedItems` schemas validate the keys /
+//     items upstream leaves unprocessed and contribute their matches
+//     (`false` contributes no match; `true`/`contains` draft-dependent
+//     processed-item marking follow `json_schema_validation.dart`). A single
+//     schema's root draft selects 2020-12 `prefixItems`/`items` vs draft-07
+//     array-form `items`;
+//     `matchingSchemasForAll` matches several resolved schemas through
+//     upstream's `createCombinedSchema` `{allOf: [...]}` wrapper (2020-12
+//     default); a single resolved root is matched unchanged and keeps its own
+//     draft. Completion, hover and document colors all consume that one
+//     combined root (upstream `getSchemaForResource` returns it and they call
+//     `doc.getMatchingSchemas(schema.schema, ...)` once), so a multi-
+//     `fileMatch` draft-07 schema matches under the 2020-12 wrapper exactly
+//     like upstream (`required` is exposed for hover/completion hints;
+//     upstream does not use matching for validation). Document colors filter
+//     the matches for `format: color`/`color-hex` string nodes
+//     (`json_colors.dart`).
 //
 // Schema validation diagnostics are a separate focused subset in
 // `json_schema_validation.dart` (wired in by `JsonLanguageService.validate`);
 // it reuses the resolved schemas from this file.
 //
 // Known limitations (documented in `json_completion.dart` / `json_hover.dart`):
-//   * no remote schema loading (an external `$ref` must point at a schema
-//     registered in the same association list) and no relative `$schema`
-//     resolution;
-//   * `unevaluatedProperties`/`unevaluatedItems`, `contains`/`minContains`/
-//     `maxContains`, string `format` validation and `$ref`/`$dynamicRef`
-//     unsupported-feature warnings (code 769) are not validated, so they also
-//     cannot contribute matches (see `json_schema_validation.dart`); document
-//     colors has its own focused traversal and lacks `not`/`if`/`then`/`else`/
-//     `dependentSchemas`/`anyOf`/`oneOf` matching (`json_colors.dart`);
+//   * external `$ref`s inside schemas still resolve only against locally
+//     registered schemas; the async resolver loads the document's `$schema`
+//     and external `fileMatch` schema bodies, not transitive remote `$ref`
+//     targets;
+//   * string `format` validation is supported in `json_schema_validation.dart`
+//     for the 5.3.11 table (`color-hex`, `date-time`, `date`, `time`,
+//     `email`, `hostname`, `ipv4`, `ipv6`, `uri`, `uri-reference`);
 //   * `patternProperties` regular expressions use Dart's `RegExp`;
 //     `tryJsonSchemaRegex` mirrors upstream `extendedRegExp`'s `(?i)` prefix
 //     and Unicode-first fallback, but JS/Dart regex flavor differences remain;
-//   * relative `$schema` ids are not resolved against the document URI (the
-//     worker's `workspaceContext.resolveRelativePath`); only ids that match a
-//     configured association URI (after stripping a trailing `#`) resolve. An
-//     empty `$schema` string is ignored and falls back to `fileMatch`, like
-//     upstream's truthy `if (schemeId)` check. Relative `$ref`s *inside* a
-//     schema are resolved against the schema's association URI.
+//   * an empty `$schema` string is ignored and falls back to `fileMatch` (the
+//     port's existing behavior; upstream with a `workspaceContext` resolves it
+//     to the document directory);
+//   * the synchronous `resolve` entry point cannot await a host callback: it
+//     matches only inline association content and reports the no-service load
+//     error otherwise. Use `resolveAsync` (or the `JsonLanguageService.*Async`
+//     methods / executor) for remote loading.
 //
 // Pure Dart: no Flutter, no controller, no `Document`.
 
+import 'dart:async';
+
+import '../../textbuffer/position.dart';
+import 'json_diagnostics.dart';
 import 'json_parser.dart';
+import 'json_schema_request.dart';
 import 'json_schema_refs.dart';
 import 'json_schema_validation.dart';
+import 'json_text_document.dart';
 
 /// Converts a JSON-decoded schema node to a string-keyed map, or `null` when it
 /// is not an object (boolean schemas, arrays, scalars).
@@ -122,12 +160,36 @@ String normalizeJsonSchemaId(String id) {
   return value;
 }
 
+/// Upstream `resolveSchemaContent` draft-03 rejection (normalized `$schema`).
+const String _draft03UnsupportedError = 'Draft-03 schemas are not supported.';
+
+bool _isDraft03JsonSchema(Map<String, Object?> schema) {
+  final Object? schemaId = schema[r'$schema'];
+  return schemaId is String &&
+      normalizeJsonSchemaId(schemaId) ==
+          'http://json-schema.org/draft-03/schema';
+}
+
+/// Upstream warning for `usesUnsupportedFeatures` (built in
+/// `jsonSchemaService.js` `resolveSchemaContent`).
+String _unsupportedFeaturesWarning(Iterable<String> features) =>
+    'The schema uses meta-schema features (${features.join(', ')}) '
+    'that are not yet supported by the validator.';
+
+List<String> _warningsFor(Iterable<String> features) => features.isEmpty
+    ? const <String>[]
+    : <String>[_unsupportedFeaturesWarning(features)];
+
 /// Upstream `toDisplayString`: `file:` URIs are shown as a filesystem path,
 /// other URIs stay as-is. Used in schema load error messages.
 String jsonSchemaDisplayUri(String uri) {
   try {
     final Uri parsed = Uri.parse(uri);
-    if (parsed.scheme == 'file') return parsed.toFilePath();
+    if (parsed.scheme == 'file') {
+      // Upstream `toDisplayString` uses `URI.fsPath`, which ignores query and
+      // fragment; Dart's `toFilePath` rejects them, so drop them first.
+      return parsed.replace(query: '', fragment: '').toFilePath();
+    }
   } catch (_) {
     // Fall through to the raw URI.
   }
@@ -170,7 +232,9 @@ class JsonSchemaResolution {
   const JsonSchemaResolution({
     required this.schemas,
     required this.hasDollarSchema,
+    this.hasAssociatedSchema = false,
     this.resolveErrors = const <String>[],
+    this.resolveWarnings = const <String>[],
   });
 
   /// Resolved schema objects (deep copies with `$ref`s dereferenced). Empty
@@ -180,6 +244,14 @@ class JsonSchemaResolution {
   /// Whether the document root declares a string `$schema` property.
   final bool hasDollarSchema;
 
+  /// Whether at least one `fileMatch` association matched the document URI.
+  ///
+  /// Upstream's resolved schema is truthy whenever an association matched, even
+  /// if the association has no inline `schema` and loading it failed; this flag
+  /// lets [isPresent] mirror that case (the async resolver reports the load
+  /// error in [resolveErrors]).
+  final bool hasAssociatedSchema;
+
   /// Upstream-shaped `$ref` resolution error messages collected while
   /// resolving the matched schemas (unresolved pointers/anchors, missing
   /// external schemas, duplicate anchors), plus the "Unable to load schema"
@@ -188,25 +260,90 @@ class JsonSchemaResolution {
   /// `SchemaResolveError` diagnostic (code 768).
   final List<String> resolveErrors;
 
+  /// Upstream `ResolvedSchema.warnings`: at most one "The schema uses
+  /// meta-schema features (...) that are not yet supported by the validator."
+  /// message per resolved schema (or per combined `fileMatch` resolution),
+  /// built from the [JsonSchemaRefResolution.unsupportedFeatures] of the
+  /// resolved roots in traversal order. [JsonLanguageService.validate] reports
+  /// them as `SchemaUnsupportedFeature` diagnostics (code 769) with the
+  /// `schemaRequest` severity when no [resolveErrors] exist and
+  /// `schemaValidation` is not ignored.
+  final List<String> resolveWarnings;
+
   /// Whether upstream would see a truthy `schema` for this document.
-  bool get isPresent => schemas.isNotEmpty || hasDollarSchema;
+  bool get isPresent =>
+      schemas.isNotEmpty || hasDollarSchema || hasAssociatedSchema;
+}
+
+/// Per-requested-URI cache of host schema loads for one [JsonLanguageService].
+///
+/// Upstream `JSONSchemaService` keeps one `SchemaHandle` per schema URI whose
+/// `unresolvedSchema`/`resolvedSchema` promises are reused across validations,
+/// completions and hovers, so `loadSchema` runs once per requested URI until
+/// `onResourceChange(uri)` clears the handle. This cache stores the parsed
+/// content plus load/parse errors (failures included) under the final requested
+/// URL; repeated async service calls reuse it. [resetSchema] drops one URI and
+/// [clear] drops every entry.
+///
+/// The cache is per [JsonLanguageService] instance; `JsonSchemaResolver`
+/// callers may pass their own cache to [JsonSchemaResolver.resolveAsync].
+class JsonSchemaCache {
+  final Map<String, _JsonSchemaLoadResult> _loaded =
+      <String, _JsonSchemaLoadResult>{};
+
+  /// Number of requested URIs currently cached (successes and failures).
+  int get length => _loaded.length;
+
+  /// Whether [uri] has a cached load (after [normalizeJsonSchemaId] and the
+  /// upstream `http://json-schema.org/` -> https rewrite).
+  bool contains(String uri) {
+    final String normalized = normalizeJsonSchemaId(uri);
+    final String requestUrl = _schemaRequestUrl(normalized);
+    return _loaded.containsKey(normalized) || _loaded.containsKey(requestUrl);
+  }
+
+  /// Clears every cached load (upstream `clearExternalSchemas`-style reset).
+  void clear() {
+    _loaded.clear();
+  }
+
+  /// Drops the cached load for [uri], returning whether an entry existed.
+  ///
+  /// Mirrors upstream `JSONSchemaService.onResourceChange(uri)` /
+  /// `resetSchema(uri)` for the requested schema URI (the port resolves each
+  /// requested URI independently and has no dependency graph to walk).
+  bool resetSchema(String uri) {
+    final String normalized = normalizeJsonSchemaId(uri);
+    final String requestUrl = _schemaRequestUrl(normalized);
+    final bool removedNormalized = _loaded.remove(normalized) != null;
+    final bool removedRequestUrl = _loaded.remove(requestUrl) != null;
+    return removedNormalized || removedRequestUrl;
+  }
 }
 
 /// Resolves the local schemas associated with a document.
 class JsonSchemaResolver {
   const JsonSchemaResolver._();
 
-  /// Upstream `getSchemaForResource(document.uri, doc)` for the local subset.
+  /// Upstream `getSchemaForResource(document.uri, doc)` without a schema
+  /// request service.
   ///
-  /// A root `$schema` string takes precedence: the association with the same
-  /// normalized id is used (with its local `schema` when present); when it is
-  /// missing locally no `fileMatch` associations are consulted, mirroring
-  /// upstream loading behavior. In that case [JsonSchemaResolution.schemas] is
-  /// empty, [JsonSchemaResolution.hasDollarSchema] is true (upstream sees a
-  /// truthy resolved-but-empty schema) and [JsonSchemaResolution.resolveErrors]
-  /// carries the upstream "Unable to load schema ... No schema request service
-  /// available" error. Without `$schema`, `fileMatch` patterns are matched
-  /// against [uri] (when given).
+  /// A root `$schema` string takes precedence: relative values are resolved
+  /// against [uri] with [resolveJsonSchemaRelativePath] (the worker/server
+  /// `workspaceContext.resolveRelativePath`), then the last association with
+  /// the matching normalized id is used (with its inline `schema` when
+  /// present). When no inline content is available no `fileMatch` associations
+  /// are consulted; [JsonSchemaResolution.schemas] is empty,
+  /// [JsonSchemaResolution.hasDollarSchema] is true and
+  /// [JsonSchemaResolution.resolveErrors] carries the upstream "Unable to load
+  /// schema ... No schema request service available" error.
+  ///
+  /// Without `$schema`, `fileMatch` patterns are matched against [uri] (when
+  /// given). A matched association without inline content produces the same
+  /// no-service load error: raw for a single association, wrapped as upstream's
+  /// `Problems loading reference '<uri>': ...` when the combined schema has
+  /// several branches (combined refs resolve in reverse order, like upstream's
+  /// LIFO traversal).
   ///
   /// The returned [JsonSchemaResolution.schemas] are resolved copies with
   /// `$ref`s dereferenced through [JsonSchemaRefResolver] (local JSON
@@ -215,49 +352,44 @@ class JsonSchemaResolver {
   /// *not* used as the base for relative external `$ref`s: upstream resolves
   /// those against the *schema's* registered handle URI (the association
   /// `uri`), which this port mirrors. Input schema maps are not mutated.
+  ///
+  /// This synchronous entry point cannot await a host callback; use
+  /// [resolveAsync] for remote/relative loading through
+  /// [JsonSchemaRequestService].
   static JsonSchemaResolution resolve({
     required JsonDocument document,
     String? uri,
     List<JsonSchemaAssociation> schemas = const <JsonSchemaAssociation>[],
   }) {
-    String? schemaId;
-    final JsonNode? root = document.root;
-    if (root != null && root.type == JsonNodeType.object) {
-      for (final JsonNode property in root.properties) {
-        if (property.keyNode?.value == r'$schema' &&
-            property.valueNode?.type == JsonNodeType.string) {
-          schemaId = property.valueNode!.value as String;
-          break;
-        }
-      }
-    }
+    final String? rawSchemaId = _rootDollarSchema(document);
 
     // Upstream checks `if (schemeId)` (truthy): an empty `$schema` string is
     // ignored and falls back to `fileMatch` associations.
-    if (schemaId != null && schemaId.isNotEmpty) {
-      final String normalizedId = normalizeJsonSchemaId(schemaId);
-      final List<JsonSchemaAssociation> withContent = <JsonSchemaAssociation>[];
-      for (final JsonSchemaAssociation association in schemas) {
-        if (association.schema != null &&
-            normalizeJsonSchemaId(association.uri) == normalizedId) {
-          withContent.add(association);
-        }
+    if (rawSchemaId != null && rawSchemaId.isNotEmpty) {
+      String schemaId = rawSchemaId;
+      if (uri != null && !jsonSchemaHasScheme(schemaId)) {
+        schemaId = resolveJsonSchemaRelativePath(schemaId, uri);
       }
-      if (withContent.isEmpty) {
-        // Upstream has no schema request service in the worker/server slice:
-        // `getOrAddSchemaHandle(id).getResolvedSchema()` resolves to an empty
-        // schema with `loadSchema`'s error, which JSONValidation reports at
-        // the `$schema` value (or root start) as SchemaResolveError.
-        return JsonSchemaResolution(
-          schemas: const <Map<String, Object?>>[],
+      final String normalizedId = normalizeJsonSchemaId(schemaId);
+      final JsonSchemaAssociation? association = _lastAssociationForId(
+        normalizedId,
+        schemas,
+      );
+      if (association != null && association.schema != null) {
+        return _resolveInline(
+          <JsonSchemaAssociation>[association],
+          schemas,
           hasDollarSchema: true,
-          resolveErrors: <String>[
-            "Unable to load schema from '${jsonSchemaDisplayUri(normalizedId)}'. "
-                'No schema request service available',
-          ],
         );
       }
-      return _resolveMatched(withContent, schemas, hasDollarSchema: true);
+      // Upstream `getOrAddSchemaHandle(id).getResolvedSchema()` resolves to an
+      // empty schema with `loadSchema`'s error, which JSONValidation reports at
+      // the `$schema` value (or root start) as SchemaResolveError.
+      return JsonSchemaResolution(
+        schemas: const <Map<String, Object?>>[],
+        hasDollarSchema: true,
+        resolveErrors: <String>[_schemaRequestUnavailable(normalizedId)],
+      );
     }
 
     if (uri == null) {
@@ -266,56 +398,345 @@ class JsonSchemaResolver {
         hasDollarSchema: false,
       );
     }
-    final String normalizedResource = _normalizeResource(uri);
-    final List<JsonSchemaAssociation> matched = <JsonSchemaAssociation>[];
-    for (final JsonSchemaAssociation association in schemas) {
-      final Map<String, Object?>? schema = association.schema;
-      if (schema == null || association.fileMatch.isEmpty) continue;
-      if (_matchesAny(association.fileMatch, normalizedResource)) {
-        matched.add(association);
+    final List<String> schemaIds = _associatedSchemaIds(uri, schemas);
+    if (schemaIds.isEmpty) {
+      return const JsonSchemaResolution(
+        schemas: <Map<String, Object?>>[],
+        hasDollarSchema: false,
+      );
+    }
+    final List<Map<String, Object?>?> resolvedById =
+        List<Map<String, Object?>?>.filled(schemaIds.length, null);
+    final List<String> errors = <String>[];
+    final Set<String> unsupportedFeatures = <String>{};
+    // Upstream combines several fileMatch schemas with
+    // `{allOf: [{$ref: id1}, ...]}` and `traverseNodes` resolves the array's
+    // refs last-first (LIFO); resolve in the same order so the first reported
+    // error matches upstream when several branches fail.
+    for (int i = schemaIds.length - 1; i >= 0; i--) {
+      final String id = schemaIds[i];
+      final JsonSchemaAssociation? association = _lastAssociationForId(
+        id,
+        schemas,
+      );
+      if (association != null && association.schema != null) {
+        // A single fileMatch schema is resolved as the root (draft-03 is
+        // rejected); several branches are merged into upstream's synthetic
+        // `{allOf: [...]}` root, whose own `$schema` is unset, so a draft-03
+        // branch is not rejected there.
+        final JsonSchemaRefResolution result = schemaIds.length == 1
+            ? _resolveRootSchemaRefs(
+                association.uri,
+                association.schema!,
+                schemas,
+              )
+            : _resolveSchemaRefs(association.uri, association.schema!, schemas);
+        resolvedById[i] = result.schema;
+        errors.addAll(result.errors);
+        unsupportedFeatures.addAll(result.unsupportedFeatures);
+      } else {
+        final String loadError = _schemaRequestUnavailable(id);
+        if (schemaIds.length == 1) {
+          errors.add(loadError);
+        } else {
+          errors.add("Problems loading reference '$id': $loadError");
+        }
       }
     }
-    return _resolveMatched(matched, schemas, hasDollarSchema: false);
+    return JsonSchemaResolution(
+      schemas: <Map<String, Object?>>[
+        for (final Map<String, Object?>? schema in resolvedById) ?schema,
+      ],
+      hasDollarSchema: false,
+      hasAssociatedSchema: true,
+      resolveErrors: errors.isEmpty ? const <String>[] : errors,
+      resolveWarnings: _warningsFor(unsupportedFeatures),
+    );
+  }
+
+  /// Upstream `getSchemaForResource(document.uri, doc)` with a host schema
+  /// request service.
+  ///
+  /// Same selection rules as [resolve], plus:
+  ///   * a root `$schema` value without a scheme is resolved against [uri]
+  ///     with [relativePathResolver] (default [resolveJsonSchemaRelativePath])
+  ///     before the inline-association lookup and before the request;
+  ///   * a root `$schema` without inline association content, and a matched
+  ///     `fileMatch` association whose `schema` is `null`, are loaded through
+  ///     [requestService] unless a cached load for the requested URI exists in
+  ///     [cache] (default: a fresh cache for this call; `JsonLanguageService`
+  ///     supplies its per-service cache);
+  ///   * `loadSchema` semantics mirror upstream: `http://json-schema.org/`
+  ///     requests use https; `null`/empty content reports
+  ///     `No content.`; a thrown error is formatted like upstream's rejection
+  ///     handler; a UTF-8 BOM reports the upstream BOM error (and parsing
+  ///     continues on the trimmed content); JSON parse errors report the first
+  ///     `jsonc-parser`-compatible offset;
+  ///   * failed loads and parse errors are cached per requested URI too, so a
+  ///     repeated call does not invoke the host again until `resetSchema`.
+  ///
+  /// With `requestService == null` this matches [resolve]. Errors are ordered
+  /// like upstream: load/parse errors before `$ref` resolution errors, and
+  /// combined `fileMatch` branches in LIFO resolution order.
+  static Future<JsonSchemaResolution> resolveAsync({
+    required JsonDocument document,
+    String? uri,
+    List<JsonSchemaAssociation> schemas = const <JsonSchemaAssociation>[],
+    JsonSchemaRequestService? requestService,
+    JsonSchemaRelativePathResolver? relativePathResolver,
+    JsonSchemaCache? cache,
+  }) async {
+    final JsonSchemaRelativePathResolver resolvePath =
+        relativePathResolver ?? resolveJsonSchemaRelativePath;
+    final JsonSchemaCache effectiveCache = cache ?? JsonSchemaCache();
+    final String? rawSchemaId = _rootDollarSchema(document);
+
+    if (rawSchemaId != null && rawSchemaId.isNotEmpty) {
+      String schemaId = rawSchemaId;
+      if (uri != null && !jsonSchemaHasScheme(schemaId)) {
+        schemaId = resolvePath(schemaId, uri);
+      }
+      final String normalizedId = normalizeJsonSchemaId(schemaId);
+      final JsonSchemaAssociation? association = _lastAssociationForId(
+        normalizedId,
+        schemas,
+      );
+      if (association != null && association.schema != null) {
+        return _resolveInline(
+          <JsonSchemaAssociation>[association],
+          schemas,
+          hasDollarSchema: true,
+          relativePathResolver: resolvePath,
+        );
+      }
+      if (requestService == null) {
+        return JsonSchemaResolution(
+          schemas: const <Map<String, Object?>>[],
+          hasDollarSchema: true,
+          resolveErrors: <String>[_schemaRequestUnavailable(normalizedId)],
+        );
+      }
+      final _JsonSchemaLoadResult loaded = await _loadJsonSchema(
+        normalizedId,
+        requestService,
+        effectiveCache,
+      );
+      if (loaded.schema == null) {
+        return JsonSchemaResolution(
+          schemas: const <Map<String, Object?>>[],
+          hasDollarSchema: true,
+          resolveErrors: loaded.errors,
+        );
+      }
+      // Upstream `resolveSchemaContent` checks draft-03 before resolving refs
+      // and returns only this error (dropping any load/parse error recorded
+      // before resolution).
+      if (_isDraft03JsonSchema(loaded.schema!)) {
+        return const JsonSchemaResolution(
+          schemas: <Map<String, Object?>>[<String, Object?>{}],
+          hasDollarSchema: true,
+          resolveErrors: <String>[_draft03UnsupportedError],
+        );
+      }
+      final JsonSchemaRefResolution result = _resolveSchemaRefs(
+        normalizedId,
+        loaded.schema!,
+        schemas,
+        relativePathResolver: resolvePath,
+      );
+      return JsonSchemaResolution(
+        schemas: <Map<String, Object?>>[result.schema],
+        hasDollarSchema: true,
+        resolveErrors: <String>[...loaded.errors, ...result.errors],
+        resolveWarnings: _warningsFor(result.unsupportedFeatures),
+      );
+    }
+
+    if (uri == null) {
+      return const JsonSchemaResolution(
+        schemas: <Map<String, Object?>>[],
+        hasDollarSchema: false,
+      );
+    }
+    final List<String> schemaIds = _associatedSchemaIds(uri, schemas);
+    if (schemaIds.isEmpty) {
+      return const JsonSchemaResolution(
+        schemas: <Map<String, Object?>>[],
+        hasDollarSchema: false,
+      );
+    }
+    final List<Map<String, Object?>?> resolvedById =
+        List<Map<String, Object?>?>.filled(schemaIds.length, null);
+    final List<String> errors = <String>[];
+    final Set<String> unsupportedFeatures = <String>{};
+    // Resolve combined fileMatch branches in upstream LIFO traversal order.
+    for (int i = schemaIds.length - 1; i >= 0; i--) {
+      final String id = schemaIds[i];
+      final JsonSchemaAssociation? association = _lastAssociationForId(
+        id,
+        schemas,
+      );
+      Map<String, Object?>? schema = association?.schema;
+      String schemaUri = association?.uri ?? id;
+      List<String> loadErrors = const <String>[];
+      if (schema == null) {
+        if (requestService == null) {
+          loadErrors = <String>[_schemaRequestUnavailable(id)];
+        } else {
+          final _JsonSchemaLoadResult loaded = await _loadJsonSchema(
+            id,
+            requestService,
+            effectiveCache,
+          );
+          schema = loaded.schema;
+          schemaUri = id;
+          loadErrors = loaded.errors;
+        }
+      }
+      // A single schema root whose own `$schema` is draft-03 is rejected by
+      // upstream `resolveSchemaContent` before any refs are resolved; only the
+      // draft-03 error is kept (load/parse errors recorded by `loadSchema` are
+      // dropped by that early return). Combined branches keep upstream's
+      // synthetic root behavior instead.
+      if (schemaIds.length == 1 &&
+          schema != null &&
+          _isDraft03JsonSchema(schema)) {
+        resolvedById[i] = <String, Object?>{};
+        errors.add(_draft03UnsupportedError);
+        continue;
+      }
+      if (loadErrors.isNotEmpty) {
+        if (schemaIds.length == 1) {
+          errors.addAll(loadErrors);
+        } else {
+          // Upstream `resolveExternalLink` wraps only the referenced schema's
+          // first unresolved error for a combined `$ref` branch.
+          errors.add("Problems loading reference '$id': ${loadErrors.first}");
+        }
+      }
+      if (schema != null) {
+        final JsonSchemaRefResolution result = _resolveSchemaRefs(
+          schemaUri,
+          schema,
+          schemas,
+          relativePathResolver: resolvePath,
+        );
+        resolvedById[i] = result.schema;
+        errors.addAll(result.errors);
+        unsupportedFeatures.addAll(result.unsupportedFeatures);
+      }
+    }
+    return JsonSchemaResolution(
+      schemas: <Map<String, Object?>>[
+        for (final Map<String, Object?>? schema in resolvedById) ?schema,
+      ],
+      hasDollarSchema: false,
+      hasAssociatedSchema: true,
+      resolveErrors: errors.isEmpty ? const <String>[] : errors,
+      resolveWarnings: _warningsFor(unsupportedFeatures),
+    );
   }
 
   /// Dereferences `$ref`s in every matched schema with the full association
   /// list as the local registry (so a schema may reference another registered
   /// schema, e.g. a relative `./shared.json#/...`). Mirrors upstream
   /// `getResolvedSchema()` running `resolveSchemaContent` before matching.
-  static JsonSchemaResolution _resolveMatched(
+  static JsonSchemaResolution _resolveInline(
     List<JsonSchemaAssociation> matched,
     List<JsonSchemaAssociation> registry, {
     required bool hasDollarSchema,
+    bool hasAssociatedSchema = false,
+    JsonSchemaRelativePathResolver? relativePathResolver,
   }) {
-    if (matched.isEmpty) {
-      return JsonSchemaResolution(
-        schemas: const <Map<String, Object?>>[],
-        hasDollarSchema: hasDollarSchema,
-      );
-    }
-    final List<JsonSchemaSource> sources = <JsonSchemaSource>[
-      for (final JsonSchemaAssociation association in registry)
-        JsonSchemaSource(uri: association.uri, schema: association.schema),
-    ];
-    final List<Map<String, Object?>> resolved =
-        <Map<String, Object?>>[];
+    final List<Map<String, Object?>> resolved = <Map<String, Object?>>[];
     final List<String> errors = <String>[];
+    final Set<String> unsupportedFeatures = <String>{};
     for (final JsonSchemaAssociation association in matched) {
       final Map<String, Object?>? schema = association.schema;
       if (schema == null) continue;
-      final JsonSchemaRefResolution result = JsonSchemaRefResolver.resolve(
+      final JsonSchemaRefResolution result = _resolveRootSchemaRefs(
+        association.uri,
         schema,
-        schemaUri: association.uri,
-        registry: sources,
+        registry,
+        relativePathResolver: relativePathResolver,
       );
       resolved.add(result.schema);
       errors.addAll(result.errors);
+      unsupportedFeatures.addAll(result.unsupportedFeatures);
     }
     return JsonSchemaResolution(
       schemas: resolved,
       hasDollarSchema: hasDollarSchema,
+      hasAssociatedSchema: hasAssociatedSchema,
       resolveErrors: errors.isEmpty ? const <String>[] : errors,
+      resolveWarnings: _warningsFor(unsupportedFeatures),
     );
+  }
+
+  /// Upstream `resolveSchemaContent` for one schema root: rejects draft-03
+  /// schemas before any `$ref` resolution (returning an empty `{}` schema and
+  /// the upstream error) and otherwise dereferences the root. Combined
+  /// `fileMatch` branches do not go through this entry point; upstream merges
+  /// them into a synthetic root so their own `$schema` never triggers the
+  /// draft-03 rejection.
+  static JsonSchemaRefResolution _resolveRootSchemaRefs(
+    String schemaUri,
+    Map<String, Object?> schema,
+    List<JsonSchemaAssociation> registry, {
+    JsonSchemaRelativePathResolver? relativePathResolver,
+  }) {
+    if (_isDraft03JsonSchema(schema)) {
+      return const JsonSchemaRefResolution(
+        schema: <String, Object?>{},
+        errors: <String>[_draft03UnsupportedError],
+      );
+    }
+    return _resolveSchemaRefs(
+      schemaUri,
+      schema,
+      registry,
+      relativePathResolver: relativePathResolver,
+    );
+  }
+
+  /// Dereferences `$ref`s in one schema with the association list as local
+  /// registry and [JsonSchemaRelativePathResolver] (or the default).
+  static JsonSchemaRefResolution _resolveSchemaRefs(
+    String schemaUri,
+    Map<String, Object?> schema,
+    List<JsonSchemaAssociation> registry, {
+    JsonSchemaRelativePathResolver? relativePathResolver,
+  }) {
+    final List<JsonSchemaSource> sources = <JsonSchemaSource>[
+      for (final JsonSchemaAssociation association in registry)
+        JsonSchemaSource(uri: association.uri, schema: association.schema),
+    ];
+    return JsonSchemaRefResolver.resolve(
+      schema,
+      schemaUri: schemaUri,
+      registry: sources,
+      relativePathResolver: relativePathResolver,
+    );
+  }
+
+  /// Schema ids of the `fileMatch` associations matching [uri], deduplicated in
+  /// association order (upstream `getAssociatedSchemas`). Associations whose
+  /// `schema` is `null` are included: upstream registers a handle for them and
+  /// tries to load their content.
+  static List<String> _associatedSchemaIds(
+    String uri,
+    List<JsonSchemaAssociation> schemas,
+  ) {
+    final String normalizedResource = _normalizeResource(uri);
+    final List<String> ids = <String>[];
+    for (final JsonSchemaAssociation association in schemas) {
+      if (association.fileMatch.isEmpty) continue;
+      if (!_matchesAny(association.fileMatch, normalizedResource)) continue;
+      final String id = normalizeJsonSchemaId(association.uri);
+      if (id.isEmpty || ids.contains(id)) continue;
+      ids.add(id);
+    }
+    return ids;
   }
 
   /// The schema ids upstream would offer for a root `$schema` value.
@@ -429,6 +850,218 @@ class JsonSchemaResolver {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Schema request / load helpers (upstream `JSONSchemaService.loadSchema`,
+// `getSchemaFromProperty`, `toDisplayString`, `normalizeId`; jsonc-parser's
+// `parse` error offsets).
+// ---------------------------------------------------------------------------
+
+/// Result of one host schema request: the parsed schema (deep-copied by the
+/// `$ref` resolver) and upstream-shaped load/parse errors. [schema] is `null`
+/// when the content could not be obtained (no service, no content, throw), so
+/// callers keep the port's "resolved but empty" representation (`schemas: []`
+/// plus errors); with parse/BOM errors the partially parsed schema is kept,
+/// matching upstream's use of the partial `Json.parse` result.
+class _JsonSchemaLoadResult {
+  const _JsonSchemaLoadResult({required this.schema, required this.errors});
+
+  final Map<String, Object?>? schema;
+  final List<String> errors;
+}
+
+/// Root-level string `$schema` value (upstream `getSchemaFromProperty`).
+String? _rootDollarSchema(JsonDocument document) {
+  final JsonNode? root = document.root;
+  if (root == null || root.type != JsonNodeType.object) return null;
+  for (final JsonNode property in root.properties) {
+    if (property.keyNode?.value == r'$schema' &&
+        property.valueNode?.type == JsonNodeType.string) {
+      return property.valueNode!.value as String?;
+    }
+  }
+  return null;
+}
+
+/// Last association registered for [normalizedId] (upstream `schemasById` is
+/// keyed by normalized id, so a later registration overwrites the handle).
+JsonSchemaAssociation? _lastAssociationForId(
+  String normalizedId,
+  List<JsonSchemaAssociation> schemas,
+) {
+  for (int i = schemas.length - 1; i >= 0; i--) {
+    final JsonSchemaAssociation association = schemas[i];
+    if (normalizeJsonSchemaId(association.uri) == normalizedId) {
+      return association;
+    }
+  }
+  return null;
+}
+
+/// Upstream `loadSchema`'s no-request-service error with `toDisplayString`.
+String _schemaRequestUnavailable(String uri) {
+  return "Unable to load schema from '${jsonSchemaDisplayUri(uri)}'. "
+      'No schema request service available';
+}
+
+/// The URL actually sent to the host callback: normalized id, with upstream's
+/// `http://json-schema.org/` -> https rewrite (`jsonSchemaService.js:280-282`).
+String _schemaRequestUrl(String uri) {
+  final String normalized = normalizeJsonSchemaId(uri);
+  if (normalized.startsWith('http://json-schema.org/')) {
+    return 'https${normalized.substring(4)}';
+  }
+  return normalized;
+}
+
+/// Upstream `JSONSchemaService.loadSchema(url)`.
+///
+/// The cached entry is keyed by the final request URL and stores failures too,
+/// like upstream's `SchemaHandle.unresolvedSchema` promise. A synchronous throw
+/// from the host callback is handled like a rejected promise (upstream would
+/// throw synchronously; treating it as a load failure is the port's documented
+/// robustness deviation).
+Future<_JsonSchemaLoadResult> _loadJsonSchema(
+  String requestedUri,
+  JsonSchemaRequestService requestService,
+  JsonSchemaCache cache,
+) async {
+  final String requestUrl = _schemaRequestUrl(requestedUri);
+  final _JsonSchemaLoadResult? cached = cache._loaded[requestUrl];
+  if (cached != null) return cached;
+  final String display = jsonSchemaDisplayUri(requestUrl);
+  _JsonSchemaLoadResult result;
+  try {
+    final String? content = await requestService(requestUrl);
+    if (content == null || content.isEmpty) {
+      result = _JsonSchemaLoadResult(
+        schema: null,
+        errors: <String>["Unable to load schema from '$display': No content."],
+      );
+    } else {
+      result = _parseLoadedJsonSchema(content, display);
+    }
+  } catch (error) {
+    final String message = jsonSchemaRequestErrorText(error);
+    result = _JsonSchemaLoadResult(
+      schema: null,
+      errors: <String>["Unable to load schema from '$display': $message."],
+    );
+  }
+  cache._loaded[requestUrl] = result;
+  return result;
+}
+
+/// Parses one fetched schema body like `jsonc-parser`'s `parse(content,
+/// jsonErrors)` does in upstream `loadSchema`:
+///   * a leading UTF-8 BOM adds upstream's BOM error and is trimmed before
+///     parsing;
+///   * the first JSONC parse error (ignoring duplicate keys, which
+///     `jsonc-parser.parse` does not report) adds
+///     `Unable to parse content from '…': Parse error at offset N.` using a
+///     `jsonc-parser`-compatible offset;
+///   * the parsed value is used as the schema even when errors exist (upstream
+///     keeps the partial parse result); non-object roots become `{}`.
+_JsonSchemaLoadResult _parseLoadedJsonSchema(String content, String display) {
+  final List<String> errors = <String>[];
+  String text = content;
+  if (text.isNotEmpty && text.codeUnitAt(0) == 0xFEFF) {
+    errors.add(
+      "Problem reading content from '$display': UTF-8 with BOM detected, "
+      'only UTF 8 is allowed.',
+    );
+    // JS `trimStart()` removes the BOM and following whitespace.
+    text = text.substring(1).trimLeft();
+  }
+  final JsonTextDocument textDocument = JsonTextDocument(text);
+  final JsonDocument parsed = JsonParser.parse(
+    textDocument,
+    languageId: 'json',
+    collectComments: true,
+  );
+  JsonDiagnostic? firstError;
+  for (final JsonDiagnostic error in parsed.syntaxErrors) {
+    // jsonc-parser's `parse` does not report duplicate keys (they are a
+    // language-service validation warning, not a JSONC syntax error).
+    if (error.code == JsonErrorCode.duplicateKey) continue;
+    firstError = error;
+    break;
+  }
+  if (firstError != null) {
+    final int offset = _schemaParseErrorOffset(text, textDocument, firstError);
+    errors.add(
+      "Unable to parse content from '$display': Parse error at offset $offset.",
+    );
+  }
+  final Object? value = parsed.root?.getNodeValue();
+  return _JsonSchemaLoadResult(
+    schema: mapOfJsonSchema(value) ?? <String, Object?>{},
+    errors: errors,
+  );
+}
+
+/// `jsonc-parser.parse` reports some errors at a different offset than the
+/// port's `jsonParser`-shaped syntax diagnostics (which mirror the language
+/// service's `JSONDocument` parser):
+///   * a trailing comma error points at the closing bracket after the comma;
+///   * a property expected after a trailing comma at EOF, or a missing closing
+///     bracket at EOF, points at `text.length`.
+/// Other error kinds already share `jsonc-parser` offsets.
+int _schemaParseErrorOffset(
+  String text,
+  JsonTextDocument document,
+  JsonDiagnostic error,
+) {
+  final int offset = document.offsetAt(
+    Position(error.range.startLineNumber, error.range.startColumn),
+  );
+  switch (error.code) {
+    case JsonErrorCode.trailingComma:
+      return _nextSchemaSignificantOffset(text, offset + 1);
+    case JsonErrorCode.propertyExpected:
+    case JsonErrorCode.commaOrCloseBraceExpected:
+      final int next = _nextSchemaSignificantOffset(text, offset + 1);
+      return next >= text.length ? text.length : offset;
+    default:
+      return offset;
+  }
+}
+
+/// Offset of the next non-whitespace, non-JSONC-comment character at or after
+/// [from], or `text.length`. Used to reproduce jsonc-parser's error offsets.
+int _nextSchemaSignificantOffset(String text, int from) {
+  int i = from;
+  while (i < text.length) {
+    final int ch = text.codeUnitAt(i);
+    if (ch == 0x20 || ch == 0x09 || ch == 0x0A || ch == 0x0D) {
+      i++;
+      continue;
+    }
+    if (ch == 0x2F && i + 1 < text.length) {
+      final int next = text.codeUnitAt(i + 1);
+      if (next == 0x2F) {
+        i += 2;
+        while (i < text.length) {
+          final int c = text.codeUnitAt(i);
+          if (c == 0x0A || c == 0x0D) break;
+          i++;
+        }
+        continue;
+      }
+      if (next == 0x2A) {
+        i += 2;
+        while (i + 1 < text.length &&
+            !(text.codeUnitAt(i) == 0x2A && text.codeUnitAt(i + 1) == 0x2F)) {
+          i++;
+        }
+        i = i + 1 < text.length ? i + 2 : text.length;
+        continue;
+      }
+    }
+    return i;
+  }
+  return text.length;
+}
+
 /// One `(node, schema)` match collected by [JsonSchemaMatcher].
 class JsonSchemaMatch {
   const JsonSchemaMatch({
@@ -478,6 +1111,19 @@ class JsonSchemaMatcher {
       focusOffset: focusOffset,
       exclude: exclude,
     );
+  }
+
+  /// Upstream `JSONSchemaService.createCombinedSchema`: several resolved
+  /// schema roots become one synthetic `{allOf: [...]}` schema; a single root
+  /// is returned unchanged (keeping its own `$schema` draft); none is `null`.
+  ///
+  /// Completion/hover pass the result to [matchingSchemas] and to schema
+  /// value completion (`addSchemaValueCompletions`), matching upstream
+  /// `getSchemaForResource().schema`.
+  static Map<String, Object?>? combinedSchema(
+    List<Map<String, Object?>> schemas,
+  ) {
+    return JsonSchemaValidator.combinedSchema(schemas);
   }
 
   /// [matchingSchemas] across several resolved schemas, via upstream's

@@ -62,36 +62,25 @@ void main() {
         _marker(2, 'c-2'),
       ]);
 
-      // Attached order is [a, b, c]; b's cursor is after its own marker, so
-      // the next multi-file marker is c's marker.
+      // Attached order is [a, b, c]; the resources are `inmemory://model/a.txt`
+      // < b.txt < c.txt. b's cursor is after its own marker: upstream
+      // `_initIdx` finds no marker at/after the cursor in b's resource and
+      // wraps forward to index 0 of the whole list (a's marker), not to the
+      // next resource c (markerNavigationService.ts:162-164).
       b.setSelections(<Selection>[Selection.collapsed(const Position(3, 1))]);
       MarkerCoordinate? selected = b.navigateMarker(
         next: true,
         multiFile: true,
       );
-      expect(selected!.marker.message, 'c-2');
-      expect(selected.model, same(c.model));
+      expect(selected!.marker.message, 'a-2');
+      expect(selected.model, same(a.model));
       expect(b.markersNavigationVisible, isFalse);
       expect(b.markerNavigation, isNull);
       expect(b.primarySelection.getPosition(), const Position(3, 1));
-      expect(c.markersNavigationVisible, isTrue);
-      expect(c.markerNavigation!.coordinate.marker.message, 'c-2');
-      expect(c.primarySelection.getPosition(), const Position(2, 1));
-      // The shared provider order is preserved on the target controller.
-      expect(_messages(c.markerNavigationMarkers), <String>[
-        'a-2',
-        'b-2',
-        'c-2',
-      ]);
-
-      // C -> wrap to A.
-      selected = c.navigateMarker(next: true, multiFile: true);
-      expect(selected!.marker.message, 'a-2');
-      expect(selected.model, same(a.model));
-      expect(c.markersNavigationVisible, isFalse);
       expect(a.markersNavigationVisible, isTrue);
       expect(a.markerNavigation!.coordinate.marker.message, 'a-2');
       expect(a.primarySelection.getPosition(), const Position(2, 1));
+      // The multi-file list is ordered by resource URI, not attachment order.
       expect(_messages(a.markerNavigationMarkers), <String>[
         'a-2',
         'b-2',
@@ -113,6 +102,20 @@ void main() {
       expect(b.markersNavigationVisible, isFalse);
       expect(c.markersNavigationVisible, isTrue);
       expect(c.markerNavigation!.coordinate.marker.message, 'c-2');
+
+      // C -> wrap to A.
+      selected = c.navigateMarker(next: true, multiFile: true);
+      expect(selected!.marker.message, 'a-2');
+      expect(selected.model, same(a.model));
+      expect(c.markersNavigationVisible, isFalse);
+      expect(a.markersNavigationVisible, isTrue);
+      expect(a.markerNavigation!.coordinate.marker.message, 'a-2');
+      expect(a.primarySelection.getPosition(), const Position(2, 1));
+      expect(_messages(a.markerNavigationMarkers), <String>[
+        'a-2',
+        'b-2',
+        'c-2',
+      ]);
     });
 
     test('default opener follows prev across attached controllers and wraps backward', () {

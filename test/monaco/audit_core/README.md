@@ -6,8 +6,10 @@
 ## 结论速览
 
 | 条目 | 初始审计时 manifest 状态（2026-12-17） | 本审计结论 | 能否转 VERIFIED |
+
+> **2026-12-22 刷新**：wave119 已移植 structuralDiff 语言层（`StructuralDiffs.compute`/`validateStructuralDiff`/`StructuralDiffService`），E5 由 MISSING 改 PARTIAL；分类统计为 1 IMPLEMENTED / 5 PARTIAL / 1 SUBSTITUTE；`_executeStructuralDiffProvider` 命令贡献仍未移植。
 |---|---|---|---|
-| MON-CORE-19 Additional VS Code editor contributions | UNVERIFIED | 建议 **PARTIAL**（7 个额外贡献：1 IMPLEMENTED / 4 PARTIAL / 1 MISSING / 1 SUBSTITUTE） | 否（structuralDiff 缺失 + 无上游行为验收测试） |
+| MON-CORE-19 Additional VS Code editor contributions | UNVERIFIED | 建议 **PARTIAL**（7 个额外贡献：1 IMPLEMENTED / 5 PARTIAL / 1 SUBSTITUTE；2026-12-22 刷新：structuralDiff 语言层 wave119 已移入 PARTIAL） | 否（structuralDiff 命令贡献未移植 + 无上游行为验收测试） |
 | MON-CORE-21 Upstream editor test corpus not mapped to a feature | UNVERIFIED | 建议**保持 UNVERIFIED**；分类完成但未写逐项对照测试 | 否（无上游派生测试） |
 
 > **2026-12-21 刷新**：上表状态是初始审计（2026-12-17）时的值；当前 manifest 已将 MON-CORE-19 与 MON-CORE-21 都记为 **PARTIAL**。`CORE21_TEST_CORPUS.json.mapping_snapshot` 记录最新 `common` 映射口径：72 个 common DIRECT 中 **37** 个已映射（files=37 / ported=3586 / skipped=103 / outOfScope=72 / dartTests=3695 / dartSkips=107），**剩余 35**。本目录的 `stats`/`files` 仍为初始审计快照（`AUDIT_CORE_SUMMARY.json.core21.stats` 与之逐字段镜像，受防漂移测试约束）；`core21.remaining_gaps` 与 `generated_at` 已同步为 2026-12-21 刷新值。
@@ -40,7 +42,7 @@
 | MON-CORE-19-E2 | `message` | PARTIAL | 3 个文件 / 342 行 | `lib/src/monaco/controller/read_only_message.dart`, `lib/src/monaco/editor_view/semi_code_editor.dart`, `lib/src/monaco/controller/monaco_editor_controller.dart` | showMessage 只接受 String，不支持 IMarkdownString/链接（上游 openLinkFromMarkdown）；无 content widget 的 positionAffinity=Right 细节（用固定像素偏移近似） |
 | MON-CORE-19-E3 | `peekView` | SUBSTITUTE | 2 个文件 / 383 行 | `lib/src/monaco/editor_view/semi_code_editor.dart`, `lib/src/monaco/editor_view/upstream_theme_colors.dart`, `lib/src/monaco/language/navigation.dart` | 无内嵌子编辑器 + 标题/操作栏的 PeekViewWidget；无 exclusive 管理服务；无 inReferenceSearchEditor context key；无 peek resize sash |
 | MON-CORE-19-E4 | `quickAccess` | PARTIAL | 5 个文件 / 1178 行 | `lib/src/monaco/controller/goto_line.dart`, `lib/src/monaco/editor_view/semi_code_editor.dart`, `lib/src/monaco/commands/command_catalog.dart` | 无通用 QuickAccessProvider 基座（前缀路由/输入历史/next-prev/持久 storage）；gotoSymbolQuickAccess 的 `@`/`:` 前缀输入框与树形结果以自有 picker 近似；commandsQuickAccess 的 VS Code 命令服务接入不存在 |
-| MON-CORE-19-E5 | `structuralDiff` | MISSING | 3 个文件 / 881 行 | `—` | 整个贡献缺失：worker diff + provider 注册表 + StructuralDiffResult 类型 + 命令入口 |
+| MON-CORE-19-E5 | `structuralDiff` | PARTIAL | 3 个文件 / 881 行 | `lib/src/monaco/language/structural_diff.dart`, `lib/src/monaco/language/language_features.dart`, `lib/monaco_editor.dart` | wave119 补 StructuralDiffs.compute/validateStructuralDiff/StructuralDiffService（41+10 tests）；仍缺 _executeStructuralDiffProvider 命令贡献、MonacoLanguageServiceSet/standalone 注册接线、worker/配置服务 |
 | MON-CORE-19-E6 | `symbolIcons` | IMPLEMENTED | 2 个文件 / 199 行 | `lib/src/monaco/editor_view/upstream_theme_colors.dart` | — |
 | MON-CORE-19-E7 | `zoneWidget` | PARTIAL | 2 个文件 / 601 行 | `lib/src/monaco/editor_view/view_zones.dart`, `lib/src/monaco/editor_view/monaco_editor_view.dart`, `lib/src/monaco/editor_view/semi_code_editor.dart` | 无 ZoneWidget 基类（frame/arrow/isResizeable sash/overlay widget 定位/keepEditorSelection 的统一实现）；各浮层各自手写定位与样式，易漂移 |
 
@@ -53,7 +55,7 @@
 - `editorState`：仅按调用点复制取消语义（`monaco_editor_controller.dart:4201` 注释引用 `EditorStateCancellationTokenSource`；`drop_into_editor.dart:1585`）；无 `cancellableOperation` / `editor.cancelOperation`。
 - `zoneWidget`：`view_zones.dart`（511 行）1:1 移植 IViewZone 布局；但 marker navigation / message 浮层各自手写，无 ZoneWidget 基类。
 - `quickAccess`：goto-line 解析 + 零基开关、quick command/help/outline 均已实现（`goto_line.dart`、`semi_code_editor.dart:5530/5564/5599`），且已有上游派生测试；缺口是无通用 QuickAccessProvider 基座（history/prefix/next-prev）。
-- `structuralDiff`：**全仓无实现**（无 `structuralDiffProvider` 注册表、无 `StructuralDiffs.compute`、无 `_executeStructuralDiffProvider`）。
+- `structuralDiff`：wave119 已补语言层 `lib/src/monaco/language/structural_diff.dart`（`StructuralDiffs.compute`/`validateStructuralDiff`/`StructuralDiffService`，41 条 structural_diff_test + 10 条 cancellation_token_listener_test）；仍缺 `_executeStructuralDiffProvider` 命令贡献与 MonacoLanguageServiceSet/standalone 注册接线。
 
 ## MON-CORE-21 统计（2026-12-17 初始审计快照）
 
@@ -106,7 +108,7 @@
 
 ## 剩余缺口
 
-1. **structuralDiff 未移植**——唯一整项 MISSING 的额外贡献，需在 manifest 单独立项（建议新 entry 或并入 diff editor 条目）。
+1. **structuralDiff 命令贡献未移植**——wave119 已补语言层（PARTIAL），仍缺 `_executeStructuralDiffProvider` 命令贡献与 MonacoLanguageServiceSet/standalone 注册接线。
 2. **peekView 无 PeekViewWidget**——peek 行为以列表 picker 替代，内嵌子编辑器/标题栏/操作栏/exclusive 管理/inReferenceSearchEditor 均缺失。
 3. **editorState 无集中取消基座**——`cancellableOperation`、`editor.cancelOperation`(Escape) 缺失，取消逻辑按调用点复制。
 4. **zoneWidget 无复用基类**——浮层定位/箭头/标题栏各自手写，已出现样式漂移。

@@ -149,6 +149,7 @@ void registerDefaultBridgeHandlers(FakeLspServer server) {
           },
           'insertText': r'log(${1:msg})$0',
           'insertTextFormat': 2,
+          'insertTextMode': 2,
           'sortText': 'a_log',
           'filterText': 'log',
           'commitCharacters': <String>['.'],

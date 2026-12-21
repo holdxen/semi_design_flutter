@@ -152,7 +152,9 @@ class _BracketLineTokens {
   /// the whole line as searchable (see the file header).
   final TokenizationSupport? support;
 
-  /// `editor.maxTokenizationLineLength` of the registry the support came from.
+  /// `editor.maxTokenizationLineLength` of the registry the support came from,
+  /// resolved for the provider's language (upstream's
+  /// `overrideIdentifier: languageId` configuration read).
   final int maxTokenizationLineLength;
 
   final Map<int, List<TokenizedToken>> _lines = <int, List<TokenizedToken>>{};
@@ -240,7 +242,8 @@ class BracketSelectionRangeProvider implements SelectionRangeProvider {
     final _BracketLineTokens lineTokens = _BracketLineTokens(
       model,
       support,
-      registry?.maxTokenizationLineLength ?? kDefaultMaxTokenizationLineLength,
+      registry?.maxTokenizationLineLengthFor(_languageId ?? '') ??
+          kDefaultMaxTokenizationLineLength,
     );
 
     for (final Position position in positions) {

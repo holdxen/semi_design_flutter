@@ -2,7 +2,9 @@
 // completion/hover slice.
 //
 // Covers:
-//   * snippet -> plain text expansion and JsonCompletionItem/Hover adapters;
+//   * raw snippet templates + `CompletionItemInsertTextRule.insertAsSnippet`
+//     in the JsonCompletionItem adapter (the legacy `jsonSnippetToPlainText`
+//     helper is tested separately) and Hover adapters;
 //   * JsonCompletionProvider / JsonHoverProvider through CompletionService /
 //     HoverService and direct provider calls (trigger characters, cancellation,
 //     staleness, uriResolver);
@@ -139,7 +141,14 @@ void main() {
         final CompletionItem name = jsonCompletionItemToCompletionItem(rawName);
         expect(name.label, 'name');
         expect(name.kind, CompletionItemKind.property);
-        expect(name.insertText, '"name": "demo"');
+        // The raw snippet template is kept and the snippet rule is set; the
+        // accept path expands it (Monaco's `CompletionAdapter` behavior).
+        expect(name.insertText, r'"name": "${1:demo}"');
+        expect(
+          name.insertTextRules,
+          CompletionItemInsertTextRule.insertAsSnippet,
+        );
+        expect(name.insertAsSnippet, isTrue);
         expect(name.range, Range(2, 3, 2, 5));
         expect(name.filterText, '"name"');
         expect(name.documentation, 'The name');
@@ -148,18 +157,30 @@ void main() {
         final JsonCompletionItem rawAge = find('age');
         expect(rawAge.insertText, r'"age": ${1:30}');
         final CompletionItem age = jsonCompletionItemToCompletionItem(rawAge);
-        expect(age.insertText, '"age": 30');
+        expect(age.insertText, r'"age": ${1:30}');
+        expect(
+          age.insertTextRules,
+          CompletionItemInsertTextRule.insertAsSnippet,
+        );
         expect(age.sortText, '0_age');
 
         final JsonCompletionItem rawRole = find('role');
         final CompletionItem role = jsonCompletionItemToCompletionItem(rawRole);
-        expect(role.insertText, '"role": ');
+        expect(role.insertText, r'"role": $1');
+        expect(
+          role.insertTextRules,
+          CompletionItemInsertTextRule.insertAsSnippet,
+        );
         expect(role.sortText, isNull);
         expect(role.detail, isNull);
 
         final JsonCompletionItem rawTags = find('tags');
         final CompletionItem tags = jsonCompletionItemToCompletionItem(rawTags);
-        expect(tags.insertText, '"tags": []');
+        expect(tags.insertText, r'"tags": [$1]');
+        expect(
+          tags.insertTextRules,
+          CompletionItemInsertTextRule.insertAsSnippet,
+        );
         expect(tags.kind, CompletionItemKind.property);
       },
     );
@@ -176,7 +197,7 @@ void main() {
             description: 'Default value',
           ),
           detail: 'fallback detail',
-          documentation: 'doc',
+          documentation: const JsonMarkupContent.plainText('doc'),
           filterText: '30',
           isRequired: false,
         );
@@ -256,7 +277,11 @@ void main() {
         'tags',
       ]);
       final CompletionItem name = list.items.first;
-      expect(name.insertText, '"name": "demo"');
+      expect(name.insertText, r'"name": "${1:demo}"');
+      expect(
+        name.insertTextRules,
+        CompletionItemInsertTextRule.insertAsSnippet,
+      );
       expect(name.range, Range(2, 3, 2, 5));
       expect(name.sortText, '0_name');
       expect(list.isIncomplete, isFalse);
@@ -623,7 +648,11 @@ void main() {
       final CompletionItem nameItem = list!.items.firstWhere(
         (CompletionItem item) => item.label == 'name',
       );
-      expect(nameItem.insertText, '"name": "demo"');
+      expect(nameItem.insertText, r'"name": "${1:demo}"');
+      expect(
+        nameItem.insertTextRules,
+        CompletionItemInsertTextRule.insertAsSnippet,
+      );
       expect(nameItem.sortText, '0_name');
       completionController.dispose();
 

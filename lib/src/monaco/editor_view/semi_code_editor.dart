@@ -18,7 +18,7 @@ import 'package:flutter/gestures.dart'
         PointerHoverEvent,
         PointerSignalEvent,
         kSecondaryButton;
-import 'package:flutter/foundation.dart' show mapEquals;
+import 'package:flutter/foundation.dart' show Listenable, listEquals, mapEquals;
 import 'package:flutter/material.dart'
     show
         Icons,
@@ -105,6 +105,8 @@ import '../language/inlay_hint_hover.dart' show InlayHintsHover;
 import '../language/inlay_hint_locations.dart'
     show InlayHintPartAction, InlayHintPartActivation;
 import '../language/inline_completion.dart';
+import '../language/language_configuration.dart'
+    show CharacterPair, LanguageConfiguration;
 import '../language/linked_editing.dart';
 import '../language/marker_service.dart';
 import '../language/navigation.dart';
@@ -170,7 +172,9 @@ import 'post_edit_widget.dart';
 import 'quick_command.dart';
 import 'semi_code_view.dart' show SemiCodeTheme;
 import 'syntax_highlighter.dart';
+import '../textmate/textmate.dart' show Theme;
 import 'text_model.dart';
+import 'text_model_tokens.dart';
 import 'view_layout.dart';
 import 'view_model.dart';
 import 'view_zones.dart';
@@ -679,6 +683,7 @@ class SemiCodeEditor extends StatefulWidget {
     this.onSuggestMemoryLoad,
     this.newSymbolNameService,
     this.onOpenLocation,
+    this.onOpenLocationToSide,
     this.workspaceSymbolService,
     this.inlineCompletionService,
     this.documentLinkService,
@@ -896,6 +901,18 @@ class SemiCodeEditor extends StatefulWidget {
   /// Called for a definition/reference location that carries another URI; the
   /// host is responsible for opening it (M9).
   final ValueChanged<MonacoLocation>? onOpenLocation;
+
+  /// Called when the references peek's `openReferenceToSide` command opens a
+  /// reference to the side (`ReferencesController.openReference(reference,
+  /// sideBySide: true, pinned: true)` → `ICodeEditorService.openCodeEditor(…,
+  /// sideBySide: true)`).
+  ///
+  /// The host opens [MonacoLocation] in another pane; the current editor's
+  /// selection does not move and the peek stays open (`if (!sideBySide)
+  /// closeWidget()` upstream). When null, the command falls back to
+  /// [onOpenLocation] (or, for a same-document location, to the in-editor
+  /// selection path): the port has no pane manager of its own.
+  final ValueChanged<MonacoLocation>? onOpenLocationToSide;
 
   /// Optional workspace-symbol service; Ctrl/Cmd+T opens a picker (M9).
   final WorkspaceSymbolService? workspaceSymbolService;
@@ -1157,6 +1174,11 @@ abstract class SemiCodeEditorStateOf extends State<SemiCodeEditor> {
   /// `suggestionInsertMode` and `suggestionCanResolve`.
   Map<String, Object?> suggestContextKeysForTest();
 
+  /// The focused suggestion item stored in the suggest list. Once its
+  /// `resolveCompletionItem` succeeded this is the merged replacement (the
+  /// item a later accept uses).
+  CompletionItem? suggestFocusedItemForTest();
+
   /// Moves focus into the visible suggest details pane (`focused: true`) or
   /// back out of it (`focused: false`), mirroring what
   /// `SuggestWidget.toggleDetailsFocus` / `SuggestDetailsWidget.focus` do for
@@ -1167,6 +1189,11 @@ abstract class SemiCodeEditorStateOf extends State<SemiCodeEditor> {
   /// `SectionHeaderDetector.computeSectionHeaders.isScheduled()` — whether a
   /// minimap section-header recompute is pending in the `RunOnceScheduler`.
   bool get minimapSectionHeadersScheduledForTest;
+
+  /// The projection's `TextModel` (`ViewModel.model`), for tests that observe
+  /// the model-level wiring on `TextModel.tokenization` (the registry and
+  /// language-configuration subscriptions, `onDidChangeTokens`).
+  TextModel get textModelForTest;
 
   /// Lowers/restores the `TextModel._MODEL_SYNC_LIMIT` used by the
   /// section-header detector's `isTooLargeForSyncing()` guard, so tests can
@@ -1220,10 +1247,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// The open post-edit chooser, mirrored from the controller's selector.
   DropPasteSelectorRequest? _dropPasteSelector;
   void Function()? _dropSelectorListener;
+  void Function()? _dropSnippetSessionListener;
 
   late EditorLineMetrics _metrics;
   late TextStyle _textStyle;
   late ViewModel _viewModel;
+
+  /// Whether [_viewModel] currently exists. `late` fields cannot be read
+  /// before their first assignment, so replacement code checks this flag to
+  /// detach the previous projection's tokenization subscriptions.
+  bool _hasViewModel = false;
   LineHeightsManager? _ownedLineHeights;
 
   /// CodeLens zones owned by this editor (one zone per model line with lenses).
@@ -1397,6 +1430,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   bool get minimapSectionHeadersScheduledForTest =>
       _minimapSectionHeaderTimer != null;
 
+  @visibleForTesting
+  @override
+  TextModel get textModelForTest => _viewModel.model;
+
   /// Lowers/restores the `isTooLargeForSyncing()` limit for the section-header
   /// detector (see the state facade's
   /// `minimapSectionHeaderModelSyncLimitForTest`).
@@ -1479,6 +1516,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   String _suggestInsertMode = 'insert';
   int _suggestRequest = 0;
   String _suggestBaseValue = '';
+  /// The position of the suggest request that produced [_suggestList]
+  /// (upstream `item.position` in `ISelectedSuggestion`). Used on accept to
+  /// shift additional edits on the same line by the columns typed since the
+  /// request (`suggestController.ts:354-369`).
+  Position? _suggestRequestPosition;
   bool _acceptingSuggest = false;
   final ScrollController _suggestScrollController = ScrollController();
 
@@ -1490,6 +1532,25 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
   /// Cancels the in-flight suggest request (`SuggestModel.cancel`).
   CancellationTokenSource? _suggestToken;
+
+  /// `CompletionItem.resolve`'s `_resolveCache` / `_resolveDuration`
+  /// (`contrib/suggest/browser/suggest.ts:123-161`) for the current suggest
+  /// list, keyed by the item object stored in `_suggestList.items`. After a
+  /// successful resolve the merged replacement and the original item both
+  /// point at the same state.
+  final Map<CompletionItem, _SuggestItemResolution> _suggestResolutions =
+      Map<CompletionItem, _SuggestItemResolution>.identity();
+
+  /// The focus-triggered resolve (`SuggestWidget._currentSuggestionDetails`,
+  /// `suggestWidget.ts:415-436`), cancelled when focus moves to another item
+  /// or a new list is shown.
+  _SuggestItemResolution? _suggestFocusResolution;
+
+  /// Cancellation sources of accepted suggestions waiting for their late
+  /// `additionalTextEdits` (`cts` in `suggestController.ts:339`); a new accept
+  /// cancels the pending ones (`suggestController.ts:511`).
+  final Set<CancellationTokenSource> _suggestAcceptedResolveTokens =
+      <CancellationTokenSource>{};
 
   /// Per filtered item, the character indices of the label matched by the
   /// typed word (`CompletionModel` / `IconLabel` highlights).
@@ -1529,6 +1590,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   SignatureHelpTriggerKind? _pendingSignatureKind;
   String? _pendingSignatureTriggerCharacter;
   SnippetSession? _snippetSession;
+  /// The controller-owned snippet session last observed (a new identity means
+  /// `editor.action.insertSnippet` started/replaced its session).
+  SnippetSession? _observedControllerSnippetSession;
   bool _symbolPickerVisible = false;
   List<({DocumentSymbol symbol, String? container})> _symbolEntries =
       const <({DocumentSymbol symbol, String? container})>[];
@@ -1866,12 +1930,20 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   void Function(TokenizationSupportChangedEvent)? _minimapTokenChangeListener;
   LanguageTokenizationRegistry? _minimapTokenRegistry;
 
-  /// Language-configuration identity and language id the current scheduler
-  /// snapshot was taken for. `LanguageConfigurationRegistry` has no change
-  /// notification yet, so a replaced configuration is noticed on the next
-  /// build and treated like `languageConfigurationService.onDidChange`.
-  int? _minimapSectionHeaderConfigIdentity;
-  String? _minimapSectionHeaderLanguageId;
+  /// Tokenization-registry listener that keeps the caller-owned
+  /// [SyntaxHighlighter]'s `editor.maxTokenizationLineLength` in sync with the
+  /// registry's resolved value (editor option, per-language override), the
+  /// counterpart of `textMateTokenizationFeatureImpl.ts:305-309,530-538`
+  /// re-reading the setting for the tokenizer's language.
+  void Function(TokenizationSupportChangedEvent)? _highlighterTokenListener;
+  LanguageTokenizationRegistry? _highlighterTokenRegistry;
+
+  /// Subscription to the highlighter owner's retheme notification
+  /// (`SyntaxHighlighter.themeListenable`): a `TextMateCodeTheme` that
+  /// follows the global theme swaps the highlighter's colour table in place
+  /// (`TextMateCodeTheme._applyMonacoTheme` -> `SyntaxHighlighter.retheme`)
+  /// and notifies listeners afterwards.
+  Listenable? _highlighterThemeListenable;
 
   /// Whether the view computes [_foldingRegions] itself (upstream
   /// `FoldingController.getRangeProvider`) instead of using a host-supplied
@@ -2574,6 +2646,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         return _navigateReferencePeek(next: true);
       case MonacoViewCommands.goToPreviousReference:
         return _navigateReferencePeek(next: false);
+      // `referencesController.ts:389-430`: the unprefixed references-peek
+      // commands read the focused tree element (`listService.lastFocusedList`)
+      // and act on it. The port's tree focus is the controller's selection.
+      case MonacoViewCommands.revealReference:
+      case MonacoViewCommands.openReference:
+        return _openReferencePeekSelected(sideBySide: false);
+      case MonacoViewCommands.openReferenceToSide:
+        return _openReferencePeekSelected(sideBySide: true);
       case MonacoViewCommands.gotoNextSymbolFromResult:
         return _navigateReferencePeek(next: true);
       case MonacoViewCommands.gotoNextSymbolFromResultCancel:
@@ -3061,6 +3141,130 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (!_suggestVisible || list == null || list.items.isEmpty) return null;
     if (_suggestIndex < 0 || _suggestIndex >= list.items.length) return null;
     return list.items[_suggestIndex];
+  }
+
+  /// Resolve state of [item] (`CompletionItem._resolveCache`).
+  _SuggestItemResolution _suggestResolutionOf(CompletionItem item) {
+    final _SuggestItemResolution? existing = _suggestResolutions[item];
+    if (existing != null) return existing;
+    final _SuggestItemResolution state = _SuggestItemResolution(item);
+    _suggestResolutions[item] = state;
+    return state;
+  }
+
+  /// Starts one `resolveCompletionItem` attempt (`CompletionItem.resolve`,
+  /// `suggest.ts:140-161`) for [state].
+  ///
+  /// The returned future never throws: provider errors are handled like
+  /// upstream's `then(value => …, err => …)` where a non-cancellation error
+  /// keeps the cached attempt (`_resolveCache`) but leaves the item
+  /// unresolved, so it is not retried. A cancellation clears the cache
+  /// pointer (`_resolveCache = undefined`) while a value that arrives anyway
+  /// is still applied (`Object.assign` is not cancelled), matching the
+  /// promise callbacks in upstream.
+  Future<CompletionItem?> _startSuggestResolution(
+    _SuggestItemResolution state,
+    CancellationTokenSource cts,
+  ) {
+    final CompletionService? service = widget.completionService;
+    if (service == null) return Future<CompletionItem?>.value();
+    state.tokenSource = cts;
+    late final Future<CompletionItem?> future;
+    future = service
+        .resolveCompletionItem(
+          model: _controller.model,
+          item: state.item,
+          token: cts.token,
+        )
+        .then<CompletionItem?>(
+          (CompletionItem? resolved) {
+            if (state.tokenSource == cts) state.tokenSource = null;
+            if (resolved != null) {
+              final CompletionItem previous = state.item;
+              state.item = resolved;
+              state.isResolved = true;
+              _suggestResolutions[resolved] = state;
+              if (cts.isCancelled && state.future == future) {
+                state.future = null;
+              }
+              _onSuggestItemResolved(previous, resolved);
+            }
+            return resolved;
+          },
+          onError: (Object error, StackTrace stack) {
+            if (state.tokenSource == cts) state.tokenSource = null;
+            if (cts.isCancelled && state.future == future) {
+              state.future = null;
+            }
+            return null;
+          },
+        );
+    state.future = future;
+    return future;
+  }
+
+  /// `widget.onDidFocus` (`suggestController.ts:184-212`;
+  /// `suggestWidget.ts:414-436`): a new focused item cancels the previous
+  /// item's in-flight details resolve; a resolvable item starts one if its
+  /// resolver has not run (or its cached attempt was cancelled).
+  void _onSuggestFocusChanged() {
+    final CompletionService? service = widget.completionService;
+    final CompletionItem? item = _focusedSuggestItem;
+    final _SuggestItemResolution? previous = _suggestFocusResolution;
+    if (previous != null && !identical(previous.item, item)) {
+      _cancelSuggestResolutionAttempt(previous);
+    }
+    if (service == null ||
+        item == null ||
+        _controller.readOnly ||
+        !service.canResolveCompletionItem(item)) {
+      _suggestFocusResolution = null;
+      return;
+    }
+    final _SuggestItemResolution state = _suggestResolutionOf(item);
+    _suggestFocusResolution = state;
+    if (state.future != null) return;
+    _startSuggestResolution(state, CancellationTokenSource());
+  }
+
+  /// `_currentSuggestionDetails.cancel()` (`suggestWidget.ts:415,557`):
+  /// resets the resolve cache of an in-flight attempt so a later focus can
+  /// resolve again. A completed (or failed, cached) attempt is left alone,
+  /// like upstream's cancellation listener being disposed in `.finally`.
+  void _cancelSuggestResolutionAttempt(_SuggestItemResolution state) {
+    final CancellationTokenSource? cts = state.tokenSource;
+    if (cts == null) return;
+    state.tokenSource = null;
+    state.future = null;
+    cts.cancel();
+  }
+
+  /// `showSuggestions` (`suggestWidget.ts:557-558`): a new list cancels the
+  /// current focus resolve and starts with fresh resolve caches.
+  void _resetSuggestResolutions() {
+    final _SuggestItemResolution? focus = _suggestFocusResolution;
+    _suggestFocusResolution = null;
+    if (focus != null) _cancelSuggestResolutionAttempt(focus);
+    _suggestResolutions.clear();
+  }
+
+  /// `_currentSuggestionDetails.then(…)` (`suggestWidget.ts:437-452`): the
+  /// resolved item replaces the focused row in place (`_list.splice(index, 1,
+  /// [item])`), so the label/detail/docs rows rebuild with the new fields.
+  void _onSuggestItemResolved(
+    CompletionItem previous,
+    CompletionItem resolved,
+  ) {
+    if (!mounted) return;
+    final CompletionList? list = _suggestList;
+    if (list == null) return;
+    final int index = list.items.indexOf(previous);
+    if (index < 0) return;
+    list.items[index] = resolved;
+    if (_suggestIndex == index) {
+      _suggestDetailsSelectionText = null;
+    }
+    setState(() {});
   }
 
   void _foldAll({required bool collapse}) {
@@ -3728,6 +3932,126 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _controller.tokenizationRegistry = _monaco.tokenizers;
   }
 
+  /// Mirrors the registry's resolved `editor.maxTokenizationLineLength` for
+  /// the model's language into the caller-owned [SyntaxHighlighter].
+  ///
+  /// Upstream's TextMate tokenizer is built per language and captures
+  /// `configurationService.getValue('editor.maxTokenizationLineLength',
+  /// { overrideIdentifier: languageId })`, re-reading it when the
+  /// configuration changes (`textMateTokenizationFeatureImpl.ts:305-309,
+  /// 530-538`). The port's highlighter is a caller-owned object without a
+  /// configuration service, so the editor pushes the registry's resolved value
+  /// (global editor option or per-language override) into it; the setter
+  /// invalidates cached spans/states when the limit changes.
+  void _syncHighlighterTokenizationLimit() {
+    final SyntaxHighlighter? highlighter = widget.highlighter;
+    if (highlighter == null) return;
+    highlighter.maxTokenizationLineLength = _monaco.tokenizers
+        .maxTokenizationLineLengthFor(_controller.languageId);
+  }
+
+  /// Mirrors a caller-owned highlighter's token colour table into the
+  /// editor's tokenization registry.
+  ///
+  /// Upstream keeps one colour map: the theme service sets it on
+  /// `TokenizationRegistry` (`standaloneThemeService.ts:404,415`) and the
+  /// TextMate tokenizer resolves its colour ids through that same table.
+  /// The port's `SyntaxHighlighter` carries its own table (from the TextMate
+  /// theme, `Theme.getColorMap`); this pushes that table into
+  /// `tokenizers.setColorMap` so the registry's `getColorMap()` /
+  /// `getDefaultBackground()` describe the colours the editor paints,
+  /// including after [SyntaxHighlighter.retheme]. Values are compared first:
+  /// the facade has already pushed the global theme's table on a theme switch,
+  /// and an identical table from the highlighter must not fire a second
+  /// colour-map change (the registry's own `setColorMap` is unconditional, as
+  /// upstream).
+  void _syncHighlighterTokenColorMap() {
+    final SyntaxHighlighter? highlighter = widget.highlighter;
+    if (highlighter == null) return;
+    final List<String?> colorMap = highlighter.colorMap;
+    if (listEquals(_monaco.tokenizers.getColorMap(), colorMap)) return;
+    _monaco.tokenizers.setColorMap(colorMap);
+  }
+
+  /// Listens to the active registry so a changed editor option or per-language
+  /// override immediately reaches the caller-owned highlighter.
+  void _attachHighlighterTokenListener() {
+    final LanguageTokenizationRegistry registry = _monaco.tokenizers;
+    if (!identical(_highlighterTokenRegistry, registry)) {
+      _detachHighlighterTokenListener();
+      void listener(TokenizationSupportChangedEvent event) {
+        if (!mounted) return;
+        _syncHighlighterTokenizationLimit();
+      }
+
+      _highlighterTokenRegistry = registry;
+      _highlighterTokenListener = listener;
+      registry.addChangeListener(listener);
+    }
+    _syncHighlighterTokenizationLimit();
+    _syncHighlighterTokenColorMap();
+  }
+
+  void _detachHighlighterTokenListener() {
+    final LanguageTokenizationRegistry? registry = _highlighterTokenRegistry;
+    final void Function(TokenizationSupportChangedEvent)? listener =
+        _highlighterTokenListener;
+    if (registry != null && listener != null) {
+      registry.removeChangeListener(listener);
+    }
+    _highlighterTokenRegistry = null;
+    _highlighterTokenListener = null;
+  }
+
+  /// Subscribes to the owning TextMate theme's retheme notification, when the
+  /// caller's highlighter exposes one ([SyntaxHighlighter.themeListenable]).
+  void _attachHighlighterThemeListener() {
+    final Listenable? listenable = widget.highlighter?.themeListenable;
+    if (identical(_highlighterThemeListenable, listenable)) return;
+    _detachHighlighterThemeListener();
+    if (listenable == null) return;
+    _highlighterThemeListenable = listenable;
+    listenable.addListener(_onHighlighterThemeChanged);
+  }
+
+  void _detachHighlighterThemeListener() {
+    final Listenable? listenable = _highlighterThemeListenable;
+    if (listenable != null) {
+      listenable.removeListener(_onHighlighterThemeChanged);
+    }
+    _highlighterThemeListenable = null;
+  }
+
+  /// The highlighter's owner rethemed it in place
+  /// (`TextMateCodeTheme._applyMonacoTheme` -> `SyntaxHighlighter.retheme`):
+  /// mirror the new colour table and repaint.
+  void _onHighlighterThemeChanged() {
+    if (!mounted) return;
+    final SyntaxHighlighter? highlighter = widget.highlighter;
+    if (highlighter != null) {
+      // A theme-following highlighter now carries the global theme's table,
+      // which `Monaco._onThemeChanged` / this view's `_onGlobalThemeChanged`
+      // already push (or are about to push) into the registry; pushing the
+      // same table here would add a duplicate colour-map change (the
+      // registry's own `setColorMap` has no equality check, as upstream).
+      // Only a table that differs from the global theme's is mirrored here.
+      final List<String?> globalMap = Theme.createFromRawTheme(
+        MonacoThemes.currentTheme.tokenTheme,
+      ).getColorMap();
+      if (!listEquals(highlighter.colorMap, globalMap)) {
+        _syncHighlighterTokenColorMap();
+      }
+    }
+    if (widget.theme != null) {
+      // The view's `_onGlobalThemeChanged` returns early when the host passed
+      // its own chrome palette (the `theme: tm.semiTheme` pattern), so the
+      // semantic-token styling, which follows the TextMate theme, is rebuilt
+      // from here instead.
+      _syncSemanticRendering();
+    }
+    setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
@@ -3766,11 +4090,23 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _suggestInsertMode = _options.suggest.insertMode.name;
     _controller.addListener(_onControllerChanged);
     _controller.addAnnouncementListener(_onControllerAnnouncement);
+    // `editor.onDidChangeModelLanguageConfiguration` consumers (folding,
+    // bracket matching, section headers) subscribe through the controller's
+    // model-level notification (`textModel.ts:408-411`).
+    _controller.addLanguageConfigurationChangeListener(
+      _onLanguageConfigurationChanged,
+    );
     // `contrib/message`: the view renders the inline message the controller
     // owns (`ReadOnlyMessageController` -> `MessageController`).
     _controller.messageController.addListener(_onMessageChanged);
     _monaco.attachEditor(_controller);
     _wireControllerTokenization();
+    // The caller-owned highlighter follows the editor's resolved line limit
+    // and (when it has its own TextMate colour table) supplies the registry's
+    // colour map. Attach before the model binds so the first tokenization sees
+    // the final table.
+    _attachHighlighterTokenListener();
+    _attachHighlighterThemeListener();
     _attachMinimapTokenChangeListener();
     _syncMinimapSectionHeaderSnapshot();
     // `SectionHeaderDetector`'s constructor ends with `schedule(0)`.
@@ -4107,6 +4443,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       (oldWidget.controller ?? _ownedController)?.removeAnnouncementListener(
         _onControllerAnnouncement,
       );
+      (oldWidget.controller ?? _ownedController)
+          ?.removeLanguageConfigurationChangeListener(
+            _onLanguageConfigurationChanged,
+          );
       (oldWidget.controller ?? _ownedController)?.messageController
           .removeListener(_onMessageChanged);
       (oldWidget.controller ?? _ownedController)?.messageController
@@ -4156,9 +4496,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       }
       _controller.addListener(_onControllerChanged);
       _controller.addAnnouncementListener(_onControllerAnnouncement);
+      _controller.addLanguageConfigurationChangeListener(
+        _onLanguageConfigurationChanged,
+      );
       _controller.messageController.addListener(_onMessageChanged);
       _monaco.attachEditor(_controller);
       _wireControllerTokenization();
+      _attachHighlighterTokenListener();
+      _attachHighlighterThemeListener();
       _attachMinimapTokenChangeListener();
       // A controller swap is an `onDidChangeModel`: drop the previous
       // model's headers, rebuild the options snapshot and schedule(0).
@@ -4174,7 +4519,6 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _lastSelections = _controller.selections;
       _lastPrimary = _controller.primarySelection;
       _suggestInsertMode = _options.suggest.insertMode.name;
-      _viewModel.dispose();
       _rebuildViewModel();
       // Attach after the new view model exists (a reset may notify listeners
       // and the handler maps the marker position through `_viewModel`).
@@ -4237,14 +4581,34 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       oldMonaco.detachEditor(previousController);
       _monaco.attachEditor(previousController);
       _wireControllerTokenization();
+      // `model.tokenization` follows the `TokenizationRegistry` the projection
+      // is bound to (`_rebuildViewModel` binds `_monaco.tokenizers`), just as
+      // `_wireControllerTokenization` above moves the controller's registry.
+      // Without moving the binding, quickSuggestions (which reads
+      // `model.tokenization`) would keep resolving the previous facade's
+      // tokenizers after a `monaco` swap.
+      if (_hasViewModel) {
+        _viewModel.model.tokenization.bindTokenizationRegistry(
+          _monaco.tokenizers,
+        );
+      }
       _registerViewCommands();
     }
     if (monacoChanged) {
       oldMonaco.keybindingRevision.removeListener(_onGlobalKeybindingsChanged);
       _monaco.keybindingRevision.addListener(_onGlobalKeybindingsChanged);
+      // The highlighter's line-limit / colour-map sync follows the tokenization
+      // registry to the new Monaco instance as well.
+      _attachHighlighterTokenListener();
       // The token registry follows the Monaco instance; move the
       // `onDidChangeModelTokens` listener with it.
       _attachMinimapTokenChangeListener();
+    }
+    if (!identical(oldWidget.highlighter, widget.highlighter)) {
+      // A caller-owned highlighter swapped at runtime: follow its own TextMate
+      // colour table and re-apply the editor's resolved line limit.
+      _attachHighlighterThemeListener();
+      _attachHighlighterTokenListener();
     }
     if (!identical(oldWidget.codeLensService, widget.codeLensService)) {
       _subscribeCodeLensProviderChanges();
@@ -4664,6 +5028,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _detachCursorRevealHook();
     _controller.removeListener(_onControllerChanged);
     _controller.removeAnnouncementListener(_onControllerAnnouncement);
+    _controller.removeLanguageConfigurationChangeListener(
+      _onLanguageConfigurationChanged,
+    );
     _controller.messageController.removeListener(_onMessageChanged);
     _hoverTimer?.cancel();
     _hoverHideTimer?.cancel();
@@ -4685,6 +5052,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     }
     _stickySymbolRegistrySubscriptions.clear();
     _suggestTimer?.cancel();
+    _cancelPendingAcceptedResolves();
+    _suggestAcceptedResolveTokens.clear();
+    _suggestFocusResolution = null;
+    _suggestResolutions.clear();
     _suggestScrollController.dispose();
     _suggestDetailsScrollController.dispose();
     _suggestDetailsFocus.dispose();
@@ -4803,6 +5174,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // token listener; the displayed headers go with the widget.
     _stopMinimapSectionHeaderDetection();
     _detachMinimapTokenChangeListener();
+    _detachHighlighterTokenListener();
+    _detachHighlighterThemeListener();
     _minimapSectionHeaderCache = const <SectionHeader>[];
     _unicodeTimer?.cancel();
     _unicodeCancel?.cancel();
@@ -4857,7 +5230,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _suggestDetailsFocus.removeListener(_onSuggestDetailsFocusChanged);
     _controller.attachViewModel(null);
     _controller.attachCursorHistoryScroll();
-    _viewModel.dispose();
+    _detachViewModel();
     _ownedController?.dispose();
     _ownedFocus?.dispose();
     _ownedScroll?.dispose();
@@ -5039,14 +5412,74 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     }
   }
 
+  /// `ITextModel.onDidChangeLanguageConfiguration` /
+  /// `ICodeEditor.onDidChangeModelLanguageConfiguration` consumers.
+  ///
+  /// Upstream subscriptions:
+  ///  * `viewModelImpl.ts:528-533`: emits `ViewLanguageConfigurationEvent`,
+  ///    recreates `CursorConfiguration` and updates the cursor. The port has
+  ///    no cached `CursorConfiguration` (commands read
+  ///    `controller.languageConfiguration` lazily per call) and its
+  ///    indent-guide row computation does not read the language
+  ///    configuration, so there is no cached state to refresh.
+  ///  * `folding.ts:250`: `editor.onDidChangeModelLanguageConfiguration(() =>
+  ///    onFoldingStrategyChanged())` — recreate the range provider and
+  ///    recompute (`foldingRules` live in the configuration).
+  ///  * `bracketMatching.ts:159-163`: `_lastBracketsData = []` and
+  ///    `_updateBracketsSoon.schedule()`. The port computes bracket highlights
+  ///    in `_decorations()` from the current configuration and caches nothing,
+  ///    so the rebuild done by `setState` is the reschedule.
+  ///  * `sectionHeaders.ts:55-63`: `currentOccurrences = {}`, rebuild
+  ///    `options`, `stop()` and `computeSectionHeaders.schedule(0)`.
+  ///
+  /// The controller already filtered the registry event with
+  /// `e.affects(languageId)`, so this runs only when the current language's
+  /// configuration changed.
+  void _onLanguageConfigurationChanged() {
+    if (!mounted) return;
+    if (_foldingFromComputed) _scheduleFoldingRanges();
+    _syncMinimapSectionHeaderSnapshot();
+    // `stop()` + `schedule(0)`: cancels a pending content debounce and
+    // replaces it with an immediate run. The previous headers stay visible
+    // until that run applies (upstream only resets decorations through the
+    // scheduled `findSectionHeaders`).
+    _scheduleMinimapSectionHeaderDetection(Duration.zero);
+    setState(() {});
+  }
+
+  /// Detaches the subscriptions this view installed on the projection's
+  /// `TextModel.tokenization`, then drops the projection.
+  ///
+  /// The wrapped `TextModel` shares the controller's `Document`, so it must
+  /// never be disposed here (that would dispose the edited buffer); its
+  /// tokenization bindings and repaint listener are removed explicitly when
+  /// the projection is replaced.
+  void _detachViewModel() {
+    if (!_hasViewModel) return;
+    final TextModel previous = _viewModel.model;
+    previous.tokenization.removeListener(_onModelTokensChanged);
+    previous.tokenization.unbindTokenizationRegistry();
+    previous.tokenization.unbindLanguageConfigurationRegistry();
+    _viewModel.dispose();
+    _hasViewModel = false;
+  }
+
   void _rebuildViewModel() {
-    _viewModel = ViewModel(TextModel.wrap(_controller.model));
+    _detachViewModel();
+    _viewModel = ViewModel(
+      TextModel.wrap(_controller.model, languageId: _controller.languageId),
+    );
+    _hasViewModel = true;
     // 1:1: `TokenizerSyntaxTokenBackend` (`common/model/tokens/`): the model's
     // tokenization part subscribes to `TokenizationRegistry.onDidChange` and
     // re-tokenizes when the language's support is registered, replaced or
     // removed. Without this binding the editor keeps whatever tokenizer state
     // it captured when the view was built.
     _viewModel.model.tokenization.bindTokenizationRegistry(_monaco.tokenizers);
+    // The language-configuration subscription is installed by
+    // `MonacoEditorController.attachViewModel` below (upstream
+    // `textModel.ts:408-411`), so every projection of a controller shares one
+    // owner for that binding.
     // 1:1: the view parts listen to `textModel.onDidChangeTokens`
     // (`viewModel.handleModelTokensChanged` -> re-render). Without a listener the
     // model would drop and recompute tokens after a registry change while the
@@ -5440,7 +5873,18 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   }
 
   void _onGlobalThemeChanged() {
-    if (widget.theme != null || !mounted) return;
+    if (!mounted) return;
+    // The facade already pushed the new global theme's token colour table
+    // (`Monaco._onThemeChanged`), but a caller-owned highlighter keeps its own
+    // TextMate table. Re-assert the table the editor actually paints:
+    //  * a theme-following `TextMateCodeTheme` has rethemed itself by now (or
+    //    will notify through `themeListenable`, which re-syncs), and its table
+    //    equals the global one, so the list comparison inside
+    //    [_syncHighlighterTokenColorMap] avoids a duplicate registry event;
+    //  * a highlighter compiled from its own raw theme keeps that table after
+    //    the global theme switch.
+    _syncHighlighterTokenColorMap();
+    if (widget.theme != null) return;
     // The global theme's `semanticTokenColors` feed the semantic styling
     // rules, so the drivers are rebuilt with the new theme
     // (`onDidColorThemeChange` in `DocumentSemanticTokensFeature` /
@@ -5476,6 +5920,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
   void _onControllerChanged(MonacoEditorChange change) {
     if (!mounted) return;
+    _syncControllerSnippetSession();
     // A prompt resolved outside the built-in dialog (a host confirmation
     // service, the host callback, or the option switching to `auto`/`off`)
     // must not leave the dialog on screen.
@@ -5535,7 +5980,6 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // `FoldingController.onModelChanged` rebuilds the folding model, which
       // also clears the once-per-model `foldingImportsByDefault` guard.
       _currentModelHasFoldedImports = false;
-      _viewModel.dispose();
       _rebuildViewModel();
       _controller.attachMarkerService(_markerService);
       _attachCursorHistoryScroll();
@@ -5780,6 +6224,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // configuration (`editor.links`) changes, and clears decorations when
       // the feature is disabled.
       _scheduleDocumentLinks();
+    }
+    if (change.language || change.options) {
+      // `editor.maxTokenizationLineLength` is resolved for the model's language
+      // (`monarchLexer.ts:430-437`, `textMateTokenizationFeatureImpl.ts:
+      // 305-309,530-538`): a language change (or an option change the registry
+      // listener missed) re-applies the resolved limit to the highlighter.
+      _syncHighlighterTokenizationLimit();
     }
     if (change.language) {
       // `SectionHeaderDetector.onDidChangeModelLanguage`
@@ -6458,6 +6909,48 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     unawaited(SemanticsService.sendAnnouncement(view, message, direction));
   }
 
+  /// Restricts a structural bracket match to the pairs the active language
+  /// configuration declares (`LanguageConfiguration.brackets`).
+  ///
+  /// Upstream `BracketMatchingController` highlights the pair
+  /// `model.bracketPairs.matchBracket(...)` returns, and `BracketPairs` builds
+  /// its token table from `languageConfigurationService.getLanguageConfiguration(
+  /// languageId).brackets` (`bracketPairsImpl.ts:160`). The port's structural
+  /// matcher only knows the single-character pairs `()[]{}`; when a language
+  /// configuration is present, a match is shown only if its characters are a
+  /// declared single-character pair there. Without a configuration the
+  /// previous structural fallback is kept.
+  ///
+  /// Multi-character pairs (`${` / `}`) and token-aware bracket matching are
+  /// still not modelled by the structural matcher.
+  ({Position open, Position close})? _configuredBracketHighlight(
+    ({Position open, Position close})? match,
+  ) {
+    if (match == null) return null;
+    final LanguageConfiguration? configuration =
+        _controller.languageConfiguration;
+    if (configuration == null) return match;
+    String charAt(Position position) {
+      final String line = _controller.model.getLineContent(
+        position.lineNumber,
+      );
+      if (position.column < 1 || position.column > line.length) return '';
+      return line.substring(position.column - 1, position.column);
+    }
+
+    final String open = charAt(match.open);
+    final String close = charAt(match.close);
+    for (final CharacterPair pair in configuration.brackets) {
+      if (pair.open.length == 1 &&
+          pair.close.length == 1 &&
+          pair.open == open &&
+          pair.close == close) {
+        return match;
+      }
+    }
+    return null;
+  }
+
   List<EditorDecoration> _decorations() {
     final List<EditorDecoration> decorations = <EditorDecoration>[
       ...widget.decorations,
@@ -6590,10 +7083,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // highlights when the cursor sits next to a bracket, while `always` also
     // highlights the enclosing pair (upstream `BracketMatchingController`).
     final ({Position open, Position close})? bracket =
-        matchingBracketsForHighlight(
-          _controller.model,
-          _controller.primarySelection.getPosition(),
-          _options.matchBrackets,
+        _configuredBracketHighlight(
+          matchingBracketsForHighlight(
+            _controller.model,
+            _controller.primarySelection.getPosition(),
+            _options.matchBrackets,
+          ),
         );
     if (bracket != null) {
       final Color matchBackground = _theme.color(
@@ -9362,6 +9857,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _dropSelectorListener = _dropController.addSelectorListener(
       _onDropSelectorChanged,
     );
+    _dropSnippetSessionListener = _dropController.addSnippetSessionListener(
+      _onDropSnippetSessionChanged,
+    );
     _dropPasteSelector = _dropController.selector;
   }
 
@@ -9369,6 +9867,24 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final void Function()? listener = _dropSelectorListener;
     _dropSelectorListener = null;
     listener?.call();
+    final void Function()? snippetListener = _dropSnippetSessionListener;
+    _dropSnippetSessionListener = null;
+    snippetListener?.call();
+  }
+
+  /// A drop/paste combined edit that runs through the snippet controller path
+  /// starts its own `SnippetSession` and replaces the widget session: upstream
+  /// has one `SnippetController2` session per editor, and applying snippet
+  /// edits cancels the previous session (`snippetController2.ts:148-160,
+  /// 296-315`).
+  void _onDropSnippetSessionChanged() {
+    final SnippetSession? session = _dropController.activeSnippetSession;
+    if (session == null) return;
+    final SnippetSession? own = _snippetSession;
+    if (own != null && !identical(own, session)) {
+      own.dispose();
+      _snippetSession = null;
+    }
   }
 
   void _onDropSelectorChanged() {
@@ -11935,18 +12451,76 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     return true;
   }
 
+  /// The focused reference of the open peek (`listService.lastFocusedList
+  /// .getFocus()[0]` upstream; the controller's selected row in the port).
+  ///
+  /// `referencesController.ts:389-430`: `revealReference` and
+  /// `openReferenceToSide` are `KeybindingsRegistry` commands that read the
+  /// focused `OneReference` and call the controller; `openReference` is the
+  /// `CommandsRegistry` variant. Every one of them is a no-op when the peek is
+  /// closed or the focused row is not a reference.
+  bool _openReferencePeekSelected({required bool sideBySide}) {
+    final ReferencePeekController? controller = _referencePeek;
+    if (controller == null || !controller.isOpen) return false;
+    final OneReference? reference = controller.selected;
+    if (reference == null) return false;
+    return _openReferencePeek(reference, sideBySide: sideBySide);
+  }
+
+  /// `ReferencesController.revealReference` (`referencesController.ts:226-233`)
+  /// and `openReference` (`:293-304`): opens the reference at its selection
+  /// range in the editor.
+  ///
+  /// Upstream `revealReference` fires the widget's `'goto'` event and
+  /// `openReference(ref, false, true)` starts with `if (!sideBySide)
+  /// closeWidget()`. The port does not model the controller's `_peekMode`, so
+  /// both commands take the existing Enter / double-click path: accept the
+  /// reference in this editor and close the peek.
+  ///
+  /// `sideBySide: true` keeps the peek open (`openReference(ref, true, true)`
+  /// does not call `closeWidget`) and hands the location to the host's pane
+  /// opener: [onOpenLocationToSide], else [onOpenLocation]. With neither hook,
+  /// a same-document reference is revealed in place; a foreign location cannot
+  /// be opened and the command reports that it did nothing.
+  bool _openReferencePeek(
+    OneReference reference, {
+    required bool sideBySide,
+  }) {
+    final MonacoLocation target = _monacoLocationForReference(reference.link);
+    if (!sideBySide) {
+      _closeReferencesPeek();
+      _acceptLocation(target);
+      return true;
+    }
+    final ValueChanged<MonacoLocation>? opener =
+        widget.onOpenLocationToSide ?? widget.onOpenLocation;
+    if (opener != null) {
+      _hideLocationPicker();
+      opener(target);
+      return true;
+    }
+    if (target.uri == null || target.uri == _documentUri) {
+      _acceptLocation(target);
+      return true;
+    }
+    return false;
+  }
+
+  /// `ReferenceLocation` (the peek model's `LocationLink`) → the host-facing
+  /// `MonacoLocation`; `navigation.dart` normalises a missing `uri` to `''`.
+  MonacoLocation _monacoLocationForReference(ReferenceLocation location) =>
+      MonacoLocation(
+        range: location.selectionRange,
+        uri: location.uri.isEmpty ? null : location.uri,
+      );
+
   /// Opens the reference at [location] in this editor (or hands a foreign URI
   /// to the host, exactly like `_acceptLocation`).
   void _acceptReferenceLocation(ReferenceLocation location) {
     // `navigation.dart` normalises a missing `MonacoLocation.uri` to `''`
     // (`_referenceLocations`), so an empty uri means "in this document" and
     // maps back to `_acceptLocation`'s `uri: null` (select + reveal) path.
-    _acceptLocation(
-      MonacoLocation(
-        range: location.selectionRange,
-        uri: location.uri.isEmpty ? null : location.uri,
-      ),
-    );
+    _acceptLocation(_monacoLocationForReference(location));
   }
 
   /// `editor.gotoLocation.multiple` (`editorOptions.ts`
@@ -12951,6 +13525,104 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     );
   }
 
+  /// A new controller-owned snippet session (`editor.action.insertSnippet`)
+  /// replaces the widget/drop sessions: upstream has one `SnippetController2`
+  /// session per editor and a new snippet insertion cancels the previous
+  /// session when it is not a string-template merge
+  /// (`snippetController2.ts:148-160,296-315`). Detected from the controller's
+  /// change events because the session is assigned before `start()` emits.
+  void _syncControllerSnippetSession() {
+    final SnippetSession? session = _controller.activeSnippetSession;
+    if (identical(session, _observedControllerSnippetSession)) return;
+    _observedControllerSnippetSession = session;
+    if (session == null) return;
+    final SnippetSession? own = _snippetSession;
+    if (own != null && !identical(own, session)) {
+      own.dispose();
+      _snippetSession = null;
+    }
+    final SnippetSession? drop = _dropController.activeSnippetSession;
+    if (drop != null && !identical(drop, session)) {
+      _dropController.releaseSnippetSession(drop);
+    }
+  }
+
+  /// The snippet session that is currently in snippet mode, whether it was
+  /// started by one of the widget's own insertion paths ([_snippetSession]),
+  /// by `editor.action.insertSnippet`
+  /// ([MonacoEditorController.activeSnippetSession]) or by a drop/paste
+  /// combined edit ([DropIntoEditorController.activeSnippetSession]).
+  ///
+  /// Upstream keeps one `SnippetController2` session per editor
+  /// (`snippetController2.ts:70,153-160`); here the widget owns the session
+  /// started by snippet completions, the controller owns the one started by
+  /// `insertSnippet`, and the drop/paste controller owns the one started by
+  /// `SnippetSession.applyEdits` (wave117). All three are checked.
+  /// `SnippetSession.modeState` mirrors `SnippetController2._updateState`
+  /// (`snippetController2.ts:230-261`): it is false at the final placeholder
+  /// and once the selection leaves the placeholders, the cases in which
+  /// upstream cancels snippet mode.
+  SnippetSession? get _activeSnippetSessionInMode {
+    final SnippetSession? own = _snippetSession;
+    if (own != null && own.modeState.inSnippetMode) return own;
+    final SnippetSession? controllerSession = _controller.activeSnippetSession;
+    if (controllerSession != null &&
+        controllerSession.modeState.inSnippetMode) {
+      return controllerSession;
+    }
+    final SnippetSession? drop = _dropController.activeSnippetSession;
+    if (drop != null && drop.modeState.inSnippetMode) return drop;
+    return null;
+  }
+
+  /// Upstream `SnippetController2.InSnippetMode` (`snippetController2.ts:58`).
+  bool get _inSnippetMode => _activeSnippetSessionInMode != null;
+
+  /// Cancels snippet sessions whose [SnippetSession.modeState] says snippet
+  /// mode has ended (upstream `SnippetController2._updateState` cancels on the
+  /// final tab stop and when the selections leave the placeholders,
+  /// `snippetController2.ts:230-261`) and resolves the session holders when
+  /// more than one still holds an in-mode session.
+  ///
+  /// Drop/paste starts, controller `insertSnippet` starts and widget
+  /// completion starts cancel the other holders (see
+  /// [_onDropSnippetSessionChanged], [_syncControllerSnippetSession] and the
+  /// widget insertion paths), so the surviving in-mode session is the newest
+  /// one, like upstream's single session.
+  void _pruneSnippetSessions() {
+    final SnippetSession? own = _snippetSession;
+    final bool ownInMode = own != null && own.modeState.inSnippetMode;
+    if (own != null && !ownInMode) {
+      own.dispose();
+      _snippetSession = null;
+    }
+    final SnippetSession? controllerSession = _controller.activeSnippetSession;
+    final bool controllerInMode =
+        controllerSession != null && controllerSession.modeState.inSnippetMode;
+    if (controllerSession != null && !controllerInMode) {
+      _controller.releaseSnippetSession(controllerSession);
+    }
+    final SnippetSession? drop = _dropController.activeSnippetSession;
+    final bool dropInMode = drop != null && drop.modeState.inSnippetMode;
+    if (drop != null && (!dropInMode || ownInMode || controllerInMode)) {
+      _dropController.releaseSnippetSession(drop);
+    }
+    if (ownInMode && controllerSession != null && controllerInMode) {
+      _controller.releaseSnippetSession(controllerSession);
+    }
+  }
+
+  /// Ends [session] and clears whichever holder owns it, like upstream
+  /// `SnippetController2.cancel` (`snippetController2.ts:296-315`).
+  void _endSnippetSession(SnippetSession session) {
+    if (identical(_snippetSession, session)) {
+      _snippetSession = null;
+    } else if (!_controller.releaseSnippetSession(session)) {
+      _dropController.releaseSnippetSession(session);
+    }
+    session.dispose();
+  }
+
   KeyEventResult _handlePreviewKeyEvent(KeyEvent event) {
     // While the post-edit chooser owns focus its own handler drives
     // Up/Down/Home/End/Enter/Escape. The editor keymap must not turn those into
@@ -13069,8 +13741,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         }
       }
     }
-    final SnippetSession? snippet = _snippetSession;
-    if (snippet != null && snippet.isActive && event is KeyDownEvent) {
+    if (event is KeyDownEvent) _pruneSnippetSessions();
+    final SnippetSession? snippet = _activeSnippetSessionInMode;
+    if (snippet != null && event is KeyDownEvent) {
       final Set<LogicalKeyboardKey> pressed =
           HardwareKeyboard.instance.logicalKeysPressed;
       final bool shift =
@@ -13085,24 +13758,40 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       final bool meta =
           pressed.contains(LogicalKeyboardKey.metaLeft) ||
           pressed.contains(LogicalKeyboardKey.metaRight);
+      final SnippetModeState state = snippet.modeState;
       if (event.logicalKey == LogicalKeyboardKey.tab &&
           !alt &&
           !ctrl &&
           !meta) {
         if (shift) {
-          snippet.previous();
+          if (state.hasPrevTabstop) {
+            // Upstream `jumpToPrevSnippetPlaceholder` requires
+            // `InSnippetMode && HasPrevTabstop` (`snippetController2.ts:359-368`);
+            // at the first placeholder Shift+Tab falls through to `outdent`.
+            snippet.previous();
+            if (!snippet.modeState.inSnippetMode) _endSnippetSession(snippet);
+            return KeyEventResult.handled;
+          }
         } else {
+          // Upstream `jumpToNextSnippetPlaceholder` (`snippetController2.ts:348-357`).
+          // Arriving at the final placeholder ends snippet mode
+          // (`_updateState`, `:248-251`): the Tab is consumed here and the
+          // following Tab falls through to indentation.
           snippet.next();
+          if (!snippet.modeState.inSnippetMode) _endSnippetSession(snippet);
+          return KeyEventResult.handled;
         }
-        if (!snippet.isActive) {
-          snippet.dispose();
-          _snippetSession = null;
-        }
-        return KeyEventResult.handled;
       }
       if (event.logicalKey == LogicalKeyboardKey.escape) {
-        snippet.dispose();
-        _snippetSession = null;
+        // Upstream `leaveSnippet` (`snippetController2.ts:380-390`) ->
+        // `cancel(true)`: reset the selection to the primary cursor
+        // (`snippetController2.ts:309-314`), discarding added cursors.
+        _endSnippetSession(snippet);
+        if (_controller.selections.length > 1) {
+          _controller.setSelections(<Selection>[
+            _controller.primarySelection,
+          ]);
+        }
         return KeyEventResult.handled;
       }
     }
@@ -13606,6 +14295,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       case MonacoViewCommands.closeReferenceSearch:
       case MonacoViewCommands.goToNextReference:
       case MonacoViewCommands.goToPreviousReference:
+      case MonacoViewCommands.revealReference:
+      case MonacoViewCommands.openReferenceToSide:
+      case MonacoViewCommands.openReference:
       case MonacoViewCommands.gotoNextSymbolFromResult:
       case MonacoViewCommands.gotoNextSymbolFromResultCancel:
         return true;
@@ -15269,7 +15961,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // disabled").
     if (!_options.inlineSuggest.enabled) return;
     if (_options.inlineSuggest.suppressInSnippetMode &&
-        (_snippetSession?.isActive ?? false)) {
+        _inSnippetMode) {
       return;
     }
     final Selection selection = _controller.primarySelection;
@@ -15298,7 +15990,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (service == null || _controller.readOnly) return;
     if (!_options.inlineSuggest.enabled) return;
     if (_options.inlineSuggest.suppressInSnippetMode &&
-        (_snippetSession?.isActive ?? false)) {
+        _inSnippetMode) {
       return;
     }
     final Selection selection = _controller.primarySelection;
@@ -15839,7 +16531,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (widget.completionService == null || _controller.readOnly) return;
     // `suggest.snippetsPreventQuickSuggestions` (`_doTriggerQuickSuggest`).
     if (_options.suggest.snippetsPreventQuickSuggestions &&
-        (_snippetSession?.isActive ?? false)) {
+        _inSnippetMode) {
       return;
     }
     final String? insertedChar = inserted != null && inserted.isNotEmpty
@@ -15916,6 +16608,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// the end of a word, or one character into a word, and the word must not be
   /// numeric.
   bool _suggestShouldAutoTrigger() {
+    // `LineContext.shouldAutoTrigger` (`suggestModel.ts:67-74`) calls
+    // `model.tokenization.tokenizeIfCheap(pos.lineNumber)` before the word
+    // checks; on a cheap line this warms the line the category check reads
+    // (on a non-cheap line it is a no-op, with the same `Other` fallback).
+    _tokenizeQuickSuggestLineIfCheap();
     final Selection selection = _controller.primarySelection;
     if (selection.startLineNumber != selection.endLineNumber ||
         selection.startColumn != selection.endColumn) {
@@ -15936,6 +16633,31 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     return position.column > word.startColumn;
   }
 
+  /// `model.tokenization.tokenizeIfCheap(pos.lineNumber)` — called by
+  /// `LineContext.shouldAutoTrigger` (`suggestModel.ts:73`) and by
+  /// `_doTriggerQuickSuggest`'s token-category check (`:425`).
+  ///
+  /// Prefers the projection model's tokenization part (`_viewModel.model
+  /// .tokenization`), which `_rebuildViewModel` binds to `_monaco.tokenizers`
+  /// and moves with the Monaco instance on a facade swap. That part implements
+  /// upstream cheapness (`TextModelTokenization.isCheapToTokenize`): only a
+  /// line whose state is known, or the first invalid line when shorter than
+  /// 2048 characters, is tokenized — never the whole document synchronously.
+  /// When the part is not bound to the current registry (for example a model
+  /// created outside the widget, or its binding was detached), this is a no-op
+  /// and [_suggestTokenTypeAtCaret] falls back to the registry's
+  /// `safeTokenize`.
+  void _tokenizeQuickSuggestLineIfCheap() {
+    if (!_hasViewModel) return;
+    final TextModelTokenization tokenization = _viewModel.model.tokenization;
+    if (!identical(tokenization.tokenizationRegistry, _monaco.tokenizers)) {
+      return;
+    }
+    tokenization.tokenizeIfCheap(
+      _controller.primarySelection.getPosition().lineNumber,
+    );
+  }
+
   /// `StandardTokenType` of the token that triggered the quick suggestion —
   /// what `_doTriggerQuickSuggest` reads (`suggestModel.ts:425-428`):
   ///
@@ -15946,32 +16668,56 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   ///   lineTokens.findTokenIndexAtOffset(Math.max(pos.column - 1 - 1, 0)));
   /// ```
   ///
-  /// The port's model tokenization is the registry the widget installs on the
-  /// controller and binds the view model to (`_wireControllerTokenization`,
-  /// `_monaco.tokenizers`), read through `safeTokenize`: a language without a
-  /// tokenizer is upstream's null tokenization, one `Other` token per line
-  /// (upstream only tokenizes when cheap; the port tokenizes synchronously).
-  /// The standard type of a Monarch token is `toStandardTokenType`
-  /// (`tokenization.ts:234,250`), and `QuickSuggestionsOptions.valueFor` maps
-  /// everything but Comment/String to `other`.
+  /// The bound model tokenization path calls `tokenizeIfCheap` and then the
+  /// pure store read (`getLineTokensWithoutTokenizing`, the read half of
+  /// upstream's `getLineTokens`). When the line is not cheap the store read
+  /// yields upstream `ContiguousTokensStore.getTokens`'s default whole-line
+  /// `Other` stream — the port does not fall back to tokenizing the entire
+  /// document synchronously. The standard type of a Monarch token is
+  /// `toStandardTokenType` (`tokenization.ts:234,250`) and
+  /// `QuickSuggestionsOptions.valueFor` maps everything but Comment/String to
+  /// `other`.
+  ///
+  /// Fallback (no model tokenization part bound to the editor's current
+  /// registry): the registry's synchronous `safeTokenize` document path is
+  /// kept, including upstream's null tokenization for a language without a
+  /// tokenizer (one `Other` token per line).
   MonacoQuickSuggestionsTokenType _suggestTokenTypeAtCaret() {
     final Position position = _controller.primarySelection.getPosition();
+    final int lineNumber = position.lineNumber;
+    if (_hasViewModel) {
+      final TextModelTokenization tokenization = _viewModel.model.tokenization;
+      if (identical(tokenization.tokenizationRegistry, _monaco.tokenizers)) {
+        tokenization.tokenizeIfCheap(lineNumber);
+        final ModelLineTokens line = tokenization
+            .getLineTokensWithoutTokenizing(lineNumber);
+        return _quickSuggestTokenTypeForTokens(line.tokens, position);
+      }
+    }
     final TokenizedDocument tokenized = _monaco.tokenizers.safeTokenize(
       _controller.value,
       languageId: _controller.languageId,
     );
     final TokenizedLine line = tokenized
         .lines[position.lineNumber.clamp(1, tokenized.lines.length) - 1];
-    final List<TokenizedToken> tokens = line.tokens;
+    return _quickSuggestTokenTypeForTokens(line.tokens, position);
+  }
+
+  /// `LineTokens.findTokenIndexAtOffset(Math.max(pos.column - 1 - 1, 0))`
+  /// (`suggestModel.ts:426-428`) followed by `getStandardTokenType`.
+  ///
+  /// The probe is the character immediately before the caret
+  /// (`pos.column - 2`, clamped to 0); the index lookup is
+  /// [findLineTokenIndexAtOffset], which mirrors upstream
+  /// `LineTokens.findIndexInTokensArray` (including its boundary rule: a probe
+  /// equal to a token's end offset selects the next token).
+  MonacoQuickSuggestionsTokenType _quickSuggestTokenTypeForTokens(
+    List<TokenizedToken> tokens,
+    Position position,
+  ) {
     if (tokens.isEmpty) return MonacoQuickSuggestionsTokenType.other;
-    // `LineTokens.findIndexInTokensArray` (`lineTokens.ts`): the first token
-    // whose end offset is at or past the probe, i.e. the last token when
-    // probing beyond the line.
     final int probe = math.max(position.column - 1 - 1, 0);
-    int index = 0;
-    while (index < tokens.length - 1 && tokens[index].endIndex < probe) {
-      index++;
-    }
+    final int index = findLineTokenIndexAtOffset(tokens, probe);
     switch (toStandardTokenType(tokens[index].type)) {
       case UnicodeHighlightTokenType.comment:
         return MonacoQuickSuggestionsTokenType.comments;
@@ -16195,6 +16941,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (!mounted || request != _suggestRequest || tokenSource.isCancelled) {
       return;
     }
+    // `showSuggestions` cancels the current focus resolve before it installs
+    // the new model (`suggestWidget.ts:557-558`).
+    _resetSuggestResolutions();
     // `showSuggestions` clears the loading/empty state (`_loadingTimeout.clear()`).
     _suggestLoadingTimer?.cancel();
     if (_suggestLoading || _suggestEmpty) {
@@ -16380,6 +17129,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         items: items,
         isIncomplete: result.isIncomplete,
       );
+      _suggestRequestPosition = position;
       _suggestIndex = selectedIndex;
       _suggestMatches = matches;
       _suggestVisible = true;
@@ -16388,6 +17138,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _suggestDetailsSelectionText = null;
     });
     _hideInlineForSuggest();
+    // `this._list.setFocus(noFocus ? [] : [selectionIndex])` triggers
+    // `_onListFocus` (`suggestWidget.ts:414`): start resolving the focused
+    // item's details.
+    _onSuggestFocusChanged();
   }
 
   /// `WordDistance` (`localityBonus`): line distance to the nearest occurrence
@@ -16600,6 +17354,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _suggestLoading = false;
     _suggestEmpty = false;
     _suggestFrozen = false;
+    _suggestRequestPosition = null;
     // `SuggestModel.cancel`: drop the in-flight request so a late provider
     // result cannot re-open the widget.
     _suggestRequest++;
@@ -16622,13 +17377,43 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   }) {
     if (_acceptingSuggest) return;
     _acceptingSuggest = true;
+    // A newer accept cancels the late `additionalTextEdits` of the previous
+    // one (`suggestController.ts:511` in the alternative-suggestion path).
+    _cancelPendingAcceptedResolves();
+    final CompletionService? acceptService = widget.completionService;
+    final bool acceptCanResolve =
+        acceptService?.canResolveCompletionItem(item) ?? false;
+    _SuggestItemResolution? acceptResolution = _suggestResolutions[item];
+    final bool acceptIsResolved =
+        !acceptCanResolve || (acceptResolution?.isResolved ?? false);
+    // `suggestController._insertSuggestion`: initial `additionalTextEdits`
+    // are applied synchronously; the async resolve path is the `else if
+    // (!isResolved)` branch, i.e. only when the item carries no edits yet and
+    // its provider declares `resolveCompletionItem`.
+    final bool resolveLateAdditionalEdits =
+        !acceptIsResolved && item.additionalTextEdits.isEmpty;
+    if (resolveLateAdditionalEdits) {
+      acceptResolution = _suggestResolutionOf(item);
+    }
     // `SuggestMemoryService.memorize` (before the edit replaces the prefix).
     _memorizeSuggestion(item);
+    final Position requestPosition =
+        _suggestRequestPosition ?? _controller.primarySelection.getPosition();
+    // Upstream calls `this.model.cancel()` before the additional edits and
+    // before the snippet insert (`suggestController.ts:356,441`), so the
+    // widget cannot react to the accept's own content changes.
+    _hideSuggest();
+    accept:
     try {
       final String baseInsert = item.insertText ?? item.label;
       final String insert = commitChar == null
           ? baseInsert
           : '$baseInsert$commitChar';
+      // Upstream `createEditsAndSnippetsFromSelections`
+      // (`snippetSession.ts:554-575`) resolves `$SELECTION`/`$TM_*` against
+      // the editor's current selection (not the completion's replacement
+      // range). Snapshot it before the accept rewrites the selection below.
+      final Selection acceptSelection = _controller.primarySelection;
       final Position caret = _controller.primarySelection.getPosition();
       final int caretOffset = _controller.model.getOffsetAt(
         caret.lineNumber,
@@ -16707,8 +17492,304 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       final int length = _controller.value.length;
       startOffset = startOffset.clamp(0, length);
       endOffset = endOffset.clamp(startOffset, length);
-      if (item.kind == CompletionItemKind.snippet) {
-        _hideSuggest();
+      // `suggestController._insertSuggestion` registers its document listener
+      // before the main insert, so the insert's own change contributes an end
+      // position to the conflict guard; seed the same position from the edit
+      // range end.
+      final Position mainEditEnd = _controller.model.getPositionAt(endOffset);
+      final bool asSnippet =
+          item.kind == CompletionItemKind.snippet || item.insertAsSnippet;
+      // `suggestController.ts:354-377`: synchronous `additionalTextEdits`
+      // are executed before the main insert. An edit on the request line
+      // after the request column moves by the columns typed since the request
+      // (`columnDelta`); a multiline edit only moves its start column. The
+      // edits keep their pre-insert coordinates and are applied in the SAME
+      // batch/undo element as the main insert, which is textually equivalent
+      // because additional edits must not overlap the main edit.
+      final int columnDelta =
+          caret.column -
+          requestPosition.column -
+          (consumeTypedCommit ? (commitChar?.length ?? 0) : 0);
+      final List<({MonacoTextEdit edit, int start, int end, int order})>
+      additions = <({MonacoTextEdit edit, int start, int end, int order})>[];
+      int additionOrder = 0;
+      for (final MonacoTextEdit edit in item.additionalTextEdits) {
+        Range range = edit.range;
+        if (range.startLineNumber == requestPosition.lineNumber &&
+            range.startColumn > requestPosition.column) {
+          final bool spansMultipleLines =
+              range.endLineNumber != range.startLineNumber;
+          range = Range(
+            range.startLineNumber,
+            range.startColumn + columnDelta,
+            range.endLineNumber,
+            spansMultipleLines ? range.endColumn : range.endColumn + columnDelta,
+          );
+        }
+        additions.add((
+          edit: MonacoTextEdit(range: range, newText: edit.newText),
+          start: _completionOffsetAt(range.startLineNumber, range.startColumn),
+          end: _completionOffsetAt(range.endLineNumber, range.endColumn),
+          order: additionOrder++,
+        ));
+      }
+      additions.sort((
+        ({MonacoTextEdit edit, int start, int end, int order}) a,
+        ({MonacoTextEdit edit, int start, int end, int order}) b,
+      ) {
+        final int byStart = a.start.compareTo(b.start);
+        return byStart != 0 ? byStart : a.order.compareTo(b.order);
+      });
+      // Map a pre-edit offset through the given edits the way `executeEdits`
+      // with `EditOperation.replaceMove` moves markers: an offset inside a
+      // replaced range (or exactly at its start) moves to the end of the new
+      // text, an insertion at the offset moves it after the inserted text,
+      // and offsets after an edit shift by its delta. [ops] must be sorted by
+      // ascending start (then input order).
+      int mapOldOffset(
+        List<({MonacoTextEdit edit, int start, int end, int order})> ops,
+        int offset,
+      ) {
+        int delta = 0;
+        for (final ({MonacoTextEdit edit, int start, int end, int order})
+            entry
+            in ops) {
+          if (offset < entry.start) break;
+          if (offset >= entry.end) {
+            delta += entry.edit.newText.length - (entry.end - entry.start);
+            continue;
+          }
+          return entry.start + delta + entry.edit.newText.length;
+        }
+        return offset + delta;
+      }
+
+      if (asSnippet && additions.isNotEmpty) {
+        // Snippet insertion with additional edits: one
+        // `SnippetSession.applyEdits` batch (`editor.action.applyTextEdits`)
+        // covers the additions + main replacement, opens one undo element and
+        // tracks the main snippet's placeholders. `SnippetEdit.keepWhitespace`
+        // disables indentation adjustment for the additional edits (upstream
+        // applies them with plain `executeEdits`); the main edit follows the
+        // item's KeepWhitespace rule (`suggestController.ts:444-450`).
+        final List<SnippetEdit> snippetEdits = <SnippetEdit>[
+          for (final ({MonacoTextEdit edit, int start, int end, int order})
+              entry
+              in additions)
+            SnippetEdit(
+              range: entry.edit.range,
+              template: SnippetParser.escape(entry.edit.newText),
+              keepWhitespace: true,
+            ),
+          SnippetEdit(
+            range: Range(
+              _controller.model.getPositionAt(startOffset).lineNumber,
+              _controller.model.getPositionAt(startOffset).column,
+              _controller.model.getPositionAt(endOffset).lineNumber,
+              _controller.model.getPositionAt(endOffset).column,
+            ),
+            template: insert,
+          ),
+        ];
+        // A snippet completion replacement cancels a drop/paste snippet
+        // session (upstream has one `SnippetController2` session per editor,
+        // `snippetController2.ts:148-160`).
+        _controller.cancelActiveSnippetSession();
+        _dropController.cancelActiveSnippetSession();
+        _snippetSession?.dispose();
+        SnippetSession? session;
+        _suppressSuggest = true;
+        try {
+          session = SnippetSession.applyEdits(
+            _controller,
+            snippetEdits,
+            adjustWhitespace: !item.keepWhitespace,
+            // The main snippet edit is resolved with its edit context
+            // (`$TM_LINE_NUMBER`, `$TM_SELECTED_TEXT`, ...; upstream
+            // `createEditsAndSnippetsFromEdits`, `snippetSession.ts:636-647`).
+            resolverFactory: snippetVariableResolverFactory(),
+          );
+        } finally {
+          _suppressSuggest = false;
+        }
+        _snippetSession = session;
+        if (session != null && !session.isActive) {
+          // Without placeholders `applyEdits` selects the end of EVERY edit;
+          // keep only the main edit's caret so an additional edit does not add
+          // a secondary cursor.
+          final List<({int start, int order})> starts =
+              <({int start, int order})>[
+                for (final ({MonacoTextEdit edit, int start, int end, int order})
+                    entry
+                    in additions)
+                  (start: entry.start, order: entry.order),
+                (start: startOffset, order: additions.length),
+              ]..sort((({int start, int order}) a, ({int start, int order}) b) {
+                final int byStart = a.start.compareTo(b.start);
+                return byStart != 0 ? byStart : a.order.compareTo(b.order);
+              });
+          final int mainIndex = starts.indexWhere(
+            (({int start, int order}) entry) => entry.order == additions.length,
+          );
+          final List<Selection> selections = _controller.selections;
+          if (mainIndex >= 0 && mainIndex < selections.length) {
+            _controller.setSelections(<Selection>[selections[mainIndex]]);
+          }
+        }
+        break accept;
+      }
+      if (additions.isNotEmpty) {
+        // Plain insertion with additional edits: one
+        // `applyInlineCompletionEdits` batch applies the additions and the
+        // main replacement (one per selection for multi-cursor, like
+        // upstream `createEditsAndSnippetsFromSelections`) as raw
+        // `executeEdits`, with mapped cursors, in one undo element.
+        final String oldValue = _controller.value;
+        final int overwriteBefore = caretOffset - startOffset;
+        final int overwriteAfter = endOffset - caretOffset;
+        final String beforeText = oldValue.substring(startOffset, caretOffset);
+        final String afterText = oldValue.substring(caretOffset, endOffset);
+        final List<({int start, int end, int order})> mainRanges =
+            <({int start, int end, int order})>[
+              (start: startOffset, end: endOffset, order: additions.length),
+            ];
+        final List<Selection> selections = _controller.selections;
+        for (int i = 1; i < selections.length; i++) {
+          final Selection selection = selections[i];
+          final Position position = selection.getPosition();
+          final int line = position.lineNumber;
+          final int positionOffset = _completionOffsetAt(
+            position.lineNumber,
+            position.column,
+          );
+          final int selectionStart = _completionOffsetAt(
+            selection.startLineNumber,
+            selection.startColumn,
+          );
+          final int selectionEnd = _completionOffsetAt(
+            selection.endLineNumber,
+            selection.endColumn,
+          );
+          int start = selectionStart;
+          int end = selectionEnd;
+          final int candidateStart = _completionOffsetAt(
+            line,
+            position.column - overwriteBefore,
+          );
+          final int candidateEnd = _completionOffsetAt(
+            line,
+            position.column + overwriteAfter,
+          );
+          // Upstream only grows a secondary selection when its extended text
+          // equals the primary's (`createEditsAndSnippetsFromSelections`);
+          // otherwise the secondary selection is replaced as-is.
+          if (positionOffset - candidateStart == beforeText.length &&
+              oldValue.substring(candidateStart, positionOffset) ==
+                  beforeText) {
+            start = candidateStart;
+          }
+          if (candidateEnd - positionOffset == afterText.length &&
+              oldValue.substring(positionOffset, candidateEnd) == afterText) {
+            end = candidateEnd;
+          }
+          if (end < start) {
+            start = selectionStart;
+            end = selectionEnd;
+          }
+          mainRanges.add(
+            (start: start, end: end, order: additions.length + i),
+          );
+        }
+        // Upstream escapes plain insert text and applies `adjustWhitespace`
+        // unless KeepWhitespace (`suggestController.ts:436-450`), using the
+        // insertion line's leading whitespace after the additional edits.
+        final Snippet plainParsed = SnippetParser.parse(
+          SnippetParser.escape(insert),
+        );
+        final String text = item.keepWhitespace
+            ? plainParsed.text
+            : SnippetSession.adjustWhitespace(
+                _controller,
+                _controller.model.getPositionAt(
+                  mapOldOffset(additions, startOffset),
+                ),
+                true,
+                plainParsed,
+              ).text;
+        final List<({MonacoTextEdit edit, int start, int end, int order})> ops =
+            <({MonacoTextEdit edit, int start, int end, int order})>[
+              ...additions,
+              for (final ({int start, int end, int order}) main
+                  in mainRanges)
+                (
+                  edit: MonacoTextEdit(
+                    range: Range(
+                      _controller.model.getPositionAt(main.start).lineNumber,
+                      _controller.model.getPositionAt(main.start).column,
+                      _controller.model.getPositionAt(main.end).lineNumber,
+                      _controller.model.getPositionAt(main.end).column,
+                    ),
+                    newText: text,
+                  ),
+                  start: main.start,
+                  end: main.end,
+                  order: main.order,
+                ),
+            ]..sort((
+              ({MonacoTextEdit edit, int start, int end, int order}) a,
+              ({MonacoTextEdit edit, int start, int end, int order}) b,
+            ) {
+              final int byStart = a.start.compareTo(b.start);
+              return byStart != 0 ? byStart : a.order.compareTo(b.order);
+            });
+        // Preview the post-edit text to resolve the mapped selection offsets
+        // to positions for `resultingSelections`.
+        final StringBuffer buffer = StringBuffer();
+        int cursor = 0;
+        for (final ({MonacoTextEdit edit, int start, int end, int order})
+            entry
+            in ops) {
+          buffer.write(oldValue.substring(cursor, entry.start));
+          buffer.write(entry.edit.newText);
+          cursor = entry.end;
+        }
+        buffer.write(oldValue.substring(cursor));
+        final String preview = buffer.toString();
+        Position positionInPreview(int offset) {
+          final int target = offset.clamp(0, preview.length);
+          int line = 1;
+          int lineStart = 0;
+          for (int i = 0; i < target; i++) {
+            if (preview.codeUnitAt(i) == 0x0A) {
+              line++;
+              lineStart = i + 1;
+            }
+          }
+          return Position(line, target - lineStart + 1);
+        }
+
+        final List<Selection> resulting = <Selection>[
+          for (final ({int start, int end, int order}) main in mainRanges)
+            Selection.collapsed(
+              positionInPreview(mapOldOffset(ops, main.end)),
+            ),
+        ];
+        _suppressSuggest = true;
+        try {
+          _controller.applyInlineCompletionEdits(
+            <MonacoTextEdit>[for (final entry in ops) entry.edit],
+            resultingSelections: resulting,
+          );
+        } finally {
+          _suppressSuggest = false;
+        }
+        break accept;
+      }
+      // Upstream expands snippets when `insertTextRules & InsertAsSnippet`
+      // is set, for ANY item kind (`suggestController.ts:437-450`); the port
+      // also keeps treating `CompletionItemKind.snippet` as a snippet
+      // template for providers that predate the rule field.
+      if (asSnippet) {
         _controller.setSelections(<Selection>[
           Selection(
             _controller.model.getPositionAt(startOffset).lineNumber,
@@ -16717,10 +17798,33 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
             _controller.model.getPositionAt(endOffset).column,
           ),
         ]);
+        // A snippet completion replacement cancels a drop/paste snippet
+        // session (upstream has one `SnippetController2` session per editor,
+        // `snippetController2.ts:148-160`).
+        _controller.cancelActiveSnippetSession();
+        _dropController.cancelActiveSnippetSession();
         _snippetSession?.dispose();
+        // Upstream `suggestController.ts:444-450` inserts the snippet at the
+        // current selection; `SelectionBasedVariableResolver`
+        // (`snippetVariables.ts:79-159`) resolves `$SELECTION`/`$TM_*` from
+        // that pre-insert selection, which `acceptSelection` snapshotted
+        // above before the replacement selection was applied.
+        final SnippetVariableContext snippetContext = SnippetVariableContext(
+          controller: _controller,
+          index: 0,
+          count: 1,
+          template: insert,
+          selection: acceptSelection,
+        );
         _snippetSession = SnippetSession(
           controller: _controller,
-          snippet: SnippetParser.parse(insert),
+          snippet: SnippetParser.parse(
+            insert,
+            resolver: snippetVariableResolverForContext(snippetContext),
+          ),
+          // `adjustWhitespace: !(insertTextRules & KeepWhitespace)`
+          // (`suggestController.ts:444-450`).
+          adjustWhitespace: !item.keepWhitespace,
         );
         _suppressSuggest = true;
         try {
@@ -16728,12 +17832,32 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         } finally {
           _suppressSuggest = false;
         }
-        return;
+        if (resolveLateAdditionalEdits) {
+          _scheduleAcceptedSuggestionResolve(
+            acceptResolution!,
+            mainEditEnd: mainEditEnd,
+          );
+        }
+        break accept;
       }
+      // Upstream escapes non-snippet insert text with `SnippetParser.escape`
+      // and still inserts it through `snippetController.insert` with
+      // `adjustWhitespace` unless KeepWhitespace is set
+      // (`suggestController.ts:436-450`): multiline plain insert text is
+      // indentation-adjusted too, and only snippet syntax stays literal.
+      final Snippet plain = SnippetParser.parse(SnippetParser.escape(insert));
+      final String text = item.keepWhitespace
+          ? plain.text
+          : SnippetSession.adjustWhitespace(
+              _controller,
+              _controller.model.getPositionAt(startOffset),
+              true,
+              plain,
+            ).text;
       final String value = _controller.value;
       final String next =
-          value.substring(0, startOffset) + insert + value.substring(endOffset);
-      final int caretAfter = startOffset + insert.length;
+          value.substring(0, startOffset) + text + value.substring(endOffset);
+      final int caretAfter = startOffset + text.length;
       _suppressSuggest = true;
       try {
         _controller.applyTextInput(
@@ -16745,9 +17869,268 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       } finally {
         _suppressSuggest = false;
       }
-      _hideSuggest();
+      if (resolveLateAdditionalEdits) {
+        _scheduleAcceptedSuggestionResolve(
+          acceptResolution!,
+          mainEditEnd: mainEditEnd,
+        );
+      }
     } finally {
       _acceptingSuggest = false;
+    }
+    // `suggestController._insertSuggestion` (`:459-471`): after the insert
+    // (and its undo-stop) the accepted item's `command` runs.
+    final MonacoCommand? command = item.command;
+    if (command != null) _runAcceptedSuggestionCommand(command);
+  }
+
+  /// `suggestController.ts:459-471`: the post-accept `CompletionItem.command`.
+  ///
+  /// `editor.action.triggerSuggest` is not dispatched as a command: upstream
+  /// re-triggers the suggest model with `{ auto: true, retrigger: true }`
+  /// (`:459-463`), which is the quick-suggest request [auto] path. Every other
+  /// id goes to the editor's command registry like
+  /// `commandService.executeCommand(id, ...arguments)` (`:464-471`). The
+  /// port's command handlers take one argument, so a single argument is passed
+  /// as-is and several are passed as the list (the convention
+  /// [_executeInlayHintCommand] and `_runCodeLensCommand` use).
+  void _runAcceptedSuggestionCommand(MonacoCommand command) {
+    if (command.id == MonacoViewCommands.triggerSuggest) {
+      unawaited(_requestSuggestions(auto: true));
+      return;
+    }
+    final List<Object?> arguments = command.arguments;
+    final Object? argument = arguments.isEmpty
+        ? null
+        : (arguments.length == 1 ? arguments.first : arguments);
+    _controller.executeCommand(command.id, argument);
+  }
+
+  /// Clamps a provider edit position to the current model before turning it
+  /// into an offset (the same clamping `editor.executeEdits` applies).
+  int _completionOffsetAt(int lineNumber, int column) {
+    final Document model = _controller.model;
+    final int line = lineNumber.clamp(1, model.getLineCount());
+    final int maxColumn = model.getLineMaxColumn(line);
+    return model.getOffsetAt(line, column.clamp(1, maxColumn));
+  }
+
+  /// Cancels the pending late-edit tasks of earlier accepts
+  /// (`cts.cancel()` in `suggestController.ts:511`). An attempt started with
+  /// that accept's token also has its `_resolveCache` reset, so a later focus
+  /// can resolve the item again (`suggest.ts:143-146`).
+  void _cancelPendingAcceptedResolves() {
+    if (_suggestAcceptedResolveTokens.isEmpty) return;
+    final Set<CancellationTokenSource> pending =
+        _suggestAcceptedResolveTokens.toSet();
+    for (final _SuggestItemResolution state
+        in _suggestResolutions.values.toSet()) {
+      final CancellationTokenSource? cts = state.tokenSource;
+      if (cts != null && pending.contains(cts)) {
+        state.tokenSource = null;
+        state.future = null;
+      }
+    }
+    for (final CancellationTokenSource cts in pending) {
+      cts.cancel();
+    }
+  }
+
+  /// Schedules the late `additionalTextEdits` application of an accepted
+  /// suggestion whose `resolveCompletionItem` had not finished at accept
+  /// time.
+  ///
+  /// Upstream `suggestController._insertSuggestion` (`:379-434`) starts the
+  /// resolve with `item.resolve(cts.token)`, listens for document changes
+  /// (flush cancels; the earliest change end is recorded) and, when the
+  /// resolve finishes, applies the resolved `additionalTextEdits` with
+  /// `executeEdits('suggestController.additionalTextEdits.async', …)`. The
+  /// conflict guard rejects edits that start after the earliest change end
+  /// (`Position.isBefore(position, edit.start)`); the port also cancels when
+  /// the document is flushed.
+  void _scheduleAcceptedSuggestionResolve(
+    _SuggestItemResolution state, {
+    required Position mainEditEnd,
+  }) {
+    final CompletionService? service = widget.completionService;
+    if (service == null) return;
+    final Document model = _controller.model;
+    final CancellationTokenSource cts = CancellationTokenSource();
+    _suggestAcceptedResolveTokens.add(cts);
+    Position? changePosition = mainEditEnd;
+    bool flushCancelled = false;
+    void onContentChanged(DocumentContentChangedEvent event) {
+      if (event.isFlush) {
+        flushCancelled = true;
+        cts.cancel();
+        return;
+      }
+      for (final DocumentContentChange change in event.changes) {
+        final Position end = change.range.getEndPosition();
+        if (changePosition == null || Position.isBefore(end, changePosition!)) {
+          changePosition = end;
+        }
+      }
+    }
+
+    model.addContentListener(onContentChanged);
+    unawaited(() async {
+      try {
+        final Future<CompletionItem?> resolution =
+            state.future ?? _startSuggestResolution(state, cts);
+        final CompletionItem? resolved = await resolution;
+        if (!mounted || flushCancelled || cts.isCancelled) return;
+        if (resolved == null) return;
+        final List<MonacoTextEdit> edits = resolved.additionalTextEdits;
+        if (edits.isEmpty) return;
+        final Position? conflict = changePosition;
+        if (conflict != null &&
+            edits.any(
+              (MonacoTextEdit edit) =>
+                  Position.isBefore(conflict, edit.range.getStartPosition()),
+            )) {
+          // An edit after the earliest change end would land at stale
+          // coordinates (`suggestController.ts:411-413`).
+          return;
+        }
+        if (_controller.readOnly) return;
+        _applyLateSuggestAdditionalEdits(edits);
+      } finally {
+        model.removeContentListener(onContentChanged);
+        _suggestAcceptedResolveTokens.remove(cts);
+      }
+    }());
+  }
+
+  /// Applies the `additionalTextEdits` that arrived after accepting an
+  /// unresolved suggestion (`suggestController.ts:414-428`).
+  ///
+  /// Upstream uses `executeEdits` with `EditOperation.replaceMove`, which maps
+  /// the cursors through the edits. The port's `applyInlineCompletionEdits`
+  /// collapses cursors unless given the mapped selections, so compute them
+  /// first. The edits enter a new undo element (`applyInlineCompletionEdits`
+  /// pushes a stop before and after). Deviation: when no typing happened
+  /// upstream leaves the accept's trailing undo stop unpushed so the late
+  /// edits join the accept undo element (`suggestController.test.ts`
+  /// "single undo stop"); the port's accept paths close their undo group
+  /// immediately, so the late edits are a later undo element.
+  void _applyLateSuggestAdditionalEdits(List<MonacoTextEdit> edits) {
+    final Document model = _controller.model;
+    final String oldValue = _controller.value;
+    final List<({int start, int end, String text, int order})> ops =
+        <({int start, int end, String text, int order})>[];
+    int order = 0;
+    for (final MonacoTextEdit edit in edits) {
+      final int start = _completionOffsetAt(
+        edit.range.startLineNumber,
+        edit.range.startColumn,
+      );
+      final int end = _completionOffsetAt(
+        edit.range.endLineNumber,
+        edit.range.endColumn,
+      );
+      if (end < start) continue;
+      ops.add((start: start, end: end, text: edit.newText, order: order++));
+    }
+    if (ops.isEmpty) return;
+    ops.sort((
+      ({int start, int end, String text, int order}) a,
+      ({int start, int end, String text, int order}) b,
+    ) {
+      final int byStart = a.start.compareTo(b.start);
+      return byStart != 0 ? byStart : a.order.compareTo(b.order);
+    });
+    // `languages.ts:626-630`: additional edits must neither overlap the main
+    // edit nor each other. A misbehaving provider could still send overlaps;
+    // drop them instead of letting the preview substring throw.
+    final List<({int start, int end, String text, int order})> accepted =
+        <({int start, int end, String text, int order})>[];
+    int lastEnd = 0;
+    for (final ({int start, int end, String text, int order}) op in ops) {
+      if (op.start < lastEnd) continue;
+      accepted.add(op);
+      if (op.end > lastEnd) lastEnd = op.end;
+    }
+    ops
+      ..clear()
+      ..addAll(accepted);
+    if (ops.isEmpty) return;
+    int mapOffset(int offset) {
+      int delta = 0;
+      for (final ({int start, int end, String text, int order}) op in ops) {
+        if (offset < op.start) break;
+        if (offset >= op.end) {
+          delta += op.text.length - (op.end - op.start);
+          continue;
+        }
+        return op.start + delta + op.text.length;
+      }
+      return offset + delta;
+    }
+
+    final StringBuffer buffer = StringBuffer();
+    int cursor = 0;
+    for (final ({int start, int end, String text, int order}) op in ops) {
+      buffer.write(oldValue.substring(cursor, op.start));
+      buffer.write(op.text);
+      cursor = op.end;
+    }
+    buffer.write(oldValue.substring(cursor));
+    final String preview = buffer.toString();
+    Position positionInPreview(int offset) {
+      final int target = offset.clamp(0, preview.length);
+      int line = 1;
+      int lineStart = 0;
+      for (int i = 0; i < target; i++) {
+        if (preview.codeUnitAt(i) == 0x0A) {
+          line++;
+          lineStart = i + 1;
+        }
+      }
+      return Position(line, target - lineStart + 1);
+    }
+
+    final List<Selection> mappedSelections = <Selection>[];
+    for (final Selection selection in _controller.selections) {
+      final int anchor = model.getOffsetAt(
+        selection.selectionStartLineNumber,
+        selection.selectionStartColumn,
+      );
+      final int extent = model.getOffsetAt(
+        selection.positionLineNumber,
+        selection.positionColumn,
+      );
+      final Position mappedAnchor = positionInPreview(mapOffset(anchor));
+      final Position mappedExtent = positionInPreview(mapOffset(extent));
+      mappedSelections.add(
+        Selection(
+          mappedAnchor.lineNumber,
+          mappedAnchor.column,
+          mappedExtent.lineNumber,
+          mappedExtent.column,
+        ),
+      );
+    }
+    final List<MonacoTextEdit> applied = <MonacoTextEdit>[
+      for (final ({int start, int end, String text, int order}) op in ops)
+        MonacoTextEdit(
+          range: Range(
+            model.getPositionAt(op.start).lineNumber,
+            model.getPositionAt(op.start).column,
+            model.getPositionAt(op.end).lineNumber,
+            model.getPositionAt(op.end).column,
+          ),
+          newText: op.text,
+        ),
+    ];
+    _suppressSuggest = true;
+    try {
+      _controller.applyInlineCompletionEdits(
+        applied,
+        resultingSelections: mappedSelections,
+      );
+    } finally {
+      _suppressSuggest = false;
     }
   }
 
@@ -16957,7 +18340,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         !shiftPressed &&
         !_suggestVisible &&
         _options.tabCompletion == MonacoTabCompletion.on &&
-        !(_snippetSession?.isActive ?? false) &&
+        !_inSnippetMode &&
         _isAtEndOfWord()) {
       // `insertBestCompletion` (`suggestController.ts:1064-1082`, weight
       // `EditorContrib + 90`) competes with `AcceptInlineCompletion` (Tab,
@@ -16990,6 +18373,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         _suggestDetailsSelectionText = null;
       });
       _ensureSuggestVisible();
+      _onSuggestFocusChanged();
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.arrowUp && !hasModifier) {
@@ -17000,6 +18384,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         _suggestDetailsSelectionText = null;
       });
       _ensureSuggestVisible();
+      _onSuggestFocusChanged();
       return KeyEventResult.handled;
     }
     if (event.logicalKey == LogicalKeyboardKey.enter && !hasModifier) {
@@ -17049,7 +18434,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// inserting the focused item must change the text between the edit start
   /// and the caret (`suggestController.ts` `onDidFocus`).
   bool _suggestionMakesTextEdit(CompletionItem item) {
-    if (item.kind == CompletionItemKind.snippet) return true;
+    if (item.kind == CompletionItemKind.snippet ||
+        item.insertAsSnippet ||
+        item.additionalTextEdits.isNotEmpty) {
+      return true;
+    }
     final String text = item.insertText ?? item.label;
     if (text.contains('\n')) return true;
     final Position caret = _controller.primarySelection.getPosition();
@@ -17879,15 +19268,18 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// So the key is only false for a smart-Enter session triggered
   /// automatically (the port's [_suggestSessionAuto]) whose focused
   /// non-snippet item would retype exactly the text between `editStart` and
-  /// the caret. The port's `CompletionItem` has no `additionalTextEdits` and
-  /// models snippets as [CompletionItemKind.snippet]; a range-less item's
-  /// `editStart` is the start of upstream's `provideSuggestionItems` default
-  /// range (`model.getWordAtPosition(position)`, `suggest.ts:226-228`).
+  /// the caret. Items with `additionalTextEdits`, an `InsertAsSnippet` rule or
+  /// the port's [CompletionItemKind.snippet] model of snippets always make an
+  /// edit; a range-less item's `editStart` is the start of upstream's
+  /// `provideSuggestionItems` default range
+  /// (`model.getWordAtPosition(position)`, `suggest.ts:226-228`).
   bool _suggestionMakesTextEditKey(CompletionItem item) {
     if (_options.acceptSuggestionOnEnter !=
             MonacoAcceptSuggestionOnEnter.smart ||
         !_suggestSessionAuto ||
-        item.kind == CompletionItemKind.snippet) {
+        item.kind == CompletionItemKind.snippet ||
+        item.insertAsSnippet ||
+        item.additionalTextEdits.isNotEmpty) {
       return true;
     }
     final String text = item.insertText ?? item.label;
@@ -17935,18 +19327,22 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// `Boolean(item.provider.resolveCompletionItem) ||
   ///  Boolean(item.completion.documentation) ||
   ///  item.completion.detail !== item.completion.label`.
-  /// The port's providers expose no `resolveCompletionItem`, so only the last
-  /// two terms apply. Note the strict inequality on `detail`: a *missing*
-  /// detail still counts (`undefined !== label`), so the status bar can offer
-  /// "Show More" for an item `canExpandCompletionItem` would refuse to expand.
+  /// The first term is the provider capability
+  /// ([CompletionService.canResolveCompletionItem]); note the strict
+  /// inequality on `detail`: a *missing* detail still counts
+  /// (`undefined !== label`), so the status bar can offer "Show More" for an
+  /// item `canExpandCompletionItem` would refuse to expand before an async
+  /// resolve fills in its documentation/detail.
   bool _suggestionCanResolve(CompletionItem item) =>
+      (widget.completionService?.canResolveCompletionItem(item) ?? false) ||
       (item.documentation?.isNotEmpty ?? false) || item.detail != item.label;
 
   /// `canExpandCompletionItem` (`suggestWidgetDetails.ts:23-25`):
   /// `Boolean(completion.documentation || (completion.detail &&
   /// completion.detail !== completion.label))`. Narrower than `CanResolve`:
-  /// a missing detail or a detail identical to the label does not expand, and
-  /// the port resolves details eagerly so the payload is already present.
+  /// a missing detail or a detail identical to the label does not expand,
+  /// even when the provider declares a resolver; once the focus resolve fills
+  /// in documentation/detail, the rebuild makes the row expandable.
   bool _suggestionCanExpand(CompletionItem item) =>
       (item.documentation?.isNotEmpty ?? false) ||
       ((item.detail?.isNotEmpty ?? false) && item.detail != item.label);
@@ -18452,6 +19848,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
   @override
   Map<String, Object?> suggestContextKeysForTest() => _suggestContextKeys();
+
+  @override
+  CompletionItem? suggestFocusedItemForTest() => _focusedSuggestItem;
 
   @override
   void focusSuggestDetailsForTest({required bool focused}) {
@@ -19638,7 +21037,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         languageId: languageId,
         lineNumber: lineNumber,
         lineContent: (int line) => _controller.model.getLineContent(line),
-        maxTokenizationLineLength: _options.maxTokenizationLineLength,
+        // Upstream tokenizes through the support from
+        // `getSafeTokenizationSupport` (`inspectTokens.ts:164,295-311`), whose
+        // Monarch / TextMate tokenizer captured
+        // `editor.maxTokenizationLineLength` with
+        // `{ overrideIdentifier: languageId }` (`monarchLexer.ts:430-437`,
+        // `textMateTokenizationFeatureImpl.ts:305-309`). Resolve the
+        // per-language override here instead of the global editor option, and
+        // fall back to the registry-wide value when the language has none.
+        maxTokenizationLineLength: _monaco.tokenizers
+            .maxTokenizationLineLengthFor(languageId),
       ),
       languageId: languageId,
       tokenPostfix: tokenPostfix,
@@ -20377,9 +21785,18 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         viewportHeight: _scroll.viewportHeight,
       ),
       onClose: _closeReferencesPeek,
+      // `revealReference` (Enter / mac Cmd+DownArrow) and `openReference`:
+      // accept the focused reference in this editor and close the peek.
+      onRevealReference: (OneReference reference) {
+        _openReferencePeek(reference, sideBySide: false);
+      },
       onOpenReference: (OneReference reference) {
-        _acceptReferenceLocation(reference.link);
-        _closeReferencesPeek();
+        _openReferencePeek(reference, sideBySide: false);
+      },
+      // `openReferenceToSide` (Ctrl+Enter): keep the peek open, open in another
+      // pane through the host's `onOpenLocationToSide` / `onOpenLocation` hook.
+      onOpenReferenceToSide: (OneReference reference) {
+        _openReferencePeek(reference, sideBySide: true);
       },
       onPreviewReference: (OneReference reference) {
         controller.setAnchor(reference.range);
@@ -21943,16 +23360,17 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
 
   /// Records the options snapshot `SectionHeaderDetector.createOptions`
   /// rebuilds on model / language / language-configuration /
-  /// `editor.minimap` changes: the last minimap option map, whether options
-  /// exist at all (`this.options !== undefined` upstream), and the language
-  /// configuration identity the snapshot was taken for.
+  /// `editor.minimap` changes: the last minimap option map and whether
+  /// options exist at all (`this.options !== undefined` upstream).
+  ///
+  /// A replaced language configuration is not detected here: the controller
+  /// forwards `LanguageConfigurationRegistry.onDidChange` for the current
+  /// language to [_onLanguageConfigurationChanged], which rebuilds this
+  /// snapshot and schedules a 0 ms run exactly like upstream's
+  /// `languageConfigurationService.onDidChange` handler.
   void _syncMinimapSectionHeaderSnapshot() {
     _lastMinimapOptions = _minimapOptionsSnapshot();
     _minimapSectionHeaderHasOptions = _minimapSectionHeaderOptionsAvailable;
-    _minimapSectionHeaderConfigIdentity = identityHashCode(
-      _controller.languageConfiguration,
-    );
-    _minimapSectionHeaderLanguageId = _controller.languageId;
   }
 
   /// `RunOnceScheduler.schedule(delay)` (`async.ts:1226-1229`): cancel any
@@ -22080,22 +23498,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// 250 ms debounce expires. The minimap maps the header lines through the
   /// current projection at paint time, so collapsing folds needs no rescan.
   ///
-  /// `LanguageConfigurationRegistry` has no change notification yet, so a
-  /// build that observes a replaced configuration identity (or language id)
-  /// treats it like upstream's `languageConfigurationService.onDidChange`:
-  /// stop pending work and schedule(0).
-  List<SectionHeader> _minimapSectionHeaders() {
-    final int configIdentity = identityHashCode(
-      _controller.languageConfiguration,
-    );
-    final String languageId = _controller.languageId;
-    if (_minimapSectionHeaderConfigIdentity != configIdentity ||
-        _minimapSectionHeaderLanguageId != languageId) {
-      _syncMinimapSectionHeaderSnapshot();
-      _scheduleMinimapSectionHeaderDetection(Duration.zero);
-    }
-    return _minimapSectionHeaderCache;
-  }
+  /// A language-configuration change schedules the same 0 ms run through the
+  /// controller's notification ([_onLanguageConfigurationChanged]), so this
+  /// getter only reads the last applied decorations.
+  List<SectionHeader> _minimapSectionHeaders() => _minimapSectionHeaderCache;
 
   /// `contrib/unusualLineTerminators`: the built-in confirmation dialog.
   ///
@@ -23268,6 +24674,30 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       ],
     );
   }
+}
+
+/// Port of the resolve cache on upstream `CompletionItem`
+/// (`contrib/suggest/browser/suggest.ts:123-161`): `_resolveCache`,
+/// `_resolveDuration` (modelled by [isResolved]) and the token of the
+/// in-flight attempt. One state object follows the item across the list
+/// replacement (`_list.splice`) that stores the resolved version.
+class _SuggestItemResolution {
+  _SuggestItemResolution(this.item);
+
+  /// The item stored in `_suggestList.items`: the provider item until a
+  /// resolve succeeds, then the merged replacement.
+  CompletionItem item;
+
+  /// `_resolveCache`: the in-flight or completed attempt. Reset to null only
+  /// when the attempt is cancelled (`suggest.ts:143-146`).
+  Future<CompletionItem?>? future;
+
+  /// `_resolveDuration !== undefined`: a resolve attempt returned a value.
+  bool isResolved = false;
+
+  /// Token of the in-flight attempt; null once it completed, failed or was
+  /// cancelled.
+  CancellationTokenSource? tokenSource;
 }
 
 /// One status-bar action of `SuggestWidgetStatus` (`suggestWidgetStatus.ts`):

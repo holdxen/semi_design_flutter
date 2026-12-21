@@ -22,6 +22,15 @@
 //     stable URI (workspace root + `documentName`, explicit `uri`, or
 //     `inmemory://model/<n>`), its own JSON diagnostics binding, and its own
 //     LSP document entry. `dispose()` cleans everything up.
+//   * Knows models that exist without a controller too ([registerModel]): the
+//     runtime equivalent of upstream `IModelService` holding text models by
+//     resource URI while no editor is open. Registered models take part in
+//     multi-file marker lists under their resource URI and the default marker
+//     opener can create + attach a controller for them on demand (upstream
+//     `MarkerController.navigate` -> `ICodeEditorService.openCodeEditor`,
+//     `gotoError.ts:155-166`). The port has no editor view in this layer, so
+//     the "opened" editor is a headless controller; `options.
+//     onMarkerControllerOpened` lets a UI host show it / reveal NearTop.
 //
 // Controller wiring boundary
 // --------------------------
@@ -72,6 +81,7 @@ import '../language/language_configuration.dart';
 import '../language/linked_editing.dart';
 import '../language/marker_service.dart';
 import '../language/rename.dart';
+import '../language/structural_diff.dart';
 import '../languages/json/json_bindings.dart';
 import '../lsp/lsp.dart';
 import '../textbuffer/document.dart';
@@ -85,7 +95,9 @@ import 'lsp_runtime_bridge.dart';
 ///
 /// See the file header for the full wiring/ownership model. A runtime is
 /// disposed with [dispose]; attached controllers are not disposed by the
-/// runtime (the host still owns them).
+/// runtime (the host still owns them), except controllers the runtime itself
+/// created in the default marker opener for a registered model — those are
+/// runtime-owned and disposed by [detach] / [dispose].
 class MonacoLanguageRuntime {
   MonacoLanguageRuntime({
     this.options = const MonacoLanguageRuntimeOptions(),
@@ -164,6 +176,18 @@ class MonacoLanguageRuntime {
       <Document, MonacoLanguageRuntimeBinding>{};
   final Map<String, MonacoLanguageRuntimeBinding> _byUriKey =
       <String, MonacoLanguageRuntimeBinding>{};
+
+  /// Models that exist in the runtime's model registry without a controller
+  /// (upstream `IModelService` models with no open editor). Insertion order is
+  /// registration order.
+  final Map<Document, _RegisteredModel> _registeredModels =
+      <Document, _RegisteredModel>{};
+
+  /// Controllers the runtime created in the default marker opener for a
+  /// registered model. The runtime owns them: [detach] and [dispose] dispose
+  /// them (host-created controllers are never disposed by the runtime).
+  final Set<MonacoEditorController> _openerControllers =
+      <MonacoEditorController>{};
   // Attached document -> current language id. A detached document maps to `''`
   // so an in-flight JSON validation sees a language mismatch and drops its
   // result instead of republishing markers after detach.
@@ -181,6 +205,14 @@ class MonacoLanguageRuntime {
 
   /// Shared diagnostics service (JSON `builtin:*` and LSP `lsp:*` owners).
   MarkerService get markerService => services.markerService;
+
+  /// Structural-diff provider registry (upstream
+  /// `ILanguageFeaturesService.structuralDiffProvider`, reached through
+  /// `runtime.services.structuralDiff` as well). The runtime does not register
+  /// a provider itself; a host or extension layer calls
+  /// `registerProvider` and then
+  /// `structuralDiff.compute(structuralDiffTextDiffComputer(...), ...)`.
+  StructuralDiffService get structuralDiff => services.structuralDiff;
 
   /// Normalised workspace root URI, or `null` when no root is configured.
   Uri? get workspaceRootUri => _workspaceRootUri;
@@ -236,6 +268,91 @@ class MonacoLanguageRuntime {
   String? uriForController(MonacoEditorController controller) =>
       _byController[controller]?.uri;
 
+  /// Documents registered with [registerModel] that still have no attached
+  /// controller, in registration order.
+  List<Document> get registeredModels =>
+      List<Document>.unmodifiable(_registeredModels.keys);
+
+  /// URI assigned to [model] by [registerModel], or `null` when [model] is not
+  /// registered (an attached model's URI is [uriForModel]).
+  String? uriForRegisteredModel(Document model) =>
+      _registeredModels[model]?.uri;
+
+  /// Registers [model] as a runtime-known document without a controller and
+  /// returns its resolved URI.
+  ///
+  /// This is the port's equivalent of a model existing in upstream
+  /// `IModelService` while no editor is open: the model has a resource URI
+  /// (and a language), is named in multi-file marker lists under that URI
+  /// (`marker.resource.toString()` ordering, `markerNavigationService.ts:52-60`),
+  /// and the default marker opener can create + attach a controller for it on
+  /// demand (`gotoError.ts:155-166`'s `openCodeEditor`).
+  ///
+  /// The URI is resolved like [attachTo]'s: explicit [uri], an existing
+  /// registration, `options.uriResolver`, then [documentName] (workspace root /
+  /// absolute path / `inmemory://model/<name>`), else
+  /// `inmemory://model/<n>`. Registered documents are *not* LSP-tracked or
+  /// JSON-validated until a controller is attached (the default opener's
+  /// on-demand controller attaches with the registered language, at which
+  /// point both bindings are made).
+  ///
+  /// Re-registering the same model replaces its registration (language,
+  /// [documentName]); unless an explicit [uri] is passed it keeps the already
+  /// registered URI, which is the model's resource identity. Throws
+  /// [StateError] when the runtime is disposed, [model] already has an
+  /// attached controller, or another attached/registered document already uses
+  /// the resolved URI.
+  String registerModel(
+    Document model, {
+    String? uri,
+    String? documentName,
+    String languageId = 'plaintext',
+  }) {
+    _checkNotDisposed();
+    if (_byModel.containsKey(model)) {
+      throw StateError('Document model is already attached to this runtime.');
+    }
+    final String resolvedUri = _resolveUri(model, documentName, uri);
+    final String uriKey = resolvedUri.toLowerCase();
+    if (_byUriKey.containsKey(uriKey)) {
+      throw StateError(
+        'URI "$resolvedUri" is already tracked by this runtime.',
+      );
+    }
+    for (final MapEntry<Document, _RegisteredModel> entry
+        in _registeredModels.entries) {
+      if (identical(entry.key, model)) continue;
+      if (entry.value.uri.toLowerCase() == uriKey) {
+        throw StateError(
+          'URI "$resolvedUri" is already tracked by this runtime.',
+        );
+      }
+    }
+    _registeredModels[model] = _RegisteredModel(
+      model: model,
+      uri: resolvedUri,
+      languageId: languageId,
+      documentName: documentName,
+    );
+    return resolvedUri;
+  }
+
+  /// Removes [model]'s registration (see [registerModel]); returns whether it
+  /// was registered. An attached controller is not affected.
+  bool unregisterModel(Document model) =>
+      _registeredModels.remove(model) != null;
+
+  /// Models a runtime-created multi-file marker list spans: attached models
+  /// followed by registered controller-less models, deduplicated by identity.
+  List<Object> _markerModels() {
+    final List<Object> models = <Object>[
+      ...attachedModels,
+      for (final Document model in _registeredModels.keys)
+        if (!_byModel.containsKey(model)) model,
+    ];
+    return models;
+  }
+
   // ---------------------------------------------------------------------------
   // Controller attachment
   // ---------------------------------------------------------------------------
@@ -249,14 +366,20 @@ class MonacoLanguageRuntime {
   /// formatting providers, marker navigation reads the runtime's markers, and
   /// the model is tracked for JSON diagnostics and LSP document sync.
   ///
-  /// `markerModelsProvider` defaults to the runtime's attached models so
-  /// multi-file marker navigation (`nextInFiles`/`prevInFiles`) spans every
-  /// controller attached to this runtime. When neither `onOpenMarkerDocument`
-  /// nor `onOpenMarkerEditor` is given, `onOpenMarkerEditor` defaults to
-  /// [_openAttachedMarkerEditor], so a marker of another attached model opens
-  /// that controller and continues `navigate(next, multiFile)` there (upstream
-  /// `gotoError.ts:149-168`); pass a custom opener to replace it, or a legacy
-  /// `onOpenMarkerDocument` callback to keep the host-driven hand-off.
+  /// `markerModelsProvider` defaults to the runtime's attached models plus
+  /// models registered with [registerModel] so multi-file marker navigation
+  /// (`nextInFiles`/`prevInFiles`) spans every controller attached to this
+  /// runtime and every registered controller-less document. Multi-file lists
+  /// are ordered by the URI assigned to each model (upstream
+  /// `marker.resource.toString()` ordering). When neither
+  /// `onOpenMarkerDocument` nor `onOpenMarkerEditor` is given,
+  /// `onOpenMarkerEditor` defaults to the runtime's marker opener: a marker of
+  /// another attached model opens that controller; a marker of a registered
+  /// model without a controller creates and attaches one (a headless editor —
+  /// no Flutter view; see `options.onMarkerControllerOpened`) and continues
+  /// `navigate(next, multiFile)` there (upstream `gotoError.ts:149-168`); pass
+  /// a custom opener to replace it, or a legacy `onOpenMarkerDocument` callback
+  /// to keep the host-driven hand-off.
   MonacoEditorController createController({
     String? text,
     Document? model,
@@ -294,8 +417,7 @@ class MonacoLanguageRuntime {
       documentName: documentName,
       markerService: services.markerService,
       markerNavigationOrder: markerNavigationOrder,
-      markerModelsProvider:
-          markerModelsProvider ?? () => List<Object>.of(attachedModels),
+      markerModelsProvider: markerModelsProvider ?? _markerModels,
       onOpenMarkerDocument: onOpenMarkerDocument,
       onOpenMarkerEditor: onOpenMarkerEditor,
       unusualLineTerminatorsConfirmationService:
@@ -311,13 +433,19 @@ class MonacoLanguageRuntime {
   /// Effects:
   ///   * assigns a URI (explicit [uri], then `options.uriResolver`, then
   ///     workspace root + [documentName] or the controller's document name,
-  ///     else `inmemory://model/<n>`);
+  ///     else `inmemory://model/<n>`; a model with a [registerModel] entry
+  ///     keeps that registration's URI);
   ///   * installs [markerService] on the controller when it has none (so
-  ///     marker navigation sees JSON/LSP diagnostics);
+  ///     marker navigation sees JSON/LSP diagnostics) and installs the model's
+  ///     URI as the marker resource name, so multi-file marker lists sort by
+  ///     resource URI (`MarkerList.resourceNameProvider`);
   ///   * binds JSON/JSONC diagnostics for the current language (when enabled
   ///     and `bindJsonDiagnostics` is on);
   ///   * tracks the document in every attached LSP client that accepts its
   ///     language.
+  ///
+  /// Attaching a model that was registered with [registerModel] removes its
+  /// controller-less registration (the binding's URI takes over).
   ///
   /// Throws [StateError] when the runtime is disposed, the controller/model is
   /// already attached, or another attached document already uses the resolved
@@ -375,7 +503,8 @@ class MonacoLanguageRuntime {
       // A host-supplied opener is kept; a legacy `onOpenMarkerDocument`-only
       // host keeps its old notification-only, host-driven hand-off.
       if (controller.onOpenMarkerDocument == null) {
-        controller.onOpenMarkerEditor ??= _openAttachedMarkerEditor;
+        controller.onOpenMarkerEditor ??= (Object model, MarkerData marker) =>
+            _openMarkerEditorFor(controller, model, marker);
       }
     } catch (_) {
       controller.removeListener(listener);
@@ -385,25 +514,78 @@ class MonacoLanguageRuntime {
     _byController[controller] = binding;
     _byModel[controller.model] = binding;
     _byUriKey[uriKey] = binding;
+    _registeredModels.remove(controller.model);
     _languages[controller.model] = controller.languageId;
+    // Multi-file marker lists are sorted by `resource.toString()` upstream
+    // (`compareMarker`, `markerNavigationService.ts:52-60`) and `_initIdx`
+    // binary-searches `model.uri.toString()` (`:122-135`). Expose the URI this
+    // runtime assigned to each attached model as its marker resource name; a
+    // resolver a host already installed is kept.
+    controller.markerNavigationController.resourceNameProvider ??=
+        _markerResourceName;
     _bindJsonDiagnostics(binding);
     _syncLspTracking(binding);
     return binding;
   }
 
-  /// Default `onOpenMarkerEditor` for controllers attached to this runtime:
-  /// find the controller attached to [model], collapse its selection onto
-  /// [marker]'s start (upstream `openCodeEditor({selection: marker})`) and
-  /// return its marker controller. Returns `null` when [model] has no attached
-  /// controller, leaving the hand-off to the host's
-  /// `onOpenMarkerDocument`/UI opening.
-  MarkerNavigationController? _openAttachedMarkerEditor(
+  /// Resource name resolver for marker navigation
+  /// (`MarkerResourceNameProvider`): the URI this runtime assigned to [model]
+  /// (upstream `marker.resource.toString()` / `textModel.uri.toString()`).
+  ///
+  /// An attached model uses its binding URI; a model registered with
+  /// [registerModel] uses its registration URI; any other model falls back to
+  /// `options.uriResolver` (the same resolver `_jsonUriResolver` consults for
+  /// documents the runtime does not manage). Null keeps the provider order.
+  String? _markerResourceName(Object model) {
+    final MonacoLanguageRuntimeBinding? binding = _byModel[model];
+    if (binding != null) return binding.uri;
+    if (model is! Document) return null;
+    final _RegisteredModel? registered = _registeredModels[model];
+    if (registered != null) return registered.uri;
+    final String? fromResolver = options.uriResolver?.call(model, null);
+    if (fromResolver != null && fromResolver.trim().isNotEmpty) {
+      return fromResolver.trim();
+    }
+    return null;
+  }
+
+  /// Default `onOpenMarkerEditor` for controllers attached to this runtime,
+  /// bound to the initiating [source] controller.
+  ///
+  /// Mirrors upstream `MarkerController.navigate`'s
+  /// `ICodeEditorService.openCodeEditor({resource, options: {pinned: false,
+  /// revealIfOpened: true, selectionRevealType: NearTop, selection: marker}},
+  /// this._editor)` (`gotoError.ts:155-161`):
+  ///   * an attached controller for [model] is activated: its selection is
+  ///     collapsed onto [marker]'s start and its marker controller returned so
+  ///     the caller can `close()` and `navigate(next, multiFile)` it;
+  ///   * a model registered with [registerModel] that has no attached
+  ///     controller is "opened": the runtime creates and attaches a controller
+  ///     for it (same marker sort order / models provider as [source]),
+  ///     collapses its selection onto [marker]'s start, calls
+  ///     `options.onMarkerControllerOpened`, and returns its marker
+  ///     controller. The runtime owns no Flutter view, so that host hook is how
+  ///     a UI shows the opened editor; upstream's `selectionRevealType:
+  ///     NearTop` is the host's to perform as well (the runtime cannot scroll
+  ///     a view it does not own);
+  ///   * otherwise (no attached controller, no registration — or a disposed
+  ///     attached controller) returns null, leaving the hand-off to the host,
+  ///     like upstream's `if (otherEditor)` being false (`gotoError.ts:163`).
+  MarkerNavigationController? _openMarkerEditorFor(
+    MonacoEditorController source,
     Object model,
     MarkerData marker,
   ) {
     final MonacoLanguageRuntimeBinding? binding = _byModel[model];
-    if (binding == null || !binding._attached) return null;
-    final MonacoEditorController controller = binding.controller;
+    MonacoEditorController? controller;
+    bool created = false;
+    if (binding != null && binding._attached) {
+      controller = binding.controller;
+    } else if (binding == null && model is Document) {
+      controller = _createMarkerOpenerController(source, model);
+      created = controller != null;
+    }
+    if (controller == null) return null;
     final Position start = marker.range.getStartPosition();
     try {
       controller.setSelections(<Selection>[Selection.collapsed(start)]);
@@ -411,7 +593,39 @@ class MonacoLanguageRuntime {
       // The controller was disposed without detaching: no editor to activate.
       return null;
     }
+    if (created) {
+      options.onMarkerControllerOpened?.call(controller, marker);
+    }
     return controller.markerNavigationController;
+  }
+
+  /// Creates and attaches the on-demand controller for a registered model
+  /// ([registerModel]) when the default marker opener has to open an editor
+  /// for it. The controller uses the registration's URI and language plus
+  /// [source]'s marker sort order and models provider, so its multi-file marker
+  /// list matches the source's (upstream every `MarkerController` gets its list
+  /// from the shared `IMarkerNavigationService` with the global
+  /// `problems.sortOrder`).
+  ///
+  /// Returns null when [model] is not registered (or the runtime is disposed).
+  /// The controller is added to `_openerControllers`: it is runtime-owned and
+  /// disposed by [detach] / [dispose].
+  MonacoEditorController? _createMarkerOpenerController(
+    MonacoEditorController source,
+    Document model,
+  ) {
+    final _RegisteredModel? registered = _registeredModels[model];
+    if (registered == null || _disposed) return null;
+    final MonacoEditorController controller = createController(
+      model: model,
+      languageId: registered.languageId,
+      documentName: registered.documentName,
+      uri: registered.uri,
+      markerNavigationOrder: source.markerNavigationOrder,
+      markerModelsProvider: source.markerModelsProvider,
+    );
+    _openerControllers.add(controller);
+    return controller;
   }
 
   /// Detaches [controller]: removes the language listener, cancels JSON
@@ -419,10 +633,16 @@ class MonacoLanguageRuntime {
   /// every LSP client tracking it (clearing `lsp:*` markers), and drops the
   /// URI mapping. Safe to call twice, after [dispose], or for an unknown
   /// controller (no-op).
+  ///
+  /// A controller the runtime created in the default marker opener for a
+  /// registered model is runtime-owned: detaching it also disposes it. Host
+  /// controllers are never disposed here.
   void detach(MonacoEditorController controller) {
     final MonacoLanguageRuntimeBinding? binding = _byController[controller];
     if (binding == null) return;
+    final bool openerOwned = _openerControllers.remove(controller);
     _detachBinding(binding);
+    if (openerOwned) controller.dispose();
   }
 
   // ---------------------------------------------------------------------------
@@ -553,8 +773,11 @@ class MonacoLanguageRuntime {
 
   /// Detaches all bindings and servers, unregisters JSON/LSP providers, clears
   /// markers, shuts down runtime-owned LSP clients and disposes the JSON
-  /// modes. Attached controllers are not disposed. Calling it twice is
-  /// harmless; after it the runtime must not be reused.
+  /// modes. Attached controllers are not disposed, except controllers the
+  /// runtime itself created in the default marker opener for a registered
+  /// model (which are runtime-owned and disposed here); the model registry is
+  /// cleared. Calling it twice is harmless; after it the runtime must not be
+  /// reused.
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
@@ -562,6 +785,13 @@ class MonacoLanguageRuntime {
         in List<MonacoLanguageRuntimeBinding>.of(_byController.values)) {
       _detachBinding(binding);
     }
+    final List<MonacoEditorController> openerControllers =
+        List<MonacoEditorController>.of(_openerControllers);
+    _openerControllers.clear();
+    for (final MonacoEditorController controller in openerControllers) {
+      controller.dispose();
+    }
+    _registeredModels.clear();
     final List<MonacoLspClientHandle> handles = List<MonacoLspClientHandle>.of(
       _lspHandles,
     );
@@ -601,6 +831,11 @@ class MonacoLanguageRuntime {
   ) {
     final String? fixed = explicitUri?.trim();
     if (fixed != null && fixed.isNotEmpty) return fixed;
+    // A model registered as existing without a controller keeps its resource
+    // identity when it is attached later (upstream text models stay in
+    // `IModelService` under their URI across editor open/close).
+    final _RegisteredModel? registered = _registeredModels[model];
+    if (registered != null) return registered.uri;
     final String? fromResolver = options.uriResolver?.call(model, documentName);
     if (fromResolver != null && fromResolver.trim().isNotEmpty) {
       return fromResolver.trim();
@@ -892,4 +1127,29 @@ MonacoLanguageRuntimeBinding attachTo(
     lspServers: lspServers,
   );
   return runtime.attachTo(controller, documentName: documentName, uri: uri);
+}
+
+/// A document the runtime knows by resource URI without an attached controller
+/// (see [MonacoLanguageRuntime.registerModel]): the port's equivalent of an
+/// upstream `IModelService` model that no editor currently shows.
+class _RegisteredModel {
+  const _RegisteredModel({
+    required this.model,
+    required this.uri,
+    required this.languageId,
+    required this.documentName,
+  });
+
+  final Document model;
+
+  /// Resolved resource URI (`marker.resource.toString()` upstream).
+  final String uri;
+
+  /// Language the on-demand controller is created with (JSON diagnostics and
+  /// LSP tracking bind to it when that controller attaches).
+  final String languageId;
+
+  /// Document name passed to the on-demand controller (`null` when the URI was
+  /// given explicitly or by `uriResolver`).
+  final String? documentName;
 }

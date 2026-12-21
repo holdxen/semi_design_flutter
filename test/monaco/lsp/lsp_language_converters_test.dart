@@ -70,7 +70,7 @@ void main() {
       expect(lspCompletionItemKindToMonaco(99), CompletionItemKind.text);
     });
 
-    test('maps a full snippet item and its projection', () {
+    test('maps a full snippet item and preserves its rules on projection', () {
       final LspCompletionItem item = lspCompletionItemFromJson(
         <String, Object?>{
           'label': 'log',
@@ -82,6 +82,7 @@ void main() {
           },
           'insertText': r'log(${1:msg})$0',
           'insertTextFormat': 2,
+          'insertTextMode': 2,
           'sortText': 'a_log',
           'filterText': 'log',
           'commitCharacters': <String>['.', '('],
@@ -100,13 +101,20 @@ void main() {
       expect(item.detail, 'dart:core');
       expect(item.documentation, '**log** message');
       expect(item.isSnippet, isTrue);
-      expect(item.insertText, 'log(msg)');
+      // `insertTextFormat: 2` keeps the raw template: upstream languageclient
+      // maps it to a `SnippetString` and the extension host sends the raw
+      // value with `InsertAsSnippet` (`extHostLanguageFeatures.ts:1354-1358`).
+      expect(item.insertText, r'log(${1:msg})$0');
       expect(item.sortText, 'a_log');
       expect(item.filterText, 'log');
       expect(item.commitCharacters, <String>['.', '(']);
       expect(item.tags, <int>[1]);
       expect(item.preselect, isTrue);
       expect(item.data, <String, Object?>{'id': 7});
+      expect(
+        item.insertTextMode,
+        CompletionItemInsertTextMode.adjustIndentation,
+      );
       expect(item.range, isNull);
       expect(item.command!.command, 'log.run');
       expect(item.command!.title, 'Run log');
@@ -114,14 +122,68 @@ void main() {
 
       final CompletionItem projected = item.toCompletionItem();
       expect(projected.label, 'log');
-      expect(projected.insertText, 'log(msg)');
+      expect(projected.insertText, r'log(${1:msg})$0');
       expect(projected.kind, CompletionItemKind.function);
       expect(projected.documentation, '**log** message');
       expect(projected.commitCharacters, <String>['.', '(']);
       expect(projected.range, isNull);
+      expect(
+        projected.insertTextRules,
+        CompletionItemInsertTextRule.insertAsSnippet,
+      );
+      expect(projected.insertAsSnippet, isTrue);
+      // `additionalTextEdits`, `preselect` and `tags` (`1` = Deprecated) are
+      // mapped into the port type instead of being dropped.
+      expect(projected.additionalTextEdits, isEmpty);
+      expect(projected.preselect, isTrue);
+      expect(projected.deprecated, isTrue);
+      // `command`, `data` and `insertTextMode` are mapped into the typed
+      // CompletionItem fields instead of staying on the rich type only.
+      expect(projected.command, isNotNull);
+      expect(projected.command!.id, 'log.run');
+      expect(projected.command!.title, 'Run log');
+      expect(projected.command!.arguments, <Object?>[1, 'x']);
+      expect(projected.data, <String, Object?>{'id': 7});
+      expect(
+        projected.insertTextMode,
+        CompletionItemInsertTextMode.adjustIndentation,
+      );
+
+      // The rich item can be rebuilt from the projection when the original
+      // server item is not at hand (suggest-memory restore / fallback resolve
+      // path); typed command/data/insertTextMode survive the round trip.
+      final LspCompletionItem rebuilt = lspCompletionItemFromCompletionItem(
+        projected,
+      );
+      expect(rebuilt.command!.command, 'log.run');
+      expect(rebuilt.command!.title, 'Run log');
+      expect(rebuilt.command!.arguments, <Object?>[1, 'x']);
+      expect(rebuilt.data, <String, Object?>{'id': 7});
+      expect(
+        rebuilt.insertTextMode,
+        CompletionItemInsertTextMode.adjustIndentation,
+      );
     });
 
-    test('snippet expansion handles choices, nested defaults and escapes', () {
+    test('insertTextMode parses 1/2 and ignores unknown values', () {
+      LspCompletionItem parse(Object? mode) => lspCompletionItemFromJson(
+        <String, Object?>{'label': 'x', 'insertTextMode': mode},
+      );
+      expect(parse(1).insertTextMode, CompletionItemInsertTextMode.asIs);
+      expect(
+        parse(2).insertTextMode,
+        CompletionItemInsertTextMode.adjustIndentation,
+      );
+      expect(parse(null).insertTextMode, isNull);
+      expect(parse(3).insertTextMode, isNull);
+      // Other values are ignored like an omitted field; item still parses.
+      expect(
+        parse(1).toCompletionItem().insertTextMode,
+        CompletionItemInsertTextMode.asIs,
+      );
+    });
+
+    test('snippet items keep choices, nested defaults and escapes raw', () {
       final LspCompletionItem item = lspCompletionItemFromJson(
         <String, Object?>{
           'label': 'if',
@@ -129,14 +191,22 @@ void main() {
           'insertTextFormat': 2,
         },
       );
-      expect(item.insertText, 'if (cond) {}');
+      expect(item.insertText, r'if (${1:cond}) {${0}}');
       expect(item.isSnippet, isTrue);
+      expect(
+        item.toCompletionItem().insertTextRules,
+        CompletionItemInsertTextRule.insertAsSnippet,
+      );
 
       final LspCompletionItem plain = lspCompletionItemFromJson(
         <String, Object?>{'label': 'plain', 'insertTextFormat': 1},
       );
       expect(plain.insertText, 'plain');
       expect(plain.isSnippet, isFalse);
+      expect(
+        plain.toCompletionItem().insertTextRules,
+        CompletionItemInsertTextRule.none,
+      );
     });
 
     test('InsertReplaceEdit keeps both ranges and uses replace as range', () {
@@ -159,8 +229,15 @@ void main() {
       expect(item.additionalTextEdits, hasLength(1));
       expect(item.additionalTextEdits.single.range, Range(3, 1, 3, 1));
       expect(item.additionalTextEdits.single.newText, '// add');
-      // The existing CompletionItem keeps only the replacement range.
-      expect(item.toCompletionItem().range, Range(1, 3, 1, 8));
+      // The projection keeps both InsertReplaceEdit ranges and maps
+      // `additionalTextEdits` (`extHostTypeConverters.ts:1364-1366`).
+      final CompletionItem projected = item.toCompletionItem();
+      expect(projected.range, Range(1, 3, 1, 8));
+      expect(projected.insertRange, Range(1, 3, 1, 3));
+      expect(projected.additionalTextEdits, hasLength(1));
+      expect(projected.additionalTextEdits.single.range, Range(3, 1, 3, 1));
+      expect(projected.additionalTextEdits.single.newText, '// add');
+      expect(projected.insertTextRules, CompletionItemInsertTextRule.none);
     });
 
     test(

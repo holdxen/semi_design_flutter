@@ -55,9 +55,8 @@
       "additional_impl_files": 12,
       "additional_lines": 3940,
       "by_status": {
-        "PARTIAL": 4,
+        "PARTIAL": 5,
         "SUBSTITUTE": 1,
-        "MISSING": 1,
         "IMPLEMENTED": 1
       },
       "manifest_core19_source_files": 380,
@@ -65,21 +64,21 @@
     },
     "verdict": {
       "can_move_to_verified": false,
-      "reason": "structuralDiff 整个贡献 MISSING；peekView 无 PeekViewWidget（SUBSTITUTE）；editorState 无 cancelling 基座；且未执行任何上游行为验收测试",
+      "reason": "structuralDiff 语言层已由 wave119 移植（StructuralDiffs.compute/validateStructuralDiff/StructuralDiffService），命令贡献 _executeStructuralDiffProvider 与 MonacoLanguageServiceSet/standalone 注册接线未移植；peekView 无 PeekViewWidget（SUBSTITUTE）；editorState 无 cancelling 基座；且未执行任何上游行为验收测试",
       "recommended_status": "PARTIAL",
-      "recommended_status_reason": "7 个贡献中 1 IMPLEMENTED(symbolIcons) / 4 PARTIAL / 1 MISSING / 1 SUBSTITUTE：存在可识别实现且已确认缺少上游行为，符合 PARTIAL 定义"
+      "recommended_status_reason": "7 个贡献中 1 IMPLEMENTED(symbolIcons) / 5 PARTIAL / 1 SUBSTITUTE：存在可识别实现且已确认缺少上游行为，符合 PARTIAL 定义"
     },
     "items_by_status": {
       "MON-CORE-19-E1": "PARTIAL",
       "MON-CORE-19-E2": "PARTIAL",
       "MON-CORE-19-E3": "SUBSTITUTE",
       "MON-CORE-19-E4": "PARTIAL",
-      "MON-CORE-19-E5": "MISSING",
+      "MON-CORE-19-E5": "PARTIAL",
       "MON-CORE-19-E6": "IMPLEMENTED",
       "MON-CORE-19-E7": "PARTIAL"
     },
     "remaining_gaps": [
-      "structuralDiff（worker diff + structuralDiffProvider 注册表 + `_executeStructuralDiffProvider`）未移植",
+      "structuralDiff 语言层已移植（wave119），仍缺 _executeStructuralDiffProvider 命令贡献与 MonacoLanguageServiceSet/standalone 注册接线",
       "peekView 的内嵌子编辑器 PeekViewWidget / IPeekViewService / inReferenceSearchEditor 缺失",
       "editorState 的通用 EditorState + cancellableOperation + editor.cancelOperation(Escape) 未移植",
       "zoneWidget 无可复用基类，各浮层手写并已出现差异",

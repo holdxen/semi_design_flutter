@@ -6,6 +6,8 @@
 // `json_provider_bindings.dart`, `json_executor.dart`, `json_language_mode.dart`
 // and `json_bindings.dart` form the integration seam and may import the existing
 // provider types / `Document`; the pure barrel `json.dart` does not export them.
+// `dart:async` (`Future`) is pure and isolate-safe, so it is allowed for the
+// async host-schema-loading seam (`json_schema_request.dart`).
 
 import 'dart:io';
 
@@ -22,6 +24,7 @@ const String _coreDirectory = 'lib/src/monaco/languages/json';
 
 /// Allowed imports for pure core files (plus local files in the same dir).
 const Set<String> _allowedExternalImports = <String>{
+  'dart:async',
   'dart:convert',
   '../../textbuffer/position.dart',
   '../../textbuffer/range.dart',
@@ -55,6 +58,7 @@ void main() {
           'json_completion.dart',
           'json_hover.dart',
           'json_schema.dart',
+          'json_schema_request.dart',
           'json_schema_refs.dart',
           'json_schema_validation.dart',
           'json_utils.dart',

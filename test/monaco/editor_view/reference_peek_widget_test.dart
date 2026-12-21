@@ -37,6 +37,8 @@
 //   * `src/vs/editor/contrib/peekView/browser/peekView.ts`
 //       - `peekView*` theme ids and the `{0}` head/title structure;
 //         `PeekViewWidget._doLayout` uses `ceil(lineHeight * 1.2)` for the head.
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -94,6 +96,8 @@ Future<void> _pump(
   bool autofocus = false,
   VoidCallback? onClose,
   void Function(OneReference reference)? onOpenReference,
+  void Function(OneReference reference)? onRevealReference,
+  void Function(OneReference reference)? onOpenReferenceToSide,
   void Function(OneReference reference)? onPreviewReference,
 }) async {
   await tester.pumpWidget(
@@ -112,6 +116,8 @@ Future<void> _pump(
                 autofocus: autofocus,
                 onClose: onClose,
                 onOpenReference: onOpenReference,
+                onRevealReference: onRevealReference,
+                onOpenReferenceToSide: onOpenReferenceToSide,
                 onPreviewReference: onPreviewReference,
               ),
             ],
@@ -127,6 +133,8 @@ String _textOf(WidgetTester tester, String key) =>
     tester.widget<Text>(find.byKey(ValueKey<String>(key))).data!;
 
 void main() {
+  tearDown(() => debugDefaultTargetPlatformOverride = null);
+
   group('upstream presentation helpers', () {
     test('count badge title is "{0} references" / "{0} reference"', () {
       // `FileReferencesTemplate.set` uses `localize('referencesCount', "{0}
@@ -746,6 +754,163 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.enter);
       await tester.pump();
       expect(opened, same(model.references.single));
+    });
+
+    testWidgets('Enter prefers onRevealReference over onOpenReference', (
+      WidgetTester tester,
+    ) async {
+      final ReferencesModel model = ReferencesModel(<ReferenceLocation>[
+        _ref('file:///a.dart', 1, 1),
+        _ref('file:///a.dart', 2, 1),
+      ], 'References');
+      addTearDown(model.dispose);
+      final ReferencePeekController controller = ReferencePeekController(
+        model: model,
+        selected: model.references.last,
+      );
+      addTearDown(controller.dispose);
+      OneReference? revealed;
+      OneReference? opened;
+      await _pump(
+        tester,
+        controller,
+        autofocus: true,
+        onRevealReference: (OneReference reference) => revealed = reference,
+        onOpenReference: (OneReference reference) => opened = reference,
+      );
+      await tester.pump();
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      // `ReferenceWidget.revealReference` acts on the focused OneReference.
+      expect(revealed, same(model.references.last));
+      expect(opened, isNull);
+    });
+
+    testWidgets('Ctrl+Enter calls onOpenReferenceToSide with the focused '
+        'reference', (WidgetTester tester) async {
+      final ReferencesModel model = ReferencesModel(<ReferenceLocation>[
+        _ref('file:///a.dart', 1, 1),
+        _ref('file:///a.dart', 2, 1),
+      ], 'References');
+      addTearDown(model.dispose);
+      final ReferencePeekController controller = ReferencePeekController(
+        model: model,
+        selected: model.references.last,
+      );
+      addTearDown(controller.dispose);
+      OneReference? toSide;
+      OneReference? revealed;
+      OneReference? opened;
+      await _pump(
+        tester,
+        controller,
+        autofocus: true,
+        onOpenReferenceToSide: (OneReference reference) => toSide = reference,
+        onRevealReference: (OneReference reference) => revealed = reference,
+        onOpenReference: (OneReference reference) => opened = reference,
+      );
+      await tester.pump();
+
+      // `openReferenceToSide` (`CtrlCmd+Enter`; mac `WinCtrl+Enter` = Ctrl+Enter).
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      expect(toSide, same(model.references.last));
+      expect(revealed, isNull);
+      expect(opened, isNull);
+    });
+
+    testWidgets('Ctrl+Enter falls back to the Enter behavior when no side '
+        'callback is supplied', (WidgetTester tester) async {
+      final ReferencesModel model = ReferencesModel(<ReferenceLocation>[
+        _ref('file:///a.dart', 1, 1),
+      ], 'References');
+      addTearDown(model.dispose);
+      final ReferencePeekController controller = ReferencePeekController(
+        model: model,
+        selected: model.references.single,
+      );
+      addTearDown(controller.dispose);
+      OneReference? revealed;
+      await _pump(
+        tester,
+        controller,
+        autofocus: true,
+        onRevealReference: (OneReference reference) => revealed = reference,
+      );
+      await tester.pump();
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pump();
+      expect(revealed, same(model.references.single));
+    });
+
+    testWidgets('mac Cmd+DownArrow is the secondary revealReference chord', (
+      WidgetTester tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+        final ReferencesModel model = ReferencesModel(<ReferenceLocation>[
+        _ref('file:///a.dart', 1, 1),
+        _ref('file:///a.dart', 2, 1),
+      ], 'References');
+      addTearDown(model.dispose);
+      final ReferencePeekController controller = ReferencePeekController(
+        model: model,
+        selected: model.references.last,
+      );
+      addTearDown(controller.dispose);
+      OneReference? revealed;
+      await _pump(
+        tester,
+        controller,
+        autofocus: true,
+        onRevealReference: (OneReference reference) => revealed = reference,
+      );
+      await tester.pump();
+
+      // `mac: { secondary: [KeyMod.CtrlCmd | KeyCode.DownArrow] }`.
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.pump();
+      expect(revealed, same(model.references.last));
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('Cmd+DownArrow outside mac still walks the tree', (
+      WidgetTester tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+        final ReferencesModel model = ReferencesModel(<ReferenceLocation>[
+        _ref('file:///a.dart', 1, 1),
+        _ref('file:///a.dart', 2, 1),
+      ], 'References');
+      addTearDown(model.dispose);
+      final ReferencePeekController controller = ReferencePeekController(
+        model: model,
+        selected: model.references.first,
+      );
+      addTearDown(controller.dispose);
+      OneReference? revealed;
+      await _pump(
+        tester,
+        controller,
+        autofocus: true,
+        onRevealReference: (OneReference reference) => revealed = reference,
+      );
+      await tester.pump();
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.metaLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.metaLeft);
+      await tester.pump();
+      expect(revealed, isNull);
+      expect(controller.selected!.range.startLineNumber, 2);
+      debugDefaultTargetPlatformOverride = null;
     });
 
     testWidgets('the close button calls onClose', (WidgetTester tester) async {

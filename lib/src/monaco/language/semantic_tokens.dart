@@ -79,6 +79,22 @@ abstract interface class SemanticTokensDeltaProvider {
 /// first result with tokens wins. When the last used provider answers with a
 /// delta, it is applied to the previous raw data ([applySemanticTokensEdits])
 /// and the merged array is re-decoded.
+///
+/// Like upstream, this entry point has no cancellation gate of its own: the
+/// caller's [CancellationToken] is only forwarded to the providers
+/// (`getSemanticTokens.ts:53`), and every result is visited regardless of its
+/// state. Honouring the token is the provider's responsibility; the caller
+/// (`ModelSemanticColoring`, here `SemanticTokenRendering`) drops stale results.
+/// Provider results are normalized with [isSemanticTokens] /
+/// [isSemanticTokensEdits] (`getSemanticTokens.ts:59-61`): a value that is
+/// neither counts as a `null` result.
+///
+/// When the last used provider answers with a delta that cannot be applied, the
+/// provider-order loop stops at that result (a later provider's tokens are not
+/// considered): the previous response is disposed, the invalid edits' own
+/// resultId is released, and [consumeInvalidDeltaRefresh] is set so the render
+/// driver can mirror `rejectInvalidEdits(true)` (`documentSemanticTokens.ts:
+/// 331-343`): clear the applied tokens and `schedule(0)` a full refresh.
 class SemanticTokensService {
   SemanticTokensService([
     LanguageFeatureRegistry<SemanticTokensProvider>? registry,
@@ -92,6 +108,7 @@ class SemanticTokensService {
   SemanticTokensProvider? _lastProvider;
   String? _lastResultId;
   List<int> _lastRawData = const <int>[];
+  bool _invalidDeltaRefresh = false;
 
   /// Upstream `DocumentSemanticTokensResult.provider` of the last response.
   SemanticTokensProvider? get lastProvider => _lastProvider;
@@ -115,14 +132,16 @@ class SemanticTokensService {
     final List<SemanticTokensProvider> providers =
         registry.highestPriorityGroupFor(languageId);
     if (providers.isEmpty) return null;
+    // A new request starts from a clean slate; a previous request's
+    // `requestFullRefresh` signal must not leak into this one.
+    _invalidDeltaRefresh = false;
 
     final List<Future<Object?>> pending = <Future<Object?>>[
       for (final SemanticTokensProvider provider in providers)
         _provideOrNull(provider, model, effectiveToken),
     ];
     final List<Object?> results = await Future.wait(pending);
-    if (effectiveToken.isCancelled) return null;
-    return _firstResult(providers, results, effectiveToken);
+    return _firstResult(providers, results);
   }
 
   Future<SemanticTokens?> provideTokens({
@@ -157,9 +176,7 @@ class SemanticTokensService {
   SemanticTokens? _firstResult(
     List<SemanticTokensProvider> providers,
     List<Object?> results,
-    CancellationToken token,
   ) {
-    if (token.isCancelled) return null;
     for (int i = 0; i < providers.length; i++) {
       final SemanticTokensProvider provider = providers[i];
       final Object? result = results[i];
@@ -195,9 +212,14 @@ class SemanticTokensService {
           // `rejectInvalidEdits(true)` (`documentSemanticTokens.ts:331-343`):
           // dispose the previous response and release the invalid edit's own
           // resultId, then drop the response and ask for full tokens again.
+          // The loop returns here (`rejectInvalidEdits(true); return;`): a later
+          // provider's full result is not considered.
           _disposeLastResult();
           _releaseResult(provider, result.resultId);
-          continue;
+          // `requestFullRefresh` (`documentSemanticTokens.ts:335-341`); the
+          // render driver clears its tokens and `schedule(0)`s a full refresh.
+          _invalidDeltaRefresh = true;
+          return null;
         }
         final List<int> mergedData = merged;
         // The response this delta replaces is disposed when the merged
@@ -240,26 +262,56 @@ class SemanticTokensService {
   /// Releases the last response's `resultId` (`releaseDocumentSemanticTokens`).
   void releaseLastResult() => _disposeLastResult();
 
+  /// 1:1: `rejectInvalidEdits(true)`'s `requestFullRefresh` signal
+  /// (`documentSemanticTokens.ts:335-341`).
+  ///
+  /// Set when the last request's delta could not be applied. The service has
+  /// already disposed the previous response and released the invalid edits'
+  /// own resultId, so the caller must mirror
+  /// `this._model.tokenization.setSemanticTokens(null, true)` and
+  /// `this._fetchDocumentSemanticTokens.schedule(0)`:
+  /// `_setDocumentSemanticTokens(null, complete: true)` + `schedule(0)`.
+  /// Reading the flag resets it; starting the next request also resets it.
+  bool consumeInvalidDeltaRefresh() {
+    final bool value = _invalidDeltaRefresh;
+    _invalidDeltaRefresh = false;
+    return value;
+  }
+
   Future<Object?> _provideOrNull(
     SemanticTokensProvider provider,
     Document model,
     CancellationToken token,
   ) async {
+    Object? result;
     try {
       if (provider is SemanticTokensDeltaProvider) {
         final SemanticTokensDeltaProvider deltaProvider =
             provider as SemanticTokensDeltaProvider;
         final bool sameProvider = identical(provider, _lastProvider);
-        return await deltaProvider.provideDocumentSemanticTokensWithResultId(
+        result = await deltaProvider.provideDocumentSemanticTokensWithResultId(
           model,
           sameProvider ? _lastResultId : null,
           token,
         );
+      } else {
+        result = await provider.provideDocumentSemanticTokens(model, token);
       }
-      return await provider.provideDocumentSemanticTokens(model, token);
     } catch (error) {
       return _ProviderFailure(error);
     }
+    // 1:1: `getSemanticTokens.ts:59-61`:
+    //   if (!result || (!isSemanticTokens(result) && !isSemanticTokensEdits(result))) {
+    //       result = null;
+    //   }
+    // The delta-capable interface returns `Object?`, so a provider can hand
+    // back something that is neither a token set nor an edit list. Upstream
+    // treats such a value as `null`: it can neither win the provider-order loop
+    // nor suppress a later provider's tokens.
+    if (!isSemanticTokens(result) && !isSemanticTokensEdits(result)) {
+      return null;
+    }
+    return result;
   }
 }
 

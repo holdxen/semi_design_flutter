@@ -28,6 +28,16 @@
 //         `EditorContrib - 10`;
 //       - `goToPreviousReference`: `Shift+F4` primary, `Shift+F12` secondary,
 //         same when/weight;
+//       - `revealReference`: Enter primary, mac secondary `Cmd+DownArrow`
+//         (`KeyMod.CtrlCmd | KeyCode.DownArrow`), when
+//         `referenceSearchVisible && WorkbenchListFocusContextKey &&
+//         !WorkbenchTreeElementCanCollapse &&
+//         !WorkbenchTreeElementCanExpand`, weight
+//         `KeybindingWeight.WorkbenchContrib` (port 1200);
+//       - `openReferenceToSide`: `CtrlCmd+Enter` primary, mac
+//         `WinCtrl+Enter` (`WinCtrl` is Control on mac, so both are
+//         Ctrl+Enter), same when, weight `EditorContrib` (port 1100);
+//       - `openReference`: `CommandsRegistry` command, no keybinding / when;
 //   * `src/vs/editor/contrib/gotoSymbol/browser/symbolNavigation.ts`
 //       - `editor.gotoNextSymbolFromResult`: precondition `hasSymbols`,
 //         keybinding `F12`, weight `EditorContrib`;
@@ -124,10 +134,16 @@ void main() {
         MonacoViewCommands.gotoNextSymbolFromResultCancel,
         'editor.gotoNextSymbolFromResult.cancel',
       );
+      expect(MonacoViewCommands.revealReference, 'revealReference');
+      expect(
+        MonacoViewCommands.openReferenceToSide,
+        'openReferenceToSide',
+      );
+      expect(MonacoViewCommands.openReference, 'openReference');
     });
 
     test('referencePeekIds carries the whole family exactly once', () {
-      expect(MonacoViewCommands.referencePeekIds.toSet().length, 9);
+      expect(MonacoViewCommands.referencePeekIds.toSet().length, 12);
       expect(MonacoViewCommands.referencePeekIds, <String>[
         MonacoViewCommands.peekReferences,
         MonacoViewCommands.findReferences,
@@ -136,6 +152,9 @@ void main() {
         MonacoViewCommands.closeReferenceSearch,
         MonacoViewCommands.goToNextReference,
         MonacoViewCommands.goToPreviousReference,
+        MonacoViewCommands.revealReference,
+        MonacoViewCommands.openReferenceToSide,
+        MonacoViewCommands.openReference,
         MonacoViewCommands.gotoNextSymbolFromResult,
         MonacoViewCommands.gotoNextSymbolFromResultCancel,
       ]);
@@ -172,6 +191,9 @@ void main() {
         MonacoViewCommands.closeReferenceSearch,
         MonacoViewCommands.goToNextReference,
         MonacoViewCommands.goToPreviousReference,
+        MonacoViewCommands.revealReference,
+        MonacoViewCommands.openReferenceToSide,
+        MonacoViewCommands.openReference,
         MonacoViewCommands.gotoNextSymbolFromResult,
         MonacoViewCommands.gotoNextSymbolFromResultCancel,
       ]) {
@@ -226,6 +248,38 @@ void main() {
         visible(ids, <String, Object?>{'referenceSearchVisible': true})
             .toSet(),
         ids.toSet(),
+      );
+    });
+
+    test('revealReference / openReferenceToSide / openReference are gated on '
+        'referenceSearchVisible', () {
+      // `referencesController.ts:389-430`: all three commands are gated on
+      // `referenceSearchVisible && WorkbenchListFocusContextKey &&
+      // !WorkbenchTreeElementCanCollapse && !WorkbenchTreeElementCanExpand`.
+      // The port has no list-focus / tree-element context keys, so only
+      // `referenceSearchVisible` (published by the mounted editor while the
+      // peek exists) is evaluated.
+      final List<String> ids = <String>[
+        MonacoViewCommands.revealReference,
+        MonacoViewCommands.openReferenceToSide,
+        MonacoViewCommands.openReference,
+      ];
+      expect(visible(ids, <String, Object?>{}), isEmpty);
+      expect(
+        visible(ids, <String, Object?>{'referenceSearchVisible': true})
+            .toSet(),
+        ids.toSet(),
+      );
+      // Upstream `openReference` is a plain `CommandsRegistry.registerCommand`
+      // with no precondition, but its handler still reads the focused list
+      // element, which only exists while the references peek is open; the
+      // metadata gate keeps it inert (and hidden from quick access) otherwise.
+      expect(
+        visible(
+          <String>[MonacoViewCommands.openReference],
+          <String, Object?>{'referenceSearchVisible': false, 'listFocus': true},
+        ),
+        isEmpty,
       );
     });
 
@@ -313,6 +367,84 @@ void main() {
       );
     });
 
+    test('revealReference is Enter, with Cmd+DownArrow as the mac secondary '
+        'chord, while the peek is visible', () {
+      final ContextKeyService peekVisible = _context(
+        referenceSearchVisible: true,
+      );
+      for (final KeybindingResolver resolver in <KeybindingResolver>[
+        mac,
+        linux,
+        windows,
+      ]) {
+        expect(
+          resolver.resolve(_chord(EditorKey.enter), peekVisible),
+          MonacoViewCommands.revealReference,
+        );
+      }
+      // `mac: { primary: Enter, secondary: [KeyMod.CtrlCmd | KeyCode.DownArrow] }`.
+      expect(
+        mac.resolve(_chord(EditorKey.arrowDown, meta: true), peekVisible),
+        MonacoViewCommands.revealReference,
+      );
+      // The secondary chord is macOS-only upstream.
+      expect(
+        linux.resolve(_chord(EditorKey.arrowDown, meta: true), peekVisible),
+        isNull,
+      );
+      expect(
+        windows.resolve(_chord(EditorKey.arrowDown, meta: true), peekVisible),
+        isNull,
+      );
+      // Closed peek: Enter has no default binding, and Cmd+DownArrow falls
+      // back to the core `cursorBottom` rule.
+      final ContextKeyService closed = _context();
+      expect(mac.resolve(_chord(EditorKey.enter), closed), isNull);
+      expect(
+        mac.resolve(_chord(EditorKey.arrowDown, meta: true), closed),
+        'cursorBottom',
+      );
+    });
+
+    test('openReferenceToSide is Ctrl+Enter on every platform while the peek is '
+        'visible', () {
+      // `primary: KeyMod.CtrlCmd | KeyCode.Enter`, mac override
+      // `KeyMod.WinCtrl | KeyCode.Enter`; `WinCtrl` is Control on mac, so the
+      // chord is Ctrl+Enter on all three platforms.
+      final ContextKeyService peekVisible = _context(
+        referenceSearchVisible: true,
+      );
+      for (final KeybindingResolver resolver in <KeybindingResolver>[
+        mac,
+        linux,
+        windows,
+      ]) {
+        expect(
+          resolver.resolve(_chord(EditorKey.enter, ctrl: true), peekVisible),
+          MonacoViewCommands.openReferenceToSide,
+        );
+      }
+      // Closed peek: the core `editor.action.insertLineAfter` bindings
+      // (Ctrl+Enter on Windows/Linux, Cmd+Enter on mac) are untouched.
+      final ContextKeyService closed = _context();
+      expect(
+        linux.resolve(_chord(EditorKey.enter, ctrl: true), closed),
+        'editor.action.insertLineAfter',
+      );
+      expect(
+        windows.resolve(_chord(EditorKey.enter, ctrl: true), closed),
+        'editor.action.insertLineAfter',
+      );
+      expect(
+        mac.resolve(_chord(EditorKey.enter, ctrl: true), closed),
+        isNull,
+      );
+      expect(
+        mac.resolve(_chord(EditorKey.enter, meta: true), closed),
+        'editor.action.insertLineAfter',
+      );
+    });
+
     test('closeReferenceSearch is Escape / Shift+Escape while the peek is '
         'visible and outranks every other Escape rule', () {
       final ContextKeyService everything = _context(
@@ -378,6 +510,7 @@ void main() {
         MonacoViewCommands.findReferences,
         MonacoViewCommands.goToLocations,
         MonacoViewCommands.peekLocations,
+        MonacoViewCommands.openReference,
       ]) {
         expect(
           monacoCommandKeybindingLabel(id, os: MonacoOperatingSystem.linux),
@@ -426,6 +559,45 @@ void main() {
           os: MonacoOperatingSystem.linux,
         ),
         'Esc',
+      );
+      // `revealReference`: Enter primary, mac Cmd+DownArrow secondary (the
+      // label helper reports the primary/highest-weighted rule).
+      expect(
+        monacoCommandKeybindingLabel(
+          MonacoViewCommands.revealReference,
+          os: MonacoOperatingSystem.linux,
+        ),
+        'Enter',
+      );
+      expect(
+        monacoCommandKeybindingLabel(
+          MonacoViewCommands.revealReference,
+          os: MonacoOperatingSystem.mac,
+        ),
+        'Enter',
+      );
+      // `openReferenceToSide`: Ctrl+Enter on Windows/Linux, Control+Enter on
+      // mac (`WinCtrl` is Control).
+      expect(
+        monacoCommandKeybindingLabel(
+          MonacoViewCommands.openReferenceToSide,
+          os: MonacoOperatingSystem.linux,
+        ),
+        'Ctrl+Enter',
+      );
+      expect(
+        monacoCommandKeybindingLabel(
+          MonacoViewCommands.openReferenceToSide,
+          os: MonacoOperatingSystem.windows,
+        ),
+        'Ctrl+Enter',
+      );
+      expect(
+        monacoCommandKeybindingLabel(
+          MonacoViewCommands.openReferenceToSide,
+          os: MonacoOperatingSystem.mac,
+        ),
+        '⌃Enter',
       );
     });
   });

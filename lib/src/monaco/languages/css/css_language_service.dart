@@ -150,9 +150,11 @@ class CssLanguageService {
   ///
   /// Returns property/value/at-rule/pseudo-class/pseudo-element proposals and
   /// `itemDefaults.editRange` from `css_completion.dart`; documentation is
-  /// markdown from the upstream data provider. See that file for the ported
-  /// surface and the documented deviations (custom-property variables, SCSS
-  /// terms, completion participants, `@supports` conditions).
+  /// markdown from the upstream data provider. CSS custom-property variables
+  /// are proposed as `var(--name)` declaration values and as bare `--name`
+  /// items in the first argument of `var()`, as in upstream. See that file for
+  /// the ported surface and the documented deviations (SCSS terms, completion
+  /// participants, `@supports` conditions).
   CssCompletionList completion(
     String text,
     Position position, {

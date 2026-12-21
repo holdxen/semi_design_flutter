@@ -62,7 +62,10 @@ Map<String, dynamic> _completionItemToJson(JsonCompletionItem item) {
           },
     'documentation': item.documentation == null
         ? null
-        : <String, dynamic>{'kind': 'plaintext', 'value': item.documentation},
+        : <String, dynamic>{
+            'kind': item.documentation!.kind.lspValue,
+            'value': item.documentation!.value,
+          },
     'textEdit': <String, dynamic>{
       'range': <int>[
         item.textEdit.range.startLineNumber,
@@ -105,13 +108,7 @@ List<String> _diffCompletionItem(
   check('sortText', actual['sortText'], expected['sortText']);
   check('detail', actual['detail'], expected['detail']);
   check('labelDetails', actual['labelDetails'], expected['labelDetails']);
-  // The pure item flattens documentation to text; compare the text and ignore
-  // the upstream plaintext/markdown kind.
-  check(
-    'documentation',
-    (actual['documentation'] as Map<String, dynamic>?)?['value'],
-    (expected['documentation'] as Map<String, dynamic>?)?['value'],
-  );
+  check('documentation', actual['documentation'], expected['documentation']);
   check('textEdit', actual['textEdit'], expected['textEdit']);
   check('command', actual['command'], expected['command']);
   check(

@@ -854,8 +854,10 @@ void main() {
   });
 
   // ------------------------------------------------ suggestionCanResolve --
-  // `suggestController.ts:212`: provider resolver (not modelled by the port) ||
-  // documentation (truthy) || detail !== label (strict: missing detail counts).
+  // `suggestController.ts:212`: provider resolver || documentation (truthy) ||
+  // detail !== label (strict: missing detail counts). These static items come
+  // from a plain provider (no resolver); the provider-resolver term is covered
+  // end-to-end by `suggest_resolve_upstream_test.dart`.
   testWidgets('CanResolve follows documentation and detail !== label', (
     WidgetTester tester,
   ) async {

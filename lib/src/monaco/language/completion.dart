@@ -24,7 +24,9 @@ import '../controller/monaco_editor_controller.dart';
 import '../textbuffer/document.dart';
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
+import 'code_lens.dart' show MonacoCommand;
 import 'document_highlight.dart' show WordAtPosition, defaultWordPattern;
+import 'formatting.dart' show MonacoTextEdit;
 import 'language_features.dart';
 
 // `wordBasedSuggestions` suggestion limit (`$textualSuggest`).
@@ -71,6 +73,57 @@ enum CompletionItemKind {
   user,
   issue,
   tool,
+}
+
+/// `CompletionItemInsertTextRule` (`common/languages.ts:534-547`): bit flags
+/// applied to a [CompletionItem.insertText] when it is accepted.
+///
+/// * [keepWhitespace] — do not adjust the indentation of multiline insert
+///   text to the current line (`suggestController.ts` passes
+///   `adjustWhitespace: !(insertTextRules & KeepWhitespace)` to
+///   `snippetController.insert`);
+/// * [insertAsSnippet] — `insertText` is a snippet template and is parsed
+///   instead of being escaped and inserted literally.
+abstract final class CompletionItemInsertTextRule {
+  static const int none = 0;
+
+  /// Adjust whitespace/indentation of multiline insert texts to match the
+  /// current line indentation (upstream `KeepWhitespace = 0b001`).
+  static const int keepWhitespace = 0x1;
+
+  /// `insertText` is a snippet (upstream `InsertAsSnippet = 0b100`).
+  static const int insertAsSnippet = 0x4;
+}
+
+/// LSP `InsertTextMode` (`CompletionItem.insertTextMode`, LSP 3.16):
+/// `asIs = 1`, `adjustIndentation = 2`.
+///
+/// VS Code's core `CompletionItem` (`common/languages.ts:558-648`) has no
+/// `insertTextMode` field and Monaco's `CompletionAdapter`
+/// (`lspLanguageFeatures.ts:194-226`) does not read the LSP field, so the
+/// accept path's whitespace handling stays driven by
+/// [CompletionItem.insertTextRules]'s `KeepWhitespace` bit, exactly like
+/// upstream. The port carries the typed value so adapters can forward it.
+enum CompletionItemInsertTextMode {
+  asIs(1),
+  adjustIndentation(2);
+
+  const CompletionItemInsertTextMode(this.lspValue);
+
+  final int lspValue;
+
+  /// Parses the LSP numeric value (`1` = asIs, `2` = adjustIndentation);
+  /// anything else is treated as omitted (`null`).
+  static CompletionItemInsertTextMode? fromLspValue(int? value) {
+    switch (value) {
+      case 1:
+        return CompletionItemInsertTextMode.asIs;
+      case 2:
+        return CompletionItemInsertTextMode.adjustIndentation;
+      default:
+        return null;
+    }
+  }
 }
 
 /// Upstream `CompletionItemKind` numeric value (`common/languages.ts:350-383`),
@@ -152,6 +205,11 @@ class CompletionItem {
     this.insertRange,
     this.deprecated = false,
     this.preselect = false,
+    this.insertTextRules = CompletionItemInsertTextRule.none,
+    this.additionalTextEdits = const <MonacoTextEdit>[],
+    this.command,
+    this.data,
+    this.insertTextMode,
   });
 
   final String label;
@@ -186,6 +244,59 @@ class CompletionItem {
   /// (`Memory.select` in `contrib/suggest/browser/suggestMemory.ts`).
   final bool preselect;
 
+  /// `CompletionItem.insertTextRules` (`common/languages.ts:534-547`).
+  ///
+  /// * [CompletionItemInsertTextRule.insertAsSnippet] expands a snippet
+  ///   template regardless of [kind]; a `CompletionItemKind.snippet` item is
+  ///   still expanded for compatibility with providers that model snippets
+  ///   through the kind alone;
+  /// * [CompletionItemInsertTextRule.keepWhitespace] turns off the multiline
+  ///   indentation adjustment that `suggestController._insertSuggestion`
+  ///   requests through `snippetController.insert({adjustWhitespace: …})`.
+  final int insertTextRules;
+
+  /// `CompletionItem.additionalTextEdits` (`common/languages.ts:630`): edits
+  /// applied on accept, before the main insert and in the same undo element
+  /// (`suggestController.ts:354-377` `executeEdits(
+  /// 'suggestController.additionalTextEdits.sync', …)`; `pushUndoStop` before
+  /// the batch and after the main insert, with the main insert using
+  /// `undoStopBefore/After: false`). Edits must not overlap the main edit.
+  ///
+  /// When the edits arrive from a later `resolveCompletionItem` (the item had
+  /// none at accept time), upstream applies them after the main insert
+  /// (`suggestController.ts:379-434`); they are guarded against typing that
+  /// happened in between and the editor's late application path uses them.
+  final List<MonacoTextEdit> additionalTextEdits;
+
+  /// `CompletionItem.command` (`common/languages.ts:634`; `Command` at
+  /// `:2225-2230`): a command run after the item is accepted
+  /// (`suggestController.ts:459-471`). When its id is
+  /// `editor.action.triggerSuggest` the editor re-triggers suggest with
+  /// `{auto: true, retrigger: true}` instead of dispatching a command;
+  /// any other command goes through `commandService.executeCommand`.
+  ///
+  /// The shared [MonacoCommand] is the same `{id, title, arguments}` shape
+  /// code lenses and inlay hints use.
+  final MonacoCommand? command;
+
+  /// LSP `CompletionItem.data` (LSP 3.16): opaque provider payload. VS Code's
+  /// core `CompletionItem` does not carry it (extensions keep it host-side for
+  /// `resolveCompletionItem`), so it is metadata only on the port's item; the
+  /// LSP adapter still round-trips it through `completionItem/resolve`.
+  final Object? data;
+
+  /// LSP `CompletionItem.insertTextMode` (`InsertTextMode`, LSP 3.16). Null
+  /// means the provider omitted it (LSP: the client default applies).
+  final CompletionItemInsertTextMode? insertTextMode;
+
+  /// `insertTextRules & InsertAsSnippet`.
+  bool get insertAsSnippet =>
+      (insertTextRules & CompletionItemInsertTextRule.insertAsSnippet) != 0;
+
+  /// `insertTextRules & KeepWhitespace`.
+  bool get keepWhitespace =>
+      (insertTextRules & CompletionItemInsertTextRule.keepWhitespace) != 0;
+
   /// `sortText ?? label`: the sort key upstream fills in for every item
   /// (`provideSuggestionItems`).
   String get effectiveSortText => sortText ?? label;
@@ -210,6 +321,89 @@ abstract interface class CompletionProvider {
     Document model,
     Position position,
     CancellationToken token,
+  );
+}
+
+/// `CompletionItemProvider.resolveCompletionItem?`
+/// (`common/languages.ts:735`): an optional capability that fills in the
+/// details of an item lazily.
+///
+/// Upstream has no separate interface — a provider either carries the
+/// function or it does not ("`resolveCompletionItem`-function", see the
+/// comment at `common/languages.ts:705-708`) — so the port models the
+/// capability as an optional interface a [CompletionProvider] may also
+/// implement, the same way [CompletionTriggerCharacterProvider] models
+/// `triggerCharacters`.
+///
+/// The [item] is the item as it was returned by [CompletionService] (after
+/// the merge), and the [model] is the document the suggest session belongs
+/// to. The returned item is overlaid onto [item] with
+/// [mergeResolvedCompletionItem]; `null` leaves the item unchanged.
+abstract interface class CompletionItemResolveProvider {
+  Future<CompletionItem?> resolveCompletionItem(
+    Document model,
+    CompletionItem item,
+    CancellationToken token,
+  );
+}
+
+/// Overlays a resolved [CompletionItem] onto the original [original] the way
+/// upstream `CompletionItem.resolve` does with `Object.assign(completion,
+/// value)` (`contrib/suggest/browser/suggest.ts:147-149`).
+///
+/// The upstream completion item is a mutable JS object, so `Object.assign`
+/// takes exactly the properties the resolved value carries. Dart
+/// [CompletionItem] is immutable and its optional fields default to values
+/// (`detail: null`, `additionalTextEdits: const []`, `kind: text`), so
+/// "omitted" and "explicitly set to the default" cannot be told apart. The
+/// port therefore reads the resolved item as a *patch*:
+///
+///  * nullable fields ([CompletionItem.insertText], `detail`,
+///    `documentation`, `sortText`, `filterText`, `range`, `insertRange`,
+///    `command`, `data`, `insertTextMode`) replace the original only when
+///    non-null;
+///  * `commitCharacters` and `additionalTextEdits` replace the original only
+///    when non-empty;
+///  * `kind` replaces the original only when it is not the constructor default
+///    [CompletionItemKind.text];
+///  * `insertTextRules` replaces the original only when it is not
+///    [CompletionItemInsertTextRule.none];
+///  * `deprecated` / `preselect` are OR-ed onto the original flags;
+///  * `label` is kept from the original: upstream caches `textLabel` when the
+///    suggest item is created (`suggest.ts:84-90`) and `Object.assign` of the
+///    resolved completion does not update it, so a resolved label change never
+///    reaches the list.
+CompletionItem mergeResolvedCompletionItem(
+  CompletionItem original,
+  CompletionItem resolved,
+) {
+  return CompletionItem(
+    label: original.label,
+    insertText: resolved.insertText ?? original.insertText,
+    detail: resolved.detail ?? original.detail,
+    documentation: resolved.documentation ?? original.documentation,
+    kind: resolved.kind == CompletionItemKind.text
+        ? original.kind
+        : resolved.kind,
+    sortText: resolved.sortText ?? original.sortText,
+    filterText: resolved.filterText ?? original.filterText,
+    commitCharacters: resolved.commitCharacters.isNotEmpty
+        ? resolved.commitCharacters
+        : original.commitCharacters,
+    range: resolved.range ?? original.range,
+    insertRange: resolved.insertRange ?? original.insertRange,
+    deprecated: original.deprecated || resolved.deprecated,
+    preselect: original.preselect || resolved.preselect,
+    insertTextRules:
+        resolved.insertTextRules != CompletionItemInsertTextRule.none
+        ? resolved.insertTextRules
+        : original.insertTextRules,
+    additionalTextEdits: resolved.additionalTextEdits.isNotEmpty
+        ? resolved.additionalTextEdits
+        : original.additionalTextEdits,
+    command: resolved.command ?? original.command,
+    data: resolved.data ?? original.data,
+    insertTextMode: resolved.insertTextMode ?? original.insertTextMode,
   );
 }
 
@@ -275,6 +469,57 @@ class CompletionService {
 
   final LanguageFeatureRegistry<CompletionProvider> registry;
 
+  /// The provider that produced each item (`CompletionItem.provider` in
+  /// upstream `suggest.ts:45-82`). An [Expando] is a weak identity map, so
+  /// items dropped from the suggest list do not keep their provider alive.
+  final Expando<CompletionProvider> _itemProvider = Expando<CompletionProvider>(
+    'completionItemProvider',
+  );
+
+  /// Whether [item] was produced by a provider that can resolve it
+  /// (`Boolean(item.provider.resolveCompletionItem)` in
+  /// `suggestController.ts:212`).
+  bool canResolveCompletionItem(CompletionItem item) =>
+      _itemProvider[item] is CompletionItemResolveProvider;
+
+  /// Resolves [item] through the provider that produced it.
+  ///
+  /// Mirrors the provider call behind `CompletionItem.resolve` in
+  /// `contrib/suggest/browser/suggest.ts:140-161`: the provider that supplied
+  /// the item is asked to fill in `insertText` / `detail` / `documentation` /
+  /// `additionalTextEdits` / …, and the result is overlaid onto [item]. The
+  /// returned item is tagged with the provider too, so a resolved replacement
+  /// (now stored in the suggest list) still reports
+  /// [canResolveCompletionItem] and can be resolved again if a cancellation
+  /// reset the caller's cache.
+  ///
+  /// Returns `null` when the item's provider is not a
+  /// [CompletionItemResolveProvider] or when the token is cancelled. Provider
+  /// errors and malformed results propagate to the caller, which decides
+  /// whether they are retryable (upstream only retries cancellation errors).
+  Future<CompletionItem?> resolveCompletionItem({
+    required Document model,
+    required CompletionItem item,
+    CancellationToken? token,
+  }) async {
+    final CompletionProvider? provider = _itemProvider[item];
+    if (provider is! CompletionItemResolveProvider) return null;
+    final CompletionItemResolveProvider resolver =
+        provider as CompletionItemResolveProvider;
+    final CancellationToken effectiveToken =
+        token ?? (CancellationTokenSource()..token).token;
+    if (effectiveToken.isCancelled) return null;
+    final CompletionItem? resolved = await resolver.resolveCompletionItem(
+      model,
+      item,
+      effectiveToken,
+    );
+    if (resolved == null || effectiveToken.isCancelled) return null;
+    final CompletionItem merged = mergeResolvedCompletionItem(item, resolved);
+    _itemProvider[merged] = provider;
+    return merged;
+  }
+
   Future<CompletionList?> provideCompletions({
     required MonacoEditorController controller,
     required Position position,
@@ -302,6 +547,9 @@ class CompletionService {
           effectiveToken,
         );
         if (result == null || effectiveToken.isCancelled) continue;
+        for (final CompletionItem item in result.items) {
+          _itemProvider[item] = provider;
+        }
         items.addAll(result.items);
         incomplete = incomplete || result.isIncomplete;
       } catch (_) {

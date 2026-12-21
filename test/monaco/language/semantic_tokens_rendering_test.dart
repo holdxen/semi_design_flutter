@@ -56,12 +56,14 @@ class _Provider implements SemanticTokensProvider {
 /// A delta-capable provider (upstream's `lastResultId` handshake).
 class _DeltaProvider
     implements SemanticTokensProvider, SemanticTokensDeltaProvider {
-  _DeltaProvider({required this.first, required this.second});
+  _DeltaProvider({required this.first, required this.second, this.third});
 
   @override
   SemanticTokensLegend get legend => _legend;
   final SemanticTokens first;
   final Object? second;
+  /// Optional third response; defaults to [second] when omitted.
+  final Object? third;
   int calls = 0;
   final List<String?> lastResultIds = <String?>[];
   final List<String?> released = <String?>[];
@@ -80,7 +82,7 @@ class _DeltaProvider
   ) async {
     lastResultIds.add(lastResultId);
     calls++;
-    return calls == 1 ? first : second;
+    return calls == 1 ? first : (calls == 2 ? second : (third ?? second));
   }
 
   @override
@@ -728,6 +730,131 @@ void main() {
       expect(provider.lastResultIds, <String?>[null, 'r1']);
       expect(driver.lineTokensFor(1).single.endCharacter, 1);
       expect(driver.currentResponse?.resultId, 'r2');
+    });
+  });
+
+  group('invalid delta and cancelled responses (documentSemanticTokens.ts:316-343)', () {
+    test('an invalid delta clears the tokens and schedules an immediate full '
+        'refresh', () async {
+      final _DeltaProvider provider = _DeltaProvider(
+        first: _tokens(
+          data: <SemanticToken>[
+            const SemanticToken(line: 0, character: 0, length: 5, tokenType: 'class'),
+          ],
+          rawData: <int>[0, 0, 5, 0, 0],
+          resultId: 'r1',
+        ),
+        // An edit past the end of the current data: upstream
+        // `warnInvalidEditStart` -> `rejectInvalidEdits(true)` (:373-377).
+        second: const SemanticTokensEdits(
+          resultId: 'r2',
+          edits: <SemanticTokensEdit>[
+            SemanticTokensEdit(start: 999, deleteCount: 1),
+          ],
+        ),
+        third: _tokens(
+          data: <SemanticToken>[
+            const SemanticToken(line: 0, character: 0, length: 1, tokenType: 'class'),
+          ],
+          rawData: <int>[0, 0, 1, 0, 0],
+          resultId: 'r3',
+        ),
+      );
+      late _FakeScheduler fake;
+      int notifications = 0;
+      final SemanticTokenRendering driver = build(
+        schedulerFactory: (void Function() callback) =>
+            fake = _FakeScheduler(callback),
+        onDidChange: () => notifications++,
+      );
+      register(provider);
+      // Drop the registry-change debounce so only the requests under test run.
+      fake.cancel();
+      await driver.requestTokens();
+      expect(driver.currentResponse?.resultId, 'r1');
+      expect(driver.lineTokensFor(1).single.endCharacter, 5);
+      expect(notifications, 1);
+      expect(provider.released, isEmpty);
+      notifications = 0;
+
+      await driver.requestTokens();
+      // `rejectInvalidEdits(true)` (:331-343): the previous response (`r1`) is
+      // disposed and the invalid edits' own resultId (`r2`) is released, the
+      // applied tokens are cleared (`setSemanticTokens(null, true)`) and
+      // `_fetchDocumentSemanticTokens.schedule(0)` arms an immediate refresh.
+      expect(provider.released, <String?>['r1', 'r2']);
+      expect(driver.currentResponse, isNull);
+      expect(driver.hasSomeSemanticTokens, isFalse);
+      expect(driver.hasCompleteSemanticTokens, isTrue);
+      expect(driver.isScheduled, isTrue);
+      expect(fake.delay, Duration.zero);
+      expect(notifications, 1);
+
+      expect(fake.flush(), isTrue);
+      await Future<void>.delayed(Duration.zero);
+      // The refresh is a full request: `rejectInvalidEdits` already forgot the
+      // delta handshake, so the provider is not sent a `lastResultId`.
+      expect(provider.lastResultIds, <String?>[null, 'r1', null]);
+      expect(driver.currentResponse?.resultId, 'r3');
+      expect(driver.lineTokensFor(1).single.endCharacter, 1);
+      expect(provider.released, <String?>['r1', 'r2']);
+
+      driver.dispose();
+      expect(provider.released, <String?>['r1', 'r2', 'r3']);
+    });
+
+    test('a response that lands after dispose is dropped but its accepted '
+        'resultId is released', () async {
+      final _GatedDeltaProvider provider = _GatedDeltaProvider(<Object?>[
+        _tokens(
+          data: <SemanticToken>[
+            const SemanticToken(line: 0, character: 0, length: 5, tokenType: 'class'),
+          ],
+          rawData: <int>[0, 0, 5, 0, 0],
+          resultId: 'r1',
+        ),
+        _tokens(
+          data: <SemanticToken>[
+            const SemanticToken(line: 0, character: 0, length: 1, tokenType: 'class'),
+          ],
+          rawData: <int>[0, 0, 1, 0, 0],
+          resultId: 'r2',
+        ),
+      ]);
+      late _FakeScheduler fake;
+      final SemanticTokenRendering driver = build(
+        schedulerFactory: (void Function() callback) =>
+            fake = _FakeScheduler(callback),
+      );
+      register(provider);
+      await driver.requestTokens();
+      expect(driver.currentResponse?.resultId, 'r1');
+      expect(provider.released, isEmpty);
+
+      fake.cancel();
+      provider.gate = Completer<Object?>();
+      final Future<void> request = driver.requestTokens();
+      expect(driver.hasPendingRequest, isTrue);
+      // Dispose while the second request is in flight: the token is cancelled
+      // and the driver releases `r1`.
+      driver.dispose();
+      expect(provider.released, <String?>['r1']);
+      // The provider ignores the cancellation and answers anyway. The service
+      // has no cancellation gate (`getDocumentSemanticTokens`, :45-83), so it
+      // accepts `r2` even though the requesting driver is gone.
+      provider.gate!.complete(provider.responses[1]);
+      await request;
+      // Upstream `_setDocumentSemanticTokens`'s `_isDisposed` branch
+      // (:316-321) drops the response but still calls
+      // `provider.releaseDocumentSemanticTokens(tokens.resultId)`.
+      expect(provider.released, <String?>['r1', 'r2']);
+      expect(driver.currentResponse, isNull);
+      expect(driver.lineTokens, isEmpty);
+      expect(driver.isScheduled, isFalse);
+      // The dropped response is not left behind in the service's delta
+      // handshake either.
+      expect(service.lastProvider, isNull);
+      expect(service.lastResultId, isNull);
     });
   });
 }

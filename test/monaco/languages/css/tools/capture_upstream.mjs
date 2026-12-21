@@ -522,6 +522,33 @@ const COMPLETION_CASES = [
   ['top_level_at_prefix', '@med\n', [1, 5], { docs: 'sample' }],
   ['semicolon_boundary', 'a { color: red; }', [1, 16], { docs: 'sample' }],
   ['uppercase_property_value', 'a {\n  COLOR: \n}\n', [2, 10], { docs: 'sample' }],
+  // CSS custom properties: `getVariableProposals` (declaration values) and
+  // `getVariableProposalsForCSSVarFunction` (`var()` first argument).
+  ['var_proposals_declared', 'a { --primary: red; color: var(--); }', [1, 34], { docs: 'all' }],
+  ['var_proposals_prefix', 'a { --primary: red; --primary-color: blue; color: var(--primary-); }', [1, 65], { docs: 'all' }],
+  ['var_proposals_no_args', 'a { --primary: red; color: var(); }', [1, 32], { docs: 'all' }],
+  ['var_proposals_no_args_after_close', 'a { --primary: red; color: var(); }', [1, 33], { docs: 'all' }],
+  ['var_proposals_complete_name', 'a { --primary: red; color: var(--primary); }', [1, 41], { docs: 'all' }],
+  ['var_proposals_referenced_only', 'a { color: var(--foo); } b { color: var(--); }', [1, 43], { docs: 'all' }],
+  ['var_proposals_declared_other_rule', ':root { --primary: red; } b { color: var(--); }', [1, 44], { docs: 'all' }],
+  ['var_proposals_color_value', 'a { --c: #fff; color: var(--); }', [1, 29], { docs: 'all' }],
+  ['var_proposals_empty_value', 'a { --empty: ; color: var(--); }', [1, 29], { docs: 'all' }],
+  ['var_proposals_second_argument', 'a { --primary: red; --secondary: blue; color: var(--primary, --sec); }', [1, 67], { docs: 'all' }],
+  ['var_proposals_whitespace_after_first_argument', 'a { --primary: red; color: var(--primary , blue); }', [1, 42], { docs: 'all' }],
+  ['var_proposals_nested_second_argument', 'a { --primary: red; color: var(--primary, var(--)); }', [1, 47], { docs: 'all' }],
+  ['var_proposals_duplicate_declaration', 'a { --primary: red; } b { --primary: blue; color: var(--); }', [1, 57], { docs: 'all' }],
+  [
+    'var_proposals_long_value',
+    `a { --long: ${'a'.repeat(150)}; color: var(--); }`,
+    [1, 178],
+    { docs: 'all' },
+  ],
+  ['var_proposals_color_keywords', 'a { --t: transparent; --c: currentColor; --h: #FFF; --n: red; color: var(--); }', [1, 76], { docs: 'all' }],
+  ['var_proposals_rgb_not_color', 'a { --r: rgb(1, 2, 3); color: var(--); }', [1, 37], { docs: 'all' }],
+  ['var_value_plain', 'a { --primary: red; color: --; }', [1, 30], { docs: 'sample' }],
+  ['var_value_empty', 'a { --primary: red; color: ; }', [1, 28], { docs: 'sample' }],
+  ['var_custom_property_value', 'a { --primary: red; --pri: }', [1, 28], { docs: 'all' }],
+  ['var_custom_property_name', 'a { --primary: red; --pri }', [1, 26], { docs: 'sample' }],
 ];
 
 // Item labels whose documentation is always captured for every case.
@@ -534,6 +561,7 @@ const COMPLETION_DOC_SAMPLES = [
   '@media', '@font-face', '@charset', '-ms-viewport',
   ':hover', ':first-child', '::before', ':-moz-any()',
   'circle()', 'currentColor', 'bar',
+  '--primary',
 ];
 
 const COMPLETION_OPTIONS = {
@@ -1022,6 +1050,7 @@ const reference = {
       'Lexical extensions (unclosed comment/string), missing-semicolon diagnostics and invalid-value diagnostics are intentionally not in this upstream reference; Dart tests cover them with documented expectations.',
       'Completion uses Monaco default document settings (triggerPropertyValueCompletion and completePropertyWithSemicolon enabled); items carry upstream kind/insertTextFormat/sortText/tags/command values and all coordinates are 1-based.',
       'Completion documentation is captured in full for the canonical property_empty_block case and as COMPLETION_DOC_SAMPLES entries elsewhere (the documentationSamples section records those sample items).',
+      'Completion cases named var_* capture CSS custom-property proposals from getVariableProposals (declaration values, var(--name) + sortText z) and getVariableProposalsForCSSVarFunction (var() first argument, bare --name with current-word textEdit), including ordering, deduplication, documentation limiting, color kinds and applicability boundaries.',
       'Hover contents are either {kind,value} markdown objects or MarkedString arrays ({language,value} entries and plain strings) exactly as upstream returns them.',
       'Navigation cases capture findDefinition, findDocumentHighlights (with upstream DocumentHighlightKind numbers), findReferences, prepareRename and doRename for the literal replacement RENAME_TO at every 1-based column of every line of each fixture.',
       'Navigation references are the highlight ranges (upstream derives them from findDocumentHighlights), so the declaring occurrence is always included.',

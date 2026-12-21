@@ -69,19 +69,42 @@ void main() {
         final CompletionItem log = list.items[0];
         expect(log.label, 'log');
         expect(log.kind, CompletionItemKind.function);
-        expect(log.insertText, 'log(msg)');
+        // LSP snippet items keep the raw template; the rule tells the suggest
+        // accept path to expand placeholders (`extHostLanguageFeatures.ts`).
+        expect(log.insertText, r'log(${1:msg})$0');
+        expect(
+          log.insertTextRules,
+          CompletionItemInsertTextRule.insertAsSnippet,
+        );
         expect(log.detail, 'dart:core');
         expect(log.documentation, '**log** message');
         expect(log.sortText, 'a_log');
         expect(log.filterText, 'log');
         expect(log.commitCharacters, <String>['.']);
+        expect(log.preselect, isTrue);
+        expect(log.deprecated, isTrue);
         expect(log.range, isNull);
+        // LSP `command`/`data`/`insertTextMode` reach the typed CompletionItem
+        // fields (a generic command is not filtered to triggerSuggest).
+        expect(log.command, isNotNull);
+        expect(log.command!.id, 'log.run');
+        expect(log.command!.title, 'Run log');
+        expect(log.command!.arguments, <Object?>[1]);
+        expect(log.data, <String, Object?>{'item': 'log'});
+        expect(
+          log.insertTextMode,
+          CompletionItemInsertTextMode.adjustIndentation,
+        );
 
         final CompletionItem print = list.items[1];
         expect(print.label, 'print');
         expect(print.kind, CompletionItemKind.method);
         expect(print.insertText, 'print');
         expect(print.range, Range(1, 1, 1, 6));
+        expect(print.insertRange, Range(1, 1, 1, 1));
+        expect(print.additionalTextEdits, hasLength(1));
+        expect(print.additionalTextEdits.single.range, Range(3, 1, 3, 1));
+        expect(print.additionalTextEdits.single.newText, '// add');
 
         // Rich result keeps the fields the existing type drops.
         final LspCompletionResult? rich = await f.features.completion

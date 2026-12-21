@@ -275,24 +275,30 @@ abstract final class MonacoViewCommands {
   //         take (uri, position, locations, multiple, …) arguments;
   //   * `contrib/gotoSymbol/browser/peek/referencesController.ts`:
   //       - `closeReferenceSearch` (+ alias `closeReferenceSearchEditor`),
-  //       - `goToNextReference` / `goToPreviousReference`;
+  //       - `goToNextReference` / `goToPreviousReference`,
+  //       - `revealReference` (Enter; mac secondary `Cmd+DownArrow`, weight
+  //         `WorkbenchContrib`),
+  //       - `openReferenceToSide` (Ctrl+Enter; mac `WinCtrl+Enter` = Ctrl+Enter,
+  //         weight `EditorContrib`),
+  //       - `openReference` (`CommandsRegistry`, no default keybinding);
   //   * `contrib/gotoSymbol/browser/symbolNavigation.ts`:
   //       - `editor.gotoNextSymbolFromResult`,
   //       - `editor.gotoNextSymbolFromResult.cancel`.
   //
-  // These ids are deliberately **not** part of [allIds]: `allIds` is the set
-  // `SemiCodeEditor` registers on its controller, and these commands need the
-  // host to provide the references-peek session (a `ReferencesModel`, the peek
-  // widget's navigation state and the location-opening callback). Registering
-  // them from the widget would install no-op handlers. The host registers them
-  // through `MonacoEditorController.registerCommand` and drives
-  // `ReferencePeekController` (`editor_view/reference_peek_widget.dart`).
+  // These ids are deliberately **not** part of [allIds]: a host may drive the
+  // references-peek session itself (`ReferencesModel` +
+  // `ReferencePeekController` in `editor_view/reference_peek_widget.dart`)
+  // without a `SemiCodeEditor`; a mounted `SemiCodeEditor` registers the
+  // family through `_registerViewCommands`, like the other view-owned commands.
   static const String findReferences = 'editor.action.findReferences';
   static const String goToLocations = 'editor.action.goToLocations';
   static const String peekLocations = 'editor.action.peekLocations';
   static const String closeReferenceSearch = 'closeReferenceSearch';
   static const String goToNextReference = 'goToNextReference';
   static const String goToPreviousReference = 'goToPreviousReference';
+  static const String revealReference = 'revealReference';
+  static const String openReferenceToSide = 'openReferenceToSide';
+  static const String openReference = 'openReference';
   static const String gotoNextSymbolFromResult =
       'editor.gotoNextSymbolFromResult';
   static const String gotoNextSymbolFromResultCancel =
@@ -311,6 +317,9 @@ abstract final class MonacoViewCommands {
     closeReferenceSearch,
     goToNextReference,
     goToPreviousReference,
+    revealReference,
+    openReferenceToSide,
+    openReference,
     gotoNextSymbolFromResult,
     gotoNextSymbolFromResultCancel,
   ];
@@ -2768,6 +2777,46 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
         'Previous Reference',
         '上一个引用',
       ],
+    ),
+    // `referencesController.ts:389-430`: `revealReference` (Enter; mac
+    // secondary Cmd+DownArrow, weight `WorkbenchContrib`) and
+    // `openReferenceToSide` (Ctrl+Enter, weight `EditorContrib`) are
+    // `KeybindingsRegistry.registerCommandAndKeybindingRule` commands;
+    // `openReference` is a plain `CommandsRegistry.registerCommand` with no
+    // default keybinding. All three read the focused list element
+    // (`WorkbenchListFocusContextKey && !canCollapse && !canExpand`); the port
+    // has no list-focus context keys, so the view-owned
+    // `referenceSearchVisible` gate is what the port publishes while the
+    // references peek exists.
+    _d(
+      MonacoViewCommands.revealReference,
+      '转到当前引用',
+      _nav,
+      when: 'referenceSearchVisible',
+      aliases: <String>[
+        'Reveal Reference',
+        'Reveal Current Reference',
+        'Go to Current Reference',
+        '转到当前引用',
+      ],
+    ),
+    _d(
+      MonacoViewCommands.openReferenceToSide,
+      '在侧边打开引用',
+      _nav,
+      when: 'referenceSearchVisible',
+      aliases: <String>[
+        'Open Reference to Side',
+        'Open Reference to the Side',
+        '在侧边打开引用',
+      ],
+    ),
+    _d(
+      MonacoViewCommands.openReference,
+      '打开引用',
+      _nav,
+      when: 'referenceSearchVisible',
+      aliases: <String>['Open Reference', '打开引用'],
     ),
     // `contrib/gotoSymbol/browser/symbolNavigation.ts`:
     //   * editor.gotoNextSymbolFromResult — F12 while `hasSymbols`

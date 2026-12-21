@@ -1,0 +1,1759 @@
+{
+  "meta": {
+    "upstream": "vscode-json-languageservice@5.3.11",
+    "monaco": "monaco-editor 0.57.0 src/languages/features/json/jsonWorker.ts (ClientCapabilities.LATEST)",
+    "generatedBy": "test/monaco/languages/json/tools/capture_completion_markup.mjs",
+    "generatedAt": "2026-12-21T19:58:22.570Z",
+    "notes": [
+      "Documentation is normalized to {kind, value} (plain strings become {kind: \"plaintext\", value}) or null when upstream left it undefined; suggestions also record documentationStringForm so the collector string-vs-object truthiness can be reproduced.",
+      "Completion kinds stay numeric LSP values 1..25 (the JSON service itself emits only 9/10/12; the contribution captures all 25).",
+      "Capability cases run with ClientCapabilities.LATEST (markdown documentation enabled) and with documentationFormat [\"plaintext\"] only.",
+      "Coordinates are 1-based; the `|` cursor marker is not stored in text."
+    ]
+  },
+  "schemas": [
+    {
+      "uri": "http://example.com/markup.json",
+      "fileMatch": [
+        "*.json"
+      ],
+      "schema": {
+        "type": "object",
+        "properties": {
+          "md": {
+            "type": "string",
+            "markdownDescription": "**md prop**",
+            "description": "md plain desc"
+          },
+          "mdOnly": {
+            "type": "string",
+            "markdownDescription": "**only md**"
+          },
+          "plain": {
+            "type": "string",
+            "description": "plain desc"
+          },
+          "emptyDesc": {
+            "type": "string",
+            "description": ""
+          },
+          "enm": {
+            "type": "string",
+            "enum": [
+              "a",
+              "b",
+              "c"
+            ],
+            "markdownDescription": "**md enum base**",
+            "description": "enum plain base",
+            "markdownEnumDescriptions": [
+              "**A**",
+              "**C**"
+            ],
+            "enumDescriptions": [
+              "plain A",
+              "plain B",
+              "plain C"
+            ]
+          },
+          "enmEmptyMd": {
+            "type": "string",
+            "enum": [
+              "x",
+              "y"
+            ],
+            "markdownEnumDescriptions": [
+              "",
+              "**Y**"
+            ],
+            "enumDescriptions": [
+              "plain X",
+              "plain Y"
+            ]
+          },
+          "enmNoMd": {
+            "type": "string",
+            "enum": [
+              "p",
+              "q"
+            ],
+            "enumDescriptions": [
+              "plain P",
+              "plain Q"
+            ]
+          },
+          "cs": {
+            "type": "string",
+            "const": "x",
+            "markdownDescription": "**const md**",
+            "description": "const plain"
+          },
+          "csNone": {
+            "type": "string",
+            "const": "y"
+          },
+          "snip": {
+            "type": "string",
+            "defaultSnippets": [
+              {
+                "label": "snip",
+                "markdownDescription": "**snip md**",
+                "description": "snip plain",
+                "body": {
+                  "s": 1
+                }
+              },
+              {
+                "label": "snipDescOnly",
+                "description": "snip desc",
+                "body": {
+                  "s": 2
+                }
+              },
+              {
+                "label": "snipMdOnly",
+                "markdownDescription": "**snip md only**",
+                "body": {
+                  "s": 3
+                }
+              }
+            ]
+          }
+        },
+        "propertyNames": {
+          "markdownDescription": "**pn md**",
+          "description": "pn plain",
+          "enum": [
+            "n1",
+            "n2"
+          ],
+          "markdownEnumDescriptions": [
+            "**N1**"
+          ],
+          "enumDescriptions": [
+            "pN1",
+            "pN2"
+          ]
+        }
+      }
+    }
+  ],
+  "capabilities": [
+    {
+      "name": "property_docs__latest",
+      "capability": "latest",
+      "text": "{\n  \"\"\n}",
+      "position": [
+        2,
+        4
+      ],
+      "items": [
+        {
+          "label": "md",
+          "kind": 10,
+          "documentation": {
+            "kind": "markdown",
+            "value": "**md prop**"
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": "\"md\"",
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"md\": \"$1\""
+        },
+        {
+          "label": "mdOnly",
+          "kind": 10,
+          "documentation": {
+            "kind": "markdown",
+            "value": "**only md**"
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": "\"mdOnly\"",
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"mdOnly\": \"$1\""
+        },
+        {
+          "label": "plain",
+          "kind": 10,
+          "documentation": {
+            "kind": "plaintext",
+            "value": "plain desc"
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": "\"plain\"",
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"plain\": \"$1\""
+        },
+        {
+          "label": "emptyDesc",
+          "kind": 10,
+          "documentation": {
+            "kind": "plaintext",
+            "value": ""
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": "\"emptyDesc\"",
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"emptyDesc\": \"$1\""
+        },
+        {
+          "label": "enm",
+          "kind": 10,
+          "documentation": {
+            "kind": "markdown",
+            "value": "**md enum base**"
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": "\"enm\"",
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"enm\": $1"
+        },
+        {
+          "label": "enmEmptyMd",
+          "kind": 10,
+          "documentation": {
+            "kind": "plaintext",
+            "value": ""
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": "\"enmEmptyMd\"",
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"enmEmptyMd\": $1"
+        },
+        {
+          "label": "enmNoMd",
+          "kind": 10,
+          "documentation": {
+            "kind": "plaintext",
+            "value": ""
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": "\"enmNoMd\"",
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"enmNoMd\": $1"
+        },
+        {
+          "label": "cs",
+          "kind": 10,
+          "documentation": {
+            "kind": "markdown",
+            "value": "**const md**"
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": "\"cs\"",
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"cs\": \"${1:x}\""
+        },
+        {
+          "label": "csNone",
+          "kind": 10,
+          "documentation": {
+            "kind": "plaintext",
+            "value": ""
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": "\"csNone\"",
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"csNone\": \"${1:y}\""
+        },
+        {
+          "label": "snip",
+          "kind": 10,
+          "documentation": {
+            "kind": "plaintext",
+            "value": ""
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": "\"snip\"",
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"snip\": $1"
+        },
+        {
+          "label": "n1",
+          "kind": 10,
+          "documentation": {
+            "kind": "markdown",
+            "value": "**N1**"
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": "\"n1\"",
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"n1\": $1"
+        },
+        {
+          "label": "n2",
+          "kind": 10,
+          "documentation": {
+            "kind": "plaintext",
+            "value": "pN2"
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": "\"n2\"",
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"n2\": $1"
+        }
+      ]
+    },
+    {
+      "name": "enum_docs__latest",
+      "capability": "latest",
+      "text": "{\"enm\": \"\"}",
+      "position": [
+        1,
+        10
+      ],
+      "items": [
+        {
+          "label": "\"a\"",
+          "kind": 12,
+          "documentation": {
+            "kind": "markdown",
+            "value": "**A**"
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"a\""
+        },
+        {
+          "label": "\"b\"",
+          "kind": 12,
+          "documentation": {
+            "kind": "markdown",
+            "value": "**C**"
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"b\""
+        },
+        {
+          "label": "\"c\"",
+          "kind": 12,
+          "documentation": {
+            "kind": "plaintext",
+            "value": "plain C"
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"c\""
+        }
+      ]
+    },
+    {
+      "name": "enum_empty_markdown_entry__latest",
+      "capability": "latest",
+      "text": "{\"enmEmptyMd\": \"\"}",
+      "position": [
+        1,
+        17
+      ],
+      "items": [
+        {
+          "label": "\"x\"",
+          "kind": 12,
+          "documentation": null,
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"x\""
+        },
+        {
+          "label": "\"y\"",
+          "kind": 12,
+          "documentation": {
+            "kind": "markdown",
+            "value": "**Y**"
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"y\""
+        }
+      ]
+    },
+    {
+      "name": "enum_plain_descriptions__latest",
+      "capability": "latest",
+      "text": "{\"enmNoMd\": \"\"}",
+      "position": [
+        1,
+        14
+      ],
+      "items": [
+        {
+          "label": "\"p\"",
+          "kind": 12,
+          "documentation": {
+            "kind": "plaintext",
+            "value": "plain P"
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"p\""
+        },
+        {
+          "label": "\"q\"",
+          "kind": 12,
+          "documentation": {
+            "kind": "plaintext",
+            "value": "plain Q"
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"q\""
+        }
+      ]
+    },
+    {
+      "name": "const_docs__latest",
+      "capability": "latest",
+      "text": "{\"cs\": \"\"}",
+      "position": [
+        1,
+        9
+      ],
+      "items": [
+        {
+          "label": "\"x\"",
+          "kind": 12,
+          "documentation": {
+            "kind": "markdown",
+            "value": "**const md**"
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"x\""
+        }
+      ]
+    },
+    {
+      "name": "const_without_description__latest",
+      "capability": "latest",
+      "text": "{\"csNone\": \"\"}",
+      "position": [
+        1,
+        13
+      ],
+      "items": [
+        {
+          "label": "\"y\"",
+          "kind": 12,
+          "documentation": null,
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"y\""
+        }
+      ]
+    },
+    {
+      "name": "default_snippets_docs__latest",
+      "capability": "latest",
+      "text": "{\"snip\": \"\"}",
+      "position": [
+        1,
+        11
+      ],
+      "items": [
+        {
+          "label": "snip",
+          "kind": 12,
+          "documentation": {
+            "kind": "markdown",
+            "value": "**snip md**"
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": "{\"s\":1}",
+          "insertTextFormat": "snippet",
+          "textEditNewText": "{\n\t\"s\": 1\n}"
+        },
+        {
+          "label": "snipDescOnly",
+          "kind": 12,
+          "documentation": {
+            "kind": "plaintext",
+            "value": "snip desc"
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": "{\"s\":2}",
+          "insertTextFormat": "snippet",
+          "textEditNewText": "{\n\t\"s\": 2\n}"
+        },
+        {
+          "label": "snipMdOnly",
+          "kind": 12,
+          "documentation": {
+            "kind": "markdown",
+            "value": "**snip md only**"
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": "{\"s\":3}",
+          "insertTextFormat": "snippet",
+          "textEditNewText": "{\n\t\"s\": 3\n}"
+        }
+      ]
+    },
+    {
+      "name": "property_docs__plaintextOnly",
+      "capability": "plaintextOnly",
+      "text": "{\n  \"\"\n}",
+      "position": [
+        2,
+        4
+      ],
+      "items": [
+        {
+          "label": "md",
+          "kind": 10,
+          "documentation": {
+            "kind": "plaintext",
+            "value": "md plain desc"
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": "\"md\"",
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"md\": \"$1\""
+        },
+        {
+          "label": "mdOnly",
+          "kind": 10,
+          "documentation": {
+            "kind": "plaintext",
+            "value": ""
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": "\"mdOnly\"",
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"mdOnly\": \"$1\""
+        },
+        {
+          "label": "plain",
+          "kind": 10,
+          "documentation": {
+            "kind": "plaintext",
+            "value": "plain desc"
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": "\"plain\"",
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"plain\": \"$1\""
+        },
+        {
+          "label": "emptyDesc",
+          "kind": 10,
+          "documentation": {
+            "kind": "plaintext",
+            "value": ""
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": "\"emptyDesc\"",
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"emptyDesc\": \"$1\""
+        },
+        {
+          "label": "enm",
+          "kind": 10,
+          "documentation": {
+            "kind": "plaintext",
+            "value": "enum plain base"
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": "\"enm\"",
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"enm\": $1"
+        },
+        {
+          "label": "enmEmptyMd",
+          "kind": 10,
+          "documentation": {
+            "kind": "plaintext",
+            "value": ""
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": "\"enmEmptyMd\"",
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"enmEmptyMd\": $1"
+        },
+        {
+          "label": "enmNoMd",
+          "kind": 10,
+          "documentation": {
+            "kind": "plaintext",
+            "value": ""
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": "\"enmNoMd\"",
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"enmNoMd\": $1"
+        },
+        {
+          "label": "cs",
+          "kind": 10,
+          "documentation": {
+            "kind": "plaintext",
+            "value": "const plain"
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": "\"cs\"",
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"cs\": \"${1:x}\""
+        },
+        {
+          "label": "csNone",
+          "kind": 10,
+          "documentation": {
+            "kind": "plaintext",
+            "value": ""
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": "\"csNone\"",
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"csNone\": \"${1:y}\""
+        },
+        {
+          "label": "snip",
+          "kind": 10,
+          "documentation": {
+            "kind": "plaintext",
+            "value": ""
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": "\"snip\"",
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"snip\": $1"
+        },
+        {
+          "label": "n1",
+          "kind": 10,
+          "documentation": {
+            "kind": "plaintext",
+            "value": "pn plain"
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": "\"n1\"",
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"n1\": $1"
+        },
+        {
+          "label": "n2",
+          "kind": 10,
+          "documentation": {
+            "kind": "plaintext",
+            "value": "pN2"
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": "\"n2\"",
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"n2\": $1"
+        }
+      ]
+    },
+    {
+      "name": "enum_docs__plaintextOnly",
+      "capability": "plaintextOnly",
+      "text": "{\"enm\": \"\"}",
+      "position": [
+        1,
+        10
+      ],
+      "items": [
+        {
+          "label": "\"a\"",
+          "kind": 12,
+          "documentation": {
+            "kind": "plaintext",
+            "value": "plain A"
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"a\""
+        },
+        {
+          "label": "\"b\"",
+          "kind": 12,
+          "documentation": {
+            "kind": "plaintext",
+            "value": "plain B"
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"b\""
+        },
+        {
+          "label": "\"c\"",
+          "kind": 12,
+          "documentation": {
+            "kind": "plaintext",
+            "value": "plain C"
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"c\""
+        }
+      ]
+    },
+    {
+      "name": "enum_empty_markdown_entry__plaintextOnly",
+      "capability": "plaintextOnly",
+      "text": "{\"enmEmptyMd\": \"\"}",
+      "position": [
+        1,
+        17
+      ],
+      "items": [
+        {
+          "label": "\"x\"",
+          "kind": 12,
+          "documentation": {
+            "kind": "plaintext",
+            "value": "plain X"
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"x\""
+        },
+        {
+          "label": "\"y\"",
+          "kind": 12,
+          "documentation": {
+            "kind": "plaintext",
+            "value": "plain Y"
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"y\""
+        }
+      ]
+    },
+    {
+      "name": "enum_plain_descriptions__plaintextOnly",
+      "capability": "plaintextOnly",
+      "text": "{\"enmNoMd\": \"\"}",
+      "position": [
+        1,
+        14
+      ],
+      "items": [
+        {
+          "label": "\"p\"",
+          "kind": 12,
+          "documentation": {
+            "kind": "plaintext",
+            "value": "plain P"
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"p\""
+        },
+        {
+          "label": "\"q\"",
+          "kind": 12,
+          "documentation": {
+            "kind": "plaintext",
+            "value": "plain Q"
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"q\""
+        }
+      ]
+    },
+    {
+      "name": "const_docs__plaintextOnly",
+      "capability": "plaintextOnly",
+      "text": "{\"cs\": \"\"}",
+      "position": [
+        1,
+        9
+      ],
+      "items": [
+        {
+          "label": "\"x\"",
+          "kind": 12,
+          "documentation": {
+            "kind": "plaintext",
+            "value": "const plain"
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"x\""
+        }
+      ]
+    },
+    {
+      "name": "const_without_description__plaintextOnly",
+      "capability": "plaintextOnly",
+      "text": "{\"csNone\": \"\"}",
+      "position": [
+        1,
+        13
+      ],
+      "items": [
+        {
+          "label": "\"y\"",
+          "kind": 12,
+          "documentation": null,
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"y\""
+        }
+      ]
+    },
+    {
+      "name": "default_snippets_docs__plaintextOnly",
+      "capability": "plaintextOnly",
+      "text": "{\"snip\": \"\"}",
+      "position": [
+        1,
+        11
+      ],
+      "items": [
+        {
+          "label": "snip",
+          "kind": 12,
+          "documentation": {
+            "kind": "plaintext",
+            "value": "snip plain"
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": "{\"s\":1}",
+          "insertTextFormat": "snippet",
+          "textEditNewText": "{\n\t\"s\": 1\n}"
+        },
+        {
+          "label": "snipDescOnly",
+          "kind": 12,
+          "documentation": {
+            "kind": "plaintext",
+            "value": "snip desc"
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": "{\"s\":2}",
+          "insertTextFormat": "snippet",
+          "textEditNewText": "{\n\t\"s\": 2\n}"
+        },
+        {
+          "label": "snipMdOnly",
+          "kind": 12,
+          "documentation": null,
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": "{\"s\":3}",
+          "insertTextFormat": "snippet",
+          "textEditNewText": "{\n\t\"s\": 3\n}"
+        }
+      ]
+    }
+  ],
+  "contributions": [
+    {
+      "name": "all_kinds_and_merge",
+      "text": "{}",
+      "position": [
+        1,
+        2
+      ],
+      "suggestions": [
+        {
+          "label": "kind-1",
+          "kind": 1,
+          "insertText": "k",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "kind-2",
+          "kind": 2,
+          "insertText": "k",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "kind-3",
+          "kind": 3,
+          "insertText": "k",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "kind-4",
+          "kind": 4,
+          "insertText": "k",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "kind-5",
+          "kind": 5,
+          "insertText": "k",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "kind-6",
+          "kind": 6,
+          "insertText": "k",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "kind-7",
+          "kind": 7,
+          "insertText": "k",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "kind-8",
+          "kind": 8,
+          "insertText": "k",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "kind-9",
+          "kind": 9,
+          "insertText": "k",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "kind-10",
+          "kind": 10,
+          "insertText": "k",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "kind-11",
+          "kind": 11,
+          "insertText": "k",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "kind-12",
+          "kind": 12,
+          "insertText": "k",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "kind-13",
+          "kind": 13,
+          "insertText": "k",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "kind-14",
+          "kind": 14,
+          "insertText": "k",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "kind-15",
+          "kind": 15,
+          "insertText": "k",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "kind-16",
+          "kind": 16,
+          "insertText": "k",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "kind-17",
+          "kind": 17,
+          "insertText": "k",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "kind-18",
+          "kind": 18,
+          "insertText": "k",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "kind-19",
+          "kind": 19,
+          "insertText": "k",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "kind-20",
+          "kind": 20,
+          "insertText": "k",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "kind-21",
+          "kind": 21,
+          "insertText": "k",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "kind-22",
+          "kind": 22,
+          "insertText": "k",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "kind-23",
+          "kind": 23,
+          "insertText": "k",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "kind-24",
+          "kind": 24,
+          "insertText": "k",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "kind-25",
+          "kind": 25,
+          "insertText": "k",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "hero",
+          "kind": 20,
+          "insertText": "hero",
+          "documentation": {
+            "kind": "markdown",
+            "value": "**hero markdown**"
+          },
+          "documentationStringForm": false,
+          "detail": "hd",
+          "labelDetails": null
+        },
+        {
+          "label": "hero",
+          "kind": 1,
+          "insertText": "hero2",
+          "documentation": {
+            "kind": "plaintext",
+            "value": "second plain"
+          },
+          "documentationStringForm": true,
+          "detail": "hd2",
+          "labelDetails": null
+        },
+        {
+          "label": "emptyfirst",
+          "kind": 13,
+          "insertText": "ef",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "emptyfirst",
+          "kind": 14,
+          "insertText": "ef2",
+          "documentation": {
+            "kind": "markdown",
+            "value": "**later md**"
+          },
+          "documentationStringForm": false,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "docfirst",
+          "kind": 25,
+          "insertText": "df",
+          "documentation": {
+            "kind": "plaintext",
+            "value": ""
+          },
+          "documentationStringForm": false,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "docfirst",
+          "kind": 3,
+          "insertText": "df2",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "clear-empty-string",
+          "kind": 1,
+          "insertText": "ce",
+          "documentation": {
+            "kind": "plaintext",
+            "value": ""
+          },
+          "documentationStringForm": true,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "clear-empty-string",
+          "kind": 2,
+          "insertText": "ce2",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "clear-detail-string",
+          "kind": 1,
+          "insertText": "cd",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": "",
+          "labelDetails": null
+        },
+        {
+          "label": "clear-detail-string",
+          "kind": 2,
+          "insertText": "cd2",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "markdown-empty-object",
+          "kind": 1,
+          "insertText": "me",
+          "documentation": {
+            "kind": "markdown",
+            "value": ""
+          },
+          "documentationStringForm": false,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "markdown-empty-object",
+          "kind": 2,
+          "insertText": "me2",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "labeldetails-first-wins",
+          "kind": 1,
+          "insertText": "lf",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": null,
+          "labelDetails": {
+            "description": "first ld"
+          }
+        },
+        {
+          "label": "labeldetails-first-wins",
+          "kind": 2,
+          "insertText": "lf2",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": null,
+          "labelDetails": {
+            "description": "second ld"
+          }
+        },
+        {
+          "label": "labeldetails-missing-first",
+          "kind": 1,
+          "insertText": "lm",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": null,
+          "labelDetails": null
+        },
+        {
+          "label": "labeldetails-missing-first",
+          "kind": 2,
+          "insertText": "lm2",
+          "documentation": null,
+          "documentationStringForm": null,
+          "detail": null,
+          "labelDetails": {
+            "description": "filled ld"
+          }
+        }
+      ],
+      "items": [
+        {
+          "label": "$schema",
+          "kind": 10,
+          "documentation": {
+            "kind": "plaintext",
+            "value": ""
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": "\"$schema\"",
+          "insertTextFormat": "snippet",
+          "textEditNewText": "\"\\$schema\": $1"
+        },
+        {
+          "label": "kind-1",
+          "kind": 1,
+          "documentation": null,
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "plain",
+          "textEditNewText": "k"
+        },
+        {
+          "label": "kind-2",
+          "kind": 2,
+          "documentation": null,
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "plain",
+          "textEditNewText": "k"
+        },
+        {
+          "label": "kind-3",
+          "kind": 3,
+          "documentation": null,
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "plain",
+          "textEditNewText": "k"
+        },
+        {
+          "label": "kind-4",
+          "kind": 4,
+          "documentation": null,
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "plain",
+          "textEditNewText": "k"
+        },
+        {
+          "label": "kind-5",
+          "kind": 5,
+          "documentation": null,
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "plain",
+          "textEditNewText": "k"
+        },
+        {
+          "label": "kind-6",
+          "kind": 6,
+          "documentation": null,
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "plain",
+          "textEditNewText": "k"
+        },
+        {
+          "label": "kind-7",
+          "kind": 7,
+          "documentation": null,
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "plain",
+          "textEditNewText": "k"
+        },
+        {
+          "label": "kind-8",
+          "kind": 8,
+          "documentation": null,
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "plain",
+          "textEditNewText": "k"
+        },
+        {
+          "label": "kind-9",
+          "kind": 9,
+          "documentation": null,
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "plain",
+          "textEditNewText": "k"
+        },
+        {
+          "label": "kind-10",
+          "kind": 10,
+          "documentation": null,
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "plain",
+          "textEditNewText": "k"
+        },
+        {
+          "label": "kind-11",
+          "kind": 11,
+          "documentation": null,
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "plain",
+          "textEditNewText": "k"
+        },
+        {
+          "label": "kind-12",
+          "kind": 12,
+          "documentation": null,
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "plain",
+          "textEditNewText": "k"
+        },
+        {
+          "label": "kind-13",
+          "kind": 13,
+          "documentation": null,
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "plain",
+          "textEditNewText": "k"
+        },
+        {
+          "label": "kind-14",
+          "kind": 14,
+          "documentation": null,
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "plain",
+          "textEditNewText": "k"
+        },
+        {
+          "label": "kind-15",
+          "kind": 15,
+          "documentation": null,
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "plain",
+          "textEditNewText": "k"
+        },
+        {
+          "label": "kind-16",
+          "kind": 16,
+          "documentation": null,
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "plain",
+          "textEditNewText": "k"
+        },
+        {
+          "label": "kind-17",
+          "kind": 17,
+          "documentation": null,
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "plain",
+          "textEditNewText": "k"
+        },
+        {
+          "label": "kind-18",
+          "kind": 18,
+          "documentation": null,
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "plain",
+          "textEditNewText": "k"
+        },
+        {
+          "label": "kind-19",
+          "kind": 19,
+          "documentation": null,
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "plain",
+          "textEditNewText": "k"
+        },
+        {
+          "label": "kind-20",
+          "kind": 20,
+          "documentation": null,
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "plain",
+          "textEditNewText": "k"
+        },
+        {
+          "label": "kind-21",
+          "kind": 21,
+          "documentation": null,
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "plain",
+          "textEditNewText": "k"
+        },
+        {
+          "label": "kind-22",
+          "kind": 22,
+          "documentation": null,
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "plain",
+          "textEditNewText": "k"
+        },
+        {
+          "label": "kind-23",
+          "kind": 23,
+          "documentation": null,
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "plain",
+          "textEditNewText": "k"
+        },
+        {
+          "label": "kind-24",
+          "kind": 24,
+          "documentation": null,
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "plain",
+          "textEditNewText": "k"
+        },
+        {
+          "label": "kind-25",
+          "kind": 25,
+          "documentation": null,
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "plain",
+          "textEditNewText": "k"
+        },
+        {
+          "label": "hero",
+          "kind": 20,
+          "documentation": {
+            "kind": "markdown",
+            "value": "**hero markdown**"
+          },
+          "detail": "hd",
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "plain",
+          "textEditNewText": "hero"
+        },
+        {
+          "label": "emptyfirst",
+          "kind": 13,
+          "documentation": {
+            "kind": "markdown",
+            "value": "**later md**"
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "plain",
+          "textEditNewText": "ef"
+        },
+        {
+          "label": "docfirst",
+          "kind": 25,
+          "documentation": {
+            "kind": "plaintext",
+            "value": ""
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "plain",
+          "textEditNewText": "df"
+        },
+        {
+          "label": "clear-empty-string",
+          "kind": 1,
+          "documentation": null,
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "plain",
+          "textEditNewText": "ce"
+        },
+        {
+          "label": "clear-detail-string",
+          "kind": 1,
+          "documentation": null,
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "plain",
+          "textEditNewText": "cd"
+        },
+        {
+          "label": "markdown-empty-object",
+          "kind": 1,
+          "documentation": {
+            "kind": "markdown",
+            "value": ""
+          },
+          "detail": null,
+          "labelDetails": null,
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "plain",
+          "textEditNewText": "me"
+        },
+        {
+          "label": "labeldetails-first-wins",
+          "kind": 1,
+          "documentation": null,
+          "detail": null,
+          "labelDetails": {
+            "description": "first ld",
+            "detail": null
+          },
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "plain",
+          "textEditNewText": "lf"
+        },
+        {
+          "label": "labeldetails-missing-first",
+          "kind": 1,
+          "documentation": null,
+          "detail": null,
+          "labelDetails": {
+            "description": "filled ld",
+            "detail": null
+          },
+          "sortText": null,
+          "filterText": null,
+          "insertTextFormat": "plain",
+          "textEditNewText": "lm"
+        }
+      ]
+    }
+  ]
+}

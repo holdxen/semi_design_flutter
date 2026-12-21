@@ -14,6 +14,13 @@
 // members below expose the same non-null layer, so dependents (bracket-pair
 // colorization, indentation context, tokenized documents) can tokenize
 // unconditionally instead of branching on null.
+//
+// The registry also owns the theme's token colour table (`setColorMap`,
+// `getColorMap`, `getDefaultBackground`, upstream `tokenizationRegistry.ts`
+// 95-112). A colour-map change is announced on the same change event with
+// `changedColorMap: true` and every registered language in
+// `changedLanguages`, which is how upstream token stores drop their caches
+// and re-tokenize the whole model.
 
 import 'line_limit.dart';
 import 'null_tokenize.dart';
@@ -21,11 +28,13 @@ import 'tokenization_types.dart';
 
 /// 1:1: `ITokenizationSupportChangedEvent`.
 ///
-/// Fired when a language's tokenization support is registered or removed
-/// (upstream `TokenizationRegistry.onDidChange`). Consumers re-tokenize the
-/// languages listed in [changedLanguages]; [changedColorMap] announces a theme
-/// colour map change (`setColorMap`), which this port does not model yet and
-/// therefore keeps false.
+/// Fired when a language's tokenization support is registered, replaced or
+/// removed, and when the theme's token colour map changes (upstream
+/// `TokenizationRegistry.onDidChange`, `tokenizationRegistry.ts:17-27,95-101`).
+/// Consumers re-tokenize the languages listed in [changedLanguages]. A
+/// colour-map change lists every registered language and sets
+/// [changedColorMap] true (upstream `setColorMap`: `changedLanguages:
+/// Array.from(this._tokenizationSupports.keys()), changedColorMap: true`).
 class TokenizationSupportChangedEvent {
   const TokenizationSupportChangedEvent({
     required this.changedLanguages,
@@ -35,7 +44,8 @@ class TokenizationSupportChangedEvent {
   /// Language ids whose support changed.
   final List<String> changedLanguages;
 
-  /// Whether the colour map changed too (always false in this port).
+  /// Whether the theme colour map changed (`setColorMap`). False for
+  /// support-registration events (`handleChange`, `register`, `unregister`).
   final bool changedColorMap;
 
   @override
@@ -56,6 +66,14 @@ class LanguageTokenizationRegistry {
   final Map<String, TokenizationSupport> _supports =
       <String, TokenizationSupport>{};
 
+  /// The theme's token colour table, or null before a theme sets one.
+  ///
+  /// Upstream stores `Color[] | null`; the port's themes represent the same
+  /// table as hex strings indexed by `ColorId` (index 0 is the unset
+  /// sentinel; see `SyntaxHighlighter` / `Theme.getColorMap`), so the port
+  /// stores `List<String?>`.
+  List<String?>? _colorMap;
+
   /// `editor.maxTokenizationLineLength`: a line with
   /// `line.length >= maxTokenizationLineLength` is not tokenized.
   ///
@@ -66,14 +84,18 @@ class LanguageTokenizationRegistry {
   /// and the *incoming* state unchanged. The default is the upstream
   /// configuration default, 20000 (`editorConfigurationSchema.ts:94`).
   ///
-  /// Upstream reads the value from `IConfigurationService` (optionally per
-  /// language override) and the tokenizer updates its captured value when the
-  /// configuration changes. The port keeps one value per registry instance,
-  /// which is the standalone-configuration scope (`standaloneServices.ts`
-  /// updates `editor.maxTokenizationLineLength` globally from the editor
-  /// construction options). `Monaco` mirrors the
+  /// Upstream reads the value from `IConfigurationService` with the
+  /// tokenizer's language as `overrideIdentifier` (`monarchLexer.ts:430-437`,
+  /// `textMateTokenizationFeatureImpl.ts:305-309,530-538`) and the tokenizer
+  /// updates its captured value when the configuration changes. The port keeps
+  /// one global value per registry instance, which is the
+  /// standalone-configuration scope (`standaloneServices.ts` updates
+  /// `editor.maxTokenizationLineLength` globally from the editor construction
+  /// options), plus per-language overrides; consumers must resolve the value
+  /// through [maxTokenizationLineLengthFor] (see
+  /// [setMaxTokenizationLineLengthOverride]). `Monaco` mirrors the
   /// `MonacoEditorOptions.maxTokenizationLineLength` of its created/attached
-  /// editors into this value. Changing it notifies [addChangeListener]
+  /// editors into the global value. Changing it notifies [addChangeListener]
   /// listeners for every registered language (with upstream `handleChange`)
   /// so synchronously cached model token streams are dropped and re-tokenized;
   /// upstream only updates the captured number.
@@ -85,6 +107,77 @@ class LanguageTokenizationRegistry {
   }
 
   int _maxTokenizationLineLength = kDefaultMaxTokenizationLineLength;
+
+  /// Per-language values of `editor.maxTokenizationLineLength`, keyed by the
+  /// language id registered in this registry.
+  ///
+  /// Upstream resolves the setting with
+  /// `{ overrideIdentifier: languageId }` (a `"[typescript]": { ... }`
+  /// language-specific settings entry) in both tokenization paths:
+  ///
+  ///  * standalone `MonarchTokenizer`
+  ///    (`standalone/common/monarch/monarchLexer.ts:430-437`), which reads
+  ///    the value in its constructor and re-reads it on
+  ///    `onDidChangeConfiguration`;
+  ///  * workbench TextMate (`textMateTokenizationFeatureImpl.ts:305-309`),
+  ///    whose `observableConfigValue(key, languageId, ...)`
+  ///    (`:530-538`) reads `getValue(key, { overrideIdentifier: languageId })`
+  ///    and listens to `affectsConfiguration(key, { overrideIdentifier:
+  ///    languageId })`.
+  ///
+  /// The port has no configuration service, so the resolved per-language
+  /// values are supplied directly with [setMaxTokenizationLineLengthOverride].
+  /// A language without an entry inherits [maxTokenizationLineLength].
+  final Map<String, int> _maxTokenizationLineLengthOverrides = <String, int>{};
+
+  /// The `editor.maxTokenizationLineLength` override for [languageId], or null
+  /// when the language inherits the registry-wide [maxTokenizationLineLength].
+  int? maxTokenizationLineLengthOverrideFor(String languageId) =>
+      _maxTokenizationLineLengthOverrides[languageId];
+
+  /// `editor.maxTokenizationLineLength` as resolved for [languageId]: the
+  /// per-language override when set, otherwise the global
+  /// [maxTokenizationLineLength].
+  ///
+  /// This is upstream's
+  /// `configurationService.getValue('editor.maxTokenizationLineLength',
+  /// { overrideIdentifier: languageId })` (`monarchLexer.ts:430-437`,
+  /// `textMateTokenizationFeatureImpl.ts:530-538`). Every registry tokenize
+  /// path and every registry-bound consumer (the model tokenization part,
+  /// bracket selection) resolves the threshold through this method.
+  int maxTokenizationLineLengthFor(String languageId) =>
+      _maxTokenizationLineLengthOverrides[languageId] ??
+      _maxTokenizationLineLength;
+
+  /// Sets the per-language `editor.maxTokenizationLineLength` override for
+  /// [languageId]; null removes it so the language inherits the global value.
+  ///
+  /// The value may be configured before the language is registered; it takes
+  /// effect for that language's tokenize calls immediately. Like registering a
+  /// support, changing the effective value notifies [addChangeListener]
+  /// listeners for [languageId] (only when the language is registered, and
+  /// only when the override value actually changed) so a bound token store
+  /// drops its cached lines and re-tokenizes the language. Upstream's
+  /// configuration listener re-reads the captured value for each existing
+  /// tokenizer; the port adds the cache-drop notification on top of that,
+  /// matching its existing global-threshold design.
+  ///
+  /// Throws [ArgumentError] for an empty language id, like [register].
+  void setMaxTokenizationLineLengthOverride(String languageId, int? value) {
+    if (languageId.isEmpty) {
+      throw ArgumentError.value(languageId, 'languageId', 'must not be empty');
+    }
+    final int? previous = _maxTokenizationLineLengthOverrides[languageId];
+    if (previous == value) return;
+    if (value == null) {
+      _maxTokenizationLineLengthOverrides.remove(languageId);
+    } else {
+      _maxTokenizationLineLengthOverrides[languageId] = value;
+    }
+    if (_supports.containsKey(languageId)) {
+      handleChange(<String>[languageId]);
+    }
+  }
 
   final List<void Function(TokenizationSupportChangedEvent)> _changeListeners =
       <void Function(TokenizationSupportChangedEvent)>[];
@@ -133,10 +226,85 @@ class LanguageTokenizationRegistry {
 
   /// 1:1: upstream `handleChange(languageIds)` — notifies the
   /// [addChangeListener] listeners without touching the registered supports.
+  ///
+  /// Fires with [TokenizationSupportChangedEvent.changedColorMap] false, like
+  /// upstream `handleChange` (`tokenizationRegistry.ts:26-31`).
   void handleChange(List<String> languageIds) {
+    _fireChange(changedLanguages: languageIds, changedColorMap: false);
+  }
+
+  /// 1:1: upstream `TokenizationRegistry.setColorMap`
+  /// (`tokenizationRegistry.ts:95-101`).
+  ///
+  /// Stores [colorMap] as the active token colour table and fires one
+  /// [addChangeListener] event with `changedColorMap: true` and
+  /// `changedLanguages` = every registered language id, in registration order
+  /// (`Array.from(this._tokenizationSupports.keys())`). This is how a theme
+  /// switch tells token stores to drop their cached token streams: upstream
+  /// `TokenizerSyntaxTokenBackend` only checks
+  /// `e.changedLanguages.indexOf(languageId) === -1`
+  /// (`tokenizerSyntaxTokenBackend.ts:51-57`), so a colour-map event reaches
+  /// `todo_resetTokenization()` for every model whose language has a
+  /// registered support. A model whose language is unregistered is not listed
+  /// and therefore does not reset, exactly like upstream.
+  ///
+  /// Upstream fires unconditionally: there is no equality check, so setting
+  /// the same map again — or setting a map when no language is registered,
+  /// which fires with an empty `changedLanguages` — still notifies. `null`
+  /// clears the stored map (`getColorMap()` returns null again) and fires the
+  /// same colour-map event; upstream's registry signature is non-null
+  /// (`Color[]`), but standalone `monaco.languages.setColorMap(null)` clears the
+  /// override and the theme re-applies its own map
+  /// (`standaloneLanguages.ts:374-385`), so a clear announces a colour-map
+  /// change too.
+  ///
+  /// The map is kept as an unmodifiable snapshot: it is stored before the
+  /// event fires (upstream order), so listeners observe the new map, and
+  /// mutating the caller's list afterwards cannot change registry state while
+  /// listeners run.
+  void setColorMap(List<String?>? colorMap) {
+    _colorMap = colorMap == null ? null : List<String?>.unmodifiable(colorMap);
+    _fireChange(
+      changedLanguages: _supports.keys.toList(growable: false),
+      changedColorMap: true,
+    );
+  }
+
+  /// 1:1: upstream `TokenizationRegistry.getColorMap`
+  /// (`tokenizationRegistry.ts:103-105`): the colour table most recently set
+  /// with [setColorMap], or null before any theme set one.
+  List<String?>? getColorMap() => _colorMap;
+
+  /// 1:1: upstream `TokenizationRegistry.getDefaultBackground`
+  /// (`tokenizationRegistry.ts:107-112`):
+  ///
+  /// ```ts
+  /// if (this._colorMap && this._colorMap.length > ColorId.DefaultBackground) {
+  ///   return this._colorMap[ColorId.DefaultBackground];
+  /// }
+  /// return null;
+  /// ```
+  ///
+  /// `ColorId.DefaultBackground` is 2 (`encodedTokenAttributes.ts:29-33`), so
+  /// this is the entry at index 2, or null when the map is unset, shorter than
+  /// three entries, or has a null entry there (upstream returns the same
+  /// possibly-null entry).
+  String? getDefaultBackground() {
+    final List<String?>? colorMap = _colorMap;
+    if (colorMap != null && colorMap.length > 2) return colorMap[2];
+    return null;
+  }
+
+  /// Fires a [TokenizationSupportChangedEvent] to a snapshot of the current
+  /// listeners (upstream `Emitter.fire`).
+  void _fireChange({
+    required List<String> changedLanguages,
+    required bool changedColorMap,
+  }) {
     final TokenizationSupportChangedEvent event =
         TokenizationSupportChangedEvent(
-          changedLanguages: List<String>.unmodifiable(languageIds),
+          changedLanguages: List<String>.unmodifiable(changedLanguages),
+          changedColorMap: changedColorMap,
         );
     for (final void Function(TokenizationSupportChangedEvent) listener
         in List<void Function(TokenizationSupportChangedEvent)>.of(
@@ -203,7 +371,10 @@ class LanguageTokenizationRegistry {
       return nullTokenize(languageId, startState, line.length);
     }
     try {
-      if (isTokenizationLineTooLong(line, _maxTokenizationLineLength)) {
+      if (isTokenizationLineTooLong(
+        line,
+        maxTokenizationLineLengthFor(languageId),
+      )) {
         return nullTokenize(languageId, startState, line.length);
       }
       return support.tokenizeLine(line, startState);
@@ -236,12 +407,15 @@ class LanguageTokenizationRegistry {
       }
     }
     int startOffset = 0;
+    final int maxTokenizationLineLength = maxTokenizationLineLengthFor(
+      languageId,
+    );
     for (int i = 0; i < lines.length; i++) {
       final String line = lines[i];
       TokenizationLineResult result;
       if (useSupport) {
         try {
-          if (isTokenizationLineTooLong(line, _maxTokenizationLineLength)) {
+          if (isTokenizationLineTooLong(line, maxTokenizationLineLength)) {
             result = nullTokenize(languageId, state, line.length);
           } else {
             result = support!.tokenizeLine(line, state);
@@ -284,7 +458,10 @@ class LanguageTokenizationRegistry {
     final TokenizationSupport? support = _supports[languageId];
     if (support == null) return null;
     final TokenizerState startState = state ?? support.initialState;
-    if (isTokenizationLineTooLong(line, _maxTokenizationLineLength)) {
+    if (isTokenizationLineTooLong(
+      line,
+      maxTokenizationLineLengthFor(languageId),
+    )) {
       return nullTokenize(languageId, startState, line.length);
     }
     return support.tokenizeLine(line, startState);
@@ -306,10 +483,13 @@ class LanguageTokenizationRegistry {
     final List<TokenizedLine> tokenized = <TokenizedLine>[];
     TokenizerState state = support.initialState;
     int startOffset = 0;
+    final int maxTokenizationLineLength = maxTokenizationLineLengthFor(
+      languageId,
+    );
     for (int i = 0; i < lines.length; i++) {
       final String line = lines[i];
       final TokenizationLineResult result =
-          isTokenizationLineTooLong(line, _maxTokenizationLineLength)
+          isTokenizationLineTooLong(line, maxTokenizationLineLength)
           ? nullTokenize(languageId, state, line.length)
           : support.tokenizeLine(line, state);
       tokenized.add(

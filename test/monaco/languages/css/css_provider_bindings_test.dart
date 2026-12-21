@@ -467,7 +467,7 @@ void main() {
       controller.dispose();
     });
 
-    test('maps item kinds, ranges and plain-text insert text', () {
+    test('maps item kinds, ranges and raw snippet insert text', () {
       final CssCompletionList list = service.completion(
         'a {  }',
         const Position(1, 7),
@@ -476,16 +476,47 @@ void main() {
       expect(mapped.label, 'additive-symbols');
       expect(mapped.kind, CompletionItemKind.property);
       expect(mapped.range, Range(1, 7, 1, 7));
-      // Snippet markers are stripped by default: `additive-symbols: $0;`
-      // becomes `additive-symbols: ;`.
-      expect(mapped.insertText, 'additive-symbols: ;');
+      // The upstream snippet template is kept verbatim (no eager expansion)
+      // and flagged through insertTextRules, like Monaco's CompletionAdapter.
+      expect(mapped.insertText, r'additive-symbols: $0;');
+      expect(
+        mapped.insertTextRules,
+        CompletionItemInsertTextRule.insertAsSnippet,
+      );
+      expect(mapped.insertAsSnippet, isTrue);
       expect(mapped.documentation, contains('@counter'));
       expect(mapped.sortText, startsWith('d_'));
-      expect(
-        cssToCompletionItem(list.items.first, snippets: true)
-            .insertText,
-        r'additive-symbols: $0;',
+    });
+
+    test('forwards CSS custom-property completions', () async {
+      final CssCompletionProvider provider = CssCompletionProvider(service);
+      const String text =
+          'a { --primary: rgb(1, 2, 3); --color: red; color: var(--); }';
+      final int varStart = text.lastIndexOf('var(--') + 'var('.length;
+      final Document model = Document.create(text);
+      final CompletionList? list = await provider.provideCompletionItems(
+        model,
+        Position(1, varStart + 3),
+        token,
       );
+      expect(list, isNotNull);
+      final CompletionItem variable = list!.items.firstWhere(
+        (CompletionItem item) => item.label == '--primary',
+      );
+      expect(variable.insertText, '--primary');
+      expect(variable.range, Range(1, varStart + 1, 1, varStart + 3));
+      // `--primary`'s value is not a color string, so it stays a variable;
+      // `--color`'s value is a color string, and the adapter maps CSS color
+      // items to `value` (the existing enum has no color member).
+      expect(variable.kind, CompletionItemKind.variable);
+      expect(variable.documentation, 'rgb(1, 2, 3)');
+      expect(variable.sortText, isNull);
+      expect(variable.insertTextRules, CompletionItemInsertTextRule.none);
+      final CompletionItem color = list.items.firstWhere(
+        (CompletionItem item) => item.label == '--color',
+      );
+      expect(color.kind, CompletionItemKind.value);
+      expect(color.documentation, 'red');
     });
 
     test('respects cancellation and version changes', () async {

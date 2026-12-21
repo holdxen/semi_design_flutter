@@ -255,6 +255,94 @@ void main() {
     expect(controller.selections, <Selection>[Selection(1, 2, 1, 3)]);
   });
 
+  test('placeholder transforms apply y/d/v flagged regexps', () {
+    // upstream `OneSnippet.move` calls `placeholder.transform.resolve(...)`
+    // (`snippetSession.ts:108-113`); the parsed transform's RegExp flags flow
+    // through the session unchanged.
+    final MonacoEditorController stickyController = MonacoEditorController(
+      text: '',
+    );
+    addTearDown(stickyController.dispose);
+    final SnippetSession sticky = SnippetSession(
+      controller: stickyController,
+      snippet: SnippetParser.parse(r'${1/b?/x/gy}$0'),
+    )..start();
+    _type(stickyController, 'abc');
+    expect(sticky.next(), isTrue);
+    expect(stickyController.value, 'xaxxcx');
+    expect(sticky.isAtLastPlaceholder, isTrue);
+    expect(stickyController.selections, <Selection>[Selection(1, 7, 1, 7)]);
+
+    // `v` flag on a unicode property escape (compiled as u-equivalent v).
+    final MonacoEditorController setsController = MonacoEditorController(
+      text: '',
+    );
+    addTearDown(setsController.dispose);
+    final SnippetSession sets = SnippetSession(
+      controller: setsController,
+      snippet: SnippetParser.parse(r'${1/\p{L}+/x/v}$0'),
+    )..start();
+    _type(setsController, 'abcé');
+    expect(sets.next(), isTrue);
+    expect(setsController.value, 'x');
+    expect(sets.isAtLastPlaceholder, isTrue);
+    expect(setsController.selections, <Selection>[Selection(1, 2, 1, 2)]);
+
+    // A sticky variable transform is applied once, after the session's
+    // adjustWhitespace replay (upstream parse -> adjust -> resolveVariables):
+    // FOO "ab" with `/a/y` matches at index 0 and becomes "xb".
+    final MonacoEditorController variableController = MonacoEditorController(
+      text: '',
+    );
+    addTearDown(variableController.dispose);
+    final SnippetSession variable = SnippetSession.fromSource(
+      controller: variableController,
+      source: r'${FOO/a/x/y}',
+      variables: const <String, String>{'FOO': 'ab'},
+    )..start();
+    expect(variableController.value, 'xb');
+    expect(variable.isActive, isFalse);
+  });
+
+  test('applyEdits keeps transform regexp flags when merging templates', () {
+    // upstream `createEditsAndSnippetsFromEdits` parses every fragment into
+    // the same TextmateSnippet (`snippetSession.ts:605-680`) and never
+    // serializes it, so transform flags other than i/g survive. The port's
+    // fragment merge round-trips snippet text and uses the all-flags
+    // transport serialization there.
+    final MonacoEditorController stickyController = MonacoEditorController(
+      text: '',
+    );
+    addTearDown(stickyController.dispose);
+    final SnippetSession? sticky = SnippetSession.applyEdits(
+      stickyController,
+      <SnippetEdit>[
+        SnippetEdit(range: Range(1, 1, 1, 1), template: r'${1/b?/x/gy}$0'),
+      ],
+    );
+    expect(sticky, isNotNull);
+    expect(stickyController.selections, <Selection>[Selection(1, 1, 1, 1)]);
+    _type(stickyController, 'abc');
+    expect(sticky!.next(), isTrue);
+    expect(stickyController.value, 'xaxxcx');
+
+    final MonacoEditorController setsController = MonacoEditorController(
+      text: '',
+    );
+    addTearDown(setsController.dispose);
+    final SnippetSession? sets = SnippetSession.applyEdits(
+      setsController,
+      <SnippetEdit>[
+        SnippetEdit(range: Range(1, 1, 1, 1), template: r'${1/\p{L}+/x/v}$0'),
+      ],
+    );
+    expect(sets, isNotNull);
+    _type(setsController, 'abcé');
+    expect(sets!.next(), isTrue);
+    expect(setsController.value, 'x');
+    expect(setsController.selections, <Selection>[Selection(1, 2, 1, 2)]);
+  });
+
   test('a final tab stop is appended when the snippet has none', () {
     // upstream insertion parses the template with `insertFinalTabstop: true`.
     final MonacoEditorController controller = MonacoEditorController(text: '');
@@ -375,10 +463,17 @@ void main() {
           controller.model.getPositionAt(controller.value.length),
         ),
       );
+      // Upstream `_updateState` cancels snippet mode as soon as the last
+      // placeholder is reached (`snippetController2.ts:248-251`), so Tab no
+      // longer keeps the session alive: outdent falls through to the normal
+      // indentation command instead of `jumpToPrevSnippetPlaceholder`
+      // (`snippetController2.ts:359-368`). The line has no leading whitespace,
+      // so outdent is a no-op and the selection stays on the final tab stop.
+      // (Before last-placeholder mode was wired this asserted the old
+      // controller-`isActive` behavior that navigated back to the mirror.)
       expect(controller.executeCommand('outdent'), isTrue);
       expect(controller.selections, <Selection>[
-        Selection(1, 1, 1, 10),
-        Selection(1, 13, 1, 22),
+        Selection.collapsed(const Position(1, 22)),
       ]);
     },
   );
@@ -645,6 +740,1214 @@ void main() {
     expect(session.next(), isTrue);
     expect(controller.value, '{\n    abc\n    y\n}');
   });
+
+  // `SnippetSession.merge` + `OneSnippet.merge` (`snippetSession.ts:306-386,
+  // 728-765`): inserting a snippet while a session is active merges its
+  // placeholders into the active placeholder occurrence, renumbers indices and
+  // keeps the active group ordinal.
+
+  test('merge nests placeholders and renumbers the following groups', () {
+    // Upstream "snippets, merge" (single primary cursor): insert
+    // `This ${1:is ${2:nested}}.$0`, next to (1,9,1,15), then merge
+    // `really ${1:nested}$0`. The nested snippet's placeholder 1 becomes the
+    // renumbered group 2 at (1,16,1,22); the nested final tab stop is now an
+    // ordinary group (1,22,1,22) and the outer final tab stop remains last at
+    // (1,23,1,23).
+    final MonacoEditorController controller = MonacoEditorController(text: '');
+    addTearDown(controller.dispose);
+    final SnippetSession session = SnippetSession(
+      controller: controller,
+      snippet: SnippetParser.parse(r'This ${1:is ${2:nested}}.$0'),
+    )..start();
+    expect(controller.value, 'This is nested.');
+    expect(controller.selections, <Selection>[Selection(1, 6, 1, 15)]);
+    expect(session.next(), isTrue);
+    expect(controller.selections, <Selection>[Selection(1, 9, 1, 15)]);
+
+    expect(session.merge(r'really ${1:nested}$0'), isTrue);
+    expect(controller.value, 'This is really nested.');
+    expect(controller.selections, <Selection>[Selection(1, 16, 1, 22)]);
+    expect(session.activeStopIndex, 2);
+    expect(session.isAtLastPlaceholder, isFalse);
+
+    // Nested final tab stop: an intermediate group, not the session's last
+    // placeholder yet (upstream `isAtLastPlaceholder` is false here).
+    expect(session.next(), isTrue);
+    expect(controller.selections, <Selection>[Selection(1, 22, 1, 22)]);
+    expect(session.isAtLastPlaceholder, isFalse);
+
+    expect(session.next(), isTrue);
+    expect(controller.selections, <Selection>[Selection(1, 23, 1, 23)]);
+    expect(session.isAtLastPlaceholder, isTrue);
+
+    expect(session.previous(), isTrue);
+    expect(controller.selections, <Selection>[Selection(1, 22, 1, 22)]);
+    _type(controller, 'AAA');
+    expect(controller.value, 'This is really nestedAAA.');
+
+    expect(session.previous(), isTrue);
+    expect(controller.selections, <Selection>[Selection(1, 16, 1, 22)]);
+    // Back to the outer placeholder, which grew with the nested content.
+    expect(session.previous(), isTrue);
+    expect(controller.selections, <Selection>[Selection(1, 6, 1, 25)]);
+  });
+
+  test('merge preserves mirrors in the nested snippet', () {
+    // Upstream "snippets, merge preserves mirrors in nested snippet":
+    // `(${1:x})` then merge `${1:y}-${1}` gives `(y-y)` and two selections.
+    final MonacoEditorController controller = MonacoEditorController(text: '');
+    addTearDown(controller.dispose);
+    final SnippetSession session = SnippetSession(
+      controller: controller,
+      snippet: SnippetParser.parse(r'(${1:x})'),
+    )..start();
+    expect(controller.value, '(x)');
+    expect(controller.selections, <Selection>[Selection(1, 2, 1, 3)]);
+
+    expect(session.merge(r'${1:y}-${1}'), isTrue);
+    expect(controller.value, '(y-y)');
+    expect(controller.selections, <Selection>[
+      Selection(1, 2, 1, 3),
+      // The second `${1}` is an incomplete placeholder and gets the first
+      // placeholder's default `y` (`fillInIncompletePlaceholder`), so both
+      // mirrors select the `y` text.
+      Selection(1, 4, 1, 5),
+    ]);
+    expect(session.activeStopIndex, 1);
+    expect(session.activePlaceholderCount, 2);
+
+    expect(session.next(), isTrue);
+    expect(controller.selections, <Selection>[Selection(1, 5, 1, 5)]);
+    // The nested final tab stop is an intermediate group; the outer final tab
+    // stop appended after `)` stays last.
+    expect(session.isAtLastPlaceholder, isFalse);
+    expect(session.next(), isTrue);
+    expect(controller.selections, <Selection>[Selection(1, 6, 1, 6)]);
+    expect(session.isAtLastPlaceholder, isTrue);
+  });
+
+  test('deep merge does not produce phantom cursors (#279349)', () {
+    // Upstream "snippets, deep merge does not produce phantom cursors":
+    // 25 recursive merges must keep one selection. Fractional indices are
+    // renormalized after every merge, so distinct placeholders never collapse
+    // onto the same index.
+    final MonacoEditorController controller = MonacoEditorController(text: '');
+    addTearDown(controller.dispose);
+    final SnippetSession session = SnippetSession(
+      controller: controller,
+      snippet: SnippetParser.parse(r'\sin\left(${1:x}\right) '),
+    )..start();
+    for (int i = 0; i < 25; i++) {
+      expect(session.merge(r'\sin\left(${1:x}\right) '), isTrue);
+      expect(controller.selections, hasLength(1));
+    }
+  });
+
+  test('merge inserts without merging when active occurrences collapse', () {
+    // Upstream "snippets, merge does not throw when placeholder occurrences
+    // collapse to same position": `$1$1$0` has two active placeholder
+    // occurrences at one offset; the editor's cursor normalization collapses
+    // them into one selection, so the one nested snippet cannot be merged into
+    // both occurrences and only its text is inserted.
+    final MonacoEditorController controller = MonacoEditorController(text: '');
+    addTearDown(controller.dispose);
+    final SnippetSession session = SnippetSession(
+      controller: controller,
+      snippet: SnippetParser.parse(r'$1$1$0'),
+    )..start();
+    expect(session.activePlaceholderCount, 2);
+    expect(controller.selections, hasLength(1));
+
+    expect(() => session.merge(r'${1:nested}$0'), returnsNormally);
+    expect(controller.value, 'nested');
+  });
+
+  test('repeated merges at a placeholder keep index order (#30769)', () {
+    // Upstream "Snippet placeholder index incorrect after using 2+ snippets in
+    // a row that each end with a placeholder": type the placeholder value and
+    // a newline, merge `test ${1:replaceme}` at that caret, and repeat. Each
+    // nested placeholders gets the next renumbered index and the caret stays
+    // on the new placeholder.
+    final MonacoEditorController controller = MonacoEditorController(text: '');
+    addTearDown(controller.dispose);
+    final SnippetSession session = SnippetSession(
+      controller: controller,
+      snippet: SnippetParser.parse('test \${1:replaceme}'),
+    )..start();
+    _type(controller, '1');
+    _type(controller, '\n');
+    expect(controller.value, 'test 1\n');
+
+    for (final String digit in <String>['2', '3', '4']) {
+      expect(session.merge('test \${1:replaceme}'), isTrue);
+      _type(controller, digit);
+      _type(controller, '\n');
+    }
+    expect(
+      controller.value,
+      'test 1\ntest 2\ntest 3\ntest 4\n',
+    );
+  });
+
+  test('typing inside a nested placeholder grows its enclosing placeholder', () {
+    // Upstream "snippets, typing with nested placeholder": insert
+    // `This ${1:is ${2:nested}}.$0`, next to `nested` (1,9,1,15), cut it, type
+    // `XXX` and prev. The outer placeholder is enclosing the active one, so
+    // upstream `OneSnippet.move` switches its decoration to active
+    // (AlwaysGrowsWhenTypingAtEdges) and the selection becomes (1,6,1,12).
+    final MonacoEditorController controller = MonacoEditorController(text: '');
+    addTearDown(controller.dispose);
+    final SnippetSession session = SnippetSession(
+      controller: controller,
+      snippet: SnippetParser.parse(r'This ${1:is ${2:nested}}.$0'),
+    )..start();
+    expect(session.next(), isTrue);
+    expect(controller.selections, <Selection>[Selection(1, 9, 1, 15)]);
+
+    _type(controller, '');
+    expect(controller.value, 'This is .');
+    expect(controller.selections, <Selection>[Selection(1, 9, 1, 9)]);
+
+    _type(controller, 'XXX');
+    expect(controller.value, 'This is XXX.');
+    expect(session.previous(), isTrue);
+    expect(controller.selections, <Selection>[Selection(1, 6, 1, 12)]);
+  });
+
+  test('merge at an enclosing placeholder drops its former nested groups', () {
+    // Upstream `OneSnippet.merge` replaces the active placeholder node with the
+    // nested snippet's children (`this._snippet.replace(placeholder, ...)`), so
+    // placeholders nested inside it are removed with it and rebuilt from the
+    // nested snippet only. Insert `This ${1:is ${2:nested}}.$0`, merge
+    // `really ${1:nested}$0` at the first group while it still encloses group 2:
+    // the old inner placeholder must not survive as a stale second group.
+    final MonacoEditorController controller = MonacoEditorController(text: '');
+    addTearDown(controller.dispose);
+    final SnippetSession session = SnippetSession(
+      controller: controller,
+      snippet: SnippetParser.parse(r'This ${1:is ${2:nested}}.$0'),
+    )..start();
+    expect(controller.selections, <Selection>[Selection(1, 6, 1, 15)]);
+    expect(session.merge(r'really ${1:nested}$0'), isTrue);
+    expect(controller.value, 'This really nested.');
+    expect(controller.selections, <Selection>[Selection(1, 13, 1, 19)]);
+    expect(session.activeStopIndex, 1);
+
+    expect(session.next(), isTrue);
+    expect(controller.selections, <Selection>[Selection(1, 19, 1, 19)]);
+    expect(session.isAtLastPlaceholder, isFalse);
+    expect(session.next(), isTrue);
+    expect(controller.selections, <Selection>[Selection(1, 20, 1, 20)]);
+    expect(session.isAtLastPlaceholder, isTrue);
+
+    expect(session.previous(), isTrue);
+    expect(session.previous(), isTrue);
+    expect(controller.selections, <Selection>[Selection(1, 13, 1, 19)]);
+  });
+
+  test('merge inserts one nested snippet per active mirror occurrence', () {
+    // Upstream `SnippetSession.merge` -> `createEditsAndSnippetsFromSelections`
+    // creates one nested snippet per selection; `OneSnippet.merge` shifts one
+    // for each active placeholder occurrence and assigns the same fractional
+    // indices, so the nested placeholders of both mirrors stay grouped. The
+    // second insertion's new position is shifted by the first edit's length.
+    final MonacoEditorController controller = MonacoEditorController(text: '');
+    addTearDown(controller.dispose);
+    final SnippetSession session = SnippetSession(
+      controller: controller,
+      snippet: SnippetParser.parse(r'$1 baz $1'),
+    )..start();
+    expect(controller.value, ' baz ');
+    expect(controller.selections, <Selection>[
+      Selection(1, 1, 1, 1),
+      Selection(1, 6, 1, 6),
+    ]);
+    expect(session.activePlaceholderCount, 2);
+
+    expect(session.merge(r'${1:X}'), isTrue);
+    expect(controller.value, 'X baz X');
+    expect(controller.selections, <Selection>[
+      Selection(1, 1, 1, 2),
+      Selection(1, 7, 1, 8),
+    ]);
+    expect(session.activePlaceholderCount, 2);
+
+    expect(session.next(), isTrue);
+    expect(controller.selections, <Selection>[
+      Selection(1, 2, 1, 2),
+      Selection(1, 8, 1, 8),
+    ]);
+    // The nested final tab stops are an intermediate group; the outer final
+    // tab stop appended at the snippet's end is still the last group.
+    expect(session.isAtLastPlaceholder, isFalse);
+    expect(session.next(), isTrue);
+    expect(controller.selections, <Selection>[Selection(1, 8, 1, 8)]);
+    expect(session.isAtLastPlaceholder, isTrue);
+  });
+
+  test('merge resolves variables and accepts adjustWhitespace', () {
+    // Upstream `SnippetSession.merge` forwards its options to
+    // `createEditsAndSnippetsFromSelections`: the nested template is adjusted
+    // at the selection start (unless `adjustWhitespace` is false) and its
+    // variables are resolved before insertion.
+    final MonacoEditorController controller = MonacoEditorController(text: '');
+    addTearDown(controller.dispose);
+    final SnippetSession session = SnippetSession(
+      controller: controller,
+      snippet: SnippetParser.parse(r'a${1:x}b$0'),
+    )..start();
+    expect(session.merge(r'${1:$V}$0', variables: <String, String>{'V': 'v'}), isTrue);
+    expect(controller.value, 'avb');
+    expect(controller.selections, <Selection>[Selection(1, 2, 1, 3)]);
+    expect(session.next(), isTrue);
+    expect(controller.selections, <Selection>[Selection(1, 3, 1, 3)]);
+    expect(session.next(), isTrue);
+    expect(controller.selections, <Selection>[Selection(1, 4, 1, 4)]);
+    expect(session.isAtLastPlaceholder, isTrue);
+
+    final MonacoEditorController indented = MonacoEditorController(
+      text: '  ',
+      options: MonacoEditorOptions(
+        detectIndentation: false,
+        tabSize: 4,
+        insertSpaces: true,
+      ),
+    );
+    addTearDown(indented.dispose);
+    indented.setSelections(<Selection>[Selection(1, 3, 1, 3)]);
+    final SnippetSession noAdjust = SnippetSession(
+      controller: indented,
+      snippet: SnippetParser.parse(r'${1:x}$0'),
+    )..start();
+    expect(
+      noAdjust.merge('A\n\t\${1:y}\nB', adjustWhitespace: false),
+      isTrue,
+    );
+    expect(indented.value, '  A\n\ty\nB');
+  });
+
+  test('fromSource resolves host-injected variables through a resolver', () {
+    // Upstream `createEditsAndSnippetsFromSelections` resolves each snippet
+    // with a composite resolver (`snippetSession.ts:554-575`); the port
+    // accepts the host composite directly. Explicit `variables` win over the
+    // resolver, like an explicit map layer above host-injected values.
+    final MonacoEditorController controller = MonacoEditorController(text: '');
+    addTearDown(controller.dispose);
+    const String expected = 'demo.dart:Europe/Berlin:29:explicit';
+    final SnippetSession session = SnippetSession.fromSource(
+      controller: controller,
+      source:
+          r'${1:$TM_FILENAME:$CURRENT_TIMEZONE_NAME:$CURRENT_DATE:$SELECTION}$0',
+      variables: const <String, String>{'SELECTION': 'explicit'},
+      resolver: CompositeSnippetVariableResolver(<SnippetVariableResolver>[
+        const MapSnippetVariableResolver(<String, String>{
+          'TM_FILENAME': 'demo.dart',
+          'SELECTION': 'resolver',
+        }),
+        SnippetTimeVariableResolver(
+          DateTime(2024, 2, 29, 23, 5, 6, 7),
+          timezoneName: 'Europe/Berlin',
+        ),
+      ]),
+    )..start();
+    expect(controller.value, expected);
+    expect(controller.selections, <Selection>[
+      Selection(1, 1, 1, expected.length + 1),
+    ]);
+    expect(session.activeStopIndex, 1);
+    expect(session.next(), isTrue);
+    expect(controller.selections, <Selection>[
+      Selection(1, expected.length + 1, 1, expected.length + 1),
+    ]);
+    expect(session.isAtLastPlaceholder, isTrue);
+  });
+
+  test('merge resolves nested variables through the host resolver', () {
+    // Upstream `SnippetSession.merge` builds nested snippets with
+    // `createEditsAndSnippetsFromSelections`, i.e. the same per-selection
+    // composite resolver as insertion (`snippetSession.ts:728-765,554-575`).
+    final MonacoEditorController controller = MonacoEditorController(text: '');
+    addTearDown(controller.dispose);
+    final SnippetSession session = SnippetSession(
+      controller: controller,
+      snippet: SnippetParser.parse(r'a${1:x}b$0'),
+    )..start();
+    expect(
+      session.merge(
+        r'${1:$TM_FILENAME@$CURRENT_TIMEZONE_NAME}$0',
+        resolver: CompositeSnippetVariableResolver(<SnippetVariableResolver>[
+          const MapSnippetVariableResolver(<String, String>{
+            'TM_FILENAME': 'demo.dart',
+            'CURRENT_TIMEZONE_NAME': 'Europe/Berlin',
+          }),
+          SnippetTimeVariableResolver(
+            DateTime(2024, 2, 29, 23, 5, 6, 7),
+            timezoneName: 'Asia/Shanghai',
+          ),
+        ]),
+      ),
+      isTrue,
+    );
+    // The host map's timezone wins over the later time delegate; the
+    // placeholder is 23 characters long (`demo.dart@Europe/Berlin`).
+    expect(controller.value, 'ademo.dart@Europe/Berlinb');
+    expect(controller.selections, <Selection>[Selection(1, 2, 1, 25)]);
+    // The nested final tab stop is an intermediate group (upstream
+    // `OneSnippet.merge` turns it into `activeIndex + 2/10` before
+    // renormalization); the outer final tab stop comes after it.
+    expect(session.next(), isTrue);
+    expect(controller.selections, <Selection>[Selection(1, 25, 1, 25)]);
+    expect(session.isAtLastPlaceholder, isFalse);
+    expect(session.next(), isTrue);
+    expect(controller.selections, <Selection>[Selection(1, 26, 1, 26)]);
+    expect(session.isAtLastPlaceholder, isTrue);
+  });
+
+  test('a host resolver is queried once and snapshotted across adjustment', () {
+    final _SessionCountingResolver resolver = _SessionCountingResolver(
+      <String, String>{'TM_FILENAME': 'demo.dart'},
+    );
+    final MonacoEditorController controller = MonacoEditorController(text: '');
+    addTearDown(controller.dispose);
+    final SnippetSession session = SnippetSession.fromSource(
+      controller: controller,
+      source: 'a\n\${1:\$TM_FILENAME}\$0',
+      resolver: resolver,
+      adjustWhitespace: true,
+    )..start();
+    expect(controller.value, 'a\ndemo.dart');
+    expect(session.isActive, isTrue);
+    // Parse asked once; `start()`'s `adjustWhitespace` replay uses the
+    // snapshot stored on the snippet and does not ask the resolver again.
+    expect(resolver.calls, <String>['TM_FILENAME']);
+  });
+
+  // -------------------------------------------------------------------------
+  // Per-edit / per-selection composite resolvers:
+  // `createEditsAndSnippetsFromEdits` builds a composite resolver for every
+  // edit (`snippetSession.ts:636-647`) and `merge` ->
+  // `createEditsAndSnippetsFromSelections` builds one for every selection
+  // (`snippetSession.ts:554-575,728-765`). The port exposes the same context
+  // through `SnippetVariableResolverFactory`: original input index (`idx`),
+  // batch size, template and the edit/selection range.
+  // -------------------------------------------------------------------------
+
+  test('applyEdits resolves \$SELECTION per edit through the edit context', () {
+    // upstream "with $SELECTION variable" and
+    // "$TM_SELECTED_TEXT resolves per edit, not the primary selection #206121":
+    // the primary selection covers line 1 while the edits target lines 2 and 3.
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'aaa\nbbb\nccc',
+    );
+    addTearDown(controller.dispose);
+    controller.setSelections(<Selection>[Selection(1, 1, 1, 4)]);
+    final SnippetSession? session = SnippetSession.applyEdits(
+      controller,
+      <SnippetEdit>[
+        SnippetEdit(
+          range: Range(2, 1, 2, 4),
+          template: r'[$TM_SELECTED_TEXT]',
+        ),
+        SnippetEdit(range: Range(3, 1, 3, 4), template: r'[$SELECTION]'),
+      ],
+      resolverFactory: (SnippetVariableContext context) {
+        final String selected = context.model.getValueInRange(context.range);
+        return MapSnippetVariableResolver(<String, String>{
+          'TM_SELECTED_TEXT': selected,
+          'SELECTION': selected,
+        });
+      },
+    );
+    expect(session, isNotNull);
+    expect(controller.value, 'aaa\n[bbb]\n[ccc]');
+  });
+
+  test(
+    'applyEdits resolves \$TM_LINE_NUMBER per edit with differing widths',
+    () {
+      // upstream "$TM_LINE_NUMBER resolves per edit" and "per-edit resolution
+      // does not corrupt earlier edits when value lengths differ" (100 lines
+      // so line 1 yields "1" and line 100 yields "100").
+      final List<String> lines = <String>[
+        for (int i = 1; i <= 100; i++) 'line$i',
+      ];
+      final MonacoEditorController controller = MonacoEditorController(
+        text: lines.join('\n'),
+      );
+      addTearDown(controller.dispose);
+      controller.setSelections(<Selection>[Selection(1, 1, 1, 1)]);
+      final List<SnippetVariableContext> contexts =
+          <SnippetVariableContext>[];
+      final SnippetSession? session = SnippetSession.applyEdits(
+        controller,
+        <SnippetEdit>[
+          SnippetEdit(range: Range(1, 2, 1, 2), template: r'$TM_LINE_NUMBER'),
+          SnippetEdit(
+            range: Range(100, 2, 100, 2),
+            template: r'$TM_LINE_NUMBER',
+          ),
+        ],
+        resolverFactory: (SnippetVariableContext context) {
+          contexts.add(context);
+          return MapSnippetVariableResolver(<String, String>{
+            'TM_LINE_NUMBER': '${context.selection.positionLineNumber}',
+          });
+        },
+      );
+      expect(session, isNotNull);
+      expect(controller.model.getLineContent(1), 'l1ine1');
+      expect(controller.model.getLineContent(100), 'l100ine100');
+      // One call per edit, in range-sorted processing order, with the
+      // caller-supplied input index and the batch count as the context.
+      expect(contexts.length, 2);
+      expect(contexts[0].index, 0);
+      expect(contexts[1].index, 1);
+      expect(contexts.map((SnippetVariableContext c) => c.count), <int>[
+        2,
+        2,
+      ]);
+      expect(contexts[0].template, r'$TM_LINE_NUMBER');
+      expect(contexts[0].range, Range(1, 2, 1, 2));
+    },
+  );
+
+  test(
+    'applyEdits \$CURSOR_NUMBER uses caller-supplied edit order, not range order',
+    () {
+      // upstream "$CURSOR_NUMBER uses caller-supplied edit order, not
+      // range-sorted order": the edit at (1,3) was supplied second but is
+      // processed first, so it gets CURSOR_NUMBER 2 / CURSOR_INDEX 1.
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'xx\nyy',
+      );
+      addTearDown(controller.dispose);
+      controller.setSelections(<Selection>[Selection(1, 1, 1, 1)]);
+      final SnippetSession? session = SnippetSession.applyEdits(
+        controller,
+        <SnippetEdit>[
+          SnippetEdit(
+            range: Range(2, 3, 2, 3),
+            template: r'$CURSOR_INDEX/$CURSOR_NUMBER',
+          ),
+          SnippetEdit(
+            range: Range(1, 3, 1, 3),
+            template: r'$CURSOR_INDEX/$CURSOR_NUMBER',
+          ),
+        ],
+        resolverFactory: (SnippetVariableContext context) =>
+            MapSnippetVariableResolver(<String, String>{
+              'CURSOR_INDEX': '${context.index}',
+              'CURSOR_NUMBER': '${context.index + 1}',
+            }),
+      );
+      expect(session, isNotNull);
+      expect(controller.value, 'xx1/2\nyy0/1');
+    },
+  );
+
+  test(
+    'applyEdits resolves a variable backfilled into an earlier edit',
+    () {
+      // upstream "cross-edit placeholder backfill resolves variables in
+      // earlier edit": `parseFragment` backfills the earlier `$1` with a clone
+      // of the later default. Upstream's `preExistingVariables` guard still
+      // lets that new clone resolve with the later edit's resolver
+      // (`snippetSession.ts:636-657`); the later edit is on line 2, so
+      // `$TM_LINE_NUMBER` is 2 for both placeholders.
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'aaa\nbbb',
+      );
+      addTearDown(controller.dispose);
+      controller.setSelections(<Selection>[Selection(1, 1, 1, 1)]);
+      final SnippetSession? session = SnippetSession.applyEdits(
+        controller,
+        <SnippetEdit>[
+          SnippetEdit(range: Range(1, 2, 1, 2), template: r'$1'),
+          SnippetEdit(
+            range: Range(2, 2, 2, 2),
+            template: r'${1:$TM_LINE_NUMBER}',
+          ),
+        ],
+        resolverFactory: (SnippetVariableContext context) =>
+            MapSnippetVariableResolver(<String, String>{
+              'TM_LINE_NUMBER': '${context.selection.positionLineNumber}',
+            }),
+      );
+      expect(session, isNotNull);
+      // Like upstream's test, assert that the backfilled earlier placeholder
+      // no longer holds an unresolved variable: both its clone and the later
+      // default carry the later edit's line number in the merged snippet text.
+      // The edit fragments themselves are the suffix of each iteration's
+      // `snippetText.slice(offset)` (upstream `snippetSession.ts:654-660`):
+      // edit 0 inserts '', edit 1 inserts 'b2', so the document text is the
+      // same 'aaa\nbb2bb' upstream's edits produce for this input.
+      expect(session!.snippet.text, '2aa\nb2');
+      expect(controller.value, 'aaa\nbb2bb');
+    },
+  );
+
+  test('applyEdits keeps an earlier resolved variable fixed for a mirror', () {
+    // Upstream walks only variables outside `preExistingVariables`
+    // (`snippetSession.ts:636-647`): edit 0's `${1:$TM_LINE_NUMBER}` resolves
+    // with edit 0's context (line 1), then edit 1's `$1` is backfilled from
+    // that resolved default and keeps the value 1.
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'aaa\nbbb',
+    );
+    addTearDown(controller.dispose);
+    controller.setSelections(<Selection>[Selection(1, 1, 1, 1)]);
+    final SnippetSession? session = SnippetSession.applyEdits(
+      controller,
+      <SnippetEdit>[
+        SnippetEdit(
+          range: Range(1, 2, 1, 2),
+          template: r'${1:$TM_LINE_NUMBER}',
+        ),
+        SnippetEdit(range: Range(2, 2, 2, 2), template: r'$1'),
+      ],
+      resolverFactory: (SnippetVariableContext context) =>
+          MapSnippetVariableResolver(<String, String>{
+            'TM_LINE_NUMBER': '${context.selection.positionLineNumber}',
+          }),
+    );
+    expect(session, isNotNull);
+    expect(controller.value, 'a1aa\nb1bb');
+  });
+
+  test(
+    'applyEdits resolves explicit variables, factory and shared resolver in order',
+    () {
+      // Upstream composes the per-edit resolver over shared delegates; in the
+      // port the explicit `variables` map wins over the factory's resolver,
+      // which wins over the shared `resolver` fallback.
+      final MonacoEditorController controller = MonacoEditorController(
+        text: '',
+      );
+      addTearDown(controller.dispose);
+      final _SessionCountingResolver shared = _SessionCountingResolver(
+        <String, String>{'BAR': 'shared', 'SHARED_ONLY': 'shared'},
+      );
+      final List<String> factoryCalls = <String>[];
+      final SnippetSession? session = SnippetSession.applyEdits(
+        controller,
+        <SnippetEdit>[
+          SnippetEdit(
+            range: Range(1, 1, 1, 1),
+            template: r'$FOO/$BAR/$BAZ/$SHARED_ONLY',
+          ),
+        ],
+        variables: const <String, String>{'FOO': 'map'},
+        resolver: shared,
+        resolverFactory: (SnippetVariableContext context) {
+          factoryCalls.add('${context.index}/${context.count}');
+          return const MapSnippetVariableResolver(<String, String>{
+            'FOO': 'factory',
+            'BAR': 'factory',
+            'BAZ': 'factory',
+          });
+        },
+      );
+      expect(session, isNotNull);
+      expect(controller.value, 'map/factory/factory/shared');
+      expect(factoryCalls, <String>['0/1']);
+      expect(shared.calls, <String>['SHARED_ONLY']);
+      expect(session!.isActive, isFalse);
+    },
+  );
+
+  test('applyEdits resolves variables through an explicit map and resolver', () {
+    // Without a factory, `applyEdits` forwards the explicit `variables` map
+    // and the shared host resolver to `SnippetParser.parse`, so the same
+    // host-injectable values used by `fromSource`/`merge` also work for
+    // `ISnippetEdit[]` (the pre-existing `variables` map wins).
+    final MonacoEditorController controller = MonacoEditorController(text: '');
+    addTearDown(controller.dispose);
+    final SnippetSession? session = SnippetSession.applyEdits(
+      controller,
+      <SnippetEdit>[
+        SnippetEdit(
+          range: Range(1, 1, 1, 1),
+          template: r'$TM_FILENAME@$CURRENT_YEAR@$TM_FILENAME_BASE',
+        ),
+      ],
+      variables: const <String, String>{'CURRENT_YEAR': '2024'},
+      resolver: const MapSnippetVariableResolver(<String, String>{
+        'TM_FILENAME': 'demo.dart',
+        'TM_FILENAME_BASE': 'resolver-base',
+      }),
+    );
+    expect(session, isNotNull);
+    expect(controller.value, 'demo.dart@2024@resolver-base');
+  });
+
+  test('applyEdits resolves variable transforms per edit', () {
+    // upstream "Variable Snippet Transform" (`snippetVariables.test.ts:203`):
+    // a variable is resolved before its marker tree is rendered, so a
+    // transform on a resolved variable runs once and its result becomes the
+    // edit text (the resolved variable is not serialized as `${NAME:value}`
+    // and re-resolved by a later edit).
+    final MonacoEditorController controller = MonacoEditorController(text: '');
+    addTearDown(controller.dispose);
+    final SnippetSession? session = SnippetSession.applyEdits(
+      controller,
+      <SnippetEdit>[
+        SnippetEdit(
+          range: Range(1, 1, 1, 1),
+          template: r'name=${TM_FILENAME/(.*)\..+$/$1/}',
+        ),
+      ],
+      variables: const <String, String>{'TM_FILENAME': 'text.txt'},
+    );
+    expect(session, isNotNull);
+    expect(controller.value, 'name=text');
+  });
+
+  test('applyEdits factory composes time and per-edit selection resolvers', () {
+    // Upstream's per-edit composite mixes the shared TimeBasedVariableResolver
+    // with per-edit selection variables (`snippetSession.ts:636-647`); the
+    // factory seam lets the host compose the same delegates from each edit's
+    // context (here the caller-supplied order for CURSOR_NUMBER).
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'a\nb',
+    );
+    addTearDown(controller.dispose);
+    controller.setSelections(<Selection>[Selection(1, 1, 1, 1)]);
+    final SnippetSession? session = SnippetSession.applyEdits(
+      controller,
+      <SnippetEdit>[
+        SnippetEdit(
+          range: Range(2, 2, 2, 2),
+          template: r'$CURRENT_YEAR/$CURSOR_NUMBER',
+        ),
+        SnippetEdit(
+          range: Range(1, 2, 1, 2),
+          template: r'$CURRENT_YEAR/$CURSOR_NUMBER',
+        ),
+      ],
+      resolverFactory: (SnippetVariableContext context) =>
+          CompositeSnippetVariableResolver(<SnippetVariableResolver>[
+            MapSnippetVariableResolver(<String, String>{
+              'CURSOR_NUMBER': '${context.index + 1}',
+            }),
+            SnippetTimeVariableResolver(DateTime(2024, 2, 29, 23, 5, 6, 7)),
+          ]),
+    );
+    expect(session, isNotNull);
+    expect(controller.value, 'a2024/2\nb2024/1');
+  });
+
+  test('merge resolves \$CURSOR_INDEX/\$CURSOR_NUMBER per selection', () {
+    // Upstream `merge` -> `createEditsAndSnippetsFromSelections` builds one
+    // composite resolver per selection (`snippetSession.ts:554-575,728-765`):
+    // CURSOR_INDEX/CURSOR_NUMBER use each selection's caller-supplied order.
+    final MonacoEditorController controller = MonacoEditorController(text: '');
+    addTearDown(controller.dispose);
+    final SnippetSession session = SnippetSession(
+      controller: controller,
+      snippet: SnippetParser.parse(r'x${1:a}y${1:a}z$0'),
+    )..start();
+    expect(controller.value, 'xayaz');
+    expect(controller.selections, <Selection>[
+      Selection(1, 2, 1, 3),
+      Selection(1, 4, 1, 5),
+    ]);
+    final List<SnippetVariableContext> contexts =
+        <SnippetVariableContext>[];
+    expect(
+      session.merge(
+        r'$CURSOR_INDEX:$CURSOR_NUMBER',
+        resolverFactory: (SnippetVariableContext context) {
+          contexts.add(context);
+          return MapSnippetVariableResolver(<String, String>{
+            'CURSOR_INDEX': '${context.index}',
+            'CURSOR_NUMBER': '${context.index + 1}',
+          });
+        },
+      ),
+      isTrue,
+    );
+    expect(controller.value, 'x0:1y1:2z');
+    expect(contexts.length, 2);
+    expect(contexts[0].index, 0);
+    expect(contexts[1].index, 1);
+    expect(contexts[0].count, 2);
+    expect(contexts[1].template, r'$CURSOR_INDEX:$CURSOR_NUMBER');
+    expect(contexts[0].selection, Selection(1, 2, 1, 3));
+    expect(contexts[1].selection, Selection(1, 4, 1, 5));
+  });
+
+  test('merge resolves selection variables with each selection range', () {
+    // Upstream's per-selection resolver
+    // `SelectionBasedVariableResolver(model, selection, idx, ...)`
+    // (`snippetVariables.ts:79-140`) uses the selection's active position for
+    // `TM_CURRENT_LINE`/`TM_LINE_NUMBER`; here the active mirrored placeholder
+    // spans two lines, so the two nested snippets resolve different lines.
+    final MonacoEditorController controller = MonacoEditorController(text: '');
+    addTearDown(controller.dispose);
+    final SnippetSession session = SnippetSession(
+      controller: controller,
+      snippet: SnippetParser.parse('a\$1\nb\$1\$0'),
+    )..start();
+    expect(controller.value, 'a\nb');
+    expect(controller.selections, <Selection>[
+      Selection(1, 2, 1, 2),
+      Selection(2, 2, 2, 2),
+    ]);
+    expect(
+      session.merge(
+        r'$TM_LINE_NUMBER',
+        resolverFactory: (SnippetVariableContext context) =>
+            MapSnippetVariableResolver(<String, String>{
+              'TM_LINE_NUMBER': '${context.selection.positionLineNumber}',
+            }),
+      ),
+      isTrue,
+    );
+    expect(controller.value, 'a1\nb2');
+  });
+
+  // -------------------------------------------------------------------------
+  // Last-placeholder mode: the session-derived context keys of upstream
+  // `SnippetController2._updateState` (`snippetController2.ts:230-261`) and
+  // `SnippetSession.isSelectionWithinPlaceholders` (`snippetSession.ts:812-884`).
+  // Upstream inserts at several cursors; the single-cursor / mirror assertions
+  // below decode the same expectations for the ranges this session tracks.
+  // -------------------------------------------------------------------------
+
+  test('modeState follows upstream _updateState: insert, tab, tab, done', () {
+    // upstream snippetController2.test.ts "insert, insert -> tab, tab, done":
+    // `${1:one}${2:two}$0` has (inSnippet, hasPrev, hasNext) equal to
+    // (true,false,true) -> (true,true,true) -> all false at the final tab stop
+    // (`snippetController2.ts:248-256`).
+    final MonacoEditorController controller = MonacoEditorController(text: '');
+    addTearDown(controller.dispose);
+    final SnippetSession session = SnippetSession(
+      controller: controller,
+      snippet: SnippetParser.parse(r'${1:one}${2:two}$0'),
+    )..start();
+    expect(controller.value, 'onetwo');
+    expect(controller.selections, <Selection>[Selection(1, 1, 1, 4)]);
+    expect(session.hasPlaceholder, isTrue);
+    expect(
+      session.modeState,
+      const SnippetModeState(
+        inSnippetMode: true,
+        hasPrevTabstop: false,
+        hasNextTabstop: true,
+        inSnippetChoice: false,
+      ),
+    );
+
+    expect(session.next(), isTrue);
+    expect(controller.selections, <Selection>[Selection(1, 4, 1, 7)]);
+    expect(
+      session.modeState,
+      const SnippetModeState(
+        inSnippetMode: true,
+        hasPrevTabstop: true,
+        hasNextTabstop: true,
+        inSnippetChoice: false,
+      ),
+    );
+
+    // Going back to the first group clears hasPrevTabstop again.
+    expect(session.previous(), isTrue);
+    expect(controller.selections, <Selection>[Selection(1, 1, 1, 4)]);
+    expect(session.modeState.hasPrevTabstop, isFalse);
+    expect(session.modeState.hasNextTabstop, isTrue);
+
+    expect(session.next(), isTrue);
+    expect(session.next(), isTrue);
+    expect(controller.selections, <Selection>[Selection(1, 7, 1, 7)]);
+    expect(session.isAtLastPlaceholder, isTrue);
+    // Upstream `_updateState` calls `cancel()` here: the final tab stop is
+    // never an in-snippet state and every context key is reset.
+    expect(session.modeState, SnippetModeState.none);
+    // The Dart session keeps its existing contract (upstream keeps the last
+    // group active and the controller cancels): `next()` from the last group
+    // finishes the session and returns false.
+    expect(session.next(), isFalse);
+    expect(session.isActive, isFalse);
+    expect(session.modeState, SnippetModeState.none);
+  });
+
+  test('selections leaving the placeholder groups reset every context key', () {
+    // upstream snippetController2.test.ts "insert, insert -> cursor moves out
+    // (left/right)" and "(up/down)": `foo${1:bar}foo$0`, then a selection
+    // outside the placeholder cancels snippet mode. Typing at the *start* of
+    // the placeholder is still within (`snippets, typing at beginning`).
+    final MonacoEditorController controller = MonacoEditorController(text: '');
+    addTearDown(controller.dispose);
+    final SnippetSession session = SnippetSession(
+      controller: controller,
+      snippet: SnippetParser.parse(r'foo${1:bar}foo$0'),
+    )..start();
+    expect(controller.value, 'foobarfoo');
+    expect(controller.selections, <Selection>[Selection(1, 4, 1, 7)]);
+    expect(session.modeState.inSnippetMode, isTrue);
+    expect(session.modeState.hasPrevTabstop, isFalse);
+    expect(session.modeState.hasNextTabstop, isTrue);
+
+    // A collapsed caret inside the active placeholder range stays in snippet
+    // mode (#68512).
+    controller.setSelections(<Selection>[Selection(1, 5, 1, 5)]);
+    expect(session.modeState.inSnippetMode, isTrue);
+
+    // Inside the snippet text after the placeholder: not a placeholder range
+    // (upstream sets a caret at (1,12) in its two-line model).
+    controller.setSelections(<Selection>[Selection(1, 9, 1, 9)]);
+    expect(session.isSelectionWithinPlaceholders(), isFalse);
+    expect(session.modeState, SnippetModeState.none);
+
+    // Before the placeholder: same.
+    controller.setSelections(<Selection>[Selection(1, 1, 1, 1)]);
+    expect(session.isSelectionWithinPlaceholders(), isFalse);
+    expect(session.modeState, SnippetModeState.none);
+
+    // Reading the state is pure: moving back onto the placeholder makes the
+    // session-derived keys true again. (A real controller cancels and
+    // disposes the session at the first outside selection; see `modeState`.)
+    controller.setSelections(<Selection>[Selection(1, 4, 1, 7)]);
+    expect(session.modeState.inSnippetMode, isTrue);
+  });
+
+  test(
+    'isSelectionWithinPlaceholders checks placeholder ranges like upstream',
+    () {
+      // upstream snippetSession.test.ts "snippets, selections and snippet
+      // ranges": `${1:foo}farboo${2:bar}$0` -> `foofarboobar`, ranges
+      // (1,1,1,4), (1,10,1,13) and the final tab stop at (1,13,1,13).
+      final MonacoEditorController controller = MonacoEditorController(
+        text: '',
+      );
+      addTearDown(controller.dispose);
+      final SnippetSession session = SnippetSession(
+        controller: controller,
+        snippet: SnippetParser.parse(r'${1:foo}farboo${2:bar}$0'),
+      )..start();
+      expect(controller.value, 'foofarboobar');
+      expect(controller.selections, <Selection>[Selection(1, 1, 1, 4)]);
+      expect(session.isSelectionWithinPlaceholders(), isTrue);
+
+      // A collapsed caret inside the active range is still a contained range
+      // (`Range.containsRange` uses inclusive positions, #68512).
+      controller.setSelections(<Selection>[Selection(1, 2, 1, 2)]);
+      expect(session.isSelectionWithinPlaceholders(), isTrue);
+
+      // Inside the snippet but between placeholders (`farboo`): not within
+      // (upstream sets a caret at (1,6) and gets false).
+      controller.setSelections(<Selection>[Selection(1, 6, 1, 6)]);
+      expect(session.isSelectionWithinPlaceholders(), isFalse);
+      expect(session.modeState, SnippetModeState.none);
+
+      // A selection that extends past its placeholder range is not contained.
+      controller.setSelections(<Selection>[Selection(1, 1, 1, 5)]);
+      expect(session.isSelectionWithinPlaceholders(), isFalse);
+
+      // A selection in another (non-active) placeholder group is still within
+      // the placeholders: upstream scans all non-final groups. The context keys
+      // keep following the active group (`_placeholderGroupsIdx` is still 0).
+      controller.setSelections(<Selection>[Selection(1, 10, 1, 13)]);
+      expect(session.isSelectionWithinPlaceholders(), isTrue);
+      expect(session.isAtFirstPlaceholder, isTrue);
+      expect(session.modeState.inSnippetMode, isTrue);
+      expect(session.modeState.hasPrevTabstop, isFalse);
+      expect(session.modeState.hasNextTabstop, isTrue);
+
+      controller.setSelections(<Selection>[Selection(1, 1, 1, 4)]);
+      expect(session.next(), isTrue);
+      expect(controller.selections, <Selection>[Selection(1, 10, 1, 13)]);
+      expect(session.isSelectionWithinPlaceholders(), isTrue);
+      expect(session.modeState.hasPrevTabstop, isTrue);
+      expect(session.modeState.hasNextTabstop, isTrue);
+
+      expect(session.next(), isTrue);
+      expect(controller.selections, <Selection>[Selection(1, 13, 1, 13)]);
+      expect(session.isAtLastPlaceholder, isTrue);
+      // The caret sits at the inclusive end of `${2:bar}`, so upstream's
+      // `isSelectionWithinPlaceholders()` is still true here; the controller
+      // cancels anyway because it checks `isAtLastPlaceholder` first
+      // (`snippetController2.ts:248`).
+      expect(session.isSelectionWithinPlaceholders(), isTrue);
+      expect(session.modeState, SnippetModeState.none);
+    },
+  );
+
+  test('the final tab stop alone never counts as within placeholders', () {
+    // upstream snippetSession.test.ts "snippets, typing at final tabstop":
+    // `farboo$0` starts on the final tab stop, reports
+    // `isSelectionWithinPlaceholders() === false` before and after typing.
+    final MonacoEditorController controller = MonacoEditorController(text: '');
+    addTearDown(controller.dispose);
+    final SnippetSession session = SnippetSession(
+      controller: controller,
+      snippet: SnippetParser.parse(r'farboo$0'),
+    )..start();
+    expect(controller.value, 'farboo');
+    expect(controller.selections, <Selection>[Selection(1, 7, 1, 7)]);
+    expect(session.hasPlaceholder, isTrue);
+    expect(session.isAtLastPlaceholder, isTrue);
+    expect(session.isSelectionWithinPlaceholders(), isFalse);
+    expect(session.modeState, SnippetModeState.none);
+
+    _type(controller, 'XXX');
+    expect(controller.value, 'farbooXXX');
+    expect(session.isAtLastPlaceholder, isTrue);
+    expect(session.isSelectionWithinPlaceholders(), isFalse);
+    expect(session.modeState, SnippetModeState.none);
+
+    // upstream snippetController2.test.ts "insert, insert plain text -> no
+    // snippet mode": no placeholder means no snippet mode and no session.
+    final MonacoEditorController plainController = MonacoEditorController(
+      text: '',
+    );
+    addTearDown(plainController.dispose);
+    final SnippetSession plain = SnippetSession(
+      controller: plainController,
+      snippet: SnippetParser.parse(r'foobar'),
+    )..start();
+    expect(plainController.value, 'foobar');
+    expect(plain.hasPlaceholder, isFalse);
+    expect(plain.isActive, isFalse);
+    expect(plain.isSelectionWithinPlaceholders(), isFalse);
+    expect(plain.modeState, SnippetModeState.none);
+  });
+
+  test('mirrored groups stay in snippet mode only while every occurrence is selected', () {
+    // upstream snippetController2.test.ts "Cancelling snippet mode should
+    // discard added cursors #68512 (soft cancel)" and "insert, insert ->
+    // cursors collapse": a placeholder group with several occurrences needs
+    // one selection per occurrence; collapsing or moving one out cancels.
+    final MonacoEditorController controller = MonacoEditorController(text: '');
+    addTearDown(controller.dispose);
+    final SnippetSession session = SnippetSession(
+      controller: controller,
+      snippet: SnippetParser.parse(r'${1:abc}xx${1:abc}$0'),
+    )..start();
+    expect(controller.value, 'abcxxabc');
+    expect(controller.selections, <Selection>[
+      Selection(1, 1, 1, 4),
+      Selection(1, 6, 1, 9),
+    ]);
+    expect(session.isSelectionWithinPlaceholders(), isTrue);
+    expect(
+      session.modeState,
+      const SnippetModeState(
+        inSnippetMode: true,
+        hasPrevTabstop: false,
+        hasNextTabstop: true,
+        inSnippetChoice: false,
+      ),
+    );
+
+    // Collapsed carets inside both ranges are still within (#68512).
+    controller.setSelections(<Selection>[
+      Selection(1, 2, 1, 2),
+      Selection(1, 7, 1, 7),
+    ]);
+    expect(session.isSelectionWithinPlaceholders(), isTrue);
+    expect(session.modeState.inSnippetMode, isTrue);
+
+    // Falling back to one selection for two placeholder ranges cancels.
+    controller.setSelections(<Selection>[Selection(1, 2, 1, 2)]);
+    expect(session.isSelectionWithinPlaceholders(), isFalse);
+    expect(session.modeState, SnippetModeState.none);
+
+    // Same count, but the second caret is in the `xx` gap between the
+    // occurrences, so it is outside every placeholder range.
+    controller.setSelections(<Selection>[
+      Selection(1, 2, 1, 2),
+      Selection(1, 5, 1, 5),
+    ]);
+    expect(session.isSelectionWithinPlaceholders(), isFalse);
+    expect(session.modeState, SnippetModeState.none);
+
+    // A selection that extends past the placeholder range is not contained.
+    controller.setSelections(<Selection>[
+      Selection(1, 1, 1, 5),
+      Selection(1, 6, 1, 9),
+    ]);
+    expect(session.isSelectionWithinPlaceholders(), isFalse);
+    expect(session.modeState, SnippetModeState.none);
+
+    // The full mirror selection is back within; next moves to the final tab
+    // stop, which ends snippet mode.
+    controller.setSelections(<Selection>[
+      Selection(1, 1, 1, 4),
+      Selection(1, 6, 1, 9),
+    ]);
+    expect(session.isSelectionWithinPlaceholders(), isTrue);
+    expect(session.next(), isTrue);
+    expect(controller.selections, <Selection>[Selection(1, 9, 1, 9)]);
+    expect(session.isAtLastPlaceholder, isTrue);
+    expect(session.modeState, SnippetModeState.none);
+  });
+
+  test('a choice tab stop sets the inSnippetChoice context key', () {
+    // upstream `_handleChoice` (`snippetController2.ts:261-288`): the
+    // `inSnippetChoice` key is true while `SnippetSession.activeChoice` exists
+    // (the active group's first placeholder is a choice) and reset otherwise.
+    final MonacoEditorController controller = MonacoEditorController(text: '');
+    addTearDown(controller.dispose);
+    final SnippetSession session = SnippetSession(
+      controller: controller,
+      snippet: SnippetParser.parse(r'${1|a,b|}$0'),
+    )..start();
+    expect(controller.value, 'a');
+    expect(controller.selections, <Selection>[Selection(1, 1, 1, 2)]);
+    expect(session.activeChoices, <String>['a', 'b']);
+    expect(
+      session.modeState,
+      const SnippetModeState(
+        inSnippetMode: true,
+        hasPrevTabstop: false,
+        hasNextTabstop: true,
+        inSnippetChoice: true,
+      ),
+    );
+
+    expect(session.next(), isTrue);
+    expect(controller.selections, <Selection>[Selection(1, 2, 1, 2)]);
+    expect(session.isAtLastPlaceholder, isTrue);
+    expect(session.modeState, SnippetModeState.none);
+  });
+
+  test('nested snippet without a final placeholder keeps outer last-placeholder semantics (#27898)', () {
+    // upstream snippetController2.test.ts "Nested snippets without final
+    // placeholder jumps to next outer placeholder, #27898": inserting
+    // `for(const ${1:element} of ${2:array}) {$0}` then a plain `document`
+    // keeps (true,true,true); the next tab reaches the outer `$0` and cancels.
+    final MonacoEditorController controller = MonacoEditorController(text: '');
+    addTearDown(controller.dispose);
+    final SnippetSession session = SnippetSession(
+      controller: controller,
+      snippet: SnippetParser.parse(
+        r'for(const ${1:element} of ${2:array}) {$0}',
+      ),
+    )..start();
+    expect(controller.value, 'for(const element of array) {}');
+    expect(controller.selections, <Selection>[Selection(1, 11, 1, 18)]);
+    expect(session.modeState.inSnippetMode, isTrue);
+    expect(session.modeState.hasPrevTabstop, isFalse);
+    expect(session.modeState.hasNextTabstop, isTrue);
+
+    expect(session.next(), isTrue);
+    expect(controller.selections, <Selection>[Selection(1, 22, 1, 27)]);
+    expect(session.modeState.hasPrevTabstop, isTrue);
+    expect(session.modeState.hasNextTabstop, isTrue);
+
+    // Plain text (trivial) nested insertion: no merge, caret at its end, still
+    // inside the active `${2:array}` placeholder range.
+    expect(session.merge('document'), isTrue);
+    expect(controller.value, 'for(const element of document) {}');
+    expect(controller.selections, <Selection>[Selection(1, 30, 1, 30)]);
+    expect(session.isSelectionWithinPlaceholders(), isTrue);
+    expect(
+      session.modeState,
+      const SnippetModeState(
+        inSnippetMode: true,
+        hasPrevTabstop: true,
+        hasNextTabstop: true,
+        inSnippetChoice: false,
+      ),
+    );
+
+    expect(session.next(), isTrue);
+    expect(controller.selections, <Selection>[Selection(1, 33, 1, 33)]);
+    expect(session.isAtLastPlaceholder, isTrue);
+    expect(session.modeState, SnippetModeState.none);
+  });
+
+  test(
+    'modeState is a pure getter and is all-false before start and after finish',
+    () {
+      final MonacoEditorController controller = MonacoEditorController(
+        text: '',
+      );
+      addTearDown(controller.dispose);
+      final SnippetSession session = SnippetSession(
+        controller: controller,
+        snippet: SnippetParser.parse(r'a${1:b}c$0'),
+      );
+      expect(session.modeState, SnippetModeState.none);
+      expect(session.isSelectionWithinPlaceholders(), isFalse);
+      // Before `start()` the parsed snippet describes the placeholders; the
+      // context keys themselves are still all false.
+      expect(session.hasPlaceholder, isTrue);
+
+      session.start();
+      expect(controller.value, 'abc');
+      expect(session.modeState.inSnippetMode, isTrue);
+      expect(session.modeState, session.modeState);
+      expect(session.isActive, isTrue);
+
+      // The getter observes the current selection immediately but does not
+      // dispose the session itself (the controller cancels).
+      controller.setSelections(<Selection>[Selection(1, 1, 1, 1)]);
+      expect(session.modeState, SnippetModeState.none);
+      expect(session.isActive, isTrue);
+      controller.setSelections(<Selection>[Selection(1, 2, 1, 3)]);
+      expect(session.modeState.inSnippetMode, isTrue);
+
+      session.finish();
+      expect(session.isActive, isFalse);
+      expect(session.hasPlaceholder, isFalse);
+      expect(session.isSelectionWithinPlaceholders(), isFalse);
+      expect(session.modeState, SnippetModeState.none);
+      session.dispose(); // idempotent after finish
+      expect(session.modeState, SnippetModeState.none);
+    },
+  );
+
+  test(
+    'applyEdits sessions expose the same mode state for their merged snippet',
+    () {
+      // upstream `SnippetSession.createEditsAndSnippetsFromEdits` returns one
+      // `OneSnippet` for all edited ranges (`snippetSession.ts:673-679`), so
+      // `_updateState` runs against the merged placeholder groups. Two edits
+      // `${2:B}$0` (offset 3) and `${1:A}$0` (offset 1) give `aAbcBd` with
+      // ranges (1,2,1,3), (1,5,1,6) and two final tab stops at (1,3) and
+      // (1,6).
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'abcd',
+      );
+      addTearDown(controller.dispose);
+      final SnippetSession? session = SnippetSession.applyEdits(
+        controller,
+        <SnippetEdit>[
+          SnippetEdit(range: Range(1, 4, 1, 4), template: r'${2:B}$0'),
+          SnippetEdit(range: Range(1, 2, 1, 2), template: r'${1:A}$0'),
+        ],
+      );
+      expect(session, isNotNull);
+      expect(controller.value, 'aAbcBd');
+      expect(controller.selections, <Selection>[Selection(1, 2, 1, 3)]);
+      expect(session!.hasPlaceholder, isTrue);
+      expect(
+        session.modeState,
+        const SnippetModeState(
+          inSnippetMode: true,
+          hasPrevTabstop: false,
+          hasNextTabstop: true,
+          inSnippetChoice: false,
+        ),
+      );
+
+      expect(session.next(), isTrue);
+      expect(controller.selections, <Selection>[Selection(1, 5, 1, 6)]);
+      expect(session.modeState.hasPrevTabstop, isTrue);
+      expect(session.modeState.hasNextTabstop, isTrue);
+
+      expect(session.next(), isTrue);
+      expect(session.isAtLastPlaceholder, isTrue);
+      expect(controller.selections, <Selection>[
+        Selection(1, 3, 1, 3),
+        Selection(1, 6, 1, 6),
+      ]);
+      expect(session.isSelectionWithinPlaceholders(), isFalse);
+      expect(session.modeState, SnippetModeState.none);
+    },
+  );
 }
 
 /// Types [text] like the platform text input client does: the primary selection
@@ -669,4 +1972,17 @@ void _type(MonacoEditorController controller, String text) {
     selectionExtentOffset: caret,
     closeUndoGroup: true,
   );
+}
+
+class _SessionCountingResolver implements SnippetVariableResolver {
+  _SessionCountingResolver(this.values);
+
+  final Map<String, String> values;
+  final List<String> calls = <String>[];
+
+  @override
+  String? resolve(String name) {
+    calls.add(name);
+    return values[name];
+  }
 }

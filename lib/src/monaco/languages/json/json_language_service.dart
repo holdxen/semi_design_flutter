@@ -5,28 +5,42 @@
 // `jsonMode.ts`) for the capabilities in this slice:
 //
 //   validation        -> `validate` / `validateMarkers`
+//                        (`validateAsync` / `validateMarkersAsync` with host
+//                        schema loading)
 //   formatting        -> `format`
 //   range formatting  -> `formatRange`
 //   document symbols  -> `documentSymbols`
 //   folding ranges    -> `foldingRanges`
 //   selection ranges  -> `selectionRanges`
-//   document colors   -> `documentColors`
+//   document colors   -> `documentColors` (`documentColorsAsync`)
 //   color presentation-> `colorPresentations`
-//   completion        -> `complete`
+//   completion        -> `complete` (`completeAsync`)
 //   completion resolve -> `resolveCompletionItem`
-//   hover             -> `hover`
+//   hover             -> `hover` (`hoverAsync`)
 //
 // Not in this slice (see the file header of each module and the WP8 design):
-// remote schema loading (schema `$ref`s are resolved against locally
-// registered associations; see `json_schema_refs.dart`), relative `$schema`
-// resolution, completion collection contributions, and worker/isolate
-// transport. Schema validation diagnostics are a focused subset
+// transitive remote `$ref` loading (external `$ref`s inside schemas still
+// resolve only against locally registered schemas; see
+// `json_schema_refs.dart`), bundled `http://json-schema.org/...` draft
+// meta-schema bodies, and worker/isolate transport. Completion contributions
+// (`JSONWorkerContribution`: property/value/default collection hooks plus
+// optional `resolveCompletion`) are accepted per call or as the service's
+// `completionContributions` (upstream `LanguageServiceParams.contributions`);
+// `completeAsync` awaits their futures and `resolveCompletionItemAsync` awaits
+// a contribution's resolve hook (`json_completion.dart`). Remote/relative
+// `$schema` loading and external `fileMatch` schema
+// bodies are implemented by `JsonSchemaResolver.resolveAsync` +
+// `JsonSchemaCache` and exposed through the `*Async` methods (the executor and
+// mode use them); see `json_schema.dart` / `json_schema_request.dart`. Schema
+// validation diagnostics are a focused subset
 // (`json_schema_validation.dart`); its remaining gaps are listed there.
 // Tokenization already lives in
 // `lib/src/monaco/languages/json_tokenizer.dart`. Completion resolve
-// (`doResolve`) is the identity unless a resolve contribution is supplied,
-// matching what upstream does when no contributions are registered (Monaco's
-// JSON worker registers none); see `json_completion.dart`.
+// (`doResolve`) is the identity unless a resolve contribution/participant is
+// supplied (sync `resolveCompletionItem(item, contributions: [...])` or async
+// `resolveCompletionItemAsync(item)`), matching what upstream does when no
+// contributions are registered (Monaco's JSON worker registers none); see
+// `json_completion.dart`.
 //
 // The service takes plain `String` text and returns pure-Dart value objects
 // (existing `Range`/`Position`/`MarkerData`/`LanguageConfiguration` plus the
@@ -36,13 +50,11 @@
 // `json_provider_bindings.dart`).
 //
 // Deviations from upstream (all intentional, documented in tests):
-//   * Documented schema support for `documentColors` is a color-matching
-//     subset (no `not`/`if`/`then`/`else`/`dependentSchemas`/`anyOf`/`oneOf`/
-//     `unevaluatedProperties` matching); schema `$ref`s are resolved by the
-//     shared `JsonSchemaResolver`.
 //   * `findDocumentSymbols2`'s `keybindings.json` special case is not ported.
-//   * `resultLimit` callbacks (`onResultLimitExceeded`) and folding
-//     `onRangeLimitExceeded` callbacks are not modelled.
+//   * Document-symbol `resultLimit` callbacks (`onResultLimitExceeded`) and
+//     folding `onRangeLimitExceeded` callbacks are not modelled; document
+//     colors DO accept upstream's `resultLimit` and `onResultLimitExceeded`
+//     (see `json_colors.dart`).
 //   * Range formatting takes this package's 1-based `Range` and converts it to
 //     offsets like the worker does from LSP 0-based ranges.
 //   * Completion/hover keep the upstream-shaped core (see
@@ -55,22 +67,53 @@
 //     character definitions are ported (`complete`'s
 //     `supportsCommitCharacters` enables the ones 5.3.11 defines but never
 //     emits).
-//   * Schema resolution is local-only: `$schema` ids and `fileMatch` globs
-//     against a URI (no remote loading or relative `$schema` resolution);
-//     schema `$ref`s (local JSON pointers, `$defs`, anchors, chained/recursive
+//   * Completion kinds and documentation follow the LSP shapes: the JSON
+//     item kind is the full `CompletionItemKind` enum (1..25; the service
+//     itself emits only Module/Property/Value, contributions may use any) and
+//     `documentation` is a `JsonMarkupContent` (`plaintext`/`markdown` +
+//     `value`) rather than a flattened string. `complete`/`completeAsync`
+//     take `supportsMarkdown` (default `true`, matching Monaco's JSON worker
+//     `ClientCapabilities.LATEST`; `false` falls back to plain descriptions);
+//     the provider binding flattens `documentation.value` for the package's
+//     `String?` `CompletionItem.documentation`.
+//   * Schema resolution: `$schema` ids and `fileMatch` globs select schemas;
+//     relative `$schema` values resolve against the document URI before the
+//     lookup/request. `JsonSchemaResolver.resolveAsync` loads relative/remote
+//     `$schema` values and matched `fileMatch` associations without inline
+//     content through the host `schemaRequestService` (upstream
+//     `loadSchema` semantics: http(s)/file handling, `No content.`, BOM/parse
+//     errors, JS-style error text, caching per requested URI, `resetSchema`).
+//     `JsonLanguageService` exposes this through `validateAsync`,
+//     `validateMarkersAsync`, `completeAsync`, `hoverAsync`,
+//     `documentColorsAsync`, `resolveSchemaAsync` and `resetSchema`/
+//     `resetSchemas`; the executor/mode/provider path awaits the async
+//     methods. The synchronous service methods remain the local-association
+//     path (`JsonSchemaResolver.resolve`): they never call the host callback
+//     and report the no-service load error when content is not inline.
+//     Schema `$ref`s (local JSON pointers, `$defs`, anchors, chained/recursive
 //     refs, sibling merge, external absolute/relative refs to registered
-//     schemas) are resolved (`json_schema_refs.dart`); completion/hover
-//     matching follows upstream `getMatchingSchemas` through the shared
-//     validation traversal (`not` inversion, `if`/`then`/`else`,
-//     `dependentSchemas`, `anyOf`/`oneOf` best-branch selection; see
-//     `json_schema.dart` and `json_schema_validation.dart`), while
-//     `documentColors` keeps its own focused traversal.
+//     schemas) are resolved (`json_schema_refs.dart`); transitive remote `$ref`
+//     loading and bundled json-schema.org meta-schema bodies remain gaps.
+//     Completion/hover/document-color matching follows upstream
+//     `getMatchingSchemas` through the shared validation traversal (`not`
+//     inversion, `if`/`then`/`else`, `dependentSchemas`, `anyOf`/`oneOf`
+//     best-branch selection; see `json_schema.dart` and
+//     `json_schema_validation.dart`). Several `fileMatch` schemas combine
+//     through upstream's synthetic `{allOf: [...]}` wrapper (2020-12 default
+//     draft) for completion, hover and colors alike. `documentColors` filters
+//     those matches for `format: color`/`color-hex` string nodes like upstream
+//     `findDocumentColors`, including its `resultLimit`/
+//     `onResultLimitExceeded` context behavior.
 //   * `validate` runs the focused schema validation subset from
 //     `json_schema_validation.dart` (type/enum/required/structural/composition
 //     keywords; see that file for supported keywords and remaining gaps). A
 //     document `$schema` with no locally registered schema content reports the
-//     upstream no-request-service load error. `uri` selects `fileMatch`
-//     associations; without it only a root `$schema` selects a schema.
+//     upstream no-request-service load error (`validateAsync` reports the
+//     host load/parse error instead). `uri` selects `fileMatch` associations
+//     and is the base for relative `$schema` values; without it only a root
+//     `$schema` selects a schema.
+
+import 'dart:async';
 
 import '../../language/marker_service.dart';
 import '../../textbuffer/position.dart';
@@ -85,6 +128,7 @@ import 'json_hover.dart';
 import 'json_language_metadata.dart';
 import 'json_parser.dart';
 import 'json_schema.dart';
+import 'json_schema_request.dart';
 import 'json_schema_validation.dart';
 import 'json_selection_ranges.dart';
 import 'json_text_document.dart';
@@ -94,12 +138,17 @@ class JsonLanguageService {
     this.languageId = 'json',
     JsonDiagnosticsOptions? diagnostics,
     this.schemas = const <JsonSchemaAssociation>[],
+    this.completionContributions = const <JsonCompletionContribution>[],
     this.formattingOptions = const JsonFormattingOptions(),
+    this.schemaRequestService,
+    this.relativePathResolver,
+    JsonSchemaCache? schemaCache,
   }) : diagnosticsOptions =
            diagnostics ??
            (languageId == 'jsonc'
                ? JsonDiagnosticsOptions.jsonc
-               : JsonDiagnosticsOptions.json);
+               : JsonDiagnosticsOptions.json),
+       _schemaCache = schemaCache ?? JsonSchemaCache();
 
   /// Language id used as the diagnostics source (`json` or `jsonc`).
   final String languageId;
@@ -108,11 +157,63 @@ class JsonLanguageService {
   /// [validate].
   final JsonDiagnosticsOptions diagnosticsOptions;
 
-  /// Schema associations used by [documentColors].
+  /// Schema associations used by all schema-aware features (colors, completion,
+  /// hover and validation).
   final List<JsonSchemaAssociation> schemas;
+
+  /// Completion participants (upstream `LanguageServiceParams.contributions`
+  /// / `JSONWorkerContribution`), used by [complete] / [completeAsync] and
+  /// [resolveCompletionItemAsync] when a call does not pass its own
+  /// `contributions` list. Empty by default, matching Monaco's JSON worker
+  /// (which registers none).
+  final List<JsonCompletionContribution> completionContributions;
 
   /// Default formatting options.
   final JsonFormattingOptions formattingOptions;
+
+  /// Optional service-level host callback for remote/relative `$schema`
+  /// loading (upstream `LanguageServiceParams.schemaRequestService`).
+  ///
+  /// Takes precedence over `diagnosticsOptions.schemaRequestService`; a
+  /// non-null per-call `validate` option takes precedence over both. Only the
+  /// async entry points and the executor/mode path can await it.
+  final JsonSchemaRequestService? schemaRequestService;
+
+  /// Optional service-level relative path resolver (upstream
+  /// `WorkspaceContextService.resolveRelativePath`); `null` falls back to
+  /// `diagnosticsOptions.relativePathResolver` and then
+  /// [resolveJsonSchemaRelativePath].
+  final JsonSchemaRelativePathResolver? relativePathResolver;
+
+  final JsonSchemaCache _schemaCache;
+
+  /// Per-service host schema load cache (one load per requested URI until
+  /// [resetSchema]/[resetSchemas]).
+  JsonSchemaCache get schemaCache => _schemaCache;
+
+  /// Drops the cached load for [uri] (upstream `JSONSchemaService.resetSchema` /
+  /// `onResourceChange(uri)`); returns whether an entry existed.
+  bool resetSchema(String uri) => _schemaCache.resetSchema(uri);
+
+  /// Drops every cached host schema load.
+  void resetSchemas() => _schemaCache.clear();
+
+  JsonSchemaRequestService? _requestServiceFor(
+    JsonDiagnosticsOptions? options,
+  ) {
+    return options?.schemaRequestService ??
+        schemaRequestService ??
+        diagnosticsOptions.schemaRequestService;
+  }
+
+  JsonSchemaRelativePathResolver _relativePathResolverFor(
+    JsonDiagnosticsOptions? options,
+  ) {
+    return options?.relativePathResolver ??
+        relativePathResolver ??
+        diagnosticsOptions.relativePathResolver ??
+        resolveJsonSchemaRelativePath;
+  }
 
   /// Registration metadata for [languageId].
   ///
@@ -138,13 +239,18 @@ class JsonLanguageService {
   /// Validates [text], mirroring upstream `JSONWorker.doValidation`.
   ///
   /// When a schema resolves, schema diagnostics come first: the first `$ref` /
-  /// schema load error (`SchemaResolveError`, code 768) at the `$schema` value
-  /// or root start, or otherwise the semantic validation problems from
-  /// [JsonSchemaValidator] (default severity warning). These are followed by
-  /// parser errors (with duplicate-key warnings and configurable
-  /// trailing-comma severity) and comment errors when comments are not
-  /// ignored. A schema's `allowComments` / `allowTrailingCommas` (or the
-  /// deprecated `allowsTrailingCommas`) suppresses the respective diagnostics.
+  /// schema load error (`SchemaResolveError`, code 768; including the draft-03
+  /// `"Draft-03 schemas are not supported."` error) at the `$schema` value or
+  /// root start, or otherwise the unsupported-feature warnings
+  /// (`SchemaUnsupportedFeature`, code 769, from [JsonSchemaResolver]'s
+  /// `resolveWarnings`, reported with the `schemaRequest` severity) followed by
+  /// the semantic validation problems from [JsonSchemaValidator] (default
+  /// severity warning). Warnings do not skip semantic validation; resolve
+  /// errors do. These are followed by parser errors (with duplicate-key
+  /// warnings and configurable trailing-comma severity) and comment errors when
+  /// comments are not ignored. A schema's `allowComments` /
+  /// `allowTrailingCommas` (or the deprecated `allowsTrailingCommas`)
+  /// suppresses the respective diagnostics.
   ///
   /// [uri] selects `fileMatch` schema associations; a root `$schema` works
   /// without it. Schema semantics are documented on [JsonSchemaValidator].
@@ -162,7 +268,134 @@ class JsonLanguageService {
       languageId: languageId,
       collectComments: true,
     );
+    final JsonSchemaResolution resolution = JsonSchemaResolver.resolve(
+      document: jsonDocument,
+      uri: uri,
+      schemas: schemas,
+    );
+    return _validateWithResolution(
+      document,
+      jsonDocument,
+      resolution,
+      effective,
+    );
+  }
 
+  /// Async [validate] with host schema loading.
+  ///
+  /// Resolves a relative `$schema` against [uri], loads remote/relative
+  /// `$schema`s and matched `fileMatch` associations without inline content
+  /// through the effective [JsonSchemaRequestService]
+  /// ([JsonDiagnosticsOptions.schemaRequestService], overridable by the service
+  /// constructor or a non-null per-call [options] callback), and caches each
+  /// requested URI on this service (`resetSchema` clears one, `resetSchemas`
+  /// all). Diagnostics are identical to [validate] for the resolved schema.
+  ///
+  /// Without a request callback this matches [validate]'s local behavior
+  /// (including the upstream no-service load error). The synchronous
+  /// [validate] never awaits the callback; use this method or the
+  /// executor/mode path for remote loading.
+  Future<List<JsonDiagnostic>> validateAsync(
+    String text, {
+    JsonDiagnosticsOptions? options,
+    String? uri,
+  }) async {
+    final JsonDiagnosticsOptions effective = options ?? diagnosticsOptions;
+    if (!effective.validate) return <JsonDiagnostic>[];
+    final JsonTextDocument document = JsonTextDocument(text);
+    final JsonDocument jsonDocument = JsonParser.parse(
+      document,
+      languageId: languageId,
+      collectComments: true,
+    );
+    final JsonSchemaResolution resolution = await _resolveSchema(
+      document: jsonDocument,
+      uri: uri,
+      options: options,
+    );
+    return _validateWithResolution(
+      document,
+      jsonDocument,
+      resolution,
+      effective,
+    );
+  }
+
+  /// Resolves the schema for [text] with host loading (no validation).
+  ///
+  /// Mirrors upstream `JSONSchemaService.getSchemaForResource` used by
+  /// validation/completion/hover; useful to inspect `$schema` resolution and
+  /// `resolveErrors` directly.
+  Future<JsonSchemaResolution> resolveSchemaAsync(
+    String text, {
+    JsonDiagnosticsOptions? options,
+    String? uri,
+  }) async {
+    final JsonTextDocument document = JsonTextDocument(text);
+    final JsonDocument jsonDocument = JsonParser.parse(
+      document,
+      languageId: languageId,
+      collectComments: true,
+    );
+    return _resolveSchema(document: jsonDocument, uri: uri, options: options);
+  }
+
+  Future<JsonSchemaResolution> _resolveSchema({
+    required JsonDocument document,
+    String? uri,
+    JsonDiagnosticsOptions? options,
+  }) {
+    return JsonSchemaResolver.resolveAsync(
+      document: document,
+      uri: uri,
+      schemas: schemas,
+      requestService: _requestServiceFor(options),
+      relativePathResolver: _relativePathResolverFor(options),
+      cache: _schemaCache,
+    );
+  }
+
+  /// [validate] converted to [MarkerData] the way Monaco's diagnostics adapter
+  /// does (numeric codes become strings).
+  List<MarkerData> validateMarkers(
+    String text, {
+    JsonDiagnosticsOptions? options,
+    String? uri,
+  }) {
+    return <MarkerData>[
+      for (final JsonDiagnostic diagnostic in validate(
+        text,
+        options: options,
+        uri: uri,
+      ))
+        diagnostic.toMarkerData(),
+    ];
+  }
+
+  /// Async [validateMarkers] with host schema loading (see [validateAsync]).
+  Future<List<MarkerData>> validateMarkersAsync(
+    String text, {
+    JsonDiagnosticsOptions? options,
+    String? uri,
+  }) async {
+    return <MarkerData>[
+      for (final JsonDiagnostic diagnostic in await validateAsync(
+        text,
+        options: options,
+        uri: uri,
+      ))
+        diagnostic.toMarkerData(),
+    ];
+  }
+
+  /// Shared validation body for [validate] / [validateAsync] once the schema
+  /// resolution is known.
+  List<JsonDiagnostic> _validateWithResolution(
+    JsonTextDocument document,
+    JsonDocument jsonDocument,
+    JsonSchemaResolution resolution,
+    JsonDiagnosticsOptions effective,
+  ) {
     // Upstream: an explicit setting maps through `toDiagnosticSeverity`
     // (where `ignore` yields `undefined`); when unset, trailing commas are
     // errors.
@@ -214,11 +447,6 @@ class JsonLanguageService {
       );
     }
 
-    final JsonSchemaResolution resolution = JsonSchemaResolver.resolve(
-      document: jsonDocument,
-      uri: uri,
-      schemas: schemas,
-    );
     if (resolution.isPresent) {
       final MarkerSeverity? schemaRequestSeverity =
           effective.schemaRequest != null
@@ -238,15 +466,29 @@ class JsonLanguageService {
             schemaRequestSeverity,
           );
         }
-      } else if (schemaValidationSeverity != null &&
-          resolution.schemas.isNotEmpty) {
-        for (final JsonDiagnostic problem in JsonSchemaValidator.validate(
-          document: document,
-          jsonDocument: jsonDocument,
-          schemas: resolution.schemas,
-          severity: schemaValidationSeverity,
-        )) {
-          addProblem(problem);
+      } else if (schemaValidationSeverity != null) {
+        // Upstream `JSONValidation.getDiagnostics`: warnings are reported as
+        // `SchemaUnsupportedFeature` (code 769) with the schemaRequest severity
+        // (`addSchemaProblem` no-ops when schemaRequest is ignored) before the
+        // semantic validation problems, and do not skip semantic validation.
+        if (schemaRequestSeverity != null) {
+          for (final String warning in resolution.resolveWarnings) {
+            addSchemaProblem(
+              warning,
+              JsonErrorCode.schemaUnsupportedFeature,
+              schemaRequestSeverity,
+            );
+          }
+        }
+        if (resolution.schemas.isNotEmpty) {
+          for (final JsonDiagnostic problem in JsonSchemaValidator.validate(
+            document: document,
+            jsonDocument: jsonDocument,
+            schemas: resolution.schemas,
+            severity: schemaValidationSeverity,
+          )) {
+            addProblem(problem);
+          }
         }
       }
       // Schema-level allowances are checked even when schema validation
@@ -288,23 +530,6 @@ class JsonLanguageService {
       }
     }
     return diagnostics;
-  }
-
-  /// [validate] converted to [MarkerData] the way Monaco's diagnostics adapter
-  /// does (numeric codes become strings).
-  List<MarkerData> validateMarkers(
-    String text, {
-    JsonDiagnosticsOptions? options,
-    String? uri,
-  }) {
-    return <MarkerData>[
-      for (final JsonDiagnostic diagnostic in validate(
-        text,
-        options: options,
-        uri: uri,
-      ))
-        diagnostic.toMarkerData(),
-    ];
   }
 
   // -------------------------------------------------------------------------
@@ -370,7 +595,17 @@ class JsonLanguageService {
   ///
   /// Without a matching schema this returns an empty list, exactly like the
   /// upstream JSON worker with no configured schemas.
-  List<JsonColorInformation> documentColors(String text, {String? uri}) {
+  /// Uses the shared full schema matching traversal (upstream
+  /// `findDocumentColors` calls `JSONDocument.getMatchingSchemas`).
+  ///
+  /// [resultLimit]/[onResultLimitExceeded] mirror upstream's
+  /// `findDocumentColors(document, doc, context)`; see [JsonDocumentColors.find].
+  List<JsonColorInformation> documentColors(
+    String text, {
+    String? uri,
+    int? resultLimit,
+    void Function(String? uri)? onResultLimitExceeded,
+  }) {
     final JsonTextDocument document = JsonTextDocument(text);
     final JsonDocument jsonDocument = JsonParser.parse(
       document,
@@ -381,6 +616,35 @@ class JsonLanguageService {
       jsonDocument: jsonDocument,
       uri: uri,
       schemas: schemas,
+      resultLimit: resultLimit,
+      onResultLimitExceeded: onResultLimitExceeded,
+    );
+  }
+
+  /// Async [documentColors] with host schema loading (see [validateAsync]).
+  Future<List<JsonColorInformation>> documentColorsAsync(
+    String text, {
+    String? uri,
+    int? resultLimit,
+    void Function(String? uri)? onResultLimitExceeded,
+  }) async {
+    final JsonTextDocument document = JsonTextDocument(text);
+    final JsonDocument jsonDocument = JsonParser.parse(
+      document,
+      languageId: languageId,
+    );
+    final JsonSchemaResolution resolution = await _resolveSchema(
+      document: jsonDocument,
+      uri: uri,
+    );
+    return JsonDocumentColors.find(
+      document: document,
+      jsonDocument: jsonDocument,
+      uri: uri,
+      schemas: schemas,
+      resolution: resolution,
+      resultLimit: resultLimit,
+      onResultLimitExceeded: onResultLimitExceeded,
     );
   }
 
@@ -399,6 +663,21 @@ class JsonLanguageService {
   /// [supportsCommitCharacters] enables the upstream commit-character
   /// definitions; it is off by default because upstream 5.3.11 hardcodes the
   /// corresponding flag off and never emits them.
+  ///
+  /// [supportsMarkdown] mirrors the client capability
+  /// `textDocument.completion.completionItem.documentationFormat` containing
+  /// `'markdown'`. It defaults to `true` because Monaco's JSON worker passes
+  /// `ClientCapabilities.LATEST` (`jsonWorker.ts:38`), so schema
+  /// `markdownDescription`/`markdownEnumDescriptions` become
+  /// [JsonMarkupContent] with [JsonMarkupKind.markdown]; `false` makes
+  /// `fromMarkup` fall back to plain `description`/`enumDescriptions` like a
+  /// client without markdown support. See `json_completion.dart`.
+  ///
+  /// [contributions] overrides [completionContributions] for this call. A
+  /// contribution that returns a `Future` cannot be awaited by this
+  /// synchronous method; use [completeAsync] for those. Synchronous
+  /// contributions are invoked in registration order after the built-in
+  /// property/value proposals, matching upstream `jsonCompletion.js`.
   JsonCompletionList complete(
     String text,
     Position position, {
@@ -406,6 +685,8 @@ class JsonLanguageService {
     bool includeValueTemplates = true,
     bool includeColorHexTemplates = true,
     bool supportsCommitCharacters = false,
+    bool supportsMarkdown = true,
+    List<JsonCompletionContribution>? contributions,
   }) {
     return JsonCompletionComputer.complete(
       text: text,
@@ -415,6 +696,50 @@ class JsonLanguageService {
       includeValueTemplates: includeValueTemplates,
       includeColorHexTemplates: includeColorHexTemplates,
       supportsCommitCharacters: supportsCommitCharacters,
+      supportsMarkdown: supportsMarkdown,
+      contributions: contributions ?? completionContributions,
+    );
+  }
+
+  /// Async [complete] with host schema loading (see [validateAsync]).
+  ///
+  /// The schema is resolved (and any relative/remote `$schema` or external
+  /// `fileMatch` association loaded/cached) before completion runs, so
+  /// property/value proposals use the loaded schema exactly like the local
+  /// [complete] path.
+  ///
+  /// [contributions] (default [completionContributions]) are invoked in
+  /// registration order and every future they return is awaited before the
+  /// filler step, mirroring upstream `Promise.all(collectionPromises)`.
+  ///
+  /// [supportsMarkdown] has the same meaning and default as on [complete].
+  Future<JsonCompletionList> completeAsync(
+    String text,
+    Position position, {
+    String? uri,
+    bool includeValueTemplates = true,
+    bool includeColorHexTemplates = true,
+    bool supportsCommitCharacters = false,
+    bool supportsMarkdown = true,
+    List<JsonCompletionContribution>? contributions,
+  }) async {
+    final JsonTextDocument document = JsonTextDocument(text);
+    final JsonDocument doc = JsonParser.parse(document, languageId: 'json');
+    final JsonSchemaResolution resolution = await _resolveSchema(
+      document: doc,
+      uri: uri,
+    );
+    return JsonCompletionComputer.completeAsync(
+      text: text,
+      position: position,
+      uri: uri,
+      schemas: schemas,
+      includeValueTemplates: includeValueTemplates,
+      includeColorHexTemplates: includeColorHexTemplates,
+      supportsCommitCharacters: supportsCommitCharacters,
+      supportsMarkdown: supportsMarkdown,
+      resolution: resolution,
+      contributions: contributions ?? completionContributions,
     );
   }
 
@@ -433,6 +758,33 @@ class JsonLanguageService {
     return JsonCompletionComputer.resolve(item, contributions: contributions);
   }
 
+  /// Async resolve for [JsonCompletionContribution] participants (upstream
+  /// `doResolve`, `jsonCompletion.js:33-44`), where
+  /// `resolveCompletion(item)` may return a `Future`.
+  ///
+  /// [contributions] defaults to [completionContributions]; each
+  /// contribution's `resolveCompletion` is consulted last-registered first
+  /// and the first non-null result wins. Legacy synchronous
+  /// [JsonCompletionResolveContribution] callbacks may also be supplied via
+  /// [resolveContributions]; they are consulted last-registered first before
+  /// [contributions] (so a legacy resolver wins over a collection
+  /// participant). With neither list, [item] is returned unchanged.
+  Future<JsonCompletionItem> resolveCompletionItemAsync(
+    JsonCompletionItem item, {
+    List<JsonCompletionContribution>? contributions,
+    List<JsonCompletionResolveContribution> resolveContributions =
+        const <JsonCompletionResolveContribution>[],
+  }) async {
+    for (int i = resolveContributions.length - 1; i >= 0; i--) {
+      final JsonCompletionItem? resolved = resolveContributions[i](item);
+      if (resolved != null) return resolved;
+    }
+    return JsonCompletionComputer.resolveAsync(
+      item,
+      contributions: contributions ?? completionContributions,
+    );
+  }
+
   /// Hover information at [position] (upstream `doHover`), extended with AST
   /// type/key/value/path and schema type/default/const/required details.
   ///
@@ -444,6 +796,27 @@ class JsonLanguageService {
       position: position,
       uri: uri,
       schemas: schemas,
+    );
+  }
+
+  /// Async [hover] with host schema loading (see [validateAsync]).
+  Future<JsonHover?> hoverAsync(
+    String text,
+    Position position, {
+    String? uri,
+  }) async {
+    final JsonTextDocument document = JsonTextDocument(text);
+    final JsonDocument doc = JsonParser.parse(document, languageId: 'json');
+    final JsonSchemaResolution resolution = await _resolveSchema(
+      document: doc,
+      uri: uri,
+    );
+    return JsonHoverComputer.hover(
+      text: text,
+      position: position,
+      uri: uri,
+      schemas: schemas,
+      resolution: resolution,
     );
   }
 

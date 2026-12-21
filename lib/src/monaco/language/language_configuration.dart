@@ -9,6 +9,8 @@
 // `RegExp` is carried as source text (`indentationRules` patterns) so a config
 // can be declared const and compiled lazily by the consumer.
 
+import 'language_features.dart' show MonacoDisposable;
+
 class BlockCommentConfig {
   const BlockCommentConfig({required this.start, required this.end});
 
@@ -24,10 +26,34 @@ class CommentRule {
 }
 
 class CharacterPair {
-  const CharacterPair(this.open, this.close);
+  const CharacterPair(
+    this.open,
+    this.close, {
+    this.notIn,
+    this.beforeText,
+  });
 
   final String open;
   final String close;
+
+  /// Upstream `IAutoClosingPairConditional.notIn`
+  /// (`normal/languages/languageConfiguration.ts:190-196`): the token types
+  /// (`string`, `comment`) where this auto-closing pair must not apply.
+  ///
+  /// Only meaningful for entries of `LanguageConfiguration.autoClosingPairs`;
+  /// `null` means the configuration did not declare it. The port's
+  /// auto-closing helpers do not consult this field yet (the token guards in
+  /// `CursorTypeOperations.shouldAutoClosePair` are a tracked gap), but the
+  /// registered configuration preserves the JSON value so a later token-gate
+  /// implementation can read it from the resolved configuration.
+  final List<String>? notIn;
+
+  /// Upstream `IAutoClosingPairConditional.beforeText`
+  /// (`normal/languages/languageConfiguration.ts:197-198`): regex source that
+  /// must match the text before the cursor for this auto-closing pair to
+  /// apply. `null` when the configuration did not declare it; not consulted by
+  /// the port's auto-closing helpers yet (same token-gate gap as [notIn]).
+  final String? beforeText;
 }
 
 class IndentationRules {
@@ -125,17 +151,34 @@ class FoldingRules {
 class LanguageConfiguration {
   const LanguageConfiguration({
     this.comments,
-    this.brackets = const <CharacterPair>[],
+    List<CharacterPair>? brackets,
     List<CharacterPair>? autoClosingPairs,
     this.surroundingPairs,
     this.indentationRules,
-    this.onEnterRules = const <OnEnterRule>[],
+    List<OnEnterRule>? onEnterRules,
     this.wordPattern,
     this.foldingRules,
-  }) : _configuredAutoClosingPairs = autoClosingPairs;
+    this.autoCloseBefore,
+  })  : _configuredBrackets = brackets,
+        _configuredAutoClosingPairs = autoClosingPairs,
+        _configuredOnEnterRules = onEnterRules;
 
   final CommentRule? comments;
-  final List<CharacterPair> brackets;
+
+  /// The explicitly configured brackets, or `null` when the configuration did
+  /// not declare any. Upstream `LanguageConfiguration.brackets` is optional
+  /// (`languageConfiguration.ts`), and `combineLanguageConfigurations`
+  /// (`languageConfigurationRegistry.ts:242-273`) treats an undefined field as
+  /// "fall back to the lower-priority registration" while an explicit empty
+  /// list is a defined value (`[]` is truthy in TypeScript). Keeping the raw
+  /// value lets the registry compose registrations per field; [brackets] is
+  /// the effective list consumers read.
+  final List<CharacterPair>? _configuredBrackets;
+
+  /// Upstream `LanguageConfiguration.brackets`: the registered pairs, or `[]`
+  /// when the configuration did not declare brackets.
+  List<CharacterPair> get brackets =>
+      _configuredBrackets ?? const <CharacterPair>[];
 
   /// `foldingRules` (`languageConfiguration.ts`): the off-side rule and
   /// region markers for this language.
@@ -156,6 +199,20 @@ class LanguageConfiguration {
   /// `CharacterPairSupport`).
   final List<CharacterPair>? surroundingPairs;
 
+  /// The explicitly configured on-enter rules, or `null` when the
+  /// configuration did not declare any. Upstream
+  /// `combineLanguageConfigurations` uses `entry.onEnterRules ||
+  /// result.onEnterRules` (`languageConfigurationRegistry.ts:262`), so
+  /// [onEnterRules] exposes the effective value and this raw value lets
+  /// composition fall back for an undeclared field and let an explicit empty
+  /// list override a lower registration.
+  final List<OnEnterRule>? _configuredOnEnterRules;
+
+  /// Upstream `LanguageConfiguration.onEnterRules`: the registered rules, or
+  /// `[]` when the configuration did not declare any.
+  List<OnEnterRule> get onEnterRules =>
+      _configuredOnEnterRules ?? const <OnEnterRule>[];
+
   /// Upstream `CharacterPairSupport.getAutoClosingPairs()`: the explicitly
   /// configured list, else pairs derived from [brackets] (the
   /// `else if (config.brackets)` branch), else empty.
@@ -172,23 +229,659 @@ class LanguageConfiguration {
   List<CharacterPair> get effectiveSurroundingPairs =>
       surroundingPairs ?? effectiveAutoClosingPairs;
   final IndentationRules? indentationRules;
-  final List<OnEnterRule> onEnterRules;
   final String? wordPattern;
+
+  /// Upstream `LanguageConfiguration.autoCloseBefore`
+  /// (`languageConfiguration.ts:97-104`): the characters that must follow the
+  /// cursor for `autoClosingBrackets`/`autoClosingQuotes:
+  /// 'languageDefined'` to insert a pair. `null` means the configuration did
+  /// not declare it (upstream falls back to the built-in per-pair default
+  /// sets).
+  ///
+  /// Added in wave126 so `monaco.languages.setLanguageConfiguration` can
+  /// round-trip the upstream field. The port's auto-closing helper
+  /// (`language/auto_closing.dart`) still uses the built-in default sets and
+  /// does not read this value yet; that consumer wiring is a tracked gap.
+  final String? autoCloseBefore;
 }
 
+/// 1:1: `LanguageConfigurationChangeEvent`
+/// (`common/languages/languageConfigurationRegistry.ts:292-294`): names the
+/// language whose configuration was registered or whose registration was
+/// disposed.
+class LanguageConfigurationChangeEvent {
+  const LanguageConfigurationChangeEvent(this.languageId);
+
+  /// The language id the change applies to.
+  final String languageId;
+
+  @override
+  String toString() => 'LanguageConfigurationChangeEvent($languageId)';
+}
+
+/// One `register` call. Kept as an object so a registration disposable can
+/// remove exactly the entry it created, even when two registrations carry the
+/// same configuration instance.
+class _RegisteredLanguageConfiguration {
+  _RegisteredLanguageConfiguration(this.configuration, this.priority, this.order);
+
+  final LanguageConfiguration configuration;
+
+  /// Upstream `LanguageConfigurationContribution.priority`
+  /// (`languageConfigurationRegistry.ts:275-280`): a higher number wins.
+  final int priority;
+
+  /// Registration order. `LanguageConfigurationContribution.cmp` (`:282-289`)
+  /// breaks equal priorities by order, with the later registration last, so
+  /// later registrations win ties per field.
+  final int order;
+}
+
+/// Mutable registry of language configurations (`languageId -> registrations`).
+///
+/// Mirrors `LanguageConfigurationRegistry`
+/// (`common/languages/languageConfigurationRegistry.ts:296-349`) including
+/// composition, resolved-configuration caching and change notification:
+///
+/// ```ts
+/// public readonly onDidChange: Event<LanguageConfigurationChangeEvent>
+///   = this._onDidChange.event;
+/// public register(languageId, configuration, priority = 0): IDisposable {
+///   const entries = this._entries.get(languageId) ?? new ComposedLanguageConfiguration(languageId);
+///   const disposable = entries.register(configuration, priority);
+///   this._onDidChange.fire(new LanguageConfigurationChangeEvent(languageId));
+///   return markAsSingleton(toDisposable(() => {
+///     disposable.dispose();
+///     this._onDidChange.fire(new LanguageConfigurationChangeEvent(languageId));
+///   }));
+/// }
+/// public getLanguageConfiguration(languageId): ResolvedLanguageConfiguration | null {
+///   return this._entries.get(languageId)?.getResolvedConfiguration() || null;
+/// }
+/// ```
+///
+/// [register] therefore returns a [MonacoDisposable] (the port's
+/// `IDisposable`), fires [onDidChange] when the registration is added and
+/// again when that registration is disposed (`:337,339-342`), even when the
+/// resolved values do not change.
+///
+/// Several registrations for one language are composed per field by priority,
+/// then registration order (`ComposedLanguageConfiguration`, `:187-240`;
+/// `combineLanguageConfigurations`, `:242-273`): higher priority wins, equal
+/// priorities let the later registration win, and an undefined field of the
+/// higher entry falls back to the lower entry (`entry.field || result.field`).
+/// An explicit empty list is a defined value and overrides a lower list
+/// because `[]` is truthy in TypeScript. The resolved composition is cached
+/// per language until the next registration or disposal (`_resolved`,
+/// `:190,208,213,220-231`). A single live registration is returned as the
+/// same object; when the highest-priority/order registration defines every
+/// field any lower registration declares it is returned as-is; otherwise a
+/// new [LanguageConfiguration] carries the merged fields.
 class LanguageConfigurationRegistry {
   LanguageConfigurationRegistry();
 
-  final Map<String, LanguageConfiguration> _configurations =
+  final Map<String, List<_RegisteredLanguageConfiguration>> _configurations =
+      <String, List<_RegisteredLanguageConfiguration>>{};
+
+  /// Resolved compositions, cached until a registration for the language is
+  /// added or removed (`ComposedLanguageConfiguration._resolved`,
+  /// `languageConfigurationRegistry.ts:190,208,213,220-231`).
+  final Map<String, LanguageConfiguration> _resolvedConfigurations =
       <String, LanguageConfiguration>{};
 
-  LanguageConfiguration? get(String languageId) => _configurations[languageId];
+  int _nextOrder = 0;
 
-  void register(String languageId, LanguageConfiguration configuration) {
-    _configurations[languageId] = configuration;
+  final List<void Function(LanguageConfigurationChangeEvent)>
+      _changeListeners = <void Function(LanguageConfigurationChangeEvent)>[];
+
+  /// The composed configuration currently in effect for [languageId] — the
+  /// fields of every live registration merged by priority, then registration
+  /// order — or null when the language has no live registration.
+  ///
+  /// Equivalent to upstream `getLanguageConfiguration(languageId)` minus the
+  /// `ResolvedLanguageConfiguration` wrapper
+  /// (`languageConfigurationRegistry.ts:345-348`). The result is cached until
+  /// a registration for this language changes (`:220-231`).
+  LanguageConfiguration? get(String languageId) {
+    final List<_RegisteredLanguageConfiguration>? entries =
+        _configurations[languageId];
+    if (entries == null || entries.isEmpty) return null;
+    final LanguageConfiguration? cached =
+        _resolvedConfigurations[languageId];
+    if (cached != null) return cached;
+    final List<_RegisteredLanguageConfiguration> ordered =
+        List<_RegisteredLanguageConfiguration>.of(entries)
+          ..sort(_compareRegistrations);
+    final LanguageConfiguration resolved;
+    if (ordered.length == 1) {
+      resolved = ordered.first.configuration;
+    } else if (_shadowsLowerRegistrations(
+      ordered.last.configuration,
+      ordered.take(ordered.length - 1).map(
+            (_RegisteredLanguageConfiguration entry) => entry.configuration,
+          ),
+    )) {
+      // The highest-priority/order registration defines every field any lower
+      // registration defines, so the composed result has exactly its fields.
+      // Returning it as-is keeps the composed values upstream produces while
+      // preserving object identity for callers that register one replacement
+      // configuration for an existing language.
+      resolved = ordered.last.configuration;
+    } else {
+      resolved = _combineLanguageConfigurations(<LanguageConfiguration>[
+            for (final _RegisteredLanguageConfiguration entry in ordered)
+              entry.configuration,
+          ]);
+    }
+    _resolvedConfigurations[languageId] = resolved;
+    return resolved;
   }
 
+  /// Upstream name for [get] (`languageConfigurationRegistry.ts:345`). The
+  /// port keeps [get] for its existing call sites; the service layer uses
+  /// this accessor.
+  LanguageConfiguration? getLanguageConfiguration(String languageId) =>
+      get(languageId);
+
+  static int _compareRegistrations(
+      _RegisteredLanguageConfiguration a, _RegisteredLanguageConfiguration b) {
+    final int byPriority = a.priority.compareTo(b.priority);
+    if (byPriority != 0) return byPriority;
+    return a.order.compareTo(b.order);
+  }
+
+  /// Registers [configuration] for [languageId] and fires [onDidChange]
+  /// (`languageConfigurationRegistry.ts:329-343`).
+  ///
+  /// [priority] follows upstream `register(languageId, configuration,
+  /// priority = 0)`: use a higher number for higher priority. A later
+  /// registration at the same priority wins per field while both exist.
+  /// Disposing the returned [MonacoDisposable] removes only this registration,
+  /// drops the cached composition and fires [onDidChange] like upstream's
+  /// registration disposable (`:339-342`); disposing it twice is a no-op.
+  /// When the last registration for a language is disposed, [get] returns
+  /// null and the id disappears from [languageIds] again.
+  MonacoDisposable register(
+      String languageId, LanguageConfiguration configuration,
+      [int priority = 0]) {
+    final _RegisteredLanguageConfiguration entry =
+        _RegisteredLanguageConfiguration(configuration, priority, _nextOrder++);
+    final List<_RegisteredLanguageConfiguration> entries =
+        _configurations.putIfAbsent(
+            languageId, () => <_RegisteredLanguageConfiguration>[]);
+    entries.add(entry);
+    _resolvedConfigurations.remove(languageId);
+    _notify(languageId);
+    bool disposed = false;
+    return () {
+      if (disposed) return;
+      disposed = true;
+      final List<_RegisteredLanguageConfiguration>? entries =
+          _configurations[languageId];
+      if (entries == null || !entries.remove(entry)) return;
+      if (entries.isEmpty) _configurations.remove(languageId);
+      _resolvedConfigurations.remove(languageId);
+      _notify(languageId);
+    };
+  }
+
+  /// Registers [listener] for configuration changes; the returned disposable
+  /// removes only that listener.
+  ///
+  /// Upstream exposes `onDidChange: Event<LanguageConfigurationChangeEvent>`;
+  /// the port's callback-list-plus-disposable shape follows
+  /// `LanguageFeatureRegistry.onDidChange` (`language_features.dart`).
+  MonacoDisposable onDidChange(
+      void Function(LanguageConfigurationChangeEvent event) listener) {
+    _changeListeners.add(listener);
+    bool disposed = false;
+    return () {
+      if (disposed) return;
+      disposed = true;
+      _changeListeners.remove(listener);
+    };
+  }
+
+  /// Whether any [onDidChange] listener is attached.
+  bool get hasChangeListeners => _changeListeners.isNotEmpty;
+
   Iterable<String> get languageIds => _configurations.keys;
+
+  void _notify(String languageId) {
+    if (_changeListeners.isEmpty) return;
+    // A listener may register/dispose registrations or unsubscribe while being
+    // notified; work on a snapshot so every listener registered at
+    // notification time sees this event exactly once.
+    final LanguageConfigurationChangeEvent event =
+        LanguageConfigurationChangeEvent(languageId);
+    for (final void Function(LanguageConfigurationChangeEvent) listener
+        in List<void Function(LanguageConfigurationChangeEvent)>.of(
+            _changeListeners)) {
+      listener(event);
+    }
+  }
+}
+
+/// 1:1: `combineLanguageConfigurations`
+/// (`languageConfigurationRegistry.ts:242-273`), restricted to the fields the
+/// port's [LanguageConfiguration] models (`comments`, `brackets`,
+/// `wordPattern`, `indentationRules`, `onEnterRules`, `autoClosingPairs`,
+/// `surroundingPairs`, `foldingRules`, `autoCloseBefore`).
+///
+/// [configurations] are passed in ascending priority/registration order, so
+/// each later defined field replaces the earlier one; `null` means "not
+/// declared" and keeps the earlier value. Each field is replaced as a whole
+/// (upstream `entry.comments || result.comments`): a higher-priority
+/// [CommentRule] does not merge its `lineComment` with a lower-priority
+/// `blockComment`. Lists compare by presence, not length: an explicit `[]`
+/// overrides a lower list because `[]` is truthy upstream.
+LanguageConfiguration _combineLanguageConfigurations(
+    List<LanguageConfiguration> configurations) {
+  CommentRule? comments;
+  List<CharacterPair>? brackets;
+  String? wordPattern;
+  IndentationRules? indentationRules;
+  List<OnEnterRule>? onEnterRules;
+  List<CharacterPair>? autoClosingPairs;
+  List<CharacterPair>? surroundingPairs;
+  FoldingRules? foldingRules;
+  String? autoCloseBefore;
+  for (final LanguageConfiguration configuration in configurations) {
+    comments = configuration.comments ?? comments;
+    brackets = configuration._configuredBrackets ?? brackets;
+    wordPattern = configuration.wordPattern ?? wordPattern;
+    indentationRules = configuration.indentationRules ?? indentationRules;
+    onEnterRules = configuration._configuredOnEnterRules ?? onEnterRules;
+    autoClosingPairs =
+        configuration._configuredAutoClosingPairs ?? autoClosingPairs;
+    surroundingPairs = configuration.surroundingPairs ?? surroundingPairs;
+    foldingRules = configuration.foldingRules ?? foldingRules;
+    autoCloseBefore = configuration.autoCloseBefore ?? autoCloseBefore;
+  }
+  return LanguageConfiguration(
+    comments: comments,
+    brackets: brackets,
+    autoClosingPairs: autoClosingPairs,
+    surroundingPairs: surroundingPairs,
+    indentationRules: indentationRules,
+    onEnterRules: onEnterRules,
+    wordPattern: wordPattern,
+    foldingRules: foldingRules,
+    autoCloseBefore: autoCloseBefore,
+  );
+}
+
+/// Whether [winner] defines every raw field declared by any [lower]
+/// registration. When true, combining `[lower..., winner]` can only produce
+/// [winner]'s field values, so the registry can return [winner] itself
+/// instead of a fresh composed object.
+bool _shadowsLowerRegistrations(
+  LanguageConfiguration winner,
+  Iterable<LanguageConfiguration> lower,
+) {
+  for (final LanguageConfiguration configuration in lower) {
+    if (configuration.comments != null && winner.comments == null) return false;
+    if (configuration._configuredBrackets != null &&
+        winner._configuredBrackets == null) {
+      return false;
+    }
+    if (configuration.wordPattern != null && winner.wordPattern == null) {
+      return false;
+    }
+    if (configuration.indentationRules != null &&
+        winner.indentationRules == null) {
+      return false;
+    }
+    if (configuration._configuredOnEnterRules != null &&
+        winner._configuredOnEnterRules == null) {
+      return false;
+    }
+    if (configuration._configuredAutoClosingPairs != null &&
+        winner._configuredAutoClosingPairs == null) {
+      return false;
+    }
+    if (configuration.surroundingPairs != null &&
+        winner.surroundingPairs == null) {
+      return false;
+    }
+    if (configuration.foldingRules != null && winner.foldingRules == null) {
+      return false;
+    }
+    if (configuration.autoCloseBefore != null &&
+        winner.autoCloseBefore == null) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/// 1:1: `LanguageConfigurationServiceChangeEvent`
+/// (`languageConfigurationRegistry.ts:49-55`): the service-wide change event.
+///
+/// [languageId] is `null` for a global configuration change: one of the
+/// customized language-configuration keys (`editor.language.brackets`,
+/// `editor.language.colorizedBracketPairs`, `:146-149`) changed globally and
+/// the resolved-configuration cache was cleared for every language
+/// (`:90-92`). Otherwise it names the single language whose registration or
+/// language-scoped override changed (`:94-99,103-106`).
+class LanguageConfigurationServiceChangeEvent {
+  const LanguageConfigurationServiceChangeEvent(this.languageId);
+
+  /// The affected language id, or `null` when every language is affected.
+  final String? languageId;
+
+  /// 1:1: upstream `affects(languageId: string): boolean` (`:52-54`):
+  /// `return !this.languageId ? true : this.languageId === languageId;`.
+  ///
+  /// A global event ([languageId] is null — or empty, which is falsy upstream)
+  /// affects every language; otherwise only the named language is affected.
+  bool affects(String languageId) {
+    final String? changed = this.languageId;
+    return changed == null || changed.isEmpty || changed == languageId;
+  }
+
+  @override
+  String toString() => 'LanguageConfigurationServiceChangeEvent($languageId)';
+}
+
+/// Immutable resolved view of a language's composed configuration.
+///
+/// Contained subset of upstream `ResolvedLanguageConfiguration`
+/// (`languageConfigurationRegistry.ts:351-478`): this layer exposes the
+/// language id and the composed [underlyingConfig]. The derived support
+/// objects upstream builds (`comments` tokens, `characterPair`,
+/// `wordDefinition`, `indentRulesSupport`, `foldingRules`, `bracketsNew`,
+/// `_brackets`, `_electricCharacter`) are not re-wrapped here; the port's
+/// existing [LanguageConfiguration] getters and editing consumers already
+/// operate on the raw fields.
+class ResolvedLanguageConfiguration {
+  const ResolvedLanguageConfiguration(this.languageId, this.underlyingConfig);
+
+  /// The language id this configuration was resolved for (the requested id
+  /// for an unregistered language, `:135-137`).
+  final String languageId;
+
+  /// The composed configuration: registry registrations merged by priority
+  /// (`:129-142`) plus customized `editor.language.brackets` overrides
+  /// (`:140-141,151-164`).
+  final LanguageConfiguration underlyingConfig;
+}
+
+/// Service-wide language-configuration layer mirroring
+/// `LanguageConfigurationService` (`languageConfigurationRegistry.ts:59-121`).
+///
+/// Upstream wraps a private [LanguageConfigurationRegistry], resolves and
+/// caches one `ResolvedLanguageConfiguration` per language
+/// (`configurations`, `:70,113-120`), and re-emits registry changes through
+/// its own [onDidChange] after dropping the affected cache entry
+/// (`:103-106`). A configuration change touching a global
+/// language-configuration key clears the whole cache and fires an event with
+/// `languageId: undefined` (`:80-101`).
+///
+/// The port has no `IConfigurationService` and no `ILanguageService` here, so
+/// contained subsets of the two configuration keys and of language
+/// registration are modeled explicitly (following the port's
+/// `setMaxTokenizationLineLengthOverride` convention):
+///
+///  * [setGlobalBracketsOverride] replaces the effective value of upstream
+///    `editor.language.brackets` (`:146-149`) for every language and fires the
+///    global ([LanguageConfigurationServiceChangeEvent.languageId] null) event
+///    after clearing the whole cache (`:90-92`).
+///  * [setBracketsOverride] replaces the `"[languageId]"` override value of
+///    `editor.language.brackets` (`getValue(..., {overrideIdentifier})`,
+///    `:151-154`) and fires only that language's event when the language is
+///    considered registered (`:94-99`). The predicate defaults to
+///    [LanguageConfigurationRegistry.languageIds] and can be supplied with
+///    [isRegisteredLanguageId].
+///  * `editor.language.colorizedBracketPairs` (`:148,156-158`) is not modeled
+///    because the port's [LanguageConfiguration] has no
+///    `colorizedBracketPairs` field.
+///
+/// Note: the editor controller still subscribes to the raw registry; wiring it
+/// to this service (and turning global events into `affects(languageId)`
+/// filtering) is intentionally outside this layer.
+class LanguageConfigurationService {
+  LanguageConfigurationService({
+    LanguageConfigurationRegistry? registry,
+    this.isRegisteredLanguageId,
+  }) : _registry = registry ?? LanguageConfigurationRegistry() {
+    _registrySubscription = _registry.onDidChange(_handleRegistryChange);
+  }
+
+  final LanguageConfigurationRegistry _registry;
+
+  /// Upstream's `ILanguageService.isRegisteredLanguageId` check used by the
+  /// local configuration-change branch (`:95`). When `null`, a language counts
+  /// as registered when the wrapped [registry] currently has an entry for it.
+  final bool Function(String languageId)? isRegisteredLanguageId;
+
+  /// The registry this service wraps: [register] delegates to it and every
+  /// registry change invalidates this service's resolved-configuration cache.
+  LanguageConfigurationRegistry get registry => _registry;
+
+  final Map<String, ResolvedLanguageConfiguration> _configurations =
+      <String, ResolvedLanguageConfiguration>{};
+
+  final List<void Function(LanguageConfigurationServiceChangeEvent)>
+      _serviceChangeListeners =
+      <void Function(LanguageConfigurationServiceChangeEvent)>[];
+
+  MonacoDisposable? _registrySubscription;
+
+  bool _disposed = false;
+
+  /// 1:1: upstream `onDidChangeEmitter.event` (`:64-68`), the service-wide
+  /// change event. The port's callback-list-plus-disposable shape follows
+  /// [LanguageConfigurationRegistry.onDidChange].
+  ///
+  /// Like a disposed VS Code `Emitter` (`base/common/event.ts`), subscribing
+  /// after [dispose] returns an inert disposable and never fires.
+  MonacoDisposable onDidChange(
+      void Function(LanguageConfigurationServiceChangeEvent event) listener) {
+    if (_disposed) return () {};
+    _serviceChangeListeners.add(listener);
+    bool disposed = false;
+    return () {
+      if (disposed) return;
+      disposed = true;
+      _serviceChangeListeners.remove(listener);
+    };
+  }
+
+  /// Whether any [onDidChange] listener is attached.
+  bool get hasChangeListeners => _serviceChangeListeners.isNotEmpty;
+
+  /// 1:1: upstream `register(languageId, configuration, priority?)`
+  /// (`:109-111`), delegating to [registry] with the same priority semantics:
+  /// higher priority wins, equal priorities let the later registration win,
+  /// and fields compose per registration.
+  MonacoDisposable register(
+      String languageId, LanguageConfiguration configuration,
+      [int priority = 0]) {
+    return _registry.register(languageId, configuration, priority);
+  }
+
+  /// 1:1: upstream `getLanguageConfiguration(languageId)`
+  /// (`:113-120`).
+  ///
+  /// Returns the cached [ResolvedLanguageConfiguration] when present; on a
+  /// cache miss computes it from the registry's composed configuration plus
+  /// the `editor.language.brackets` override (`computeConfig`, `:123-144`) and
+  /// caches it. The same instance is returned — without consulting the
+  /// registry again — until a change invalidates the cache: a registry change
+  /// drops only that language's entry (`:103-106`), a language-scoped brackets
+  /// override drops only that language's entry when it is registered
+  /// (`:94-99`), and a global brackets override clears every entry
+  /// (`:90-92`).
+  ///
+  /// An unregistered language resolves to an empty configuration
+  /// (`:131-136` returns `new ResolvedLanguageConfiguration(languageId, {})`
+  /// before applying customized settings), so global/per-language bracket
+  /// overrides do not reach it. A language registered without a configuration
+  /// (only possible via a supplied [isRegisteredLanguageId] predicate) gets an
+  /// empty base configuration plus customized `brackets` (`:137-143`). The
+  /// port has no `ILanguageService`; by default "registered" means the
+  /// wrapped registry has an entry for the id.
+  ResolvedLanguageConfiguration getLanguageConfiguration(String languageId) {
+    final ResolvedLanguageConfiguration? cached =
+        _configurations[languageId];
+    if (cached != null) return cached;
+    final LanguageConfiguration? registryConfig = _registry.get(languageId);
+    final bool registered =
+        registryConfig != null || _isRegistered(languageId);
+    final List<CharacterPair>? bracketsOverride =
+        bracketsOverrideFor(languageId);
+    final LanguageConfiguration underlying;
+    if (!registered) {
+      // Upstream `:131-136`: early return with no customized settings.
+      underlying = const LanguageConfiguration();
+    } else if (registryConfig == null) {
+      // Upstream `:137-143`: registered language without a configuration.
+      underlying = LanguageConfiguration(brackets: bracketsOverride);
+    } else if (bracketsOverride == null) {
+      underlying = registryConfig;
+    } else {
+      // Upstream `:140-142`: `combineLanguageConfigurations([registryConfig,
+      // customizedConfig])`; the customized `brackets` replaces the
+      // registered list while every other field comes from the registry.
+      underlying = _combineLanguageConfigurations(<LanguageConfiguration>[
+        registryConfig,
+        LanguageConfiguration(brackets: bracketsOverride),
+      ]);
+    }
+    final ResolvedLanguageConfiguration resolved =
+        ResolvedLanguageConfiguration(languageId, underlying);
+    _configurations[languageId] = resolved;
+    return resolved;
+  }
+
+  List<CharacterPair>? _globalBracketsOverride;
+
+  final Map<String, List<CharacterPair>> _bracketsOverrides =
+      <String, List<CharacterPair>>{};
+
+  /// The global `editor.language.brackets` override currently in effect, or
+  /// `null` when the setting is unset.
+  List<CharacterPair>? get globalBracketsOverride => _globalBracketsOverride;
+
+  /// The `editor.language.brackets` value resolved for [languageId]:
+  /// upstream `getValue('editor.language.brackets', {overrideIdentifier:
+  /// languageId})` (`languageConfigurationRegistry.ts:151-154`) — the
+  /// language-scoped override when set, otherwise the global value, otherwise
+  /// `null` (unset).
+  List<CharacterPair>? bracketsOverrideFor(String languageId) =>
+      _bracketsOverrides[languageId] ?? _globalBracketsOverride;
+
+  /// Sets the global `editor.language.brackets` override, mirroring upstream's
+  /// `configurationService.onDidChangeConfiguration` global branch
+  /// (`:80-92`; key from `customizedLanguageConfigKeys`, `:146-149`).
+  ///
+  /// [pairs] is the already typed replacement list — the [CharacterPair]
+  /// parameter is the port's boundary corresponding to upstream's
+  /// `validateBracketPairs` (`:166-176`), which drops malformed JSON entries.
+  /// `null` means the setting is unset. Passing the same value is a no-op:
+  /// upstream's callback only runs when the configuration actually changed.
+  /// A real change clears every cached resolved configuration and fires one
+  /// [LanguageConfigurationServiceChangeEvent] with a null language id, so
+  /// [LanguageConfigurationServiceChangeEvent.affects] is true for every
+  /// language.
+  void setGlobalBracketsOverride(List<CharacterPair>? pairs) {
+    if (_disposed) return;
+    final List<CharacterPair>? normalized = _normalizePairs(pairs);
+    if (_pairsEqual(_globalBracketsOverride, normalized)) return;
+    _globalBracketsOverride = normalized;
+    _configurations.clear();
+    _fire(LanguageConfigurationServiceChangeEvent(null));
+  }
+
+  /// Sets the `"[languageId]"`-scoped `editor.language.brackets` override,
+  /// i.e. upstream `getValue('editor.language.brackets', {overrideIdentifier:
+  /// languageId})` (`:151-154`), and mirrors the local branch of the
+  /// configuration-change handler (`:94-99`).
+  ///
+  /// `null` removes the local override so the language falls back to
+  /// [globalBracketsOverride] or its registered brackets. The override may be
+  /// set before or without a registration and is applied on the next
+  /// resolution. A real change invalidates only this language's cached
+  /// configuration and fires one event naming [languageId] — but only when
+  /// [isRegisteredLanguageId] holds (upstream:
+  /// `languageService.isRegisteredLanguageId(languageId)`), because upstream
+  /// drops the cache and fires inside that check. With the default predicate
+  /// an unregistered language therefore keeps any cached resolution and emits
+  /// nothing; pass a predicate backed by the real language registry to model
+  /// upstream exactly.
+  ///
+  /// Throws [ArgumentError] for an empty language id.
+  void setBracketsOverride(String languageId, List<CharacterPair>? pairs) {
+    if (_disposed) return;
+    if (languageId.isEmpty) {
+      throw ArgumentError.value(languageId, 'languageId', 'must not be empty');
+    }
+    final List<CharacterPair>? normalized = _normalizePairs(pairs);
+    final List<CharacterPair>? previous = _bracketsOverrides[languageId];
+    if (_pairsEqual(previous, normalized)) return;
+    if (normalized == null) {
+      _bracketsOverrides.remove(languageId);
+    } else {
+      _bracketsOverrides[languageId] = normalized;
+    }
+    if (_isRegistered(languageId)) {
+      _configurations.remove(languageId);
+      _fire(LanguageConfigurationServiceChangeEvent(languageId));
+    }
+  }
+
+  bool _isRegistered(String languageId) =>
+      isRegisteredLanguageId?.call(languageId) ??
+      _registry.languageIds.contains(languageId);
+
+  void _handleRegistryChange(LanguageConfigurationChangeEvent event) {
+    _configurations.remove(event.languageId);
+    _fire(LanguageConfigurationServiceChangeEvent(event.languageId));
+  }
+
+  void _fire(LanguageConfigurationServiceChangeEvent event) {
+    if (_disposed || _serviceChangeListeners.isEmpty) return;
+    // A listener may register/dispose configurations, change overrides or
+    // unsubscribe while being notified; work on a snapshot so every listener
+    // registered at notification time sees this event exactly once.
+    for (final void Function(LanguageConfigurationServiceChangeEvent) listener
+        in List<void Function(LanguageConfigurationServiceChangeEvent)>.of(
+            _serviceChangeListeners)) {
+      listener(event);
+    }
+  }
+
+  /// Disposes the registry subscription and the service's events — upstream
+  /// registers both the configuration listener (`:80`) and the registry
+  /// listener (`:103`) with `this._register`, and the emitter (`:64`) is
+  /// disposed with the service.
+  ///
+  /// Idempotent. After disposal no further service events fire, existing
+  /// listeners are dropped, [onDidChange] returns an inert disposable, and the
+  /// override setters are no-ops. [register] still delegates to [registry] (the
+  /// port's registry has no dispose lifecycle), but its changes no longer
+  /// reach this service.
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    _registrySubscription?.call();
+    _registrySubscription = null;
+    _configurations.clear();
+    _serviceChangeListeners.clear();
+  }
+}
+
+List<CharacterPair>? _normalizePairs(List<CharacterPair>? pairs) =>
+    pairs == null ? null : List<CharacterPair>.unmodifiable(pairs);
+
+bool _pairsEqual(List<CharacterPair>? a, List<CharacterPair>? b) {
+  if (identical(a, b)) return true;
+  if (a == null || b == null || a.length != b.length) return false;
+  for (int i = 0; i < a.length; i++) {
+    if (a[i].open != b[i].open || a[i].close != b[i].close) return false;
+  }
+  return true;
 }
 
 const LanguageConfiguration _dartConfiguration = LanguageConfiguration(

@@ -36,7 +36,6 @@ import '../../language/rename.dart';
 import '../../language/selection_range.dart';
 import '../../language/semantic_tokens.dart';
 import '../../language/signature_help.dart';
-import '../../language/snippet.dart';
 import '../../language/workspace_symbol.dart';
 import '../../textbuffer/range.dart';
 import '../diagnostics/lsp_diagnostics.dart';
@@ -233,15 +232,19 @@ CompletionItemKind lspCompletionItemKindToMonaco(int? kind) {
 ///
 /// Mapping notes:
 ///  * `insertText` = `textEdit.newText` → `insertText` → `label`;
-///  * `insertTextFormat: 2` (snippet) expands the insert text to plain text via
-///    [SnippetParser], because [CompletionItem] has no snippet flag (same
-///    approximation as the built-in JSON provider);
+///  * `insertTextFormat: 2` (snippet) keeps the raw snippet template in
+///    [LspCompletionItem.insertText] and marks [LspCompletionItem.isSnippet];
+///    the projection to [CompletionItem] sets the `InsertAsSnippet` rule, so
+///    the suggest accept path expands it exactly like the extension-host
+///    conversion of a `SnippetString` (`extHostLanguageFeatures.ts:1354-1358`);
 ///  * `textEdit` may be a `TextEdit` (`{range, newText}`) or an
 ///    `InsertReplaceEdit` (`{insert, replace, newText}`); [LspCompletionItem.range]
 ///    is the replacement range and the separate ranges are kept;
 ///  * `documentation` accepts a string or `MarkupContent` (`value` is used);
-///  * `additionalTextEdits`, `command`, `preselect`, `tags` and `data` are
-///    preserved on the rich type only.
+///  * `additionalTextEdits`, `command`, `preselect`, `tags`, `data` and
+///    `insertTextMode` (`1` = asIs, `2` = adjustIndentation; other values are
+///    ignored) are preserved on the rich type; [toCompletionItem] forwards
+///    `command`/`data`/`insertTextMode` to the typed `CompletionItem` fields.
 LspCompletionItem lspCompletionItemFromJson(Object? json) {
   final Map<String, Object?> map = _object(json, 'CompletionItem');
   final String label = _string(map['label'], 'CompletionItem.label');
@@ -304,12 +307,14 @@ LspCompletionItem lspCompletionItemFromJson(Object? json) {
         in map['tags'] is List ? map['tags']! as List : const <Object?>[])
       if (entry is num) entry.toInt(),
   ];
+  final CompletionItemInsertTextMode? insertTextMode =
+      CompletionItemInsertTextMode.fromLspValue(
+        _optionalInt(map['insertTextMode']),
+      );
 
   return LspCompletionItem(
     label: label,
-    insertText: isSnippet
-        ? SnippetParser.parse(resolvedInsertText).text
-        : resolvedInsertText,
+    insertText: resolvedInsertText,
     kind: lspCompletionItemKindToMonaco(_optionalInt(map['kind'])),
     detail: _optionalString(map['detail'], 'CompletionItem.detail'),
     documentation: _markupText(
@@ -328,6 +333,7 @@ LspCompletionItem lspCompletionItemFromJson(Object? json) {
     preselect: map['preselect'] == true,
     tags: tags,
     data: map['data'],
+    insertTextMode: insertTextMode,
     raw: Map<String, Object?>.unmodifiable(map),
   );
 }

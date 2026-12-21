@@ -36,6 +36,8 @@ class _Full implements SemanticTokensProvider, SemanticTokensDeltaProvider {
   final List<Object?> _responses;
   int calls = 0;
   String? lastResultId;
+  CancellationToken? lastToken;
+  void Function(CancellationToken token)? onCall;
   final List<String?> released = <String?>[];
 
   @override
@@ -45,7 +47,11 @@ class _Full implements SemanticTokensProvider, SemanticTokensDeltaProvider {
   Future<SemanticTokens?> provideDocumentSemanticTokens(
     Document model,
     CancellationToken token,
-  ) async => _responses[calls++] as SemanticTokens?;
+  ) async {
+    lastToken = token;
+    onCall?.call(token);
+    return _responses[calls++] as SemanticTokens?;
+  }
 
   @override
   Future<Object?> provideDocumentSemanticTokensWithResultId(
@@ -54,6 +60,8 @@ class _Full implements SemanticTokensProvider, SemanticTokensDeltaProvider {
     CancellationToken token,
   ) async {
     this.lastResultId = lastResultId;
+    lastToken = token;
+    onCall?.call(token);
     return _responses[calls++];
   }
 
@@ -323,6 +331,120 @@ void main() {
       expect(provider.released, <String?>['r1', 'r2']);
     });
 
+    test('an invalid delta stops at that result, releases both resultIds and '
+        'flags an immediate full refresh', () async {
+      final _Full first = _Full(<Object?>[
+        const SemanticTokens(
+          resultId: 'r1',
+          rawData: <int>[0, 0, 1, 2, 0],
+          data: <SemanticToken>[],
+        ),
+        const SemanticTokensEdits(
+          resultId: 'r2',
+          edits: <SemanticTokensEdit>[
+            SemanticTokensEdit(start: 999, deleteCount: 1),
+          ],
+        ),
+      ]);
+      final _Full later = _Full(<Object?>[
+        const SemanticTokens(
+          resultId: 'r-later-1',
+          rawData: <int>[0, 0, 2, 2, 0],
+          data: <SemanticToken>[],
+        ),
+        const SemanticTokens(
+          resultId: 'r-later-2',
+          rawData: <int>[0, 0, 3, 2, 0],
+          data: <SemanticToken>[],
+        ),
+      ]);
+      final SemanticTokensService service = SemanticTokensService();
+      // Same priority: the later registration (`first`) is ordered first, so it
+      // wins the first request and is the only provider the second request
+      // sends a `lastResultId` to (`provider === lastProvider ? ... : null`).
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: later,
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: first,
+      );
+      final MonacoEditorController controller = _controller();
+      addTearDown(controller.dispose);
+      final SemanticTokens? initial =
+          await service.provideTokens(controller: controller);
+      expect(initial!.resultId, 'r1');
+
+      final SemanticTokens? rejected =
+          await service.provideTokens(controller: controller);
+      // `rejectInvalidEdits(true); return;` (`documentSemanticTokens.ts:
+      // 331-343`): the provider-order loop stops at the invalid delta; a later
+      // provider's full result is not used.
+      expect(rejected, isNull);
+      expect(service.lastProvider, isNull);
+      expect(service.lastResultId, isNull);
+      // Both providers are in the top group, so both are asked in parallel
+      // (`Promise.all`, `getSemanticTokens.ts:49`); only the delta provider gets
+      // the previous resultId.
+      expect(first.calls, 2);
+      expect(later.calls, 2);
+      expect(first.lastResultId, 'r1');
+      expect(later.lastResultId, isNull);
+      // The previous response (`r1`) and the invalid edits' own resultId (`r2`)
+      // are both released. The later provider's resultId is untouched (its
+      // result was never accepted).
+      expect(first.released, <String?>['r1', 'r2']);
+      expect(later.released, isEmpty);
+      // `requestFullRefresh` (`documentSemanticTokens.ts:335-341`): the render
+      // driver must clear its tokens and `schedule(0)`. Consuming resets it.
+      expect(service.consumeInvalidDeltaRefresh(), isTrue);
+      expect(service.consumeInvalidDeltaRefresh(), isFalse);
+    });
+
+    test('a fresh request resets an unread invalid-delta refresh flag',
+        () async {
+      final _Full provider = _Full(<Object?>[
+        const SemanticTokens(
+          resultId: 'r1',
+          rawData: <int>[0, 0, 1, 2, 0],
+          data: <SemanticToken>[],
+        ),
+        const SemanticTokensEdits(
+          resultId: 'r2',
+          edits: <SemanticTokensEdit>[
+            SemanticTokensEdit(start: 999, deleteCount: 1),
+          ],
+        ),
+        const SemanticTokens(
+          resultId: 'r3',
+          rawData: <int>[0, 0, 1, 2, 0],
+          data: <SemanticToken>[],
+        ),
+      ]);
+      final SemanticTokensService service = SemanticTokensService();
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: provider,
+      );
+      final MonacoEditorController controller = _controller();
+      addTearDown(controller.dispose);
+      expect(
+        (await service.provideTokens(controller: controller))!.resultId,
+        'r1',
+      );
+      expect(await service.provideTokens(controller: controller), isNull);
+      // The flag is left unread (no driver consumed it, as if the caller
+      // discarded the request). A new request starts from a clean slate and
+      // asks for full tokens because `rejectInvalidEdits` cleared the handshake.
+      final SemanticTokens? refreshed =
+          await service.provideTokens(controller: controller);
+      expect(refreshed!.resultId, 'r3');
+      expect(provider.lastResultId, isNull);
+      expect(service.consumeInvalidDeltaRefresh(), isFalse);
+      expect(provider.released, <String?>['r1', 'r2']);
+    });
+
     test('a full replacement response disposes the previous response', () async {
       final _Full provider = _Full(<Object?>[
         const SemanticTokens(
@@ -568,6 +690,181 @@ void main() {
         service.provideTokens(controller: controller),
         throwsA(isA<StateError>()),
       );
+    });
+
+    test('a pre-cancelled token is forwarded to every provider and the service '
+        'neither skips providers nor discards their results', () async {
+      // `getDocumentSemanticTokens` (`getSemanticTokens.ts:45-83`) has no
+      // cancellation gate: the token is only forwarded to the providers (:53)
+      // and every result is visited. Honouring it is the provider's job; the
+      // caller (`ModelSemanticColoring`) drops stale results.
+      final SemanticTokensService service = SemanticTokensService();
+      final CancellationTokenSource cancelled = CancellationTokenSource()
+        ..cancel();
+      final List<CancellationToken> seenTokens = <CancellationToken>[];
+      final _Full nullProvider = _Full(<Object?>[null])
+        ..onCall = seenTokens.add;
+      final _Full tokenProvider = _Full(<Object?>[
+        const SemanticTokens(
+          data: <SemanticToken>[],
+          resultId: 'r-cancelled',
+          rawData: <int>[0, 0, 1, 2, 0],
+        ),
+      ])..onCall = seenTokens.add;
+      // Same priority: the later registration is `providers[0]`; both are asked.
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: nullProvider,
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: tokenProvider,
+      );
+      final MonacoEditorController controller = _controller();
+      addTearDown(controller.dispose);
+      final SemanticTokens? result = await service.provideTokens(
+        controller: controller,
+        token: cancelled.token,
+      );
+      expect(result, isNotNull);
+      expect(result!.resultId, 'r-cancelled');
+      expect(service.lastProvider, same(tokenProvider));
+      expect(service.lastResultId, 'r-cancelled');
+      expect(nullProvider.calls, 1);
+      expect(tokenProvider.calls, 1);
+      expect(seenTokens, hasLength(2));
+      for (final CancellationToken token in seenTokens) {
+        expect(identical(token, cancelled.token), isTrue);
+      }
+    });
+
+    test('a token cancelled while the group is running does not stop other '
+        'providers or drop the result', () async {
+      final SemanticTokensService service = SemanticTokensService();
+      final CancellationTokenSource source = CancellationTokenSource();
+      final _Full fallback = _Full(<Object?>[
+        const SemanticTokens(
+          data: <SemanticToken>[],
+          resultId: 'r-fallback',
+          rawData: <int>[0, 0, 1, 2, 0],
+        ),
+      ]);
+      final _Full cancelling = _Full(<Object?>[
+        const SemanticTokens(
+          data: <SemanticToken>[],
+          resultId: 'r-cancelling',
+          rawData: <int>[0, 0, 2, 2, 0],
+        ),
+      ])..onCall = (CancellationToken token) => source.cancel();
+      // Register the cancelling provider second so it is ordered first: it
+      // cancels the token while answering and its result must still win.
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: fallback,
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: cancelling,
+      );
+      final MonacoEditorController controller = _controller();
+      addTearDown(controller.dispose);
+      final SemanticTokens? result = await service.provideTokens(
+        controller: controller,
+        token: source.token,
+      );
+      expect(result, isNotNull);
+      expect(result!.resultId, 'r-cancelling');
+      expect(service.lastProvider, same(cancelling));
+      expect(service.lastResultId, 'r-cancelling');
+      // The other provider of the top group was still invoked.
+      expect(fallback.calls, 1);
+      expect(cancelling.calls, 1);
+      expect(source.isCancelled, isTrue);
+    });
+
+    test('results that are neither SemanticTokens nor SemanticTokensEdits are '
+        'normalized to null (`getSemanticTokens.ts:59-61`)', () async {
+      final SemanticTokensService service = SemanticTokensService();
+      final _Full garbage = _Full(<Object?>[
+        // Not a token set and not an edits list: upstream's `isSemanticTokens`
+        // / `isSemanticTokensEdits` checks both fail and the result becomes
+        // null. A map with a `data` key is not duck-typed into tokens.
+        <String, Object?>{'data': <int>[0, 0, 1, 2, 0]},
+        'not-tokens',
+      ]);
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: garbage,
+      );
+      final MonacoEditorController controller = _controller();
+      addTearDown(controller.dispose);
+      expect(await service.provideTokens(controller: controller), isNull);
+      expect(service.lastProvider, isNull);
+      expect(service.lastResultId, isNull);
+      expect(await service.provideTokens(controller: controller), isNull);
+      expect(service.lastProvider, isNull);
+      expect(garbage.calls, 2);
+    });
+
+    test('an unknown result from an earlier provider is skipped in favour of a '
+        'later provider\'s tokens', () async {
+      final SemanticTokensService service = SemanticTokensService();
+      final _Full winner = _Full(<Object?>[
+        const SemanticTokens(
+          data: <SemanticToken>[],
+          resultId: 'r-winner',
+          rawData: <int>[0, 0, 1, 2, 0],
+        ),
+      ]);
+      final _Full garbage = _Full(<Object?>[42]);
+      // Same priority: `garbage` (registered second) is `providers[0]`. Its
+      // result is normalized to null, so the loop reaches `winner`.
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: winner,
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: garbage,
+      );
+      final MonacoEditorController controller = _controller();
+      addTearDown(controller.dispose);
+      final SemanticTokens? result =
+          await service.provideTokens(controller: controller);
+      expect(result!.resultId, 'r-winner');
+      expect(service.lastProvider, same(winner));
+      expect(garbage.calls, 1);
+      expect(winner.calls, 1);
+    });
+
+    test('a provider that threw still wins over an unknown result from an '
+        'earlier provider', () async {
+      final SemanticTokensService service = SemanticTokensService();
+      final _Full garbage = _Full(<Object?>[<String, Object?>{}]);
+      // `garbage` (registered first) is ordered second; the throwing provider
+      // (registered later) is ordered first. Its error is thrown before the
+      // unknown result is even visited.
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: garbage,
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: _Throwing('error before unknown result'),
+      );
+      final MonacoEditorController controller = _controller();
+      addTearDown(controller.dispose);
+      await expectLater(
+        service.provideTokens(controller: controller),
+        throwsA(
+          isA<StateError>().having(
+            (StateError error) => error.message,
+            'message',
+            'error before unknown result',
+          ),
+        ),
+      );
+      expect(garbage.calls, 1);
     });
 
     test('releaseLastResult calls releaseDocumentSemanticTokens', () async {

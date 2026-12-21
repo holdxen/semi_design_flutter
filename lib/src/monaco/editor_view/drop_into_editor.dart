@@ -1533,6 +1533,8 @@ class DropIntoEditorController {
   _SelectorSession? _rememberedSelectorSession;
   final List<void Function()> _selectorListeners = <void Function()>[];
   SnippetSession? _snippetSession;
+  final List<void Function()> _snippetSessionListeners =
+      <void Function()>[];
 
   DropEditProviderRegistry<DocumentDropEditProvider> get dropProviders =>
       _dropProviders;
@@ -1545,11 +1547,68 @@ class DropIntoEditorController {
   ///
   /// Upstream's `SnippetController2` is an editor contributor, so a drop/paste
   /// applied there starts the editor's snippet session and Tab/Shift+Tab walk
-  /// it. In this port the drop/paste controller owns that session instead: a
-  /// host that wants Tab navigation can drive this session
-  /// (`next()` / `previous()` / `chooseOption()`); the editor widget's Tab
-  /// handler does not adopt it yet. See [DropOrPasteEditResult.snippetSession].
+  /// it. In this port the drop/paste controller owns that session; a
+  /// [SemiCodeEditor] mounted over this controller drives it with
+  /// Tab/Shift+Tab/Escape through the session's [SnippetSession.modeState]
+  /// (upstream `SnippetController2._updateState`,
+  /// `snippetController2.ts:230-261`) and clears it when snippet mode ends.
+  /// A headless host can still drive the session itself
+  /// (`next()` / `previous()` / `chooseOption()` / `modeState`). See
+  /// [DropOrPasteEditResult.snippetSession].
   SnippetSession? get activeSnippetSession => _snippetSession;
+
+  /// Registers [listener] for active-snippet-session changes: a drop/paste
+  /// combined snippet edit replaced or started the session (upstream
+  /// `SnippetController2._doInsert` cancels the previous session, see
+  /// `snippetController2.ts:148-160`). The widget uses this to drop its own
+  /// snippet session when a drop/paste starts a new one.
+  MonacoDisposable addSnippetSessionListener(void Function() listener) {
+    _snippetSessionListeners.add(listener);
+    bool disposed = false;
+    return () {
+      if (disposed) return;
+      disposed = true;
+      _snippetSessionListeners.remove(listener);
+    };
+  }
+
+  void _notifySnippetSessionListeners() {
+    for (final void Function() listener
+        in List<void Function()>.of(_snippetSessionListeners)) {
+      listener();
+    }
+  }
+
+  void _setSnippetSession(SnippetSession? session) {
+    _snippetSession = session;
+    _notifySnippetSessionListeners();
+  }
+
+  /// Cancels and disposes the snippet session started by the last drop/paste,
+  /// like upstream `SnippetController2.cancel` (`snippetController2.ts:296-315`).
+  /// Returns whether the session had been active. Called when a snippet
+  /// insertion from the editor replaces the drop/paste session (upstream has a
+  /// single snippet controller/session per editor).
+  bool cancelActiveSnippetSession() {
+    final SnippetSession? session = _snippetSession;
+    if (session == null) return false;
+    _setSnippetSession(null);
+    final bool wasActive = session.isActive;
+    session.dispose();
+    return wasActive;
+  }
+
+  /// Clears [activeSnippetSession] and disposes [session] when [session] is
+  /// the session this controller currently owns (upstream
+  /// `SnippetController2` disposes its session as soon as snippet mode ends,
+  /// `snippetController2.ts:248-251,296-315`). Ignored when [session] is not
+  /// the current one. Returns whether it was owned.
+  bool releaseSnippetSession(SnippetSession session) {
+    if (!identical(_snippetSession, session)) return false;
+    _setSnippetSession(null);
+    session.dispose();
+    return true;
+  }
 
   /// The open "Drop as…" / "Paste as…" selector, or null.
   DropPasteSelectorRequest? get selector => _selector;
@@ -1627,11 +1686,12 @@ class DropIntoEditorController {
     _disposed = true;
     cancelPending();
     _snippetSession?.dispose();
-    _snippetSession = null;
+    _setSnippetSession(null);
     _dismissSelector(remember: false, notify: false);
     _dropProviders.clear();
     _pasteProviders.clear();
     _selectorListeners.clear();
+    _snippetSessionListeners.clear();
   }
 
   _Operation _beginOperation() {
@@ -2263,7 +2323,7 @@ class DropIntoEditorController {
       // session of the undone edit is dropped first so it does not track the
       // undo's content change.
       _snippetSession?.dispose();
-      _snippetSession = null;
+      _setSnippetSession(null);
       final bool undone = session.controller.executeCommand('undo');
       if (!undone) {
         _dismissSelector();
@@ -2815,7 +2875,11 @@ class DropIntoEditorController {
     // drop/paste (upstream `SnippetController2` would cancel/replace its
     // session when a new snippet edit applies).
     _snippetSession?.dispose();
-    _snippetSession = null;
+    _setSnippetSession(null);
+    // Applying snippet edits (`EditorEditTask.apply` -> `SnippetController2.apply`,
+    // `snippetController2.ts:148-160`) also cancels the editor controller's
+    // session from an earlier `editor.action.insertSnippet`.
+    controller.cancelActiveSnippetSession();
 
     List<MonacoTextEdit>? appliedEditorEdits;
     List<({int start, int end})>? appliedEditorOffsets;
@@ -2858,6 +2922,14 @@ class DropIntoEditorController {
           final SnippetSession? session = SnippetSession.applyEdits(
             controller,
             edits,
+            // Upstream `SnippetController2.apply(ISnippetEdit[])`
+            // (`snippetController2.ts:100-118`) ->
+            // `createEditsAndSnippetsFromEdits` builds one
+            // `SnippetVariableContext` per edit
+            // (`snippetSession.ts:636-647`); the context carries the edit's
+            // caller-supplied order/count and its LTR range so
+            // `$CURSOR_INDEX`/`$TM_*` resolve per inserted range.
+            resolverFactory: snippetVariableResolverFactory(),
           );
           if (session == null) {
             throw StateError('snippet edits could not be applied');
@@ -2877,7 +2949,7 @@ class DropIntoEditorController {
       // The snippet session already set the selection (first placeholder
       // group; or the end of each inserted text without placeholders) and is
       // exposed to the host on the controller/result.
-      _snippetSession = startedSession;
+      _setSnippetSession(startedSession);
     } else if (insertEdits.isNotEmpty) {
       final List<MonacoTextEdit>? editorEdits = appliedEditorEdits;
       final List<({int start, int end})>? editorOffsets = appliedEditorOffsets;

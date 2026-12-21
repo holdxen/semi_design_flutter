@@ -29,12 +29,18 @@
 //
 // Not implemented here (see the WP8-D report / design doc): a real isolate or
 // worker transport (`json_executor.dart` provides the injectable seam and says
-// what is missing), remote schema loading (schema `$ref`s resolve against
-// locally registered associations; see `json_schema_refs.dart`), on-type
-// formatting, controller wiring and UI. Schema validation diagnostics are a
-// focused subset in `json_schema_validation.dart`; this mode resolves the
-// document URI for `fileMatch` associations like it does for completion/hover/
-// colors.
+// what is missing), on-type formatting, controller wiring and UI. Host schema
+// loading (relative/remote `$schema` and external `fileMatch` associations) is
+// enabled by supplying `schemaRequestService` / `relativePathResolver` on
+// `config.diagnosticsOptions` (or an injected `JsonLanguageService`): the
+// executor path awaits `JsonLanguageService.validateAsync`/`completeAsync`/
+// `hoverAsync`/`documentColorsAsync`, so `validate`, `publishDiagnostics`,
+// completion, hover and colors all use it; `JsonDiagnosticsPublisher.validate`
+// remains the synchronous local-only path. Transitive remote `$ref` loading
+// and bundled json-schema.org meta-schema bodies remain gaps (see
+// `json_schema.dart`). Schema validation diagnostics are a focused subset in
+// `json_schema_validation.dart`; this mode resolves the document URI for
+// `fileMatch` associations like it does for completion/hover/colors.
 // `Document` has no URI or language id, so URI and current-language information
 // come from the caller (`config.uri`/`uriResolver`, `languageIdResolver`).
 
@@ -76,6 +82,7 @@ class JsonLanguageModeConfig {
     this.diagnosticsOptions,
     this.formattingOptions,
     this.schemas = const <JsonSchemaAssociation>[],
+    this.completionContributions = const <JsonCompletionContribution>[],
     this.markerOwner,
     this.symbolResultLimit,
     this.foldingRangeLimit,
@@ -94,6 +101,7 @@ class JsonLanguageModeConfig {
     this.diagnosticsOptions,
     this.formattingOptions,
     this.schemas = const <JsonSchemaAssociation>[],
+    this.completionContributions = const <JsonCompletionContribution>[],
     this.markerOwner,
     this.symbolResultLimit,
     this.foldingRangeLimit,
@@ -112,6 +120,11 @@ class JsonLanguageModeConfig {
   final String languageId;
 
   /// Per-request diagnostics options; `null` uses the service's defaults.
+  ///
+  /// Host schema loading is enabled by setting
+  /// [JsonDiagnosticsOptions.schemaRequestService] (and optionally
+  /// [JsonDiagnosticsOptions.relativePathResolver]) here, or by injecting a
+  /// [JsonLanguageService] constructed with those hooks.
   final JsonDiagnosticsOptions? diagnosticsOptions;
 
   /// Per-request formatting options; `null` uses the service's defaults.
@@ -122,6 +135,12 @@ class JsonLanguageModeConfig {
   /// [JsonLanguageService]; with an injected service the service's schemas are
   /// used instead (providing both is an error).
   final List<JsonSchemaAssociation> schemas;
+
+  /// Completion participants (upstream `LanguageServiceParams.contributions`,
+  /// `JSONWorkerContribution`) applied when the mode constructs its own
+  /// [JsonLanguageService]. With an injected service the service's
+  /// `completionContributions` are used instead.
+  final List<JsonCompletionContribution> completionContributions;
 
   /// MarkerService owner; defaults to `builtin:<languageId>`.
   final String? markerOwner;
@@ -270,6 +289,7 @@ class JsonLanguageMode {
           languageId: config.languageId,
           diagnostics: config.diagnosticsOptions,
           schemas: config.schemas,
+          completionContributions: config.completionContributions,
           formattingOptions: config.defaultFormattingOptions,
         );
     return JsonLanguageMode._(
@@ -732,6 +752,23 @@ class JsonLanguageMode {
         const <JsonCompletionResolveContribution>[],
   }) {
     return service.resolveCompletionItem(item, contributions: contributions);
+  }
+
+  /// Async resolve for [JsonCompletionContribution] participants
+  /// (`resolveCompletion` may return a `Future`); see
+  /// [JsonLanguageService.resolveCompletionItemAsync]. [contributions]
+  /// defaults to the service's `completionContributions`.
+  Future<JsonCompletionItem> resolveCompletionItemAsync(
+    JsonCompletionItem item, {
+    List<JsonCompletionContribution>? contributions,
+    List<JsonCompletionResolveContribution> resolveContributions =
+        const <JsonCompletionResolveContribution>[],
+  }) {
+    return service.resolveCompletionItemAsync(
+      item,
+      contributions: contributions,
+      resolveContributions: resolveContributions,
+    );
   }
 
   /// Hover information at [position] (upstream `JSONWorker.doHover`);

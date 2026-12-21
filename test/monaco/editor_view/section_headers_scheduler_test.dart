@@ -336,8 +336,7 @@ void main() {
   );
 
   testWidgets(
-    'a replaced language configuration is detected on the next build and '
-    'schedules a 0 ms run',
+    'a replaced language configuration schedules a 0 ms run without a rebuild',
     (WidgetTester tester) async {
       final LanguageConfigurationRegistry registry =
           createDefaultLanguageConfigurations();
@@ -345,7 +344,7 @@ void main() {
       addTearDown(focus.dispose);
       // The default javascript configuration declares no `foldingRules`
       // markers, so the fallback `#region` pattern finds this header.
-      final MonacoEditorController controller = await _pumpEditor(
+      await _pumpEditor(
         tester,
         text: '// #region Alpha\n// chapter Intro\n',
         languageConfigurations: registry,
@@ -374,12 +373,12 @@ void main() {
           ),
         ),
       );
-      // `LanguageConfigurationRegistry` has no change event in the port yet:
-      // the view notices the new configuration identity on the next build and
-      // schedules(0) instead of rescanning inside build.
-      await tester.pumpWidget(
-        featureHost(SemiCodeEditor(controller: controller, focusNode: focus)),
-      );
+      // `languageConfigurationService.onDidChange` (affects javascript):
+      // `currentOccurrences = {}; options = createOptions(...); stop();
+      // schedule(0)` (`sectionHeaders.ts:55-63`). The mounted editor
+      // subscribes to `LanguageConfigurationRegistry.onDidChange` through
+      // the controller's model notification, so the run is scheduled
+      // synchronously; no rebuild is needed to observe the new configuration.
       expect(state.minimapSectionHeadersScheduledForTest, isTrue);
       expect(_texts(tester), <String>[
         'Alpha',

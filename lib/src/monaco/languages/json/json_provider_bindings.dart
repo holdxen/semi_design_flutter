@@ -13,6 +13,11 @@
 // default they dispatch through [SynchronousJsonLanguageExecutor] (the JSON
 // work runs in the caller's isolate); pass an async [JsonLanguageExecutor] to
 // run through a future worker/isolate without changing the provider contract.
+// Validation, document colors, completion and hover use the executor's async
+// service path, so a host `JsonSchemaRequestService` (set on
+// `JsonDiagnosticsOptions` or the `JsonLanguageService` constructor, or carried
+// by a per-request `JsonDiagnosticsOptions`) loads relative/remote `$schema`
+// and external `fileMatch` schemas with upstream load/cache semantics.
 //
 // Provider outcomes:
 //   * cancellation (`token.isCancelled`) -> `null`, like the other providers in
@@ -32,16 +37,24 @@
 //     `JsonDiagnosticsPublisher` takes an optional fixed `uri` for the same
 //     purpose; `JsonLanguageMode` resolves it from
 //     `config.uriResolver(model) ?? config.uri`.
-//   * `JsonDiagnosticsPublisher` is the synchronous publish step;
+//   * `JsonDiagnosticsPublisher.validate` is the synchronous publish step (it
+//     cannot await host schema requests; `validateAsync` is the async
+//     alternative). The executor/mode path uses `validateAsync`;
 //     `JsonLanguageMode` adds version-guarded/async publication and the
 //     debounced content-listener binding (upstream `DiagnosticsAdapter`'s
 //     500 ms timer).
 //   * Formatting options are supplied when the provider is constructed
 //     (`JsonLanguageMode` passes the config/service defaults); the existing
 //     provider interfaces do not receive editor options per call.
+//   * The package's `CompletionItem.documentation` is `String?`, so the
+//     JSON item's `JsonMarkupContent` is flattened to `value` by
+//     [jsonCompletionItemToCompletionItem] (the suggest pane renders the
+//     string as markdown regardless); the JSON item itself keeps the
+//     `plaintext`/`markdown` kind for LSP-faithful consumers.
 
 import '../../language/color.dart';
 import '../../language/completion.dart';
+import '../../language/code_lens.dart' show MonacoCommand;
 import '../../language/document_symbol.dart';
 import '../../language/folding_range.dart';
 import '../../language/formatting.dart';
@@ -153,11 +166,16 @@ List<MarkerData> jsonDiagnosticsToMarkers(List<JsonDiagnostic> diagnostics) {
   ];
 }
 
-/// Expands the snippet placeholders upstream JSON completion emits into plain
-/// text for the package's existing `CompletionItem` (which has no
-/// `insertTextFormat`/snippet session flag): `$1`/`${1:...}`/`$0` placeholders
-/// disappear or become their default text, and snippet escapes (`\\`, `\$`,
-/// `\}`) are unescaped.
+/// Expands snippet placeholders into plain text.
+///
+/// Legacy helper for callers that explicitly want literal text; the provider
+/// binding no longer uses it: [jsonCompletionItemToCompletionItem] keeps the
+/// raw snippet template and marks `insertTextRules` with
+/// `CompletionItemInsertTextRule.insertAsSnippet` for
+/// `insertTextFormat: snippet` (like Monaco's `CompletionAdapter`), so the
+/// accept path expands it. `$1`/`${1:...}`/`$0` placeholders disappear or
+/// become their default text, and snippet escapes (`\\`, `\$`, `\}`) are
+/// unescaped.
 String jsonSnippetToPlainText(String snippet) {
   final StringBuffer buffer = StringBuffer();
   int i = 0;
@@ -224,42 +242,150 @@ bool _snippetVariableChar(String ch) {
 }
 
 /// Maps a JSON completion kind to the existing [CompletionItemKind].
+///
+/// Covers all 25 LSP `CompletionItemKind` values (`Text = 1` ..
+/// `TypeParameter = 25`) of [JsonCompletionItemKind]; upstream's own JSON
+/// completion emits only `module`, `property` and `value`, but contributions
+/// may supply any LSP kind. The package enum has a different declaration
+/// order and extra non-LSP kinds (`customcolor`, `user`, `issue`, `tool`), so
+/// the mapping is explicit.
 CompletionItemKind jsonCompletionItemKindToMonaco(JsonCompletionItemKind kind) {
   switch (kind) {
-    case JsonCompletionItemKind.property:
-      return CompletionItemKind.property;
+    case JsonCompletionItemKind.text:
+      return CompletionItemKind.text;
+    case JsonCompletionItemKind.method:
+      return CompletionItemKind.method;
+    case JsonCompletionItemKind.function:
+      return CompletionItemKind.function;
+    case JsonCompletionItemKind.constructor:
+      return CompletionItemKind.constructor;
+    case JsonCompletionItemKind.field:
+      return CompletionItemKind.field;
+    case JsonCompletionItemKind.variable:
+      return CompletionItemKind.variable;
+    case JsonCompletionItemKind.class_:
+      return CompletionItemKind.class_;
+    case JsonCompletionItemKind.interface:
+      return CompletionItemKind.interface;
     case JsonCompletionItemKind.module:
       return CompletionItemKind.module;
+    case JsonCompletionItemKind.property:
+      return CompletionItemKind.property;
+    case JsonCompletionItemKind.unit:
+      return CompletionItemKind.unit;
     case JsonCompletionItemKind.value:
       return CompletionItemKind.value;
+    case JsonCompletionItemKind.enum_:
+      return CompletionItemKind.enum_;
+    case JsonCompletionItemKind.keyword:
+      return CompletionItemKind.keyword;
+    case JsonCompletionItemKind.snippet:
+      return CompletionItemKind.snippet;
+    case JsonCompletionItemKind.color:
+      return CompletionItemKind.color;
+    case JsonCompletionItemKind.file:
+      return CompletionItemKind.file;
+    case JsonCompletionItemKind.reference:
+      return CompletionItemKind.reference;
+    case JsonCompletionItemKind.folder:
+      return CompletionItemKind.folder;
+    case JsonCompletionItemKind.enumMember:
+      return CompletionItemKind.enumMember;
+    case JsonCompletionItemKind.constant:
+      return CompletionItemKind.constant;
+    case JsonCompletionItemKind.struct:
+      return CompletionItemKind.struct;
+    case JsonCompletionItemKind.event:
+      return CompletionItemKind.event;
+    case JsonCompletionItemKind.operator:
+      return CompletionItemKind.operator;
+    case JsonCompletionItemKind.typeParameter:
+      return CompletionItemKind.typeParameter;
   }
 }
 
 /// Adapts a `JsonCompletionItem` to the existing [CompletionItem].
 ///
-/// Differences from the pure item (dictated by the existing type):
-///   * snippet insert text is expanded to plain text (`$1`/`${1:...}`);
-///   * upstream's `triggerSuggest` command has no field and is dropped;
+/// Mirrors Monaco's `CompletionAdapter.provideCompletionItems`
+/// (`src/languages/features/common/lspLanguageFeatures.ts:194-226`):
+/// `textEdit.newText` is the insert text; an `InsertReplaceEdit`
+/// (`item.insertRange != null`) contributes the insert end while
+/// `textEdit.range` is the replace range; `insertTextFormat: snippet` sets
+/// `insertTextRules` to `CompletionItemInsertTextRule.insertAsSnippet` with the
+/// raw template intact (the suggest accept path expands it; nothing is
+/// pre-expanded here). `additionalTextEdits` are converted to
+/// `MonacoTextEdit`, and `tags` containing `deprecated`, `preselect`,
+/// `commitCharacters`, `filterText` and documentation are forwarded.
+/// Documentation is flattened from the JSON item's LSP-shaped
+/// [JsonMarkupContent] to `documentation.value` because the package's
+/// `CompletionItem.documentation` is `String?` (the suggest pane renders it
+/// with `parseMonacoMarkdown` regardless; the markup kind stays on the JSON
+/// item for LSP-faithful consumers).
+///
+/// `command` (the `triggerSuggest` command or a contribution-provided
+/// command), `data` and `insertTextMode` are forwarded too. Monaco's
+/// `CompletionAdapter.toCommand` (`lspLanguageFeatures.ts:385-388`) only
+/// keeps the `editor.action.triggerSuggest` command, but VS Code's extension
+/// host conversion (`extHostLanguageFeatures.ts:1326-1344`,
+/// `mainThreadLanguageFeatures.ts:582-597`) keeps any command id/arguments;
+/// the port's binding keeps the full typed command so a contribution's
+/// command can be dispatched after accept and the retrigger command reaches
+/// `suggestController`'s post-accept branch.
+///
+/// Other differences from the pure item:
 ///   * required properties (extension) get a `0_<label>` sort key so they sort
 ///     before optional properties unless the schema sets `suggestSortText`;
 ///   * `labelDetails` is surfaced through `detail`, which the suggest widget
 ///     shows next to the label;
-///   * `commitCharacters`/`preselect` are forwarded as-is (the JSON completion
-///     computer leaves them empty/false by default, matching upstream, and
-///     fills the commit characters only when the caller opts in).
+///   * the JSON completion computer leaves `commitCharacters`/`preselect`
+///     empty/false by default, matching upstream, and fills the commit
+///     characters only when the caller opts in.
 CompletionItem jsonCompletionItemToCompletionItem(JsonCompletionItem item) {
+  final bool isSnippet = item.insertTextFormat == JsonInsertTextFormat.snippet;
   return CompletionItem(
     label: item.label,
-    insertText: jsonSnippetToPlainText(item.insertText),
+    insertText: item.textEdit.newText,
     detail: item.labelDetails?.description ?? item.detail,
-    documentation: item.documentation,
+    documentation: item.documentation?.value,
     kind: jsonCompletionItemKindToMonaco(item.kind),
     sortText: item.sortText ?? (item.isRequired ? '0_${item.label}' : null),
     filterText: item.filterText,
     commitCharacters: item.commitCharacters,
-    preselect: item.preselect,
     range: item.textEdit.range,
+    insertRange: item.insertRange,
+    deprecated: item.tags?.contains(JsonCompletionItemTag.deprecated) ?? false,
+    preselect: item.preselect,
+    insertTextRules: isSnippet
+        ? CompletionItemInsertTextRule.insertAsSnippet
+        : CompletionItemInsertTextRule.none,
+    additionalTextEdits: <MonacoTextEdit>[
+      for (final JsonTextEdit edit in item.additionalTextEdits)
+        jsonToMonacoTextEdit(edit),
+    ],
+    command: item.command == null
+        ? null
+        : MonacoCommand(
+            id: item.command!.command,
+            title: item.command!.title,
+            arguments: item.command!.arguments ?? const <Object?>[],
+          ),
+    data: item.data,
+    insertTextMode: _jsonInsertTextModeToMonaco(item.insertTextMode),
   );
+}
+
+/// Maps the JSON item's LSP `InsertTextMode` to the suggest layer enum.
+CompletionItemInsertTextMode? _jsonInsertTextModeToMonaco(
+  JsonInsertTextMode? mode,
+) {
+  switch (mode) {
+    case null:
+      return null;
+    case JsonInsertTextMode.asIs:
+      return CompletionItemInsertTextMode.asIs;
+    case JsonInsertTextMode.adjustIndentation:
+      return CompletionItemInsertTextMode.adjustIndentation;
+  }
 }
 
 /// Resolves [item] (upstream `doResolve`) and adapts it to the existing
@@ -273,6 +399,30 @@ CompletionItem jsonResolveCompletionItem(
 }) {
   return jsonCompletionItemToCompletionItem(
     JsonCompletionComputer.resolve(item, contributions: contributions),
+  );
+}
+
+/// Async counterpart of [jsonResolveCompletionItem] for
+/// [JsonCompletionContribution] participants whose `resolveCompletion` may
+/// return a `Future` (upstream `JSONCompletion.doResolve`). Legacy
+/// [JsonCompletionResolveContribution] callbacks are consulted last-registered
+/// first before [contributions].
+Future<CompletionItem> jsonResolveCompletionItemAsync(
+  JsonCompletionItem item, {
+  List<JsonCompletionContribution> contributions =
+      const <JsonCompletionContribution>[],
+  List<JsonCompletionResolveContribution> resolveContributions =
+      const <JsonCompletionResolveContribution>[],
+}) async {
+  for (int i = resolveContributions.length - 1; i >= 0; i--) {
+    final JsonCompletionItem? resolved = resolveContributions[i](item);
+    if (resolved != null) return jsonCompletionItemToCompletionItem(resolved);
+  }
+  return jsonCompletionItemToCompletionItem(
+    await JsonCompletionComputer.resolveAsync(
+      item,
+      contributions: contributions,
+    ),
   );
 }
 
@@ -749,9 +899,24 @@ class JsonDiagnosticsPublisher {
   final String? uri;
 
   /// Validates [model]'s current text and replaces this owner's markers.
+  ///
+  /// Synchronous local-association path: it never awaits a host
+  /// `JsonSchemaRequestService`; use [validateAsync] when remote/relative
+  /// `$schema` loading is configured.
   List<MarkerData> validate(Document model) {
     final List<MarkerData> data = jsonDiagnosticsToMarkers(
       service.validate(model.getValue(), options: options, uri: uri),
+    );
+    markers.setMarkers(model, owner, data);
+    return data;
+  }
+
+  /// Async [validate] using host schema loading and replacing this owner's
+  /// markers. Mirrors Monaco's async diagnostics adapter (await the schema,
+  /// then `setModelMarkers`).
+  Future<List<MarkerData>> validateAsync(Document model) async {
+    final List<MarkerData> data = jsonDiagnosticsToMarkers(
+      await service.validateAsync(model.getValue(), options: options, uri: uri),
     );
     markers.setMarkers(model, owner, data);
     return data;

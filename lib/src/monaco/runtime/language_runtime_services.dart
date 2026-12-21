@@ -40,6 +40,7 @@ import '../language/rename.dart';
 import '../language/selection_range.dart';
 import '../language/semantic_tokens.dart';
 import '../language/signature_help.dart';
+import '../language/structural_diff.dart';
 import '../language/workspace_symbol.dart';
 import '../lsp/features/lsp_language_feature_binding.dart';
 
@@ -57,6 +58,15 @@ import '../lsp/features/lsp_language_feature_binding.dart';
 /// (`colorProvider.register('*', new DefaultDocumentColorProvider(...))`, wired
 /// by `colorPickerContribution.ts`). The registration is released by
 /// [dispose].
+///
+/// [structuralDiff] is the counterpart of upstream
+/// `ILanguageFeaturesService.structuralDiffProvider`
+/// (`editor/common/services/languageFeaturesService.ts`), which is where
+/// `_executeStructuralDiffProvider` and the extension-host structural diff
+/// registrations (`mainThreadLanguageFeatures.ts`) look providers up. It is
+/// not part of [toLspServiceSet]: structural diff is not an LSP capability
+/// (upstream registers it through the VS Code extension API, not an LSP
+/// server), so providers are added by the host or an extension layer.
 class MonacoLanguageServiceSet {
   MonacoLanguageServiceSet({
     MarkerService? markerService,
@@ -85,6 +95,7 @@ class MonacoLanguageServiceSet {
     DocumentColorService? documentColors,
     LinkedEditingRangeService? linkedEditing,
     WorkspaceSymbolService? workspaceSymbols,
+    StructuralDiffService? structuralDiff,
   }) : markerService = markerService ?? MarkerService(),
        completion = completion ?? CompletionService(),
        hover = hover ?? HoverService(),
@@ -111,7 +122,8 @@ class MonacoLanguageServiceSet {
            rangeSemanticTokens ?? DocumentRangeSemanticTokensService(),
        documentColors = documentColors ?? DocumentColorService(),
        linkedEditing = linkedEditing ?? LinkedEditingRangeService(),
-       workspaceSymbols = workspaceSymbols ?? WorkspaceSymbolService() {
+       workspaceSymbols = workspaceSymbols ?? WorkspaceSymbolService(),
+       structuralDiff = structuralDiff ?? StructuralDiffService() {
     _defaultDocumentColorRegistration = this.documentColors
         .registerDefaultDocumentColorProvider();
   }
@@ -165,9 +177,20 @@ class MonacoLanguageServiceSet {
   final LinkedEditingRangeService linkedEditing;
   final WorkspaceSymbolService workspaceSymbols;
 
+  /// Structural-diff provider registry plus its `compute` entry point
+  /// (upstream `ILanguageFeaturesService.structuralDiffProvider` and
+  /// `StructuralDiffs.compute`). Pass a pre-built service to share the
+  /// registry with a host. Its providers are registered by the host, so
+  /// [dispose] does not unregister them (dispose the registration returned by
+  /// `StructuralDiffService.registerProvider`).
+  final StructuralDiffService structuralDiff;
+
   /// Projects this collection into the shape `LspLanguageFeatureBinding`
   /// expects, so LSP providers register into exactly the same service
   /// registries as the built-in JSON providers.
+  ///
+  /// [structuralDiff] is intentionally absent: LSP has no structural-diff
+  /// capability (see the class comment).
   LspLanguageServiceSet toLspServiceSet() => LspLanguageServiceSet(
     completion: completion,
     hover: hover,

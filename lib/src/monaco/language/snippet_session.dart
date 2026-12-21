@@ -15,7 +15,11 @@
 //    replaces every edit's range in one batch, keeps the gaps between ranges
 //    in the merged snippet, shares placeholder indices across ranges, honours
 //    per-edit `keepWhitespace` and selects the first group (or the end of each
-//    inserted text when there is no placeholder).
+//    inserted text when there is no placeholder). Each edit fragment resolves
+//    its variables with its own resolver context (upstream builds a
+//    `CompositeSnippetVariableResolver` per edit, `snippetSession.ts:636-647`)
+//    and materializes already resolved variables before the fragments are
+//    merged, so a later fragment cannot re-resolve them.
 //  * Repeated indices (`$1 … $1`) are one group. Selecting it selects every
 //    occurrence, so typing into the group keeps the mirrors in sync (upstream
 //    "snippets, repeated tabstops").
@@ -27,6 +31,17 @@
 //  * Choices (`${1|a,b|}`) expose their options; `chooseOption` applies one the
 //    way the upstream choice completion item does (replace the active
 //    placeholder range with the option text).
+//  * `merge` ports `SnippetSession.merge` / `OneSnippet.merge`
+//    (`snippetSession.ts:306-386, 728-765`): inserting a nested string snippet
+//    at the current selections merges its placeholders into the active
+//    placeholder occurrence(s) using upstream's fractional indices
+//    (`activeIndex + nestedIndex / nestingLevel`), drops placeholders nested in
+//    the replaced placeholder, renormalizes non-final indices to `1..n`
+//    (`_renormalizePlaceholderIndices`, #279349), keeps the active group
+//    ordinal and applies the new active group's transforms before selecting
+//    it. Trivial nested snippets (`OneSnippet.isTrivialSnippet`) and selection
+//    count mismatches insert their text without merging and place the
+//    selections at the ends of the inserted edits.
 //
 // Placeholder ranges are tracked with the upstream decoration semantics: the
 // active tab stop uses `AlwaysGrowsWhenTypingAtEdges`, the final tab stop and
@@ -36,26 +51,95 @@
 // controller tracked decorations) so that typing over a multi-cursor mirrored
 // group still grows the placeholder ranges like upstream decorations do.
 //
-// Known gaps (they need editor/suggest layers outside this file):
-//  * Upstream keeps snippet mode active at the last placeholder and lets Tab
-//    fall through to indentation; here `next()` from the last group finishes the
-//    session, which is what this controller's Tab handler expects.
-//  * The choice suggest widget (`snippetController2`), nested snippet `merge`
-//    and overtyping capture are not ported.
-//  * Variable resolution uses the explicit `variables` map only (upstream
-//    `createEditsAndSnippetsFromEdits` uses per-edit composite variable
-//    resolvers for model/clipboard/selection/comment/time/workspace/random
-//    variables); `applyEdits` passes none, like `fromSource` without a map.
-//  * The session is not wired to the editor's Tab/Escape key handling: upstream
-//    `SnippetController2` is an editor contributor shared by all snippet
-//    insertions, while here the session returned by `applyEdits` is driven by
-//    the caller (the drop/paste controller exposes it on the result).
+// Last-placeholder mode (`SnippetController2._updateState`,
+// `snippetController2.ts:230-261`): [SnippetSession.modeState] exposes the
+// session-derived context keys (`inSnippetMode`, `hasPrevTabstop`,
+// `hasNextTabstop`, `inSnippetChoice`, upstream `snippetController2.ts:59-62,
+// 253-256`) and returns all-false when the controller must cancel snippet
+// mode: no placeholder, the final tab-stop group active
+// (`isAtLastPlaceholder`, upstream `snippetSession.ts:215-217`), or the
+// selections no longer inside the placeholder groups
+// (`isSelectionWithinPlaceholders`, upstream `snippetSession.ts:812-884`).
+// Upstream cancels as soon as the last placeholder is reached, so Tab falls
+// through to indentation (`jumpToNextSnippetPlaceholder` has the
+// `hasNextTabstop` precondition, `snippetController2.ts:348-357`); the session
+// itself keeps the last group active. This port keeps its existing `next()`
+// contract: moving onto the last group returns true and leaves it active,
+// `next()` from the last group finishes the session and returns false.
+//
+// The controller/semi layers consume [SnippetSession.modeState]: the
+// controller gates `insertSnippet` (merge), Tab and Shift+Tab on it, and
+// `SemiCodeEditor` checks its own snippet session, the controller's
+// `activeSnippetSession` and the drop/paste controller's
+// `activeSnippetSession`, prunes them on key-down and handles Tab/Shift+Tab/
+// Escape. Reaching the final placeholder disposes the session; the widget
+// consumes the Tab that lands on `$0` and the next Tab indents.
+//
+// Known gaps (they need editor/suggest/controller layers outside this file):
+//  * Cancellation is lazy, not selection-driven: upstream re-runs
+//    `_updateState` from `onDidChangeCursorSelection`
+//    (`snippetController2.ts:227`) and cancels immediately. Here
+//    [SnippetSession.modeState] is computed on demand; `SemiCodeEditor`
+//    prunes stale sessions on every KeyDownEvent before the snippet branch,
+//    and `MonacoEditorController` prunes a stale `_snippetSession` at the
+//    start of `_insertTab`/`_changeLineIndent` (`insertSnippet` also cancels
+//    a non-mode session before starting). A selection that leaves and
+//    re-enters a placeholder with no key/command in between can therefore
+//    still read `modeState.inSnippetMode == true`; upstream would have
+//    cancelled at the selection change. The `_modelVersionId`
+//    undo-to-before-to-the-insertion check (`snippetController2.ts:236-240`)
+//    and the `hasModel` guard are not ported.
+//  * The choice suggest widget and overtyping capture are not ported:
+//    `_handleChoice` / `InSnippetChoice` only surface through
+//    [SnippetSession.modeState]'s `inSnippetChoice` flag, which no snippet
+//    choice completion provider consumes.
+//  * Three session holders replace upstream's single controller session: the
+//    widget completion session (`SemiCodeEditor._snippetSession`), the
+//    controller `insertSnippet` session
+//    (`MonacoEditorController.activeSnippetSession`) and the drop/paste
+//    session (`DropIntoEditorController.activeSnippetSession`).
+//    `insertSnippet` merges only into the controller-owned session; the
+//    widget `_syncControllerSnippetSession` cancels widget/drop sessions when
+//    a new controller session starts, so `insertSnippet` during a
+//    widget-completion or drop/paste session replaces rather than merges (a
+//    snippet completion during a controller/drop session likewise cancels
+//    instead of merging). A new drop/paste cancels the controller and widget
+//    sessions. Upstream's single controller would merge string inserts.
+//  * The snippet context keys are not published to a keybinding context
+//    service; the widget handles snippet Tab/Shift+Tab/Escape directly before
+//    the keymap. Controller-level
+//    `executeCommand('tab'/'outdent'/'editor.action.insertSnippet')` sees only
+//    the controller-owned session, so widget-completion and drop/paste
+//    sessions respond only to the mounted `SemiCodeEditor` key handling.
+//    There is no `leaveSnippet` command or keybinding; Escape handling is
+//    widget-only (`cancel(true)` reset to the primary selection is
+//    implemented there). Pre-existing ordering: the widget snippet Tab branch
+//    runs before `_handleSuggestKeyEvent`, so with the suggest widget visible
+//    in snippet mode Tab walks placeholders (upstream suggest accept weight
+//    +90 > snippet +30).
+//  * `fromSource`, `merge` and `applyEdits` resolve variables from the explicit
+//    `variables` map and a host [SnippetVariableResolver] (for example
+//    `MapSnippetVariableResolver` for host-injected values and
+//    `SnippetTimeVariableResolver` including a host-injected
+//    `CURRENT_TIMEZONE_NAME`). `applyEdits` and `merge` additionally accept a
+//    [SnippetVariableResolverFactory] that is called once per edit / selection
+//    with a [SnippetVariableContext] (original input index, batch count,
+//    selection/range and template), matching upstream's per-edit composite
+//    resolver in `createEditsAndSnippetsFromEdits` (`snippetSession.ts:636-647`
+//    -> `:554-575`). That is the seam for `CURSOR_INDEX`/`CURSOR_NUMBER`,
+//    `TM_SELECTED_TEXT`/`TM_LINE_NUMBER` and clipboard spread values.
+//    The built-in model/selection/clipboard/comment/workspace/random
+//    resolvers of `snippetVariables.ts` are still not auto-derived from editor
+//    state here; the host supplies their values through the map/resolver or
+//    the factory instead.
 //
 // Ported here: `SnippetSession.adjustWhitespace` (multi-line indentation
 // normalization, upstream `snippetSession.ts:427-478`) through the static
 // [SnippetSession.adjustWhitespace] and `start()`, and `OneSnippet.move`'s
 // re-indentation of multiline transform output (`snippetSession.ts:105-121`)
-// through the line leading whitespace stored on the session at insertion.
+// through the line leading whitespace stored on the session at insertion, and
+// `OneSnippet.move`'s stickiness for placeholders enclosing the active
+// placeholder (`snippetSession.ts:169-175`).
 import '../controller/monaco_editor_controller.dart';
 import '../textbuffer/document.dart';
 import '../textbuffer/indentation.dart' show normalizeIndentation;
@@ -68,6 +152,155 @@ import 'snippet.dart';
 import 'workspace_edit.dart' show SnippetEdit;
 
 export 'workspace_edit.dart' show SnippetEdit;
+export 'snippet.dart'
+    show
+        CompositeSnippetVariableResolver,
+        MapSnippetVariableResolver,
+        SnippetTimeVariableResolver,
+        SnippetVariableResolver;
+
+/// Per-edit / per-selection variable resolution context passed to a
+/// [SnippetVariableResolverFactory].
+///
+/// Upstream builds one `CompositeSnippetVariableResolver` per edit
+/// (`SnippetSession.createEditsAndSnippetsFromEdits`,
+/// `snippetSession.ts:636-647`) and one per selection
+/// (`createEditsAndSnippetsFromSelections`, `snippetSession.ts:554-575`).
+/// Each composite mixes context-free resolvers (model/time/workspace/random)
+/// with context-sensitive ones (clipboard/selection/comment) that receive the
+/// edit's or selection's caller-supplied index and the batch size. The port
+/// does not auto-derive those built-ins; the host builds them from this
+/// context through a [SnippetVariableResolverFactory], which is called once
+/// for every edit (in `SnippetSession.applyEdits`) or selection (in
+/// `SnippetSession.merge`).
+class SnippetVariableContext {
+  const SnippetVariableContext({
+    required this.controller,
+    required this.index,
+    required this.count,
+    required this.template,
+    required this.selection,
+  });
+
+  /// The controller the snippet is applied to; [model] is upstream's `model`.
+  final MonacoEditorController controller;
+
+  /// Caller-supplied index (upstream `idx`): the edit's original input order
+  /// in `applyEdits` or the selection's original input order in `merge`,
+  /// never the range-sorted position. Used by upstream `CURSOR_INDEX`
+  /// ([index]) / `CURSOR_NUMBER` (`index + 1`) and the clipboard resolver.
+  final int index;
+
+  /// Number of edits or selections in the batch (upstream
+  /// `indexedSnippetEdits.length` / `indexedSelections.length`); the clipboard
+  /// resolver's `spread` mode compares the clipboard line count against it.
+  final int count;
+
+  /// The template of this edit (in `applyEdits`) or the nested template of
+  /// this selection (in `merge`).
+  final String template;
+
+  /// The edit range as upstream `Selection.fromRange(range, LTR)` in
+  /// `applyEdits`, or the actual current selection in `merge`, so
+  /// `selection.positionLineNumber` / `positionColumn` are the active end and
+  /// `selection.selectionStart*` the anchor.
+  final Selection selection;
+
+  /// The document text model (upstream `model`).
+  Document get model => controller.model;
+
+  /// The normalized range of [selection] (`selection.getRange()`).
+  Range get range => selection.getRange();
+}
+
+/// Builds the per-edit / per-selection resolver upstream creates in
+/// `createEditsAndSnippetsFromEdits` (`snippetSession.ts:636-647`) and
+/// `createEditsAndSnippetsFromSelections` (`snippetSession.ts:554-575`).
+///
+/// The host composes the built-in resolvers of `snippetVariables.ts`
+/// (model/selection/clipboard/comment/time/workspace/random, or values derived
+/// from [SnippetVariableContext]) from the context. Explicit `variables` map
+/// entries always win over a resolver; a shared `resolver` passed to
+/// `SnippetSession.applyEdits` / `SnippetSession.merge` is consulted after
+/// this factory's resolver.
+typedef SnippetVariableResolverFactory = SnippetVariableResolver Function(
+  SnippetVariableContext context,
+);
+
+/// The effective resolver for one edit/selection: the factory's resolver
+/// first, then the shared host resolver, like a composite whose delegates are
+/// ordered per-context resolver and shared fallback.
+SnippetVariableResolver? _variableResolverFor(
+  SnippetVariableResolver? resolver,
+  SnippetVariableResolverFactory? resolverFactory,
+  SnippetVariableContext context,
+) {
+  if (resolverFactory == null) return resolver;
+  final SnippetVariableResolver perContext = resolverFactory(context);
+  if (resolver == null) return perContext;
+  return CompositeSnippetVariableResolver(<SnippetVariableResolver>[
+    perContext,
+    resolver,
+  ]);
+}
+
+/// The session-derived snippet context keys of upstream
+/// `SnippetController2._updateState` (`snippetController2.ts:230-261`).
+///
+/// See [SnippetSession.modeState] for how the flags are derived.
+class SnippetModeState {
+  const SnippetModeState({
+    required this.inSnippetMode,
+    required this.hasPrevTabstop,
+    required this.hasNextTabstop,
+    required this.inSnippetChoice,
+  });
+
+  /// All-false state: the controller must cancel snippet mode and reset its
+  /// context keys (upstream `SnippetController2.cancel`).
+  static const SnippetModeState none = SnippetModeState(
+    inSnippetMode: false,
+    hasPrevTabstop: false,
+    hasNextTabstop: false,
+    inSnippetChoice: false,
+  );
+
+  /// `SnippetController2.InSnippetMode` (`inSnippetMode` context key).
+  final bool inSnippetMode;
+
+  /// `SnippetController2.HasPrevTabstop` (`hasPrevTabstop` context key).
+  final bool hasPrevTabstop;
+
+  /// `SnippetController2.HasNextTabstop` (`hasNextTabstop` context key).
+  final bool hasNextTabstop;
+
+  /// `SnippetController2.InSnippetChoice` (`inSnippetChoice` context key):
+  /// set by upstream `_handleChoice` when `SnippetSession.activeChoice`
+  /// exists, i.e. when the active group's first placeholder is a choice.
+  final bool inSnippetChoice;
+
+  @override
+  bool operator ==(Object other) =>
+      other is SnippetModeState &&
+      other.inSnippetMode == inSnippetMode &&
+      other.hasPrevTabstop == hasPrevTabstop &&
+      other.hasNextTabstop == hasNextTabstop &&
+      other.inSnippetChoice == inSnippetChoice;
+
+  @override
+  int get hashCode => Object.hash(
+    inSnippetMode,
+    hasPrevTabstop,
+    hasNextTabstop,
+    inSnippetChoice,
+  );
+
+  @override
+  String toString() =>
+      'SnippetModeState(inSnippetMode: $inSnippetMode, '
+      'hasPrevTabstop: $hasPrevTabstop, hasNextTabstop: $hasNextTabstop, '
+      'inSnippetChoice: $inSnippetChoice)';
+}
 
 class SnippetSession {
   // Public parameter name follows upstream `ISnippetSessionInsertOptions`;
@@ -86,11 +319,16 @@ class SnippetSession {
     required MonacoEditorController controller,
     required String source,
     Map<String, String> variables = const <String, String>{},
+    SnippetVariableResolver? resolver,
     bool adjustWhitespace = true,
   }) {
     return SnippetSession(
       controller: controller,
-      snippet: SnippetParser.parse(source, variables: variables),
+      snippet: SnippetParser.parse(
+        source,
+        variables: variables,
+        resolver: resolver,
+      ),
       adjustWhitespace: adjustWhitespace,
     );
   }
@@ -119,6 +357,28 @@ class SnippetSession {
   /// each range's start line, like upstream `adjustWhitespace(model,
   /// range.getStartPosition(), ...)`.
   ///
+  /// Variables in every edit's template are resolved before its fragment is
+  /// serialized and merged (`createEditsAndSnippetsFromEdits` resolves
+  /// variables in `newNodes` before `snippet.toString()`,
+  /// `snippetSession.ts:636-657`):
+  ///  * [variables] entries are explicit values and win over resolvers
+  ///    (`SnippetParser.parse`).
+  ///  * [resolverFactory] is called once per edit with a
+  ///    [SnippetVariableContext] whose [SnippetVariableContext.index] is the
+  ///    edit's caller-supplied input order and whose
+  ///    [SnippetVariableContext.count] is the number of edits; it builds the
+  ///    per-edit composite resolver upstream uses for clipboard/selection
+  ///    variables (`CURSOR_INDEX`, `CURSOR_NUMBER`, `TM_SELECTED_TEXT`,
+  ///    `TM_LINE_NUMBER`, `TM_CURRENT_WORD`, …).
+  ///  * [resolver] is a shared fallback resolver consulted after the
+  ///    factory's resolver.
+  ///  * An already resolved variable is materialized to its resolved text
+  ///    before the merged template is re-parsed, matching upstream's
+  ///    `preExistingVariables` guard (`snippetSession.ts:636-647`): a later
+  ///    edit cannot re-resolve it, while a placeholder default backfilled into
+  ///    an earlier edit is resolved with the later edit's context, like the
+  ///    clones upstream walks after `parseFragment` (`:636-657`).
+  ///
   /// Returns null when [edits] is empty. Throws a [StateError] when the
   /// editor's text did not end up as the snippet edits describe (for example a
   /// read-only editor or a range the command rejected).
@@ -126,6 +386,9 @@ class SnippetSession {
     MonacoEditorController controller,
     List<SnippetEdit> edits, {
     bool adjustWhitespace = true,
+    Map<String, String> variables = const <String, String>{},
+    SnippetVariableResolver? resolver,
+    SnippetVariableResolverFactory? resolverFactory,
   }) {
     if (edits.isEmpty) return null;
     final Document document = controller.model;
@@ -134,7 +397,8 @@ class SnippetSession {
 
     // Upstream `createEditsAndSnippetsFromEdits` sorts the edits by range
     // start but keeps their input index for the clipboard/selection variable
-    // resolvers (unused here; the tie-break keeps the input order stable).
+    // resolvers (`idx` in `indexedSnippetEdits`, `snippetSession.ts:620-624`);
+    // the tie-break keeps the input order stable for equal ranges too.
     final List<({SnippetEdit edit, int order})> ordered =
         <({SnippetEdit edit, int order})>[
           for (int i = 0; i < edits.length; i++) (edit: edits[i], order: i),
@@ -159,9 +423,10 @@ class SnippetSession {
       ends.add(document.getOffsetAt(range.endLineNumber, range.endColumn));
     }
 
-    // Per-edit template: parse the fragment, adjust its whitespace for the
-    // range's start line (`SnippetSession.adjustWhitespace(model,
-    // range.getStartPosition(), ...)`, `snippetSession.ts:636-639`), then
+    // Per-edit template: parse the fragment and resolve its variables with
+    // this edit's composite resolver (`snippetSession.ts:636-647`), adjust its
+    // whitespace for the range's start line (`SnippetSession.adjustWhitespace(
+    // model, range.getStartPosition(), ...)`, `snippetSession.ts:639`), then
     // serialize the adjusted tree back to snippet syntax so all fragments can
     // be parsed as one merged template below.
     final List<String> templates = <String>[];
@@ -174,7 +439,25 @@ class SnippetSession {
         0,
         startPosition.column - 1,
       );
-      final Snippet parsed = SnippetParser.parse(edit.template);
+      final SnippetVariableContext editContext = SnippetVariableContext(
+        controller: controller,
+        index: ordered[i].order,
+        count: ordered.length,
+        template: edit.template,
+        // `Selection.fromRange(range, SelectionDirection.LTR)`:
+        // `snippetSession.ts:642`.
+        selection: Selection(
+          edit.range.startLineNumber,
+          edit.range.startColumn,
+          edit.range.endLineNumber,
+          edit.range.endColumn,
+        ),
+      );
+      final Snippet parsed = SnippetParser.parse(
+        edit.template,
+        variables: variables,
+        resolver: _variableResolverFor(resolver, resolverFactory, editContext),
+      );
       final bool adjustIndentation = edit.keepWhitespace != null
           ? !edit.keepWhitespace!
           : adjustWhitespace;
@@ -186,7 +469,14 @@ class SnippetSession {
         eol: eol,
         adjustIndentation: adjustIndentation,
       );
-      templates.add(adjusted.toTextmateString());
+      // Upstream keeps the parsed markers of every fragment in one tree, so
+      // all transform regexp flags survive and resolved variables are plain
+      // `Text` children that are never resolved again. The port merges
+      // fragments through snippet text, where upstream `toTextmateString`
+      // would only write i/g and would serialize a resolved variable as
+      // `${NAME:value}`; use the applyEdits serialization that preserves every
+      // flag and materializes variables to their resolved text.
+      templates.add(adjusted.toResolvedTemplateString());
     }
 
     // Merge the fragments in range order like
@@ -271,20 +561,7 @@ class SnippetSession {
     // an empty line-leading-whitespace string, unlike the selection insertion
     // path (`snippetSession.ts:677-679`).
     session._snippetLineLeadingWhitespace = '';
-    for (final SnippetTabStop stop in snippet.tabStops) {
-      session._groups
-          .putIfAbsent(stop.index, () => <_SnippetOccurrence>[])
-          .add(
-            _SnippetOccurrence(
-              range: _SnippetRange(
-                start: base + stop.start,
-                end: base + stop.end,
-              ),
-              transform: stop.transform,
-              choices: stop.choices,
-            ),
-          );
-    }
+    session._addOccurrences(snippet.tabStops, base);
     final Set<int> indices = session._groups.keys.toSet();
     session._orderedStops
       ..clear()
@@ -328,6 +605,10 @@ class SnippetSession {
   void Function(DocumentContentChangedEvent event)? _contentListener;
   String _snippetLineLeadingWhitespace = '';
   int _active = -1;
+  // Upstream `OneSnippet._nestingLevel`: multiplied by 10 for every nested
+  // merge so placeholders of the nested snippet sort right after the active
+  // placeholder, then reset to 1 by `_renormalizePlaceholderIndices`.
+  int _nestingLevel = 1;
   bool _started = false;
   bool _finished = false;
 
@@ -339,6 +620,120 @@ class SnippetSession {
   /// `OneSnippet.isAtLastPlaceholder`: the final tab-stop group is active.
   bool get isAtLastPlaceholder =>
       _orderedStops.isNotEmpty && _active == _orderedStops.length - 1;
+
+  /// `OneSnippet.hasPlaceholder` / `SnippetSession.hasPlaceholder`: whether
+  /// the session has any placeholder, including the final tab stop. Before
+  /// [start] this reflects the parsed snippet; once started it reflects the
+  /// live tab-stop groups and is false after [finish]/[dispose].
+  bool get hasPlaceholder {
+    if (_started) return _orderedStops.isNotEmpty;
+    return snippet.tabStops.isNotEmpty;
+  }
+
+  /// Port of upstream `SnippetSession.isSelectionWithinPlaceholders`
+  /// (`snippetSession.ts:812-884`).
+  ///
+  /// True only when the current selections are exactly the tracked ranges of
+  /// one non-final placeholder group: the number of selections equals the
+  /// number of occurrences of that group and every sorted placeholder range
+  /// contains the corresponding sorted selection. Final tab-stop groups are
+  /// ignored (`OneSnippet.computePossibleSelections`,
+  /// `snippetSession.ts:242-275`), so selecting the final tab stop is never
+  /// "within placeholders" unless the caret also falls inside another
+  /// placeholder's inclusive end (upstream checks `isAtLastPlaceholder`
+  /// separately for that case). Upstream keeps one `OneSnippet` per insertion
+  /// selection; this session models all selections as one merged snippet, so
+  /// a group's ranges are its occurrences across the merged edits. Returns
+  /// false before [start] and after [finish]/[dispose].
+  bool isSelectionWithinPlaceholders() {
+    if (!isActive || !hasPlaceholder) return false;
+    final List<Selection> selections = List<Selection>.of(
+      controller.selections,
+    );
+    if (selections.isEmpty) return false;
+
+    // `OneSnippet.computePossibleSelections`: one entry per non-final
+    // placeholder group mapping to all of its tracked ranges. The final
+    // tab-stop group is skipped like upstream's `break` on a final tab stop.
+    final Map<int, List<Range>> possible = <int, List<Range>>{};
+    for (final MapEntry<int, List<_SnippetOccurrence>> group
+        in _groups.entries) {
+      if (group.key == 0 || group.value.isEmpty) continue;
+      possible[group.key] = <Range>[
+        for (final _SnippetOccurrence occurrence in group.value)
+          _rangeOf(occurrence.range),
+      ];
+    }
+    if (possible.isEmpty) return false;
+
+    // Upstream first associates the first snippet with every placeholder
+    // index whose left-most range contains at least one selection; a
+    // selection outside the placeholders then fails the containment test
+    // below.
+    final List<int> candidates = <int>[];
+    for (final MapEntry<int, List<Range>> entry in possible.entries) {
+      final List<Range> ranges = List<Range>.of(entry.value)
+        ..sort(Range.compareRangesUsingStarts);
+      for (final Selection selection in selections) {
+        if (ranges.first.containsOther(selection)) {
+          candidates.add(entry.key);
+          break;
+        }
+      }
+    }
+    if (candidates.isEmpty) return false;
+
+    // Walk both sorted arrays and make sure the placeholder ranges contain
+    // the corresponding selections (same count, same order).
+    selections.sort(Range.compareRangesUsingStarts);
+    for (final int index in candidates) {
+      final List<Range> ranges = List<Range>.of(possible[index]!)
+        ..sort(Range.compareRangesUsingStarts);
+      if (ranges.length != selections.length) continue;
+      bool allContained = true;
+      for (int i = 0; i < ranges.length; i++) {
+        if (!ranges[i].containsOther(selections[i])) {
+          allContained = false;
+          break;
+        }
+      }
+      if (allContained) return true;
+    }
+    return false;
+  }
+
+  /// Session-derived snippet context keys of upstream
+  /// `SnippetController2._updateState` (`snippetController2.ts:230-261`).
+  ///
+  /// A pure getter: it does not change the session and is safe before
+  /// [start], after [finish] and after [dispose] (all flags false). When any
+  /// cancel condition holds — the session is not active, it has no
+  /// placeholder ([hasPlaceholder]), the final tab-stop group is active
+  /// ([isAtLastPlaceholder]) or the selections are no longer within a
+  /// placeholder group ([isSelectionWithinPlaceholders]) — all flags are
+  /// false and the controller must cancel snippet mode: dispose the session,
+  /// clear the context keys and let Tab fall through to indentation. Upstream
+  /// `_updateState` calls `this.cancel()` in exactly those cases.
+  ///
+  /// Otherwise a non-final placeholder group is active and the selection is
+  /// inside the placeholder groups: `inSnippetMode` is true,
+  /// `hasPrevTabstop` is `!isAtFirstPlaceholder`, `hasNextTabstop` is true
+  /// (`!isAtLastPlaceholder`) and `inSnippetChoice` reflects the active
+  /// group's first placeholder being a choice.
+  SnippetModeState get modeState {
+    if (!isActive ||
+        !hasPlaceholder ||
+        isAtLastPlaceholder ||
+        !isSelectionWithinPlaceholders()) {
+      return SnippetModeState.none;
+    }
+    return SnippetModeState(
+      inSnippetMode: true,
+      hasPrevTabstop: !isAtFirstPlaceholder,
+      hasNextTabstop: !isAtLastPlaceholder,
+      inSnippetChoice: activeChoices.isNotEmpty,
+    );
+  }
 
   int get activeStopIndex => _active >= 0 && _active < _orderedStops.length
       ? _orderedStops[_active]
@@ -473,26 +868,10 @@ class SnippetSession {
     );
 
     final Set<int> indices = <int>{};
-    final Map<int, int> occurrenceCount = <int, int>{};
     for (final SnippetTabStop stop in stops) {
-      final int index = stop.index;
-      indices.add(index);
-      occurrenceCount.update(
-        index,
-        (int count) => count + 1,
-        ifAbsent: () => 0,
-      );
-      _groups.putIfAbsent(index, () => <_SnippetOccurrence>[]).add(
-        _SnippetOccurrence(
-          range: _SnippetRange(
-            start: selectionStart + stop.start,
-            end: selectionStart + stop.end,
-          ),
-          transform: stop.transform,
-          choices: stop.choices,
-        ),
-      );
+      indices.add(stop.index);
     }
+    _addOccurrences(stops, selectionStart);
 
     _orderedStops
       ..clear()
@@ -513,7 +892,10 @@ class SnippetSession {
   }
 
   /// Moves to the next tab-stop group. Returns false when the last group was
-  /// already active; the session is finished in that case.
+  /// already active; the session is finished in that case. Upstream
+  /// `OneSnippet.move(true)` leaves the selection on the last group instead
+  /// (`snippetSession.ts:124-140`), and `SnippetController2` cancels snippet
+  /// mode as soon as it arrives there (`snippetController2.ts:248-251`).
   bool next() {
     if (!isActive) return false;
     _applyTransforms();
@@ -533,6 +915,317 @@ class SnippetSession {
     _applyTransforms();
     _active--;
     _refreshStickiness();
+    _selectCurrent();
+    return true;
+  }
+
+  /// Port of upstream `SnippetSession.merge` (`snippetSession.ts:728-765`) and
+  /// `OneSnippet.merge` (`snippetSession.ts:306-386`) for a string template:
+  /// inserts a nested snippet while the session is active and, unless the
+  /// nested snippet is trivial, merges its placeholders into the active
+  /// placeholder occurrence(s).
+  ///
+  /// [template] is parsed with `insertFinalTabstop: true` and
+  /// `enforceFinalTabstop: true` and adjusted with [adjustWhitespace] at each
+  /// selection start and resolved against [variables], the optional host
+  /// [resolver] and the optional [resolverFactory], like upstream
+  /// `createEditsAndSnippetsFromSelections` called by `merge`. The factory is
+  /// called once per selection with a [SnippetVariableContext] whose
+  /// [SnippetVariableContext.index] is the selection's caller-supplied input
+  /// order and whose [SnippetVariableContext.count] is the number of
+  /// selections, so `CURSOR_INDEX`/`CURSOR_NUMBER` and
+  /// `TM_SELECTED_TEXT`/`TM_LINE_NUMBER`/clipboard-spread values vary per
+  /// selection like upstream's per-selection composite resolver
+  /// (`snippetSession.ts:554-575,728-765`). The text is
+  /// replaced at the current selections (which normally are the active
+  /// placeholder's occurrences; typing inside a placeholder leaves a collapsed
+  /// caret there, exactly like upstream, so the nested snippet is inserted at
+  /// that caret).
+  ///
+  /// When merged, every nested placeholder index becomes
+  /// `activeIndex + nestedIndex / nestingLevel` (the nested final tab stop
+  /// `activeIndex + (lastNestedIndex + 1) / nestingLevel`), the active
+  /// placeholder is replaced by the nested content, all non-final indices are
+  /// renormalized to `1..n` in sorted order (`_renormalizePlaceholderIndices`,
+  /// #279349), and the active group ordinal is kept like upstream's
+  /// `_placeholderGroupsIdx` followed by `_move(undefined)`. The new active
+  /// group's transforms are applied and its occurrences selected.
+  ///
+  /// A trivial nested snippet (no placeholder, or only a right-most final tab
+  /// stop) or a mismatch between the number of selections and active
+  /// placeholder occurrences (for example duplicate cursors collapsed by the
+  /// editor) inserts the text without merging and puts the selections at the
+  /// ends of the inserted texts, matching upstream `snippetSession.ts:744-763`.
+  ///
+  /// Returns false when the session is not active or the editor is read-only;
+  /// otherwise true.
+  bool merge(
+    String template, {
+    Map<String, String> variables = const <String, String>{},
+    SnippetVariableResolver? resolver,
+    SnippetVariableResolverFactory? resolverFactory,
+    bool adjustWhitespace = true,
+  }) {
+    if (!isActive || controller.readOnly) return false;
+    final int activeIndex = activeStopIndex;
+    final List<_SnippetOccurrence> activeOccurrences =
+        _groups[activeIndex] ?? const <_SnippetOccurrence>[];
+    if (activeIndex < 0 || activeOccurrences.isEmpty) return false;
+
+    // Current selections sorted by start position, keeping the input order for
+    // the resulting selection order (upstream `indexedSelections`).
+    final List<({Selection selection, int start, int end, int order})>
+        selections =
+        <({Selection selection, int start, int end, int order})>[
+          for (int i = 0; i < controller.selections.length; i++)
+            (
+              selection: controller.selections[i],
+              start: controller.model.getOffsetAt(
+                controller.selections[i].startLineNumber,
+                controller.selections[i].startColumn,
+              ),
+              end: controller.model.getOffsetAt(
+                controller.selections[i].endLineNumber,
+                controller.selections[i].endColumn,
+              ),
+              order: i,
+            ),
+        ]..sort((
+          ({Selection selection, int start, int end, int order}) a,
+          ({Selection selection, int start, int end, int order}) b,
+        ) {
+          final int byStart = a.start.compareTo(b.start);
+          if (byStart != 0) return byStart;
+          final int byEnd = a.end.compareTo(b.end);
+          return byEnd != 0 ? byEnd : a.order.compareTo(b.order);
+        });
+    if (selections.isEmpty) return false;
+
+    // Upstream parses each selection's fragment with `insertFinalTabstop` and
+    // `enforceFinalTabstop` true, adjusts whitespace at the selection start and
+    // resolves variables before the edits are executed.
+    final List<
+      ({int start, int end, int order, int base, Snippet snippet})
+    > nested =
+        <({int start, int end, int order, int base, Snippet snippet})>[];
+    // The position an edit's inserted text starts at in the resulting document
+    // (upstream `textChange.newPosition`): earlier edits in the batch shift it.
+    int cumulativeDelta = 0;
+    for (final ({Selection selection, int start, int end, int order}) entry
+        in selections) {
+      final Position startPosition = controller.model.getPositionAt(
+        entry.start,
+      );
+      final String line = controller.model.getLineContent(
+        startPosition.lineNumber,
+      );
+      final String lineLeadingWhitespace = getLeadingWhitespace(
+        line,
+        0,
+        startPosition.column - 1,
+      );
+      final SnippetVariableContext selectionContext = SnippetVariableContext(
+        controller: controller,
+        index: entry.order,
+        count: selections.length,
+        template: template,
+        selection: entry.selection,
+      );
+      Snippet parsed = SnippetParser.parse(
+        template,
+        variables: variables,
+        resolver: _variableResolverFor(
+          resolver,
+          resolverFactory,
+          selectionContext,
+        ),
+        insertFinalTabstop: true,
+        enforceFinalTabstop: true,
+      );
+      if (adjustWhitespace) {
+        parsed = adjustSnippetWhitespace(
+          parsed,
+          lineLeadingWhitespace: lineLeadingWhitespace,
+          tabSize: controller.tabSize,
+          insertSpaces: controller.insertSpaces,
+          eol: controller.model.getEOL(),
+          adjustIndentation: true,
+        );
+      }
+      final int base = entry.start + cumulativeDelta;
+      cumulativeDelta += parsed.text.length - (entry.end - entry.start);
+      nested.add((
+        start: entry.start,
+        end: entry.end,
+        order: entry.order,
+        base: base,
+        snippet: parsed,
+      ));
+    }
+
+    // Upstream executes the nested insertion as one edit batch and initializes
+    // every nested `OneSnippet` with the new position of its edit.
+    final List<MonacoTextEdit> edits = <MonacoTextEdit>[
+      for (final ({
+        int start,
+        int end,
+        int order,
+        int base,
+        Snippet snippet,
+      }) entry
+          in nested)
+        MonacoTextEdit(
+          range: Range(
+            controller.model.getPositionAt(entry.start).lineNumber,
+            controller.model.getPositionAt(entry.start).column,
+            controller.model.getPositionAt(entry.end).lineNumber,
+            controller.model.getPositionAt(entry.end).column,
+          ),
+          newText: entry.snippet.text,
+        ),
+    ];
+    controller.executeCommand('editor.action.applyTextEdits', edits);
+
+    // `isTrivialSnippet` is taken from the first nested snippet (upstream
+    // `snippets[0]`); `canMergeSnippets` compares the number of selection
+    // snippets with the number of active placeholder occurrences.
+    final bool isTrivialSnippet = nested.first.snippet.isTrivialSnippet;
+    final bool canMerge = nested.length == activeOccurrences.length;
+    if (isTrivialSnippet || !canMerge) {
+      // Upstream returns the ends of the undo edits. Tracked placeholder ranges
+      // were already mapped through the insertion by the content listener.
+      final int newLength = controller.value.length;
+      final List<Selection> selectionsAtEnds = <Selection>[
+        for (int i = 0; i < selections.length; i++)
+          () {
+            final ({
+              int start,
+              int end,
+              int order,
+              int base,
+              Snippet snippet,
+            }) entry =
+                nested.firstWhere(
+              (
+                ({
+                  int start,
+                  int end,
+                  int order,
+                  int base,
+                  Snippet snippet,
+                }) candidate,
+              ) =>
+                  candidate.order == i,
+              orElse: () => nested.first,
+            );
+            return Selection.collapsed(
+              controller.model.getPositionAt(
+                (entry.base + entry.snippet.text.length).clamp(0, newLength),
+              ),
+            );
+          }(),
+      ];
+      controller.setSelections(selectionsAtEnds);
+      return true;
+    }
+
+    // --- `OneSnippet.merge` ------------------------------------------------
+    _nestingLevel *= 10;
+    // Upstream replaces the active placeholder node in the marker tree, so any
+    // placeholders nested inside it disappear together with it. Those are the
+    // occurrences enclosed by an active occurrence (and their own descendants,
+    // which list the same ancestors).
+    final Set<_SnippetOccurrence> removed = activeOccurrences.toSet();
+    bool isInsideRemoved(_SnippetOccurrence occurrence) {
+      if (removed.contains(occurrence)) return true;
+      for (final _SnippetOccurrence ancestor in occurrence.enclosing) {
+        if (removed.contains(ancestor)) return true;
+      }
+      return false;
+    }
+
+    final List<({double index, _SnippetOccurrence occurrence})> records =
+        <({double index, _SnippetOccurrence occurrence})>[];
+    for (final MapEntry<int, List<_SnippetOccurrence>> group
+        in _groups.entries) {
+      if (group.key == activeIndex) continue;
+      for (final _SnippetOccurrence occurrence in group.value) {
+        if (isInsideRemoved(occurrence)) continue;
+        records.add((index: group.key.toDouble(), occurrence: occurrence));
+      }
+    }
+    final List<_SnippetOccurrence> activeByStart =
+        List<_SnippetOccurrence>.of(activeOccurrences)
+          ..sort((_SnippetOccurrence a, _SnippetOccurrence b) {
+            final int byStart = a.range.start.compareTo(b.range.start);
+            return byStart != 0
+                ? byStart
+                : a.range.end.compareTo(b.range.end);
+          });
+    for (int i = 0; i < nested.length; i++) {
+      final ({
+        int start,
+        int end,
+        int order,
+        int base,
+        Snippet snippet,
+      }) entry =
+          nested[i];
+      final _SnippetOccurrence replaced = activeByStart[i];
+      final int lastIndex = _lastPlaceholderIndex(entry.snippet.tabStops);
+      final List<_SnippetOccurrence> local = _makeOccurrences(
+        entry.snippet.tabStops,
+        entry.base,
+        enclosing: replaced.enclosing,
+      );
+      for (final _SnippetOccurrence occurrence in local) {
+        final double nestedIndex = occurrence.index == 0
+            ? activeIndex + (lastIndex + 1) / _nestingLevel
+            : activeIndex + occurrence.index / _nestingLevel;
+        records.add((index: nestedIndex, occurrence: occurrence));
+      }
+    }
+
+    // `_renormalizePlaceholderIndices`: map every distinct non-final index to a
+    // small integer in sorted order; final tab stops (index 0) stay 0.
+    final Set<double> uniqueIndices = <double>{
+      for (final ({double index, _SnippetOccurrence occurrence}) record
+          in records)
+        if (record.index != 0) record.index,
+    };
+    final List<double> sortedIndices = uniqueIndices.toList()..sort();
+    final Map<double, int> remap = <double, int>{
+      for (int i = 0; i < sortedIndices.length; i++) sortedIndices[i]: i + 1,
+    };
+    final Map<int, List<_SnippetOccurrence>> groups =
+        <int, List<_SnippetOccurrence>>{};
+    for (final ({double index, _SnippetOccurrence occurrence}) record
+        in records) {
+      final int newIndex = record.index == 0 ? 0 : remap[record.index]!;
+      groups
+          .putIfAbsent(newIndex, () => <_SnippetOccurrence>[])
+          .add(record.occurrence);
+    }
+    _groups
+      ..clear()
+      ..addAll(groups);
+    final List<int> ordered = groups.keys
+        .where((int index) => index != 0)
+        .toList()
+      ..sort();
+    if (groups.containsKey(0)) ordered.add(0);
+    _orderedStops
+      ..clear()
+      ..addAll(ordered);
+    if (_active >= _orderedStops.length) {
+      _active = _orderedStops.length - 1;
+    }
+    _nestingLevel = 1;
+
+    // Upstream `_move(undefined)`: apply the (new) active group's transforms,
+    // update decoration stickiness and select the active group.
+    _refreshStickiness();
+    _applyTransforms();
     _selectCurrent();
     return true;
   }
@@ -631,13 +1324,25 @@ class SnippetSession {
   /// Upstream decoration stickiness: all occurrences of the active group grow
   /// when typing at their edges, except the final tab stop; everything else
   /// never grows (`OneSnippet._decor.active` / `.activeFinal` / `.inactive*`).
+  /// Like upstream `OneSnippet.move`, placeholders enclosing an active
+  /// placeholder are also switched to the active (growing) decoration
+  /// (`snippetSession.ts:169-175`), so typing at the edge of such an enclosing
+  /// placeholder grows its range too.
   void _refreshStickiness() {
     final int index = activeStopIndex;
-    for (final MapEntry<int, List<_SnippetOccurrence>> group
-        in _groups.entries) {
-      final bool active = group.key == index && group.key != 0;
-      for (final _SnippetOccurrence occurrence in group.value) {
-        occurrence.range.alwaysGrows = active;
+    final Set<_SnippetOccurrence> active = <_SnippetOccurrence>{};
+    final List<_SnippetOccurrence>? occurrences = _groups[index];
+    if (index >= 0 && occurrences != null) {
+      for (final _SnippetOccurrence occurrence in occurrences) {
+        active.add(occurrence);
+        active.addAll(occurrence.enclosing);
+      }
+    }
+    final bool activeIsFinal = index == 0;
+    for (final List<_SnippetOccurrence> group in _groups.values) {
+      for (final _SnippetOccurrence occurrence in group) {
+        occurrence.range.alwaysGrows =
+            active.contains(occurrence) && !activeIsFinal;
       }
     }
   }
@@ -656,6 +1361,52 @@ class SnippetSession {
         ),
     ];
     controller.setSelections(selections);
+  }
+
+  /// Builds occurrences for [stops] at [base] (absolute text offsets), wiring
+  /// each occurrence's [SnippetTabStop.enclosingStops] to the occurrences
+  /// created for its ancestors plus [enclosing] (used when the stops come from
+  /// a nested snippet merged into a replaced placeholder: its placeholders also
+  /// inherit the replaced placeholder's enclosing placeholders, like upstream
+  /// `Marker.replace` reparenting the nested children).
+  List<_SnippetOccurrence> _makeOccurrences(
+    List<SnippetTabStop> stops,
+    int base, {
+    List<_SnippetOccurrence> enclosing = const <_SnippetOccurrence>[],
+  }) {
+    final List<_SnippetOccurrence> created = <_SnippetOccurrence>[];
+    final Map<SnippetTabStop, _SnippetOccurrence> byStop =
+        <SnippetTabStop, _SnippetOccurrence>{};
+    for (final SnippetTabStop stop in stops) {
+      final _SnippetOccurrence occurrence = _SnippetOccurrence(
+        index: stop.index,
+        range: _SnippetRange(start: base + stop.start, end: base + stop.end),
+        transform: stop.transform,
+        choices: stop.choices,
+      );
+      for (final SnippetTabStop ancestor in stop.enclosingStops) {
+        final _SnippetOccurrence? parent = byStop[ancestor];
+        if (parent != null) occurrence.enclosing.add(parent);
+      }
+      occurrence.enclosing.addAll(enclosing);
+      byStop[stop] = occurrence;
+      created.add(occurrence);
+    }
+    return created;
+  }
+
+  /// Adds occurrences for [stops] at [base] to [_groups].
+  List<_SnippetOccurrence> _addOccurrences(
+    List<SnippetTabStop> stops,
+    int base,
+  ) {
+    final List<_SnippetOccurrence> created = _makeOccurrences(stops, base);
+    for (final _SnippetOccurrence occurrence in created) {
+      _groups.putIfAbsent(occurrence.index, () => <_SnippetOccurrence>[]).add(
+        occurrence,
+      );
+    }
+    return created;
   }
 
   /// Maps every tracked placeholder range through one content-change batch,
@@ -819,14 +1570,22 @@ class SnippetSession {
 
 class _SnippetOccurrence {
   _SnippetOccurrence({
+    required this.index,
     required this.range,
     required this.transform,
     required this.choices,
   });
 
+  /// The placeholder index as parsed (before any merge renumbering); the
+  /// session groups occurrences by the keys of [_groups] instead.
+  final int index;
   final _SnippetRange range;
   final SnippetTransform? transform;
   final List<String> choices;
+
+  /// Placeholders enclosing this occurrence (`OneSnippet.move` switches their
+  /// decorations to the active, growing options too).
+  final List<_SnippetOccurrence> enclosing = <_SnippetOccurrence>[];
 }
 
 class _SnippetRange {
@@ -853,6 +1612,17 @@ class _SnippetEdit {
 }
 
 final RegExp _lineBreakRegExp = RegExp(r'\r\n|\r|\n');
+
+/// Upstream `TextmateSnippet.placeholderInfo.last`: the first placeholder in
+/// walk order with the greatest index (strict `<` comparison).
+int _lastPlaceholderIndex(List<SnippetTabStop> stops) {
+  if (stops.isEmpty) return 0;
+  int last = stops.first.index;
+  for (final SnippetTabStop stop in stops) {
+    if (last < stop.index) last = stop.index;
+  }
+  return last;
+}
 
 // Kept as functions (rather than importing Range at every call site) so the
 // session can convert offsets without exposing intermediate positions.

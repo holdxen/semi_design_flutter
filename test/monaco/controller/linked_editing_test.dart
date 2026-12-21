@@ -20,7 +20,7 @@ import 'package:semi_design_flutter/src/monaco/commands/context_key_service.dart
 import 'package:semi_design_flutter/src/monaco/controller/editor_options.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
 import 'package:semi_design_flutter/src/monaco/language/document_highlight.dart'
-    show WordAtPosition, getWordAtPosition;
+    show WordAtPosition, defaultWordPattern, getWordAtPosition;
 import 'package:semi_design_flutter/src/monaco/language/formatting.dart'
     show MonacoTextEdit;
 import 'package:semi_design_flutter/src/monaco/language/language_configuration.dart';
@@ -1353,6 +1353,202 @@ void main() {
       s.controller.stopLinkedEditing();
       expect(s.controller.linkedEditingInputVisible, isFalse);
       expect(_ranges(s.controller), isEmpty);
+    });
+  });
+
+  group('language word pattern cache (linkedEditing.ts:140-144, 335)', () {
+    test('a configuration change refreshes the cached language pattern but '
+        'not the active session pattern until the next provider result',
+        () async {
+      final LanguageConfigurationRegistry registry =
+          LanguageConfigurationRegistry()
+            ..register(
+              _lang,
+              const LanguageConfiguration(wordPattern: r'[a-zA-Z]+'),
+            );
+      final MonacoEditorController controller = _controller(
+        languageConfigurations: registry,
+      );
+      addTearDown(controller.dispose);
+      _register(controller);
+      await _moveTo(controller, 1, 2);
+      expect(controller.linkedEditingInputVisible, isTrue);
+      expect(
+        controller.linkedEditing.languageWordPattern?.pattern,
+        r'[a-zA-Z]+',
+      );
+      expect(controller.linkedEditing.wordPattern?.pattern, r'[a-zA-Z]+');
+
+      // The registry event reaches the model's
+      // `onDidChangeLanguageConfiguration` callback synchronously
+      // (`Event.runAndSubscribe`, linkedEditing.ts:140-144), which refreshes
+      // only `_languageWordPattern`.
+      registry.register(
+        _lang,
+        const LanguageConfiguration(wordPattern: r'[a-z]+'),
+      );
+      expect(controller.linkedEditing.languageWordPattern?.pattern, r'[a-z]+');
+      // Upstream `_currentWordPattern` is not replaced by a configuration
+      // change; only a provider result replaces it (`:335`).
+      expect(controller.linkedEditing.wordPattern?.pattern, r'[a-zA-Z]+');
+
+      // Typing still validates against the active session's captured pattern.
+      await _type(controller, 'I');
+      expect(controller.value, '<Iooo></Iooo>');
+      // The content-change follow-up query takes the refreshed cache.
+      expect(controller.linkedEditing.wordPattern?.pattern, r'[a-z]+');
+
+      // Upper-case no longer survives the new language pattern.
+      await _type(controller, 'I');
+      expect(controller.value, '<IIooo></Iooo>');
+      expect(controller.linkedEditing.wordPattern?.pattern, r'[a-z]+');
+    });
+
+    test('disposing the effective language configuration falls back to the '
+        'default word definition', () async {
+      final LanguageConfigurationRegistry registry =
+          LanguageConfigurationRegistry();
+      final MonacoDisposable registration = registry.register(
+        _lang,
+        const LanguageConfiguration(wordPattern: r'[a-zA-Z]+'),
+      );
+      final MonacoEditorController controller = _controller(
+        languageConfigurations: registry,
+      );
+      addTearDown(controller.dispose);
+      _register(controller);
+      await _moveTo(controller, 1, 2);
+      expect(controller.linkedEditingInputVisible, isTrue);
+      expect(controller.linkedEditing.wordPattern?.pattern, r'[a-zA-Z]+');
+
+      // The registration disposable fires `onDidChange` (upstream `:341`); the
+      // language cache refreshes to `getWordDefinition()`, which falls back to
+      // `DEFAULT_WORD_REGEXP` when no configuration remains
+      // (`languageConfigurationRegistry.ts:382,399`).
+      registration();
+      expect(
+        controller.linkedEditing.languageWordPattern?.pattern,
+        defaultWordPattern,
+      );
+      expect(controller.linkedEditing.wordPattern?.pattern, r'[a-zA-Z]+');
+
+      // Force the next query to take the refreshed cache.
+      expect(controller.executeCommand('editor.action.linkedEditing'), isTrue);
+      await controller.linkedEditing.settled;
+      expect(
+        controller.linkedEditing.wordPattern?.pattern,
+        defaultWordPattern,
+      );
+
+      // The default word definition does not cover `.`, so the mirror is not
+      // updated. The old "no restriction" fallback would have mirrored it.
+      await _type(controller, '.');
+      expect(controller.value, '<.ooo></ooo>');
+    });
+
+    test('a language configuration without wordPattern resolves to the '
+        'default word definition', () async {
+      final LanguageConfigurationRegistry registry =
+          LanguageConfigurationRegistry()
+            ..register(_lang, const LanguageConfiguration());
+      final MonacoEditorController controller = _controller(
+        languageConfigurations: registry,
+      );
+      addTearDown(controller.dispose);
+      _register(controller);
+      await _moveTo(controller, 1, 2);
+      expect(controller.linkedEditingInputVisible, isTrue);
+      expect(
+        controller.linkedEditing.languageWordPattern?.pattern,
+        defaultWordPattern,
+      );
+      expect(
+        controller.linkedEditing.wordPattern?.pattern,
+        defaultWordPattern,
+      );
+    });
+
+    test('a configuration change for another language does not refresh the '
+        'cache', () async {
+      final LanguageConfigurationRegistry registry =
+          LanguageConfigurationRegistry()
+            ..register(
+              _lang,
+              const LanguageConfiguration(wordPattern: r'[a-zA-Z]+'),
+            );
+      final MonacoEditorController controller = _controller(
+        languageConfigurations: registry,
+      );
+      addTearDown(controller.dispose);
+      _register(controller);
+      await _moveTo(controller, 1, 2);
+      expect(
+        controller.linkedEditing.languageWordPattern?.pattern,
+        r'[a-zA-Z]+',
+      );
+
+      // The controller forwards only `e.affects(languageId)` events, mirroring
+      // `tokenizationTextModelPart.handleLanguageConfigurationServiceChange`.
+      registry.register(
+        'someOtherLanguage',
+        const LanguageConfiguration(wordPattern: r'[0-9]+'),
+      );
+      expect(
+        controller.linkedEditing.languageWordPattern?.pattern,
+        r'[a-zA-Z]+',
+      );
+      expect(controller.linkedEditing.wordPattern?.pattern, r'[a-zA-Z]+');
+    });
+
+    test('a forced one-shot session started without enabling the option has '
+        'no cached language word pattern', () async {
+      final MonacoEditorController controller = _controller(
+        linkedEditing: false,
+      );
+      addTearDown(controller.dispose);
+      _register(controller);
+      await _moveTo(controller, 1, 2);
+      expect(controller.linkedEditing.languageWordPattern, isNull);
+
+      expect(controller.executeCommand('editor.action.linkedEditing'), isTrue);
+      await controller.linkedEditing.settled;
+      expect(controller.linkedEditingInputVisible, isTrue);
+      expect(controller.linkedEditing.isForced, isTrue);
+      // Upstream installs `model.onDidChangeLanguageConfiguration` only in
+      // `reinitialize`'s enabled branch (linkedEditing.ts:135-144);
+      // `_languageWordPattern` stays at its constructor value `null`, so the
+      // provider-less session has no language word pattern.
+      expect(controller.linkedEditing.languageWordPattern, isNull);
+      expect(controller.linkedEditing.wordPattern, isNull);
+    });
+
+    test('enabling the option installs the configuration subscription and '
+        'fills the cache', () async {
+      final MonacoEditorController controller = _controller(
+        linkedEditing: false,
+      );
+      addTearDown(controller.dispose);
+      _register(controller);
+      await _moveTo(controller, 1, 2);
+      expect(controller.linkedEditing.languageWordPattern, isNull);
+
+      controller.options = controller.options.copyWith(
+        extraOptions: <String, Object?>{'linkedEditing': true},
+      );
+      await controller.linkedEditing.settled;
+      expect(controller.linkedEditingInputVisible, isTrue);
+      expect(
+        controller.linkedEditing.languageWordPattern?.pattern,
+        r'[a-zA-Z]+',
+      );
+      expect(controller.linkedEditing.wordPattern?.pattern, r'[a-zA-Z]+');
+
+      // Now the enabled session tracks configuration changes again.
+      controller.languageConfigurationRegistry.register(
+        _lang,
+        const LanguageConfiguration(wordPattern: r'[a-z]+'),
+      );
+      expect(controller.linkedEditing.languageWordPattern?.pattern, r'[a-z]+');
     });
   });
 }

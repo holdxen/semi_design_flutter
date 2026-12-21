@@ -143,7 +143,13 @@ void main() {
         'log',
         'print',
       ]);
-      expect(completions.items[0].insertText, 'log(msg)');
+      // The snippet template stays raw and the `InsertAsSnippet` rule tells
+      // the suggest accept path to expand it (extension-host conversion).
+      expect(completions.items[0].insertText, r'log(${1:msg})$0');
+      expect(
+        completions.items[0].insertTextRules,
+        CompletionItemInsertTextRule.insertAsSnippet,
+      );
       expect(completions.items[1].range, Range(1, 1, 1, 6));
 
       final List<MonacoLocation> definitions = await it.services.definition!

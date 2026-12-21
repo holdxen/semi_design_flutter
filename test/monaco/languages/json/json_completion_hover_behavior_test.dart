@@ -288,7 +288,8 @@ void main() {
         final JsonCompletionItem item = _item(result, '"#RRGGBB"');
         expect(item.insertText, r'"#${1:RRGGBB}"');
         expect(item.filterText, '"#RRGGBB"');
-        expect(item.documentation, 'Hex color');
+        expect(item.documentation?.value, 'Hex color');
+        expect(item.documentation?.kind, JsonMarkupKind.plaintext);
         expect(item.kind, JsonCompletionItemKind.value);
       }
     });

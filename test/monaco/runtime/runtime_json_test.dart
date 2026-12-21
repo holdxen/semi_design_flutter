@@ -706,8 +706,22 @@ void main() {
         );
 
         // `createController` defaults markerModelsProvider to the runtime's
-        // attached models, so navigating from b finds a's marker.
+        // attached models, so navigating from b can reach a's marker. The
+        // multi-file list is ordered by resource URI: a.json < b.json and b
+        // has no markers. Upstream `_initIdx` binary-searches b.json's
+        // insertion point == list length (markerNavigationService.ts:127-132)
+        // and leaves `_nextIdx == length`: the first `move(true)` has no
+        // `selected` (navigate is a no-op), and the following move wraps
+        // `(length + 1) % length` to index 0 (a's marker).
         b.setSelections(<Selection>[Selection.collapsed(const Position(1, 1))]);
+        final MarkerCoordinate? first = b.navigateMarker(
+          next: true,
+          multiFile: true,
+        );
+        expect(first, isNull);
+        expect(openedModel, isNull);
+        expect(b.markersNavigationVisible, isFalse);
+        expect(b.primarySelection.getPosition(), const Position(1, 1));
         final MarkerCoordinate? coordinate = b.navigateMarker(
           next: true,
           multiFile: true,

@@ -58,13 +58,22 @@ void main() {
       expect(converted.range, tagItem.textEdit.range);
       expect(converted.kind, CompletionItemKind.property);
       expect(converted.documentation, contains('The div element'));
+      expect(converted.insertTextRules, CompletionItemInsertTextRule.none);
+      expect(converted.insertAsSnippet, isFalse);
     });
 
-    test('auto-close snippet is kept verbatim as insertText', () {
+    test('auto-close snippet keeps raw template with InsertAsSnippet rule', () {
       final HtmlCompletionItem item =
           service.completion('<div>', const Position(1, 6)).items.single;
       expect(item.label, '</div>');
-      expect(htmlToCompletionItem(item).insertText, '\$0</div>');
+      final CompletionItem converted = htmlToCompletionItem(item);
+      expect(converted.insertText, r'$0</div>');
+      expect(
+        converted.insertTextRules,
+        CompletionItemInsertTextRule.insertAsSnippet,
+      );
+      expect(converted.insertAsSnippet, isTrue);
+      expect(converted.filterText, '</div>');
     });
   });
 
@@ -149,6 +158,10 @@ void main() {
         (CompletionItem item) => item.label == 'class',
       );
       expect(classItem.insertText, "class='\$1'");
+      expect(
+        classItem.insertTextRules,
+        CompletionItemInsertTextRule.insertAsSnippet,
+      );
     });
   });
 

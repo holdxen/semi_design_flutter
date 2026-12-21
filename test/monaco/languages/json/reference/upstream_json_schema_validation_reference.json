@@ -12,7 +12,10 @@
       "Diagnostics keep upstream numeric code (0 when upstream omitted it), message, severity (error/warning) and source (null when upstream omitted it); schema-derived diagnostics have no source upstream.",
       "Default schema severity is warning (schemaValidation/schemaRequest unset); schemaRequest/schemaValidation severity levels map error->error, warning->warning, ignore->suppressed.",
       "Deprecated/deprecationMessage diagnostics are always warnings with code 2.",
-      "The schema root $schema draft id selects draft-07 array-form items vs the default 2020-12 prefixItems/items behavior, matching JSONDocument.validate getSchemaDraft."
+      "The schema root $schema draft id selects draft-07 array-form items vs the default 2020-12 prefixItems/items behavior, matching JSONDocument.validate getSchemaDraft.",
+      "String format validation covers the vscode-json-languageservice 5.3.11 jsonParser.js formats table (color-hex, date-time, date, time, email, hostname, ipv4, ipv6) plus the special-cased uri/uri-reference grammar check; other format names (color, duration, ...) are ignored and uri/uri-reference accept whitespace and backslashes in 5.3.11.",
+      "Unsupported meta-schema features ($recursiveRef, $dynamicRef, and $recursiveAnchor/$dynamicAnchor when an anchor $ref triggers collectAnchors) produce ONE code 769 warning per resolved schema with message \"The schema uses meta-schema features (...) that are not yet supported by the validator.\", at the document $schema value (first root property) or root start, using the schemaRequest severity; semantic validation still runs. Combined fileMatch branches pool their features into one warning in LIFO branch order.",
+      "A resolved schema root whose own $schema normalizes to http://json-schema.org/draft-03/schema produces the code 768 error \"Draft-03 schemas are not supported.\" before any $ref resolution and skips semantic validation; a draft-03 branch of a combined fileMatch resolution or a draft-03 schema reached via an external $ref is NOT rejected (upstream only checks the resolved root/synthetic combined root)."
     ]
   },
   "cases": [
@@ -2171,6 +2174,2159 @@
           "source": null
         }
       ]
+    },
+    {
+      "name": "string_format_color_hex_valid_variants",
+      "text": "[\"#fff\",\"#FFFF\",\"#abcdef\",\"#ABCDEF12\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "color-hex"
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "string_format_color_hex_invalid_variants",
+      "text": "[\"#ff\",\"#ggg\",\"#12345\",\"\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "color-hex"
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            7
+          ],
+          "severity": "warning",
+          "message": "Invalid color format. Use #RGB, #RGBA, #RRGGBB or #RRGGBBAA.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            8,
+            1,
+            14
+          ],
+          "severity": "warning",
+          "message": "Invalid color format. Use #RGB, #RGBA, #RRGGBB or #RRGGBBAA.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            15,
+            1,
+            23
+          ],
+          "severity": "warning",
+          "message": "Invalid color format. Use #RGB, #RGBA, #RRGGBB or #RRGGBBAA.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            24,
+            1,
+            26
+          ],
+          "severity": "warning",
+          "message": "Invalid color format. Use #RGB, #RGBA, #RRGGBB or #RRGGBBAA.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "string_format_date_time_valid_variants",
+      "text": "[\"1985-04-12T23:20:50.52Z\",\"1985-04-12t23:20:50z\",\"1996-12-19T16:39:57-08:00\",\"1990-12-31T23:59:60Z\",\"1937-01-01T12:00:27.87+00:20\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "string_format_date_time_invalid_variants",
+      "text": "[\"198a-04-12T23:20:50.52Z\",\"1985-04-12\",\"1985-04-12 23:20:50Z\",\"2020-01-01T24:00:00Z\",\"2020-01-01T00:00:00\",\"\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            27
+          ],
+          "severity": "warning",
+          "message": "String is not a RFC3339 date-time.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            28,
+            1,
+            40
+          ],
+          "severity": "warning",
+          "message": "String is not a RFC3339 date-time.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            41,
+            1,
+            63
+          ],
+          "severity": "warning",
+          "message": "String is not a RFC3339 date-time.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            64,
+            1,
+            86
+          ],
+          "severity": "warning",
+          "message": "String is not a RFC3339 date-time.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            87,
+            1,
+            108
+          ],
+          "severity": "warning",
+          "message": "String is not a RFC3339 date-time.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            109,
+            1,
+            111
+          ],
+          "severity": "warning",
+          "message": "String is not a RFC3339 date-time.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "string_format_date_valid_variants",
+      "text": "[\"1937-01-01\",\"2020-02-29\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "string_format_date_invalid_variants",
+      "text": "[\"23:20:50.52Z\",\"2020-1-1\",\"2020-13-01\",\"2020-01-32\",\"\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            16
+          ],
+          "severity": "warning",
+          "message": "String is not a RFC3339 date.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            17,
+            1,
+            27
+          ],
+          "severity": "warning",
+          "message": "String is not a RFC3339 date.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            28,
+            1,
+            40
+          ],
+          "severity": "warning",
+          "message": "String is not a RFC3339 date.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            41,
+            1,
+            53
+          ],
+          "severity": "warning",
+          "message": "String is not a RFC3339 date.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            54,
+            1,
+            56
+          ],
+          "severity": "warning",
+          "message": "String is not a RFC3339 date.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "string_format_time_valid_variants",
+      "text": "[\"23:20:50.52Z\",\"00:00:00+01:00\",\"23:59:60Z\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "time"
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "string_format_time_invalid_variants",
+      "text": "[\"198a-04-12T23:20:50.52Z\",\"24:00:00Z\",\"23:20:50\",\"1:02:03Z\",\"\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "time"
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            27
+          ],
+          "severity": "warning",
+          "message": "String is not a RFC3339 time.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            28,
+            1,
+            39
+          ],
+          "severity": "warning",
+          "message": "String is not a RFC3339 time.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            40,
+            1,
+            50
+          ],
+          "severity": "warning",
+          "message": "String is not a RFC3339 time.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            51,
+            1,
+            61
+          ],
+          "severity": "warning",
+          "message": "String is not a RFC3339 time.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            62,
+            1,
+            64
+          ],
+          "severity": "warning",
+          "message": "String is not a RFC3339 time.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "string_format_email_valid_variants",
+      "text": "[\"foo@bar.com\",\"a.b+tag@sub.example.co\",\"\\\"quoted\\\"@example.com\",\"a@[127.0.0.1]\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "email"
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "string_format_email_invalid_variants",
+      "text": "[\"foo\",\"foo bar@example.com\",\"@example.com\",\"foo@bar\",\"\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "email"
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            7
+          ],
+          "severity": "warning",
+          "message": "String is not an e-mail address.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            8,
+            1,
+            29
+          ],
+          "severity": "warning",
+          "message": "String is not an e-mail address.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            30,
+            1,
+            44
+          ],
+          "severity": "warning",
+          "message": "String is not an e-mail address.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            45,
+            1,
+            54
+          ],
+          "severity": "warning",
+          "message": "String is not an e-mail address.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            55,
+            1,
+            57
+          ],
+          "severity": "warning",
+          "message": "String is not an e-mail address.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "string_format_hostname_valid_variants",
+      "text": "[\"code.visualstudio.com\",\"localhost\",\"EXAMPLE.COM\",\"example.com.\",\"a-b.c-d\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "hostname"
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "string_format_hostname_invalid_variants",
+      "text": "[\"foo/bar\",\"-bad.com\",\"bad-.com\",\"a..b\",\"\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "hostname"
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            11
+          ],
+          "severity": "warning",
+          "message": "String is not a hostname.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            12,
+            1,
+            22
+          ],
+          "severity": "warning",
+          "message": "String is not a hostname.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            23,
+            1,
+            33
+          ],
+          "severity": "warning",
+          "message": "String is not a hostname.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            34,
+            1,
+            40
+          ],
+          "severity": "warning",
+          "message": "String is not a hostname.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            41,
+            1,
+            43
+          ],
+          "severity": "warning",
+          "message": "String is not a hostname.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "string_format_hostname_label_too_long",
+      "text": "\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.example.com\"",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "string",
+            "format": "hostname"
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            79
+          ],
+          "severity": "warning",
+          "message": "String is not a hostname.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "string_format_ipv4_valid_variants",
+      "text": "[\"127.0.0.1\",\"0.0.0.0\",\"255.255.255.255\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "ipv4"
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "string_format_ipv4_invalid_variants",
+      "text": "[\"256.1.1.1\",\"1.2.3\",\"01.2.3.4\",\"1.2.3.4.5\",\"\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "ipv4"
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            13
+          ],
+          "severity": "warning",
+          "message": "String is not an IPv4 address.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            14,
+            1,
+            21
+          ],
+          "severity": "warning",
+          "message": "String is not an IPv4 address.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            22,
+            1,
+            32
+          ],
+          "severity": "warning",
+          "message": "String is not an IPv4 address.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            33,
+            1,
+            44
+          ],
+          "severity": "warning",
+          "message": "String is not an IPv4 address.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            45,
+            1,
+            47
+          ],
+          "severity": "warning",
+          "message": "String is not an IPv4 address.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "string_format_ipv6_valid_variants",
+      "text": "[\"::1\",\"2001:db8::1\",\"1916:0:0:0:0:F00:1:81AE\",\"::ffff:192.168.1.1\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "ipv6"
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "string_format_ipv6_invalid_variants",
+      "text": "[\"127.0.0.1\",\"fe80::1%eth0\",\"2001:db8:::1\",\"\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "ipv6"
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            13
+          ],
+          "severity": "warning",
+          "message": "String is not an IPv6 address.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            14,
+            1,
+            28
+          ],
+          "severity": "warning",
+          "message": "String is not an IPv6 address.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            29,
+            1,
+            43
+          ],
+          "severity": "warning",
+          "message": "String is not an IPv6 address.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            44,
+            1,
+            46
+          ],
+          "severity": "warning",
+          "message": "String is not an IPv6 address.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "string_format_uri_valid_variants",
+      "text": "[\"http://foo/bar\",\"https://example.com/a?b#c\",\"urn:isbn:123\",\"mailto:a@b.co\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "string_format_uri_invalid_variants",
+      "text": "[\"\",\"//foo/bar\",\"/relative/path\",\"example.com\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uri"
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            4
+          ],
+          "severity": "warning",
+          "message": "String is not a URI: URI expected.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            5,
+            1,
+            16
+          ],
+          "severity": "warning",
+          "message": "String is not a URI: URI with a scheme is expected.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            17,
+            1,
+            33
+          ],
+          "severity": "warning",
+          "message": "String is not a URI: URI with a scheme is expected.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            34,
+            1,
+            47
+          ],
+          "severity": "warning",
+          "message": "String is not a URI: URI with a scheme is expected.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "string_format_uri_reference_valid_variants",
+      "text": "[\"//foo/bar\",\"../foo/bar.json#/a%20b\",\"?q=1\",\"#frag\",\"example.com\",\"foo bar\",\"\\\\\\\\server\\\\share\\\\file.txt\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uri-reference"
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "string_format_uri_reference_invalid_variants",
+      "text": "[\"\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uri-reference"
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            4
+          ],
+          "severity": "warning",
+          "message": "String is not a URI: URI expected.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "string_format_unknown_and_newer_formats_ignored",
+      "text": "[\"whatever\",\"\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "duration"
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "string_format_color_is_not_validated_by_the_parser",
+      "text": "[\"whatever\",\"\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "color"
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "string_format_non_string_value_ignored",
+      "text": "\"ab\"",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "format": 42
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "string_format_applies_only_to_string_nodes_with_type_mismatch",
+      "text": "\"bad\"",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "number",
+            "format": "email"
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            6
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"number\".",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            1,
+            1,
+            6
+          ],
+          "severity": "warning",
+          "message": "String is not an e-mail address.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "string_format_property_type_mismatch_has_no_format_check",
+      "text": "{\"a\": 123, \"b\": \"bad\"}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "properties": {
+              "a": {
+                "type": "string",
+                "format": "email"
+              },
+              "b": {
+                "type": "string",
+                "format": "ipv4"
+              }
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            7,
+            1,
+            10
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"string\".",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            17,
+            1,
+            22
+          ],
+          "severity": "warning",
+          "message": "String is not an IPv4 address.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "string_format_errorMessage_override",
+      "text": "\"ab\"",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "string",
+            "format": "email",
+            "errorMessage": "Bad email"
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            5
+          ],
+          "severity": "warning",
+          "message": "Bad email",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "string_format_patternErrorMessage_override",
+      "text": "\"ab\"",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "string",
+            "format": "email",
+            "patternErrorMessage": "Format pattern message"
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            5
+          ],
+          "severity": "warning",
+          "message": "Format pattern message",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "string_format_empty_patternErrorMessage_falls_back_to_errorMessage",
+      "text": "\"ab\"",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "string",
+            "format": "email",
+            "patternErrorMessage": "",
+            "errorMessage": "Common message"
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            5
+          ],
+          "severity": "warning",
+          "message": "Common message",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "string_format_uri_errorMessage_override_empty_value",
+      "text": "\"\"",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "string",
+            "format": "uri",
+            "errorMessage": "Bad uri"
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            3
+          ],
+          "severity": "warning",
+          "message": "Bad uri",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "string_format_uri_patternErrorMessage_override",
+      "text": "\"/relative\"",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "string",
+            "format": "uri",
+            "patternErrorMessage": "URI pattern message"
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            12
+          ],
+          "severity": "warning",
+          "message": "URI pattern message",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "string_format_after_length_and_pattern_problems",
+      "text": "\"ab\"",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "minLength": 5,
+            "maxLength": 1,
+            "pattern": "^x",
+            "format": "email"
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            5
+          ],
+          "severity": "warning",
+          "message": "String is shorter than the minimum length of 5.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            1,
+            1,
+            5
+          ],
+          "severity": "warning",
+          "message": "String is longer than the maximum length of 1.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            1,
+            1,
+            5
+          ],
+          "severity": "warning",
+          "message": "String does not match the pattern of \"^x\".",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            1,
+            1,
+            5
+          ],
+          "severity": "warning",
+          "message": "String is not an e-mail address.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "string_format_pattern_and_format_both_reported",
+      "text": "\"ab\"",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "pattern": "^x",
+            "format": "email"
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            5
+          ],
+          "severity": "warning",
+          "message": "String does not match the pattern of \"^x\".",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            1,
+            1,
+            5
+          ],
+          "severity": "warning",
+          "message": "String is not an e-mail address.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "string_format_pattern_and_format_errorMessage_deduped",
+      "text": "\"ab\"",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "pattern": "^x",
+            "format": "email",
+            "errorMessage": "Common message"
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            5
+          ],
+          "severity": "warning",
+          "message": "Common message",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "string_format_pattern_and_format_patternErrorMessage_deduped",
+      "text": "\"ab\"",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "pattern": "^x",
+            "format": "email",
+            "patternErrorMessage": "Pattern only",
+            "errorMessage": "Common message"
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            5
+          ],
+          "severity": "warning",
+          "message": "Pattern only",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "string_format_allOf_reports_each_failing_branch",
+      "text": "\"bad\"",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "allOf": [
+              {
+                "format": "email"
+              },
+              {
+                "format": "ipv4"
+              }
+            ]
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            6
+          ],
+          "severity": "warning",
+          "message": "String is not an e-mail address.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            1,
+            1,
+            6
+          ],
+          "severity": "warning",
+          "message": "String is not an IPv4 address.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "string_format_allOf_best_matching_branch_declares_hostname",
+      "text": "\"bad\"",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "allOf": [
+              {
+                "format": "email"
+              },
+              {
+                "format": "hostname"
+              }
+            ]
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            6
+          ],
+          "severity": "warning",
+          "message": "String is not an e-mail address.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "string_format_propertyNames_validates_key_with_format",
+      "text": "{\"abc\": 1}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "propertyNames": {
+              "type": "string",
+              "format": "email"
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            7
+          ],
+          "severity": "warning",
+          "message": "String is not an e-mail address.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "string_format_propertyNames_valid_key",
+      "text": "{\"a@b.co\": 1}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "propertyNames": {
+              "type": "string",
+              "format": "email"
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "string_format_resolved_through_ref",
+      "text": "{\"a\": \"bad\"}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "definitions": {
+              "email": {
+                "type": "string",
+                "format": "email"
+              }
+            },
+            "properties": {
+              "a": {
+                "$ref": "#/definitions/email"
+              }
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            7,
+            1,
+            12
+          ],
+          "severity": "warning",
+          "message": "String is not an e-mail address.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "string_format_schemaValidation_error",
+      "text": "\"bad\"",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": "error",
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "string",
+            "format": "email"
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            6
+          ],
+          "severity": "error",
+          "message": "String is not an e-mail address.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "string_format_schemaValidation_warning",
+      "text": "\"bad\"",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": "warning",
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "string",
+            "format": "email"
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            6
+          ],
+          "severity": "warning",
+          "message": "String is not an e-mail address.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "string_format_schemaValidation_ignore",
+      "text": "\"bad\"",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": "ignore",
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "string",
+            "format": "email"
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "string_format_validate_false",
+      "text": "\"bad\"",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": false,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "string",
+            "format": "email"
+          }
+        }
+      ],
+      "diagnostics": []
     },
     {
       "name": "allOf_merges_problems",
@@ -5108,6 +7264,4467 @@
           ],
           "severity": "warning",
           "message": "Missing property \"c\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "contains_item_present",
+      "text": "[1, 2, 3]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "contains": {
+              "type": "number",
+              "const": 3
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "contains_item_absent",
+      "text": "[1, 2, 5]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "contains": {
+              "type": "number",
+              "const": 3
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            10
+          ],
+          "severity": "warning",
+          "message": "Array does not contain required item.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "contains_nested_object_match",
+      "text": "[{\"a\": 1}, {\"a\": \"x\"}]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "contains": {
+              "type": "object",
+              "properties": {
+                "a": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "a"
+              ]
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "contains_boolean_true_accepts",
+      "text": "[1, \"a\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "contains": true
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "contains_boolean_true_empty_array",
+      "text": "[]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "contains": true
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            3
+          ],
+          "severity": "warning",
+          "message": "Array does not contain required item.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "contains_boolean_false_rejects",
+      "text": "[1]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "contains": false
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            4
+          ],
+          "severity": "warning",
+          "message": "Array does not contain required item.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "contains_boolean_false_empty_array",
+      "text": "[]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "contains": false
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            3
+          ],
+          "severity": "warning",
+          "message": "Array does not contain required item.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "minContains_maxContains_valid",
+      "text": "[\"1\", 2, 3]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "contains": {
+              "type": "string"
+            },
+            "minContains": 1,
+            "maxContains": 3
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "minContains_too_few",
+      "text": "[1, 2, 3]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "contains": {
+              "type": "string"
+            },
+            "minContains": 1,
+            "maxContains": 3
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            10
+          ],
+          "severity": "warning",
+          "message": "Array has too few items that match the contains contraint. Expected 1 or more.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "minContains_three_valid",
+      "text": "[\"1\", \"2\", \"3\", 4]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "contains": {
+              "type": "string"
+            },
+            "minContains": 1,
+            "maxContains": 3
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "maxContains_too_many",
+      "text": "[\"1\", \"2\", \"3\", \"4\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "contains": {
+              "type": "string"
+            },
+            "minContains": 1,
+            "maxContains": 3
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            21
+          ],
+          "severity": "warning",
+          "message": "Array has too many items that match the contains contraint. Expected 3 or less.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "minContains_zero_suppresses_default",
+      "text": "[1]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "contains": {
+              "type": "string"
+            },
+            "minContains": 0,
+            "maxContains": 1
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "minContains_zero_one_match",
+      "text": "[1, \"1\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "contains": {
+              "type": "string"
+            },
+            "minContains": 0,
+            "maxContains": 1
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "maxContains_zero_one_match",
+      "text": "[\"1\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "contains": {
+              "type": "string"
+            },
+            "maxContains": 0
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            6
+          ],
+          "severity": "warning",
+          "message": "Array has too many items that match the contains contraint. Expected 0 or less.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "minContains_zero_two_matches_exceed_max",
+      "text": "[1, \"1\", \"2\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "contains": {
+              "type": "string"
+            },
+            "minContains": 0,
+            "maxContains": 1
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            14
+          ],
+          "severity": "warning",
+          "message": "Array has too many items that match the contains contraint. Expected 1 or less.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "maxContains_only_without_minContains_no_match",
+      "text": "[1]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "contains": {
+              "type": "string"
+            },
+            "maxContains": 1
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            4
+          ],
+          "severity": "warning",
+          "message": "Array does not contain required item.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "minContains_absent_no_match_reports_too_few",
+      "text": "[1]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "contains": {
+              "type": "string"
+            },
+            "minContains": 1
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            4
+          ],
+          "severity": "warning",
+          "message": "Array has too few items that match the contains contraint. Expected 1 or more.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "minContains_fractional_message",
+      "text": "[\"a\", 1]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "contains": {
+              "type": "string"
+            },
+            "minContains": 1.5
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            9
+          ],
+          "severity": "warning",
+          "message": "Array has too few items that match the contains contraint. Expected 1.5 or more.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "contains_too_few_and_too_many_order",
+      "text": "[\"a\", \"b\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "contains": {
+              "type": "string"
+            },
+            "minContains": 3,
+            "maxContains": 1
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            11
+          ],
+          "severity": "warning",
+          "message": "Array has too few items that match the contains contraint. Expected 3 or more.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            1,
+            1,
+            11
+          ],
+          "severity": "warning",
+          "message": "Array has too many items that match the contains contraint. Expected 1 or less.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "contains_errorMessage_override_too_few",
+      "text": "[1]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "contains": {
+              "type": "string"
+            },
+            "minContains": 2,
+            "errorMessage": "Custom contains failure."
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            4
+          ],
+          "severity": "warning",
+          "message": "Custom contains failure.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "contains_errorMessage_override_max",
+      "text": "[\"a\", \"b\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "contains": {
+              "type": "string"
+            },
+            "maxContains": 1,
+            "errorMessage": "Custom contains failure."
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            11
+          ],
+          "severity": "warning",
+          "message": "Custom contains failure.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "contains_errorMessage_override_default",
+      "text": "[1]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "contains": {
+              "type": "string"
+            },
+            "errorMessage": "Custom contains failure."
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            4
+          ],
+          "severity": "warning",
+          "message": "Custom contains failure.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "minContains_without_contains_ignored",
+      "text": "[1]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "minContains": 2,
+            "maxContains": 0
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "contains_nonNumeric_minContains_uses_default",
+      "text": "[1]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "contains": {
+              "type": "string"
+            },
+            "minContains": "2"
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            4
+          ],
+          "severity": "warning",
+          "message": "Array does not contain required item.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "contains_ref_schema",
+      "text": "[\"a\", 1]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$defs": {
+              "nonNegative": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "type": "array",
+            "contains": {
+              "$ref": "#/$defs/nonNegative"
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "contains_ref_schema_no_match",
+      "text": "[\"a\", -1]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$defs": {
+              "nonNegative": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "type": "array",
+            "contains": {
+              "$ref": "#/$defs/nonNegative"
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            10
+          ],
+          "severity": "warning",
+          "message": "Array does not contain required item.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "contains_true_marks_all_items_2020_12",
+      "text": "[1, 2]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "contains": true,
+            "unevaluatedItems": false
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "contains_marks_matching_items_2020_12_unevaluated",
+      "text": "[\"a\", 1]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "contains": {
+              "type": "string"
+            },
+            "unevaluatedItems": false
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            9
+          ],
+          "severity": "warning",
+          "message": "Item does not match any validation rule from the array.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "contains_no_matches_2020_12_unevaluated_reports_both",
+      "text": "[1]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "contains": {
+              "type": "string"
+            },
+            "unevaluatedItems": false
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            4
+          ],
+          "severity": "warning",
+          "message": "Array does not contain required item.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            1,
+            1,
+            4
+          ],
+          "severity": "warning",
+          "message": "Item does not match any validation rule from the array.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "contains_in_allOf_marks_processed_2020_12",
+      "text": "[1, \"a\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "allOf": [
+              {
+                "contains": {
+                  "type": "number"
+                }
+              }
+            ],
+            "unevaluatedItems": false
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            9
+          ],
+          "severity": "warning",
+          "message": "Item does not match any validation rule from the array.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "contains_draft2019_items_unevaluated_third_item",
+      "text": "[\"Hello\", \"Hello\", \"1\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "https://json-schema.org/draft/2019-09/schema",
+            "type": "array",
+            "items": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "contains": {
+              "type": "string",
+              "minLength": 3
+            },
+            "unevaluatedItems": false
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            24
+          ],
+          "severity": "warning",
+          "message": "Item does not match any validation rule from the array.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "contains_draft2019_items_unevaluated_all_match_still_error",
+      "text": "[\"Hello\", \"Hello\", \"Hello\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "https://json-schema.org/draft/2019-09/schema",
+            "type": "array",
+            "items": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "contains": {
+              "type": "string",
+              "minLength": 3
+            },
+            "unevaluatedItems": false
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            28
+          ],
+          "severity": "warning",
+          "message": "Item does not match any validation rule from the array.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "contains_draft2020_prefixItems_unevaluated_third_item",
+      "text": "[\"Hello\", \"Hello\", \"1\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "contains": {
+              "type": "string",
+              "minLength": 3
+            },
+            "unevaluatedItems": false
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            24
+          ],
+          "severity": "warning",
+          "message": "Item does not match any validation rule from the array.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "contains_draft2020_prefixItems_unevaluated_all_match_ok",
+      "text": "[\"Hello\", \"Hello\", \"Hello\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "contains": {
+              "type": "string",
+              "minLength": 3
+            },
+            "unevaluatedItems": false
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "contains_draft2020_prefixItems_unevaluated_later_match_ok",
+      "text": "[\"Hello\", \"Hello\", \"1\", \"Hello\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "array",
+            "prefixItems": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "contains": {
+              "type": "string",
+              "minLength": 3
+            },
+            "unevaluatedItems": false
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            33
+          ],
+          "severity": "warning",
+          "message": "Item does not match any validation rule from the array.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "contains_unevaluatedItems_nested_property_array",
+      "text": "{\"tags\": [\"a\", 1]}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "properties": {
+              "tags": {
+                "type": "array",
+                "contains": {
+                  "type": "string"
+                },
+                "unevaluatedItems": false
+              }
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            18
+          ],
+          "severity": "warning",
+          "message": "Item does not match any validation rule from the array.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unevaluatedItems_draft2019_items_array_ok",
+      "text": "[1, true]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "https://json-schema.org/draft/2019-09/schema",
+            "type": "array",
+            "items": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              }
+            ],
+            "unevaluatedItems": false
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "unevaluatedItems_draft2019_items_array_extra",
+      "text": "[1, true, \"string\", 42]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "https://json-schema.org/draft/2019-09/schema",
+            "type": "array",
+            "items": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "boolean"
+              }
+            ],
+            "unevaluatedItems": false
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            24
+          ],
+          "severity": "warning",
+          "message": "Item does not match any validation rule from the array.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unevaluatedItems_false_no_items_schema",
+      "text": "[1, 2]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "unevaluatedItems": false
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            7
+          ],
+          "severity": "warning",
+          "message": "Item does not match any validation rule from the array.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unevaluatedItems_true_accepts_all",
+      "text": "[1, \"a\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "unevaluatedItems": true
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "unevaluatedItems_false_prefixItems_processed",
+      "text": "[1, \"a\", true]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "prefixItems": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "unevaluatedItems": false
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            15
+          ],
+          "severity": "warning",
+          "message": "Item does not match any validation rule from the array.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unevaluatedItems_schema_validates_remaining",
+      "text": "[1, \"a\", 2]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "prefixItems": [
+              {
+                "type": "integer"
+              }
+            ],
+            "unevaluatedItems": {
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            11
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"string\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unevaluatedItems_schema_validates_remaining_all_ok",
+      "text": "[1, \"a\", \"b\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "prefixItems": [
+              {
+                "type": "integer"
+              }
+            ],
+            "unevaluatedItems": {
+              "type": "string"
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "unevaluatedItems_items_schema_marks_even_invalid",
+      "text": "[1, \"a\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "unevaluatedItems": false
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            5,
+            1,
+            8
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"number\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unevaluatedItems_draft7_additionalItems_false_marks_processed",
+      "text": "[1, \"a\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "items": [
+              {
+                "type": "integer"
+              }
+            ],
+            "additionalItems": false,
+            "unevaluatedItems": false
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            9
+          ],
+          "severity": "warning",
+          "message": "Array has too many items according to schema. Expected 1 or fewer.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unevaluatedItems_anyOf_best_branch_draft2019_two",
+      "text": "[1, 1]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "https://json-schema.org/draft/2019-09/schema",
+            "anyOf": [
+              {
+                "type": "array",
+                "items": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ]
+              },
+              {
+                "type": "array",
+                "items": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              }
+            ],
+            "unevaluatedItems": false
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "unevaluatedItems_anyOf_best_branch_draft2019_bools",
+      "text": "[1, true, true]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "https://json-schema.org/draft/2019-09/schema",
+            "anyOf": [
+              {
+                "type": "array",
+                "items": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ]
+              },
+              {
+                "type": "array",
+                "items": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              }
+            ],
+            "unevaluatedItems": false
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "unevaluatedItems_anyOf_best_branch_draft2019_extra",
+      "text": "[1, true, true, true, \"Hello\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "https://json-schema.org/draft/2019-09/schema",
+            "anyOf": [
+              {
+                "type": "array",
+                "items": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "integer"
+                  }
+                ]
+              },
+              {
+                "type": "array",
+                "items": [
+                  {
+                    "type": "integer"
+                  },
+                  {
+                    "type": "boolean"
+                  },
+                  {
+                    "type": "boolean"
+                  }
+                ]
+              }
+            ],
+            "unevaluatedItems": false
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            31
+          ],
+          "severity": "warning",
+          "message": "Item does not match any validation rule from the array.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unevaluatedItems_ref_schema",
+      "text": "[1, \"a\", 2]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$defs": {
+              "rest": {
+                "type": "string"
+              }
+            },
+            "prefixItems": [
+              {
+                "type": "integer"
+              }
+            ],
+            "unevaluatedItems": {
+              "$ref": "#/$defs/rest"
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            11
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"string\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unevaluatedProperties_false_known_only",
+      "text": "{\"prop1\": 42}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "properties": {
+              "prop1": {
+                "type": "number"
+              }
+            },
+            "unevaluatedProperties": false
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "unevaluatedProperties_false_extra_key",
+      "text": "{\"prop1\": 42, \"prop2\": true}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "properties": {
+              "prop1": {
+                "type": "number"
+              }
+            },
+            "unevaluatedProperties": false
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            15,
+            1,
+            22
+          ],
+          "severity": "warning",
+          "message": "Property prop2 is not allowed.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unevaluatedProperties_schema_validates_extra_value",
+      "text": "{\"prop1\": true, \"prop2\": true}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "properties": {
+              "prop1": {
+                "type": "number"
+              }
+            },
+            "unevaluatedProperties": {
+              "type": "number"
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            11,
+            1,
+            15
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"number\".",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            26,
+            1,
+            30
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"number\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unevaluatedProperties_schema_valid_extra_value",
+      "text": "{\"prop1\": true, \"prop2\": 3}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "properties": {
+              "prop1": {
+                "type": "number"
+              }
+            },
+            "unevaluatedProperties": {
+              "type": "number"
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            11,
+            1,
+            15
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"number\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unevaluatedProperties_allOf_marks_processed_ok",
+      "text": "{\"prop1\": 23, \"prop2\": 42}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "allOf": [
+              {
+                "properties": {
+                  "prop1": {
+                    "type": "number"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "prop2": {
+                    "type": "number"
+                  }
+                }
+              }
+            ],
+            "unevaluatedProperties": false
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "unevaluatedProperties_allOf_marks_processed_extra",
+      "text": "{\"prop3\": true}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "allOf": [
+              {
+                "properties": {
+                  "prop1": {
+                    "type": "number"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "prop2": {
+                    "type": "number"
+                  }
+                }
+              }
+            ],
+            "unevaluatedProperties": false
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            9
+          ],
+          "severity": "warning",
+          "message": "Property prop3 is not allowed.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unevaluatedProperties_anyOf_merges_valid_branches",
+      "text": "{\"prop1\": 12, \"prop2\": 23, \"x\": true, \"y\": 23}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "anyOf": [
+              {
+                "properties": {
+                  "prop1": {
+                    "type": "number"
+                  }
+                },
+                "patternProperties": {
+                  "^x": {
+                    "type": "boolean"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "prop2": {
+                    "type": "number"
+                  }
+                }
+              }
+            ],
+            "unevaluatedProperties": false
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            39,
+            1,
+            42
+          ],
+          "severity": "warning",
+          "message": "Property y is not allowed.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unevaluatedProperties_oneOf_additionalProperties_processed",
+      "text": "{\"prop1\": 12, \"prop3\": true}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "oneOf": [
+              {
+                "properties": {
+                  "prop1": {
+                    "type": "number"
+                  }
+                },
+                "additionalProperties": {
+                  "type": "boolean"
+                }
+              },
+              {
+                "properties": {
+                  "prop2": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "prop2"
+                ]
+              }
+            ],
+            "unevaluatedProperties": false
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "unevaluatedProperties_oneOf_vehicle_ok",
+      "text": "{\"pontoons\": 1}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "title": "Vehicle",
+            "type": "object",
+            "oneOf": [
+              {
+                "title": "Car",
+                "required": [
+                  "wheels",
+                  "headlights"
+                ],
+                "properties": {
+                  "wheels": {},
+                  "headlights": {}
+                }
+              },
+              {
+                "title": "Boat",
+                "required": [
+                  "pontoons"
+                ],
+                "properties": {
+                  "pontoons": {}
+                }
+              },
+              {
+                "title": "Plane",
+                "required": [
+                  "wings"
+                ],
+                "properties": {
+                  "wings": {}
+                }
+              }
+            ],
+            "unevaluatedProperties": false
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "unevaluatedProperties_oneOf_vehicle_extra",
+      "text": "{\"pontoons\": 1, \"wheels\": 2}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "title": "Vehicle",
+            "type": "object",
+            "oneOf": [
+              {
+                "title": "Car",
+                "required": [
+                  "wheels",
+                  "headlights"
+                ],
+                "properties": {
+                  "wheels": {},
+                  "headlights": {}
+                }
+              },
+              {
+                "title": "Boat",
+                "required": [
+                  "pontoons"
+                ],
+                "properties": {
+                  "pontoons": {}
+                }
+              },
+              {
+                "title": "Plane",
+                "required": [
+                  "wings"
+                ],
+                "properties": {
+                  "wings": {}
+                }
+              }
+            ],
+            "unevaluatedProperties": false
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            17,
+            1,
+            25
+          ],
+          "severity": "warning",
+          "message": "Property wheels is not allowed.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unevaluatedProperties_if_then_processed",
+      "text": "{\"prop1\": 12, \"prop2\": true}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "if": {
+              "properties": {
+                "prop1": {
+                  "type": "number"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "prop2"
+              ],
+              "properties": {
+                "prop2": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "else": {
+              "required": [
+                "prop3"
+              ],
+              "properties": {
+                "prop3": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "unevaluatedProperties": false
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "unevaluatedProperties_if_failed_processed_and_else_ok",
+      "text": "{\"prop1\": \"oops\", \"prop3\": true}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "if": {
+              "properties": {
+                "prop1": {
+                  "type": "number"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "prop2"
+              ],
+              "properties": {
+                "prop2": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "else": {
+              "required": [
+                "prop3"
+              ],
+              "properties": {
+                "prop3": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "unevaluatedProperties": false
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "unevaluatedProperties_true_accepts",
+      "text": "{\"a\": 1}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "unevaluatedProperties": true
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "unevaluatedProperties_false_empty_object",
+      "text": "{}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "unevaluatedProperties": false
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "unevaluatedProperties_errorMessage_override",
+      "text": "{\"a\": 1}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "unevaluatedProperties": false,
+            "errorMessage": "No extras allowed."
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            5
+          ],
+          "severity": "warning",
+          "message": "No extras allowed.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unevaluatedProperties_schema_nested_object",
+      "text": "{\"a\": {\"x\": 1, \"y\": 2}}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "properties": {
+              "a": {
+                "properties": {
+                  "x": {
+                    "type": "number"
+                  }
+                },
+                "unevaluatedProperties": false
+              }
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            16,
+            1,
+            19
+          ],
+          "severity": "warning",
+          "message": "Property y is not allowed.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unevaluatedProperties_ref_schema",
+      "text": "{\"a\": 1, \"b\": 2}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$defs": {
+              "str": {
+                "type": "string"
+              }
+            },
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            },
+            "unevaluatedProperties": {
+              "$ref": "#/$defs/str"
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            15,
+            1,
+            16
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"string\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unevaluatedProperties_patternProperties_processed",
+      "text": "{\"a\": 1, \"x1\": \"s\", \"z\": 2}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "patternProperties": {
+              "^x": {
+                "type": "string"
+              }
+            },
+            "unevaluatedProperties": false
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            5
+          ],
+          "severity": "warning",
+          "message": "Property a is not allowed.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            21,
+            1,
+            24
+          ],
+          "severity": "warning",
+          "message": "Property z is not allowed.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unevaluatedProperties_dependency_schema_does_not_mark_processed",
+      "text": "{\"a\": 1, \"b\": \"x\"}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "dependencies": {
+              "a": {
+                "properties": {
+                  "b": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "unevaluatedProperties": false
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            5
+          ],
+          "severity": "warning",
+          "message": "Property a is not allowed.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            10,
+            1,
+            13
+          ],
+          "severity": "warning",
+          "message": "Property b is not allowed.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unevaluatedProperties_required_does_not_mark_processed",
+      "text": "{\"a\": 1}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "required": [
+              "a"
+            ],
+            "unevaluatedProperties": false
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            5
+          ],
+          "severity": "warning",
+          "message": "Property a is not allowed.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unevaluatedProperties_properties_false_not_double_reported",
+      "text": "{\"a\": 1}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "properties": {
+              "a": false
+            },
+            "unevaluatedProperties": false
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            5
+          ],
+          "severity": "warning",
+          "message": "Property a is not allowed.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unevaluatedProperties_additionalProperties_true_marks_processed",
+      "text": "{\"a\": 1}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "additionalProperties": true,
+            "unevaluatedProperties": false
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "oneOf_unevaluatedItems_value_matches_selects_branch",
+      "text": "[\"x\"]",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "number",
+                  "errorMessage": "branch A error"
+                }
+              },
+              {
+                "type": "array",
+                "unevaluatedItems": {
+                  "type": "number",
+                  "errorMessage": "branch B error"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            5
+          ],
+          "severity": "warning",
+          "message": "branch B error",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "anyOf_unevaluatedProperties_properties_matches_selects_branch",
+      "text": "{\"a\": \"x\", \"b\": 1}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "anyOf": [
+              {
+                "properties": {
+                  "a": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "z"
+                ],
+                "unevaluatedProperties": false
+              },
+              {
+                "properties": {
+                  "a": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "z"
+                ],
+                "unevaluatedProperties": {
+                  "type": "number"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "warning",
+          "message": "Missing property \"z\".",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            7,
+            1,
+            10
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"number\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unsupported_dynamicRef_warning",
+      "text": "{\"a\": 1}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "$dynamicRef": "#x"
+              }
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "warning",
+          "message": "The schema uses meta-schema features ($dynamicRef) that are not yet supported by the validator.",
+          "code": 769,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unsupported_recursiveRef_warning",
+      "text": "{\"a\": 1}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "$recursiveRef": "#"
+              }
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "warning",
+          "message": "The schema uses meta-schema features ($recursiveRef) that are not yet supported by the validator.",
+          "code": 769,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unsupported_recursiveRef_and_dynamicRef_same_node",
+      "text": "{\"a\": 1}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "$recursiveRef": "#",
+                "$dynamicRef": "#x"
+              }
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "warning",
+          "message": "The schema uses meta-schema features ($recursiveRef, $dynamicRef) that are not yet supported by the validator.",
+          "code": 769,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unsupported_warning_lifo_properties_order",
+      "text": "{\"a\": 1, \"b\": 2}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "$dynamicRef": "#x"
+              },
+              "b": {
+                "$recursiveRef": "#"
+              }
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "warning",
+          "message": "The schema uses meta-schema features ($recursiveRef, $dynamicRef) that are not yet supported by the validator.",
+          "code": 769,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unsupported_warning_lifo_anyOf_before_properties",
+      "text": "{\"a\": 1}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "$dynamicRef": "#x"
+              }
+            },
+            "anyOf": [
+              {
+                "properties": {
+                  "a": {
+                    "$recursiveRef": "#"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "warning",
+          "message": "The schema uses meta-schema features ($recursiveRef, $dynamicRef) that are not yet supported by the validator.",
+          "code": 769,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unsupported_dynamicAnchor_only_with_anchor_ref",
+      "text": "{\"a\": 1}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "$anchor": "foo",
+            "$dynamicAnchor": "x",
+            "properties": {
+              "a": {
+                "$ref": "#foo"
+              }
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "warning",
+          "message": "The schema uses meta-schema features ($dynamicAnchor) that are not yet supported by the validator.",
+          "code": 769,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            7,
+            1,
+            8
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"object\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unsupported_recursiveAnchor_elsewhere_triggered_by_anchor_ref",
+      "text": "{\"a\": 1}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "properties": {
+              "a": {
+                "$ref": "#foo"
+              }
+            },
+            "definitions": {
+              "d": {
+                "$anchor": "foo",
+                "$recursiveAnchor": true,
+                "type": "number"
+              }
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "warning",
+          "message": "The schema uses meta-schema features ($recursiveAnchor) that are not yet supported by the validator.",
+          "code": 769,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unsupported_recursiveAnchor_without_anchor_ref_no_warning",
+      "text": "{\"a\": 1}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "$recursiveAnchor": true,
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "unsupported_pointer_ref_does_not_collect_dynamicAnchor",
+      "text": "{\"a\": 1}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$defs": {
+              "d": {
+                "$dynamicAnchor": "foo",
+                "type": "number"
+              }
+            },
+            "properties": {
+              "a": {
+                "$ref": "#/$defs/d"
+              }
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "unsupported_warning_at_dollar_schema_value",
+      "text": "{\"$schema\": \"https://example.com/schema.json\", \"a\": 1}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "$dynamicRef": "#x"
+              }
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            13,
+            1,
+            46
+          ],
+          "severity": "warning",
+          "message": "The schema uses meta-schema features ($dynamicRef) that are not yet supported by the validator.",
+          "code": 769,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unsupported_warning_dollar_schema_not_first_property_at_root",
+      "text": "{\"a\": 1, \"$schema\": \"https://example.com/schema.json\"}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "$dynamicRef": "#x"
+              }
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "warning",
+          "message": "The schema uses meta-schema features ($dynamicRef) that are not yet supported by the validator.",
+          "code": 769,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unsupported_warning_before_semantic_problem_and_syntax",
+      "text": "{\"a\": \"s\",}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "$dynamicRef": "#x",
+                "type": "number"
+              }
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "warning",
+          "message": "The schema uses meta-schema features ($dynamicRef) that are not yet supported by the validator.",
+          "code": 769,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            7,
+            1,
+            10
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"number\".",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            10,
+            1,
+            11
+          ],
+          "severity": "error",
+          "message": "Trailing comma",
+          "code": 519,
+          "source": "json"
+        }
+      ]
+    },
+    {
+      "name": "unsupported_warning_schemaRequest_error",
+      "text": "{\"a\": 1}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": "error"
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "$dynamicRef": "#x"
+              }
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "error",
+          "message": "The schema uses meta-schema features ($dynamicRef) that are not yet supported by the validator.",
+          "code": 769,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unsupported_warning_schemaRequest_ignore",
+      "text": "{\"a\": \"s\"}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": "ignore"
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "$dynamicRef": "#x",
+                "type": "number"
+              }
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            7,
+            1,
+            10
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"number\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unsupported_warning_schemaValidation_ignore",
+      "text": "{\"a\": \"s\"}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": "ignore",
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "$dynamicRef": "#x",
+                "type": "number"
+              }
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "unsupported_warning_suppressed_by_resolve_error",
+      "text": "{\"a\": 1}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$dynamicRef": "#x",
+            "$ref": "#/definitions/missing"
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "warning",
+          "message": "$ref '/definitions/missing' in 'https://example.com/schema.json' can not be resolved.",
+          "code": 768,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unsupported_warning_from_external_ref_schema",
+      "text": "{\"a\": 1}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$ref": "https://example.com/schema2.json"
+          }
+        },
+        {
+          "uri": "https://example.com/schema2.json",
+          "fileMatch": [],
+          "schema": {
+            "$dynamicRef": "#x",
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "warning",
+          "message": "The schema uses meta-schema features ($dynamicRef) that are not yet supported by the validator.",
+          "code": 769,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "unsupported_warning_combined_fileMatch_pooled_order",
+      "text": "{\"a\": 1}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "$recursiveRef": "#"
+              }
+            }
+          }
+        },
+        {
+          "uri": "https://example.com/schema2.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "$dynamicRef": "#x"
+              }
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "warning",
+          "message": "The schema uses meta-schema features ($dynamicRef, $recursiveRef) that are not yet supported by the validator.",
+          "code": 769,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "draft03_error_without_hash",
+      "text": "{\"a\": 1}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "http://json-schema.org/draft-03/schema",
+            "type": "string"
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "warning",
+          "message": "Draft-03 schemas are not supported.",
+          "code": 768,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "draft03_error_with_hash",
+      "text": "{\"a\": 1}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "http://json-schema.org/draft-03/schema#",
+            "required": [
+              "x"
+            ]
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "warning",
+          "message": "Draft-03 schemas are not supported.",
+          "code": 768,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "draft03_error_at_dollar_schema_value",
+      "text": "{\"$schema\": \"https://example.com/schema.json\", \"a\": 1}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "http://json-schema.org/draft-03/schema#",
+            "type": "object"
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            13,
+            1,
+            46
+          ],
+          "severity": "warning",
+          "message": "Draft-03 schemas are not supported.",
+          "code": 768,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "draft03_error_schemaRequest_error",
+      "text": "{\"a\": 1}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": "error"
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "http://json-schema.org/draft-03/schema",
+            "type": "string"
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "error",
+          "message": "Draft-03 schemas are not supported.",
+          "code": 768,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "draft03_error_schemaRequest_ignore",
+      "text": "{\"a\": 1}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": "ignore"
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "http://json-schema.org/draft-03/schema",
+            "type": "string"
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "draft03_error_skips_ref_resolution_errors",
+      "text": "{\"a\": 1}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "http://json-schema.org/draft-03/schema#",
+            "$ref": "#/definitions/missing"
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "warning",
+          "message": "Draft-03 schemas are not supported.",
+          "code": 768,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "draft03_branch_in_combined_fileMatch_not_rejected",
+      "text": "{\"a\": 1}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "http://json-schema.org/draft-03/schema#",
+            "type": "object"
+          }
+        },
+        {
+          "uri": "https://example.com/schema2.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "draft03_branch_in_combined_fileMatch_other_branch_validates",
+      "text": "{\"a\": \"s\"}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$schema": "http://json-schema.org/draft-03/schema#",
+            "type": "object"
+          }
+        },
+        {
+          "uri": "https://example.com/schema2.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            7,
+            1,
+            10
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"number\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "draft03_external_ref_schema_not_rejected",
+      "text": "{\"a\": 1}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "$ref": "https://example.com/schema2.json"
+          }
+        },
+        {
+          "uri": "https://example.com/schema2.json",
+          "fileMatch": [],
+          "schema": {
+            "$schema": "http://json-schema.org/draft-03/schema#",
+            "type": "string"
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            9
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"string\".",
           "code": 0,
           "source": null
         }

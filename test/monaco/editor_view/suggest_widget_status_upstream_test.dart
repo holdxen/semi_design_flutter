@@ -327,9 +327,11 @@ void main() {
     // `Boolean(item.provider.resolveCompletionItem) ||
     // Boolean(item.completion.documentation) ||
     // item.completion.detail !== item.completion.label`): only when the detail
-    // echoes the label and there is no documentation (or provider resolver,
-    // which the port does not model) neither "Show More" nor "Show Less" is
-    // contributed. A *missing* detail is `undefined !== label`, i.e. true.
+    // echoes the label, there is no documentation and the provider declares no
+    // resolver (the test provider does not), neither "Show More" nor "Show
+    // Less" is contributed. A *missing* detail is `undefined !== label`, i.e.
+    // true. The resolver-capability case lives in
+    // `suggest_resolve_upstream_test.dart`.
     testWidgets('no details toggle when the item cannot resolve', (
       WidgetTester tester,
     ) async {
