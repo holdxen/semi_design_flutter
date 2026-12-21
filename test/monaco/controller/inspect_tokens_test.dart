@@ -393,9 +393,7 @@ void main() {
       // `inspectTokensForLine` applies the same threshold.
       const TypeScriptTokenizer ts = TypeScriptTokenizer();
       List<(int, int, String)> triples(List<TokenizedToken> tokens) => tokens
-          .map(
-            (TokenizedToken t) => (t.startIndex, t.endIndex, t.type),
-          )
+          .map((TokenizedToken t) => (t.startIndex, t.endIndex, t.type))
           .toList();
 
       // 'var' is 3 chars (< 4): the real tokenizer runs.
@@ -460,10 +458,9 @@ void main() {
       // state (`nullTokenize`), so line 3 still starts inside the block comment
       // opened on line 1 and is one comment token.
       final List<TokenizedToken> preserved = tokensAtLine3(8);
-      expect(
-        preserved.map((TokenizedToken t) => t.type).toList(),
-        <String>['comment.block'],
-      );
+      expect(preserved.map((TokenizedToken t) => t.type).toList(), <String>[
+        'comment.block',
+      ]);
       expect(preserved.single.scope, 'comment.block.json');
 
       // Limit 9 tokenizes the 8-char line 2, whose `*/` closes the comment, so

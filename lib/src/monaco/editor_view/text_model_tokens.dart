@@ -317,11 +317,7 @@ class TextModelTokenization extends ChangeNotifier {
       final String content = _lineContent(current);
       final LanguageTokenizationRegistry? registry = _registry;
       TokenizationLineResult result;
-      if (registry != null &&
-          isTokenizationLineTooLong(
-            content,
-            registry.maxTokenizationLineLength,
-          )) {
+      try {
         // Upstream's registered tokenizer skips a line at or above
         // `editor.maxTokenizationLineLength` (`MonarchTokenizer.tokenizeEncoded`
         // `monarchLexer.ts:489`; `TokenizationSupportWithLineLimit.tokenizeEncoded`
@@ -329,17 +325,27 @@ class TextModelTokenization extends ChangeNotifier {
         // `nullTokenizeEncoded(encodedLanguageId, state)`: one whole-line
         // `Other` token, incoming state unchanged. The next line therefore
         // resumes from the state before the skipped line.
+        //
+        // The threshold is part of the registry-bound path (the port stores
+        // the configured value on `LanguageTokenizationRegistry`). A support
+        // installed directly with `setTokensProvider` and no registry has no
+        // configured limit; like upstream's standalone `TokensProvider`
+        // adapter (`standaloneLanguages.ts:428-439`, the recorded JSON/JSONC
+        // deviation) it tokenizes every line.
+        result = registry == null
+            ? support.tokenizeLine(content, state)
+            : tokenizeLineWithLineLimit(
+                support: support,
+                line: content,
+                state: state,
+                maxTokenizationLineLength: registry.maxTokenizationLineLength,
+              );
+      } catch (_) {
+        // Upstream `safeTokenize` (`textModelTokens.ts`): the tokenizer's error
+        // is reported (`onUnexpectedError`) and the line falls back to
+        // `nullTokenizeEncoded`, which keeps the line's start state so the next
+        // line resumes where this one began.
         result = nullTokenize(model.languageId, state, content.length);
-      } else {
-        try {
-          result = support.tokenizeLine(content, state);
-        } catch (_) {
-          // Upstream `safeTokenize` (`textModelTokens.ts`): the tokenizer's error
-          // is reported (`onUnexpectedError`) and the line falls back to
-          // `nullTokenizeEncoded`, which keeps the line's start state so the next
-          // line resumes where this one began.
-          result = nullTokenize(model.languageId, state, content.length);
-        }
       }
       _lineCache[current - 1] =
           ModelLineTokens(tokens: result.tokens, endState: result.endState);

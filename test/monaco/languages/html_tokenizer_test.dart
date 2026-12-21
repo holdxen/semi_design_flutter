@@ -395,23 +395,21 @@ void main() {
 
       // One below the limit (4 < 5) the same tag is tokenized.
       expect(
-        triplesFor(
-          const HtmlTokenizer(maxTokenizationLineLength: 5),
-          '<br>',
-        ),
+        triplesFor(const HtmlTokenizer(maxTokenizationLineLength: 5), '<br>'),
         <TokenTriple>[(0, 1, 'delimiter'), (1, 3, 'tag'), (3, 4, 'delimiter')],
       );
     });
 
     test('a skipped line keeps the HTML state and embedded JS state', () {
-      const HtmlTokenizer limited = HtmlTokenizer(maxTokenizationLineLength: 12);
+      const HtmlTokenizer limited = HtmlTokenizer(
+        maxTokenizationLineLength: 12,
+      );
       // '<script>' (8 chars < 12) enters the embedded JavaScript mode.
       final TokenizationLineResult open = limited.tokenizeLine(
         '<script>',
         limited.initialState,
       );
-      final HtmlTokenizerState openState =
-          open.endState as HtmlTokenizerState;
+      final HtmlTokenizerState openState = open.endState as HtmlTokenizerState;
       expect(openState.mode, HtmlMode.scriptContent);
       expect(openState.embeddedLanguage, 'javascript');
 
@@ -449,7 +447,9 @@ void main() {
     });
 
     test('one below the limit tokenizes the embedded JavaScript line', () {
-      const HtmlTokenizer limited = HtmlTokenizer(maxTokenizationLineLength: 13);
+      const HtmlTokenizer limited = HtmlTokenizer(
+        maxTokenizationLineLength: 13,
+      );
       final TokenizationLineResult open = limited.tokenizeLine(
         '<script>',
         limited.initialState,

@@ -240,8 +240,7 @@ class BracketSelectionRangeProvider implements SelectionRangeProvider {
     final _BracketLineTokens lineTokens = _BracketLineTokens(
       model,
       support,
-      registry?.maxTokenizationLineLength ??
-          kDefaultMaxTokenizationLineLength,
+      registry?.maxTokenizationLineLength ?? kDefaultMaxTokenizationLineLength,
     );
 
     for (final Position position in positions) {
