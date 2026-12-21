@@ -93,10 +93,9 @@ class LanguageFeatureRegistry<T> {
   }
 
   /// Registers [provider] for [selector]. Higher [priority] wins/comes first.
-  /// Equal priorities are ordered later-registration-first by the
-  /// highest-priority-group selections ([highestPriorityGroupFor] /
-  /// [topPriorityProvidersFor]), mirroring upstream
-  /// `LanguageFeatureRegistry._compareByScoreAndTime`
+  /// Equal priorities are ordered later-registration-first by every selection
+  /// ([providersFor], [highestPriorityGroupFor], [topPriorityProvidersFor]),
+  /// mirroring upstream `LanguageFeatureRegistry._compareByScoreAndTime`
   /// (`languageFeatureRegistry.ts:206-227`).
   MonacoDisposable register({
     required LanguageSelector selector,
@@ -134,28 +133,15 @@ class LanguageFeatureRegistry<T> {
     ];
   }
 
-  /// All providers matching [languageId], highest priority first.
-  ///
-  /// Equal priorities keep **earlier**-registration order here. This is the
-  /// pre-existing ordering the non-semantic feature services were written
-  /// against; upstream `LanguageFeatureRegistry.ordered(model)` sorts equal
-  /// scores later-registration-first via `_compareByScoreAndTime`
-  /// (`languageFeatureRegistry.ts:206-227`). The semantic-token group
-  /// selections use the upstream order ([highestPriorityGroupFor] /
-  /// [topPriorityProvidersFor]); aligning this method (and its other consumers)
-  /// is a known remaining deviation.
+  /// All providers matching [languageId] in upstream order:
+  /// `LanguageFeatureRegistry.ordered(model)` sorts higher scores first and,
+  /// for equal scores, later registrations first via `_compareByScoreAndTime`
+  /// (`languageFeatureRegistry.ts:206-227`). The port's selector `score`
+  /// counterpart is the registration [priority].
   List<T> providersFor(String languageId) {
-    final List<_RegisteredProvider<T>> matched = <_RegisteredProvider<T>>[
-      for (final _RegisteredProvider<T> entry in _entries)
-        if (entry.selector.matches(languageId)) entry,
-    ];
-    matched.sort((_RegisteredProvider<T> a, _RegisteredProvider<T> b) {
-      final int priority = b.priority.compareTo(a.priority);
-      if (priority != 0) return priority;
-      return a.order.compareTo(b.order);
-    });
     return <T>[
-      for (final _RegisteredProvider<T> entry in matched) entry.provider,
+      for (final _RegisteredProvider<T> entry in _matchingSorted(languageId))
+        entry.provider,
     ];
   }
 

@@ -353,6 +353,16 @@ abstract final class MonacoViewCommands {
   // (the "Show More"/"Show Less" status bar action).
   static const String toggleSuggestionDetails =
       'editor.action.toggleSuggestionDetails';
+  // `contrib/suggest/browser/suggestController.ts`: `toggleSuggestionFocus`
+  // (precondition `SuggestContext.Visible` = `suggestWidgetVisible`;
+  // Ctrl+Alt+Space on every platform, weight `EditorContrib + 90`).
+  static const String toggleSuggestionFocus =
+      'editor.action.toggleSuggestionFocus';
+  // `contrib/suggest/browser/suggestController.ts`: `suggestWidgetCopy`
+  // (precondition + `kbExpr` `SuggestContext.DetailsFocused` =
+  // `suggestWidgetDetailsFocused`; CtrlCmd+C with a Windows Ctrl+Insert
+  // secondary, weight `EditorContrib + 90 + 10`).
+  static const String suggestWidgetCopy = 'suggestWidgetCopy';
   // `contrib/inlineCompletions/browser/controller/commands.ts` +
   // `commandIds.ts`.
   static const String inlineSuggestTrigger =
@@ -492,6 +502,8 @@ abstract final class MonacoViewCommands {
     decreaseHoverVerbosityFromAccessibleView,
     triggerSuggest,
     toggleSuggestionDetails,
+    toggleSuggestionFocus,
+    suggestWidgetCopy,
     inlineSuggestTrigger,
     inlineSuggestAccept,
     inlineSuggestAcceptNextWord,
@@ -2937,6 +2949,39 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
         'Show Less',
         '切换建议详情',
         '显示更多',
+      ],
+    ),
+    // `toggleSuggestionFocus` (`suggestController.ts:1050-1062`): precondition
+    // `SuggestContext.Visible` (`suggestWidgetVisible`), handler
+    // `widget.toggleDetailsFocus()`. Upstream builds the label as an
+    // `EditorCommand` (no title); the port titles it for quick command.
+    _d(
+      MonacoViewCommands.toggleSuggestionFocus,
+      '切换建议焦点',
+      _edit,
+      when: 'suggestWidgetVisible',
+      aliases: <String>[
+        'Toggle Suggestion Focus',
+        'Toggle Suggestion Details Focus',
+        'Focus Suggestion Details',
+        '切换建议焦点',
+        '切换建议详情焦点',
+      ],
+    ),
+    // `suggestWidgetCopy` (`suggestController.ts:1119-1135`): precondition
+    // `SuggestContext.DetailsFocused` (`suggestWidgetDetailsFocused`), handler
+    // `document.execCommand('copy')` on the details text selection. No title
+    // upstream; the port gives it a quick-command title.
+    _d(
+      MonacoViewCommands.suggestWidgetCopy,
+      '复制建议详情',
+      _clipboard,
+      when: 'suggestWidgetDetailsFocused',
+      aliases: <String>[
+        'Copy Suggestion Details',
+        'Copy Suggest Details',
+        'Copy Suggest Widget',
+        '复制建议详情',
       ],
     ),
     // `contrib/inlineCompletions/browser/controller/commands.ts` +

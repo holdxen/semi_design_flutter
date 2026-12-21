@@ -3921,6 +3921,1197 @@
           "source": null
         }
       ]
+    },
+    {
+      "name": "dependentRequired_legacy_dependencies_satisfied",
+      "text": "{\"a\":true, \"b\":42}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "boolean"
+              }
+            },
+            "dependencies": {
+              "a": [
+                "b"
+              ]
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "dependentRequired_legacy_dependencies_not_triggered",
+      "text": "{}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "boolean"
+              }
+            },
+            "dependencies": {
+              "a": [
+                "b"
+              ]
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "dependentRequired_legacy_dependencies_missing",
+      "text": "{\"a\":true}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "boolean"
+              }
+            },
+            "dependencies": {
+              "a": [
+                "b"
+              ]
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            11
+          ],
+          "severity": "warning",
+          "message": "Object is missing property b required by property a.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "dependentRequired_reports_each_missing_in_list_order",
+      "text": "{\"a\": true}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "dependentRequired": {
+              "a": [
+                "b",
+                "c"
+              ]
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            12
+          ],
+          "severity": "warning",
+          "message": "Object is missing property b required by property a.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            1,
+            1,
+            12
+          ],
+          "severity": "warning",
+          "message": "Object is missing property c required by property a.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "dependentRequired_property_present_with_null_value",
+      "text": "{\"credit_card\": null}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "dependentRequired": {
+              "credit_card": [
+                "billing_address"
+              ]
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            22
+          ],
+          "severity": "warning",
+          "message": "Object is missing property billing_address required by property credit_card.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "dependentRequired_credit_card_satisfied",
+      "text": "{\n  \"name\": \"John Doe\",\n  \"credit_card\": 5555555555555555,\n  \"billing_address\": \"555 Debtor's Lane\"\n}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "credit_card": {
+                "type": "number"
+              },
+              "billing_address": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "dependentRequired": {
+              "credit_card": [
+                "billing_address"
+              ]
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "dependentRequired_credit_card_missing_billing_address",
+      "text": "{\n  \"name\": \"John Doe\",\n  \"credit_card\": 5555555555555555\n}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "credit_card": {
+                "type": "number"
+              },
+              "billing_address": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "dependentRequired": {
+              "credit_card": [
+                "billing_address"
+              ]
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            4,
+            2
+          ],
+          "severity": "warning",
+          "message": "Object is missing property billing_address required by property credit_card.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "dependentRequired_credit_card_not_triggered",
+      "text": "{\n  \"name\": \"John Doe\",\n  \"billing_address\": \"555 Debtor's Lane\"\n}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "credit_card": {
+                "type": "number"
+              },
+              "billing_address": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "dependentRequired": {
+              "credit_card": [
+                "billing_address"
+              ]
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "dependentRequired_non_array_dependency_ignored",
+      "text": "{\"a\": true}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "dependentRequired": {
+              "a": {
+                "required": [
+                  "b"
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "dependentRequired_nested_object_dependency_reported_on_object_node",
+      "text": "{\"user\": {\"a\": 1}}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "user": {
+                "type": "object",
+                "dependentRequired": {
+                  "a": [
+                    "b"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            18
+          ],
+          "severity": "warning",
+          "message": "Object is missing property b required by property a.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "dependencies_legacy_schema_satisfied",
+      "text": "{\"a\":true, \"b\":42}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "boolean"
+              }
+            },
+            "dependencies": {
+              "a": {
+                "properties": {
+                  "b": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "dependencies_legacy_schema_not_triggered_empty_object",
+      "text": "{}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "boolean"
+              }
+            },
+            "dependencies": {
+              "a": {
+                "properties": {
+                  "b": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "dependencies_legacy_schema_not_triggered_other_properties",
+      "text": "{\"a\":true}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "boolean"
+              }
+            },
+            "dependencies": {
+              "a": {
+                "properties": {
+                  "b": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "dependencies_legacy_schema_violation",
+      "text": "{\"a\":true, \"b\": \"string\"}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "boolean"
+              }
+            },
+            "dependencies": {
+              "a": {
+                "properties": {
+                  "b": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            17,
+            1,
+            25
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"integer\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "dependentSchemas_credit_card_satisfied",
+      "text": "{\n  \"name\": \"John Doe\",\n  \"credit_card\": 5555555555555555,\n  \"billing_address\": \"555 Debtor's Lane\"\n}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "credit_card": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "dependentSchemas": {
+              "credit_card": {
+                "properties": {
+                  "billing_address": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "billing_address"
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "dependentSchemas_credit_card_missing_required",
+      "text": "{\n  \"name\": \"John Doe\",\n  \"credit_card\": 5555555555555555\n}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "credit_card": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "dependentSchemas": {
+              "credit_card": {
+                "properties": {
+                  "billing_address": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "billing_address"
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "warning",
+          "message": "Missing property \"billing_address\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "dependentSchemas_credit_card_not_triggered",
+      "text": "{\n  \"name\": \"John Doe\",\n  \"billing_address\": \"555 Debtor's Lane\"\n}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "credit_card": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "dependentSchemas": {
+              "credit_card": {
+                "properties": {
+                  "billing_address": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "billing_address"
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "dependentSchemas_array_value_ignored",
+      "text": "{\"a\": 1}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "dependentSchemas": {
+              "a": [
+                "b"
+              ]
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "dependentSchemas_boolean_value_ignored",
+      "text": "{\"a\": 1}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "dependentSchemas": {
+              "a": false
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "dependencies_boolean_false_rejects_when_present",
+      "text": "{\"a\": 1}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "dependencies": {
+              "a": false
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            9
+          ],
+          "severity": "warning",
+          "message": "Matches a schema that is not allowed.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "dependencies_boolean_false_not_triggered",
+      "text": "{}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "dependencies": {
+              "a": false
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "dependencies_boolean_true_accepts",
+      "text": "{\"a\": 1}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "dependencies": {
+              "a": true
+            }
+          }
+        }
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "dependencies_mixed_array_and_schema_reported_in_key_order",
+      "text": "{\"a\": 1, \"b\": 2}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "dependencies": {
+              "a": [
+                "c"
+              ],
+              "b": {
+                "required": [
+                  "c"
+                ]
+              }
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            17
+          ],
+          "severity": "warning",
+          "message": "Object is missing property c required by property a.",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "warning",
+          "message": "Missing property \"c\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "dependencies_schema_merges_processed_properties_and_validates",
+      "text": "{\"a\": 1, \"b\": \"x\"}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "dependencies": {
+              "a": {
+                "properties": {
+                  "b": {
+                    "type": "number"
+                  },
+                  "c": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            15,
+            1,
+            18
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"number\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "anyOf_dependentRequired_satisfied_bump_selects_best_branch",
+      "text": "{\"a\": 1, \"b\": 2}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "anyOf": [
+              {
+                "properties": {
+                  "a": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "d"
+                ]
+              },
+              {
+                "properties": {
+                  "a": {
+                    "type": "number"
+                  }
+                },
+                "dependentRequired": {
+                  "a": [
+                    "b"
+                  ]
+                },
+                "required": [
+                  "c"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "warning",
+          "message": "Missing property \"c\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "anyOf_dependency_schema_match_bump_selects_best_branch",
+      "text": "{\"a\": 1, \"b\": 2}",
+      "uri": "file:///test.json",
+      "languageId": "json",
+      "options": {
+        "validate": true,
+        "allowComments": true,
+        "comments": "error",
+        "trailingCommas": "error",
+        "schemaValidation": null,
+        "schemaRequest": null
+      },
+      "schemas": [
+        {
+          "uri": "https://example.com/schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "anyOf": [
+              {
+                "properties": {
+                  "a": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "d"
+                ]
+              },
+              {
+                "properties": {
+                  "a": {
+                    "type": "number"
+                  }
+                },
+                "dependencies": {
+                  "a": {
+                    "properties": {
+                      "b": {
+                        "type": "number"
+                      }
+                    }
+                  }
+                },
+                "required": [
+                  "c"
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "warning",
+          "message": "Missing property \"c\".",
+          "code": 0,
+          "source": null
+        }
+      ]
     }
   ]
 }

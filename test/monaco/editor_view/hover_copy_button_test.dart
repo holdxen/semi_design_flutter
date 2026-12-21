@@ -103,6 +103,9 @@ class _PlainProvider implements HoverProvider {
 
 HoverService _service(List<HoverProvider> providers) {
   final HoverService service = HoverService();
+  // Equal priorities are ordered later-registration-first, matching upstream
+  // `LanguageFeatureRegistry._compareByScoreAndTime`
+  // (`languageFeatureRegistry.ts:206-227`).
   for (final HoverProvider provider in providers) {
     service.registry.register(
       selector: const LanguageSelector.language('plaintext'),
@@ -260,12 +263,15 @@ void main() {
 
     await _hoverRow(tester, find.text('first tip'));
 
-    final String firstRow = _rowInnerText(tester, state, 0);
+    // Equal priorities are ordered later-registration-first (upstream
+    // `languageFeatureRegistry.ts:206-227`), so the second plain provider is
+    // row 0 and the first provider is row 1.
+    final String firstRow = _rowInnerText(tester, state, 1);
     // The port renders `` `first` `` as a code run, so the visible text (and
     // therefore `innerText`) has no backticks.
     expect(firstRow, 'first tip');
 
-    await tester.tap(_copyButton(0));
+    await tester.tap(_copyButton(1));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
 
@@ -277,9 +283,9 @@ void main() {
     // `HoverCopyButton._copyContent`: `status(localize('hover.copied', ...))`.
     expect(announcements, contains('Copied to clipboard'));
 
-    // The second row copies its own text, not the first one's.
+    // The other row copies its own text, not the first one's.
     await _hoverRow(tester, find.text('second tip'));
-    await tester.tap(_copyButton(1));
+    await tester.tap(_copyButton(0));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     expect(clipboardCalls, hasLength(2));
@@ -336,7 +342,9 @@ void main() {
 
       // `ContentHoverRendered.getAccessibleContent`: rows joined by a blank
       // line, each `getAccessibleContent`-normalized.
-      expect(_accessibleContent(tester), 'first tip\n\nsecond tip');
+      // Equal priorities are ordered later-registration-first (upstream
+      // `languageFeatureRegistry.ts:206-227`).
+      expect(_accessibleContent(tester), 'second tip\n\nfirst tip');
     });
 
     testWidgets('help form lists the supported verbosity actions', (

@@ -26,6 +26,8 @@ import 'package:flutter/material.dart'
         InputBorder,
         InputDecoration,
         Material,
+        MaterialLocalizations,
+        SelectionArea,
         TextField,
         Tooltip,
         UnderlineInputBorder;
@@ -47,7 +49,8 @@ import 'package:flutter/rendering.dart'
         ContainerBoxParentData,
         ContainerRenderObjectMixin,
         RenderBox,
-        RenderBoxContainerDefaultsMixin;
+        RenderBoxContainerDefaultsMixin,
+        SelectedContent;
 import 'package:flutter/widgets.dart';
 
 import '../commands/command_catalog.dart';
@@ -1450,6 +1453,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// does not reset it.
   bool _suggestDetailsVisible = false;
 
+  /// The text currently selected inside the details pane, from the pane's
+  /// `SelectionArea` (`SelectedContent.plainText`), or null when nothing is
+  /// selected. `suggestWidgetCopy` mirrors upstream's
+  /// `document.execCommand('copy')` (`suggestController.ts:1133`), which
+  /// copies the details DOM's current text selection; with no selection the
+  /// clipboard is left untouched.
+  String? _suggestDetailsSelectionText;
+
   /// Focus state of the details pane. Upstream binds
   /// `SuggestContext.DetailsFocused` (`suggestWidgetDetailsFocused`) from
   /// `dom.trackFocus(this._details.widget.domNode)` (`suggestWidget.ts:307-310`),
@@ -1470,6 +1481,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   String _suggestBaseValue = '';
   bool _acceptingSuggest = false;
   final ScrollController _suggestScrollController = ScrollController();
+
+  /// Scroll position of the details body (`SuggestDetailsWidget._body`),
+  /// driven by the browser-default scrolling keys while the details pane owns
+  /// focus.
+  final ScrollController _suggestDetailsScrollController = ScrollController();
   bool _suppressSuggest = false;
 
   /// Cancels the in-flight suggest request (`SuggestModel.cancel`).
@@ -2618,6 +2634,23 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         if (_focusedSuggestItem == null) return false;
         _toggleSuggestionDetails();
         return true;
+      case MonacoViewCommands.toggleSuggestionFocus:
+        // `toggleSuggestionFocus` (`suggestController.ts:1050-1062`):
+        // precondition `SuggestContext.Visible` (`suggestWidgetVisible`);
+        // handler `widget.toggleDetailsFocus()`.
+        if (!_suggestVisible) return false;
+        _toggleSuggestionFocus();
+        return true;
+      case MonacoViewCommands.suggestWidgetCopy:
+        // `suggestWidgetCopy` (`suggestController.ts:1119-1135`): precondition
+        // `SuggestContext.DetailsFocused`; run body
+        // `document.execCommand('copy')`, i.e. copy the details text
+        // selection.
+        if (!_suggestDetailsVisible || !_suggestDetailsFocus.hasFocus) {
+          return false;
+        }
+        _copySuggestDetailsSelection();
+        return true;
       case MonacoViewCommands.showOrFocusStandaloneColorPicker:
         // The color lookup re-runs the providers (upstream
         // `createColorHover`), so the command returns before the picker opens.
@@ -2957,6 +2990,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     setState(() {
       if (_suggestDetailsVisible) {
         _suggestDetailsVisible = false;
+        _suggestDetailsSelectionText = null;
         return;
       }
       if (!openState && !_suggestFrozen) return;
@@ -2965,6 +2999,59 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         _suggestDetailsVisible = true;
       }
     });
+  }
+
+  /// `SuggestWidget.toggleDetailsFocus` (`suggestWidget.ts:712-725`), called
+  /// by `toggleSuggestionFocus` (`suggestController.ts:1050-1062`).
+  ///
+  /// In `State.Details` it returns focus to the list item
+  /// (`_list.setFocus(this._list.getFocus())`, state `Open`); in `State.Open`
+  /// it enters `State.Details` and focuses the details pane — first calling
+  /// `toggleDetails(true)` when `_isDetailsVisible()` is false, else
+  /// `_details.widget.focus()`. `Frozen` / `Loading` / `Empty` / `Hidden`
+  /// have no branch. The port's list has no focus node of its own (the
+  /// editor's [_focus] carries the list's keyboard focus), so returning to
+  /// the list means focusing [_focus]; entering details is only possible
+  /// while the pane is actually rendered (an expandable item).
+  void _toggleSuggestionFocus() {
+    if (_suggestDetailsFocus.hasFocus) {
+      _focus.requestFocus();
+      return;
+    }
+    final bool openState =
+        _suggestVisible &&
+        !_suggestLoading &&
+        !_suggestEmpty &&
+        !_suggestFrozen;
+    if (!openState) return;
+    final CompletionItem? focused = _focusedSuggestItem;
+    if (focused == null || !_suggestionCanExpand(focused)) return;
+    if (_suggestDetailsVisible) {
+      _suggestDetailsFocus.requestFocus();
+      return;
+    }
+    setState(() {
+      _suggestDetailsVisible = true;
+      _suggestDetailsSelectionText = null;
+    });
+    // `_setState(State.Details)` builds the pane's Focus on the next frame;
+    // focus it then (upstream focuses the DOM node synchronously).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_suggestVisible || !_suggestDetailsVisible) return;
+      _suggestDetailsFocus.requestFocus();
+    });
+  }
+
+  /// `suggestWidgetCopy`'s run body (`suggestController.ts:1119-1135`):
+  /// `document.execCommand('copy')`. Browsers copy the current text selection
+  /// of the details widget (`.suggest-details` is `userSelect = 'text'`,
+  /// `suggestWidgetDetails.ts:194-195`); with no selection the clipboard is
+  /// unchanged. The Flutter pane tracks the same selection through its
+  /// `SelectionArea`.
+  void _copySuggestDetailsSelection() {
+    final String? text = _suggestDetailsSelectionText;
+    if (text == null || text.isEmpty) return;
+    unawaited(Clipboard.setData(ClipboardData(text: text)));
   }
 
   /// `this._list.getFocusedElements()[0]` (`suggestWidget.ts`); `null` while
@@ -3703,6 +3790,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     EditorZoom.instance.onDidChangeZoomLevel.addListener(_onEditorZoomChanged);
     _focus.addListener(_onFocusChanged);
     _suggestDetailsFocus.addListener(_onSuggestDetailsFocusChanged);
+    // The details pane is outside the editor text Focus subtree, so its keys
+    // do not pass through `_handlePreviewKeyEvent`; the node owns the
+    // details-focused key handling (`suggestWidgetCopy`).
+    _suggestDetailsFocus.onKeyEvent = (FocusNode node, KeyEvent event) =>
+        _handleSuggestDetailsKeyEvent(event);
     _scroll.addListener(_onScrollForHover);
     _scroll.addListener(_onScrollForCodeLens);
     _scroll.addListener(_onScrollForSemanticTokens);
@@ -4594,6 +4686,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _stickySymbolRegistrySubscriptions.clear();
     _suggestTimer?.cancel();
     _suggestScrollController.dispose();
+    _suggestDetailsScrollController.dispose();
     _suggestDetailsFocus.dispose();
     _signatureTimer?.cancel();
     _signatureToken?.cancel();
@@ -16292,6 +16385,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _suggestVisible = true;
       _suggestFrozen = false;
       _suggestBaseValue = _controller.value;
+      _suggestDetailsSelectionText = null;
     });
     _hideInlineForSuggest();
   }
@@ -16500,6 +16594,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   }
 
   void _hideSuggest() {
+    _suggestDetailsSelectionText = null;
     _suggestTimer?.cancel();
     _suggestLoadingTimer?.cancel();
     _suggestLoading = false;
@@ -16656,6 +16751,138 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     }
   }
 
+  /// Keys while the details pane owns keyboard focus (the port's
+  /// [_suggestDetailsFocus] corresponds to upstream's
+  /// `this._details.widget.domNode`).
+  ///
+  /// Upstream registers exactly one command whose `kbExpr` is
+  /// `SuggestContext.DetailsFocused`: `suggestWidgetCopy`
+  /// (`suggestController.ts:1119-1135`), weight `EditorContrib + 90 + 10`,
+  /// primary `CtrlCmd+C` and a Windows-only secondary `CtrlCmd+Insert` (VS
+  /// Code #207014, fixed in 4e1f33661de). Every other suggest keybinding is
+  /// gated on `EditorContextKeys.textInputFocus`, which is false once DOM
+  /// focus moves into the details pane (`codeEditorWidget.ts:1524-1528`,
+  /// `:2285`: `hasTextFocus()` is the edit context, not the details node).
+  /// The former `onDetailsKeyDown` handler — which refocused the editor on
+  /// any non-modifier key and swallowed Ctrl/Cmd+C — was removed upstream by
+  /// 4e1f33661de; `suggestWidget.ts:312-314` now only re-emits
+  /// `onDetailsKeyDown`, an event with no consumer. So Escape / Enter have
+  /// no suggest-specific handler here. Arrow / PageUp / PageDown / Home / End
+  /// / Space scroll the details body through the browser's native scrolling
+  /// once the DOM node owns focus; the port drives
+  /// [_suggestDetailsScrollController] for those keys instead of letting
+  /// Flutter's directional-focus shortcuts move focus out of the pane.
+  KeyEventResult _handleSuggestDetailsKeyEvent(KeyEvent event) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
+      return KeyEventResult.ignored;
+    }
+    final Set<LogicalKeyboardKey> pressed =
+        HardwareKeyboard.instance.logicalKeysPressed;
+    final bool ctrl =
+        pressed.contains(LogicalKeyboardKey.controlLeft) ||
+        pressed.contains(LogicalKeyboardKey.controlRight);
+    final bool meta =
+        pressed.contains(LogicalKeyboardKey.metaLeft) ||
+        pressed.contains(LogicalKeyboardKey.metaRight);
+    final bool alt =
+        pressed.contains(LogicalKeyboardKey.altLeft) ||
+        pressed.contains(LogicalKeyboardKey.altRight);
+    final bool shift =
+        pressed.contains(LogicalKeyboardKey.shiftLeft) ||
+        pressed.contains(LogicalKeyboardKey.shiftRight);
+    // Windows secondary chord of `suggestWidgetCopy` (VS Code #207014). The
+    // shared `EditorKey` table has no Insert key yet, so it is matched here
+    // rather than in `default_keybindings.dart`.
+    if (currentMonacoOperatingSystem() == MonacoOperatingSystem.windows &&
+        ctrl &&
+        !meta &&
+        !alt &&
+        !shift &&
+        event.logicalKey == LogicalKeyboardKey.insert) {
+      _runViewCommand(MonacoViewCommands.suggestWidgetCopy, null);
+      return KeyEventResult.handled;
+    }
+    final EditorKeyChord? chord = chordForKeyboardEvent(event);
+    if (chord != null) {
+      final String? command = _quickAccessKeyResolver.resolve(
+        chord,
+        _keyContext(),
+      );
+      if (command == MonacoViewCommands.suggestWidgetCopy) {
+        _runViewCommand(command!, null);
+        return KeyEventResult.handled;
+      }
+    }
+    if (_scrollSuggestDetailsForKey(
+      event,
+      ctrl: ctrl,
+      meta: meta,
+      alt: alt,
+      shift: shift,
+    )) {
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  /// Browser-default keyboard scrolling of the focused details body.
+  ///
+  /// Upstream has no JS key handler for these keys once the details DOM node
+  /// owns focus; the browser scrolls the pane's `.body` scrollable. The port
+  /// emulates that on [_suggestDetailsScrollController] (40px per line step,
+  /// one viewport per page) and consumes the key so Material's
+  /// `DirectionalFocusIntent` cannot move focus out of the details pane.
+  bool _scrollSuggestDetailsForKey(
+    KeyEvent event, {
+    required bool ctrl,
+    required bool meta,
+    required bool alt,
+    required bool shift,
+  }) {
+    if (event is! KeyDownEvent && event is! KeyRepeatEvent) return false;
+    if (ctrl || meta || alt) return false;
+    final LogicalKeyboardKey key = event.logicalKey;
+    final bool isSpace = key == LogicalKeyboardKey.space;
+    if (shift && !isSpace) return false;
+    final double step;
+    if (key == LogicalKeyboardKey.arrowDown) {
+      step = 40;
+    } else if (key == LogicalKeyboardKey.arrowUp) {
+      step = -40;
+    } else if (key == LogicalKeyboardKey.pageDown || (isSpace && !shift)) {
+      step = double.infinity;
+    } else if (key == LogicalKeyboardKey.pageUp || (isSpace && shift)) {
+      step = double.negativeInfinity;
+    } else if (key == LogicalKeyboardKey.home) {
+      step = double.negativeInfinity;
+    } else if (key == LogicalKeyboardKey.end) {
+      step = double.infinity;
+    } else {
+      return false;
+    }
+    final ScrollController controller = _suggestDetailsScrollController;
+    if (controller.hasClients) {
+      final ScrollPosition position = controller.position;
+      final double max = position.maxScrollExtent;
+      if (max > 0) {
+        final double target;
+        if (key == LogicalKeyboardKey.pageDown || (isSpace && !shift)) {
+          target = position.pixels + position.viewportDimension;
+        } else if (key == LogicalKeyboardKey.pageUp || (isSpace && shift)) {
+          target = position.pixels - position.viewportDimension;
+        } else if (key == LogicalKeyboardKey.home) {
+          target = 0;
+        } else if (key == LogicalKeyboardKey.end) {
+          target = max;
+        } else {
+          target = position.pixels + step;
+        }
+        controller.jumpTo(target.clamp(0.0, max));
+      }
+    }
+    return true;
+  }
+
   KeyEventResult _handleSuggestKeyEvent(KeyEvent event) {
     if (event is! KeyDownEvent && event is! KeyRepeatEvent) {
       return KeyEventResult.ignored;
@@ -16671,19 +16898,54 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final bool shift =
         pressed.contains(LogicalKeyboardKey.shiftLeft) ||
         pressed.contains(LogicalKeyboardKey.shiftRight);
-    if ((ctrl || meta) && event.logicalKey == LogicalKeyboardKey.space) {
-      if (shift) return KeyEventResult.ignored;
-      // `TriggerSuggestAction`: an explicit invocation has no automatic
-      // trigger, so `selectionMode` does not apply.
-      unawaited(_requestSuggestions(auto: false));
-      return KeyEventResult.handled;
-    }
     final bool altPressed =
         pressed.contains(LogicalKeyboardKey.altLeft) ||
         pressed.contains(LogicalKeyboardKey.altRight);
-    final bool shiftPressed =
-        pressed.contains(LogicalKeyboardKey.shiftLeft) ||
-        pressed.contains(LogicalKeyboardKey.shiftRight);
+    final bool shiftPressed = shift;
+    // A bare modifier keydown is part of a chord, not typing: it must not
+    // invalidate the list. Otherwise the Control press of a Ctrl+Alt+Space
+    // chord would run the "any other key hides" fallback below before the
+    // chord's Space arrives (upstream never hides on modifier-only keys).
+    if (event.logicalKey == LogicalKeyboardKey.controlLeft ||
+        event.logicalKey == LogicalKeyboardKey.controlRight ||
+        event.logicalKey == LogicalKeyboardKey.shiftLeft ||
+        event.logicalKey == LogicalKeyboardKey.shiftRight ||
+        event.logicalKey == LogicalKeyboardKey.altLeft ||
+        event.logicalKey == LogicalKeyboardKey.altRight ||
+        event.logicalKey == LogicalKeyboardKey.metaLeft ||
+        event.logicalKey == LogicalKeyboardKey.metaRight) {
+      return KeyEventResult.ignored;
+    }
+    // `toggleSuggestionFocus` (`suggestController.ts:1050-1062`): precondition
+    // `suggestWidgetVisible`, `kbExpr: textInputFocus`, weight
+    // `EditorContrib + 90`; `CtrlCmd+Alt+Space` with the mac override
+    // `WinCtrl+Alt+Space` (also Ctrl+Alt+Space). Resolve the chord through the
+    // shared keymap so the same `when`/weight as upstream decides whether the
+    // rule applies; Ctrl+Space keeps triggering the widget below because the
+    // resolver returns `editor.action.triggerSuggest` for that chord.
+    if (event is KeyDownEvent) {
+      final EditorKeyChord? chord = chordForKeyboardEvent(event);
+      if (chord != null) {
+        final String? command = _quickAccessKeyResolver.resolve(
+          chord,
+          _keyContext(),
+        );
+        if (command == MonacoViewCommands.toggleSuggestionFocus) {
+          _runViewCommand(command!, null);
+          return KeyEventResult.handled;
+        }
+      }
+    }
+    if ((ctrl || meta) && event.logicalKey == LogicalKeyboardKey.space) {
+      // `TriggerSuggestAction` (`suggestController.ts:798-813`) binds
+      // CtrlCmd+Space (mac WinCtrl+Space); the Ctrl+Alt+Space chord belongs to
+      // `toggleSuggestionFocus` and must not trigger a request.
+      if (shift || altPressed) return KeyEventResult.ignored;
+      // An explicit invocation has no automatic trigger, so `selectionMode`
+      // does not apply.
+      unawaited(_requestSuggestions(auto: false));
+      return KeyEventResult.handled;
+    }
     // `insertBestCompletion` (`tabCompletion: 'on'`): with the widget hidden,
     // at the end of a word and outside snippet mode, Tab triggers the suggest
     // list and accepts the best item; when no item makes a text edit the key
@@ -16725,6 +16987,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (event.logicalKey == LogicalKeyboardKey.arrowDown && !hasModifier) {
       setState(() {
         _suggestIndex = _suggestIndex < 0 ? 0 : (_suggestIndex + 1) % itemCount;
+        _suggestDetailsSelectionText = null;
       });
       _ensureSuggestVisible();
       return KeyEventResult.handled;
@@ -16734,6 +16997,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         _suggestIndex = _suggestIndex < 0
             ? itemCount - 1
             : (_suggestIndex - 1 + itemCount) % itemCount;
+        _suggestDetailsSelectionText = null;
       });
       _ensureSuggestVisible();
       return KeyEventResult.handled;
@@ -17287,44 +17551,98 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                       // `this._details.widget.focus()`), not by Tab traversal.
                       focusNode: _suggestDetailsFocus,
                       skipTraversal: true,
-                      child: Container(
-                        key: const ValueKey<String>('monaco-suggest-details'),
-                        width: detailsWidth,
-                        height: listHeight,
-                        padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
-                        decoration: BoxDecoration(
-                          border: Border(
-                            left: BorderSide(color: fg.withValues(alpha: 0.12)),
+                      // The DOM node has `tabIndex = -1`
+                      // (`suggestWidgetDetails.ts:195`), so nothing inside the
+                      // pane is a Tab stop either.
+                      descendantsAreTraversable: false,
+                      child: Listener(
+                        // `_onEditorMouseDown` (`suggestWidget.ts:338-343`):
+                        // clicking inside the details DOM focuses
+                        // `this._details.widget.domNode`.
+                        behavior: HitTestBehavior.translucent,
+                        onPointerDown: (_) =>
+                            _suggestDetailsFocus.requestFocus(),
+                        child: Container(
+                          key: const ValueKey<String>('monaco-suggest-details'),
+                          width: detailsWidth,
+                          height: listHeight,
+                          padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
+                          decoration: BoxDecoration(
+                            border: Border(
+                              left: BorderSide(
+                                color: fg.withValues(alpha: 0.12),
+                              ),
+                            ),
                           ),
-                        ),
-                        child: SingleChildScrollView(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: <Widget>[
-                              if (selected.detail != null &&
-                                  selected.detail!.isNotEmpty)
-                                Text(
-                                  selected.detail!,
-                                  style: TextStyle(
-                                    color: fg.withValues(alpha: 0.85),
-                                    fontSize: fontSize,
-                                  ),
-                                ),
-                              if (selected.documentation != null &&
-                                  selected.documentation!.isNotEmpty)
-                                Padding(
-                                  padding: const EdgeInsets.only(top: 3),
-                                  child: Text.rich(
-                                    parseMonacoMarkdown(
-                                      selected.documentation!,
-                                      baseStyle: TextStyle(
-                                        color: fg.withValues(alpha: 0.7),
-                                        fontSize: fontSize,
+                          // `suggestWidgetDetails.ts:194` sets
+                          // `userSelect = 'text'` on the details node. Its
+                          // text selection is what `suggestWidgetCopy`
+                          // (`suggestController.ts:1119-1135`) copies via
+                          // `document.execCommand('copy')`.
+                          child: Builder(
+                            builder: (BuildContext context) {
+                              final Widget detailsBody = SingleChildScrollView(
+                                controller: _suggestDetailsScrollController,
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: <Widget>[
+                                    if (selected.detail != null &&
+                                        selected.detail!.isNotEmpty)
+                                      Text(
+                                        selected.detail!,
+                                        style: TextStyle(
+                                          color: fg.withValues(alpha: 0.85),
+                                          fontSize: fontSize,
+                                        ),
                                       ),
-                                    ),
-                                  ),
+                                    if (selected.documentation != null &&
+                                        selected.documentation!.isNotEmpty)
+                                      Padding(
+                                        padding: const EdgeInsets.only(top: 3),
+                                        child: Text.rich(
+                                          parseMonacoMarkdown(
+                                            selected.documentation!,
+                                            baseStyle: TextStyle(
+                                              color: fg.withValues(alpha: 0.7),
+                                              fontSize: fontSize,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                  ],
                                 ),
-                            ],
+                              );
+                              // `SelectionArea` needs MaterialLocalizations and
+                              // an Overlay ancestor. Bare hosts without the
+                              // Flutter selection stack (this package's tests
+                              // and non-Material apps) keep a non-selectable
+                              // pane, so `suggestWidgetCopy` has nothing to
+                              // copy there; within Material apps the text is
+                              // selectable like upstream's `userSelect`.
+                              if (Overlay.maybeOf(context) == null ||
+                                  Localizations.of<MaterialLocalizations>(
+                                        context,
+                                        MaterialLocalizations,
+                                      ) ==
+                                      null) {
+                                return detailsBody;
+                              }
+                              return SelectionArea(
+                                // A new focused item re-renders the details DOM
+                                // upstream, which drops the old DOM selection.
+                                key: ValueKey<String>(
+                                  'monaco-suggest-details-selection-$selectedIndex',
+                                ),
+                                onSelectionChanged: (SelectedContent? content) {
+                                  final String? text = content?.plainText;
+                                  _suggestDetailsSelectionText =
+                                      text == null || text.isEmpty
+                                      ? null
+                                      : text;
+                                },
+                                child: detailsBody,
+                              );
+                            },
                           ),
                         ),
                       ),

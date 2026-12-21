@@ -41,14 +41,22 @@
 //   * Providers resolve asynchronously; a previous operation is cancelled when
 //     a new one starts, on Escape, or when the document/selection changes
 //     while the providers are still running.
-//   * `insertText` is plain text only (no snippet syntax, no `additionalEdit`
-//     workspace edits). Upstream's `resolveDocumentDropEdit` is declared on
-//     the provider interface but never invoked by `dropIntoEditorController.ts`
-//     (which resolves with `async edit => edit`); `resolveDocumentPasteEdit`
-//     lazy resolution is ported for the automatic paste path only
-//     (`copyPasteController.ts:373-389`), where the resolved `insertText`
-//     replaces the proposed one. Resolved `additionalEdit` is still out of
-//     scope.
+//   * `insertText` is plain text only (no snippet syntax). `additionalEdit`
+//     (`WorkspaceEdit`) is applied together with the per-range insert edits
+//     through `WorkspaceEditApplier`, like upstream
+//     `createCombinedWorkspaceEdit` (`edit.ts:17-34`): the per-range inserts
+//     come first, then `additionalEdit.edits`; text edits for the editor's own
+//     document go through `editor.action.applyTextEdits` (upstream
+//     `EditorEditTask`), text edits for other resources through
+//     [DropIntoEditorController.modelForResource] (upstream `ModelEditTask`),
+//     and file edits through [DropIntoEditorController.fileOperationHost]
+//     (upstream `BulkFileEdits`). Upstream's `resolveDocumentDropEdit` is
+//     declared on the provider interface but never invoked by
+//     `dropIntoEditorController.ts` (which resolves with `async edit => edit`);
+//     `resolveDocumentPasteEdit` lazy resolution is ported for the automatic
+//     paste path only (`copyPasteController.ts:373-389`), where the resolved
+//     `insertText` and `additionalEdit` replace the proposed ones
+//     (`copyPasteController.ts:384-387`).
 //   * `pasteAs` / `pasteInto(preference: …)` show upstream's inline
 //     "No paste edits for '<kind>' found" message through
 //     [MonacoMessageController] when an explicit paste-as preference matches
@@ -76,6 +84,7 @@ import '../language/language_features.dart'
         CancellationTokenSource,
         LanguageSelector,
         MonacoDisposable;
+import '../language/workspace_edit.dart';
 import '../textbuffer/document.dart';
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
@@ -322,7 +331,8 @@ class DropYieldTo {
 
 /// An edit proposed for a drop, modelled on upstream `DocumentDropEdit`.
 ///
-/// Only the plain-string [insertText] form is supported in this slice.
+/// Only the plain-string [insertText] form is supported in this slice (upstream
+/// also allows `{ snippet: string }`, see `edit.ts:17-34`).
 class DocumentDropEdit {
   const DocumentDropEdit({
     required this.insertText,
@@ -331,6 +341,7 @@ class DocumentDropEdit {
     this.handledMimeType,
     this.yieldTo = const <DropYieldTo>[],
     this.providerId,
+    this.additionalEdit,
   });
 
   /// The text inserted at each target range.
@@ -351,6 +362,17 @@ class DocumentDropEdit {
   /// The `id` of the provider that produced this edit, if any.
   final String? providerId;
 
+  /// Upstream `additionalEdit?: WorkspaceEdit`
+  /// (`vs/editor/common/languages.ts:2691-2700`): extra edits applied together
+  /// with the per-range [insertText] insert as one combined workspace edit
+  /// (`edit.ts:17-34`). When [insertText] is empty only these edits are
+  /// applied. Text edits whose resource is `''` (or the controller's
+  /// `editorResource`) target the editor's own document; other resources
+  /// resolve through `DropIntoEditorController.modelForResource`, and file
+  /// edits through `DropIntoEditorController.fileOperationHost` (see
+  /// `WorkspaceEditApplier`).
+  final WorkspaceEdit? additionalEdit;
+
   DocumentDropEdit withProviderId(String? id) => DocumentDropEdit(
     insertText: insertText,
     title: title,
@@ -358,6 +380,7 @@ class DocumentDropEdit {
     handledMimeType: handledMimeType,
     yieldTo: yieldTo,
     providerId: providerId ?? id,
+    additionalEdit: additionalEdit,
   );
 
   @override
@@ -378,6 +401,7 @@ class DocumentPasteEdit extends DocumentDropEdit {
     super.handledMimeType,
     super.yieldTo,
     super.providerId,
+    super.additionalEdit,
     this.provider,
   });
 
@@ -402,6 +426,7 @@ class DocumentPasteEdit extends DocumentDropEdit {
         handledMimeType: handledMimeType,
         yieldTo: yieldTo,
         providerId: providerId ?? provider.id,
+        additionalEdit: additionalEdit,
         provider: provider,
       );
 
@@ -413,6 +438,7 @@ class DocumentPasteEdit extends DocumentDropEdit {
     handledMimeType: handledMimeType,
     yieldTo: yieldTo,
     providerId: providerId ?? id,
+    additionalEdit: additionalEdit,
     provider: provider,
   );
 }
@@ -642,6 +668,7 @@ abstract class SimplePasteAndDropProvider
         handledMimeType: edit.handledMimeType,
         yieldTo: edit.yieldTo,
         providerId: edit.providerId,
+        additionalEdit: edit.additionalEdit,
       ),
     ]);
   }
@@ -1329,6 +1356,9 @@ class DropIntoEditorController {
     this.showPasteSelector = DropPasteSelectorTiming.afterApply,
     this.enabled = true,
     this.pasteProgressManager,
+    this.editorResource = '',
+    this.modelForResource,
+    this.fileOperationHost,
   }) {
     if (includeDefaultProviders) {
       final DefaultTextPasteOrDropEditProvider textProvider =
@@ -1380,6 +1410,31 @@ class DropIntoEditorController {
   /// When null, resolution still runs, just without a progress indicator. The
   /// controller does not dispose it.
   InlineProgressManager? pasteProgressManager;
+
+  /// The resource string that identifies this controller's own document in the
+  /// combined [WorkspaceEdit] built for an edit's `additionalEdit`, standing in
+  /// for upstream `model.uri` (`edit.ts:17-34`,
+  /// `copyPasteController.ts:511`). `Document` carries no URI in this port, so
+  /// the default is the empty-string convention that [WorkspaceEditApplier]
+  /// treats as "the editor's document"; a host whose `additionalEdit` text
+  /// edits address the editor document by URI can set this to that URI.
+  String editorResource;
+
+  /// Resolves the document a text-edit resource targets (upstream
+  /// `IModelService`; same hook as `RenameService.modelForResource` in
+  /// `rename.dart`).
+  ///
+  /// Only needed when an edit's `additionalEdit` contains text edits for
+  /// another document; the editor's own document is passed explicitly to
+  /// [WorkspaceEditApplier.apply].
+  Document? Function(String resource)? modelForResource;
+
+  /// Host bridge performing the resource operations of an edit's
+  /// `additionalEdit` (upstream workbench `IWorkingCopyFileService`; see
+  /// [WorkspaceFileOperationHost]).
+  ///
+  /// Only needed when an edit's `additionalEdit` contains file edits.
+  WorkspaceFileOperationHost? fileOperationHost;
 
   final DropEditProviderRegistry<DocumentDropEditProvider> _dropProviders =
       DropEditProviderRegistry<DocumentDropEditProvider>();
@@ -2033,7 +2088,7 @@ class DropIntoEditorController {
         );
       }
       controller.removeListener(onControllerChanged);
-      final bool applied = _applyEdit(
+      final bool applied = await _applyEdit(
         controller,
         ranges: targetRanges,
         edit: edits[index],
@@ -2099,12 +2154,6 @@ class DropIntoEditorController {
     if (session.applied && index == session.activeEditIndex) {
       _dismissSelector();
       return true;
-    }
-    if ( // Upstream skips the per-range insert for empty text and only applies
-    // `additionalEdit`, which this slice does not support.
-    !session.resolveOnSelect && edit.insertText.isEmpty) {
-      _dismissSelector();
-      return false;
     }
     if (session.controller.readOnly) {
       _dismissSelector();
@@ -2190,11 +2239,7 @@ class DropIntoEditorController {
         _finishOperation(op);
       }
     }
-    if (edit.insertText.isEmpty) {
-      _dismissSelector();
-      return false;
-    }
-    final bool applied = _applyEdit(
+    final bool applied = await _applyEdit(
       session.controller,
       ranges: session.ranges,
       edit: edit,
@@ -2436,9 +2481,10 @@ class DropIntoEditorController {
           );
         }
       }
-      if (edit.insertText.isEmpty) {
-        // Upstream skips per-range inserts for empty text and only applies
-        // `additionalEdit`, which this slice does not support.
+      if (edit.insertText.isEmpty && !_hasAdditionalEdits(edit)) {
+        // Upstream `createCombinedWorkspaceEdit` skips the per-range inserts
+        // for empty text but still applies `additionalEdit.edits`
+        // (`edit.ts:18-22`); with neither there is nothing to apply.
         return DropOrPasteEditResult(
           applied: false,
           edits: edits,
@@ -2451,7 +2497,11 @@ class DropIntoEditorController {
       // Applying the edit changes content/selection itself; stop treating those
       // events as cancellation before running the command.
       controller.removeListener(onControllerChanged);
-      final bool applied = _applyEdit(controller, ranges: ranges, edit: edit);
+      final bool applied = await _applyEdit(
+        controller,
+        ranges: ranges,
+        edit: edit,
+      );
       // Upstream `PostEditWidgetManager.applyEditAndShowIfNeeded` shows the
       // post-edit selector only after the active edit applied and only when
       // there was more than one edit (`canShowWidget && allEdits.length > 1`).
@@ -2532,14 +2582,16 @@ class DropIntoEditorController {
   }
 
   /// Applies a resolved edit the way upstream mutates the pending edit
-  /// (`copyPasteController.ts:384-387`): `insertText` comes from [resolved];
-  /// everything else stays from the proposed [edit]. A resolved
-  /// `additionalEdit` is not supported by this slice.
+  /// (`copyPasteController.ts:384-387`): `insertText` and `additionalEdit` come
+  /// from [resolved]; everything else stays from the proposed [edit]
+  /// (`edit.insertText = resolved.insertText; edit.additionalEdit =
+  /// resolved.additionalEdit;`).
   static DocumentPasteEdit _mergeResolvedPasteEdit(
     DocumentPasteEdit edit,
     DocumentPasteEdit resolved,
   ) => DocumentPasteEdit(
     insertText: resolved.insertText,
+    additionalEdit: resolved.additionalEdit,
     title: edit.title,
     kind: edit.kind,
     handledMimeType: edit.handledMimeType,
@@ -2548,32 +2600,66 @@ class DropIntoEditorController {
     provider: edit.provider,
   );
 
-  /// Applies [edit] at every range in [ranges] as one undoable edit, then
-  /// collapses the selection to the end of each inserted text.
-  bool _applyEdit(
+  /// Whether an edit carries `additionalEdit` operations.
+  ///
+  /// Upstream `createCombinedWorkspaceEdit` skips the per-range inserts when
+  /// `insertText` is empty but still applies `edit.additionalEdit?.edits`
+  /// (`edit.ts:18-22`); an edit with neither is a no-op.
+  static bool _hasAdditionalEdits(DocumentDropEdit edit) {
+    final WorkspaceEdit? additionalEdit = edit.additionalEdit;
+    return additionalEdit != null && !additionalEdit.isEmpty;
+  }
+
+  /// Applies [edit] as one combined workspace edit, like upstream
+  /// `createCombinedWorkspaceEdit` handed to
+  /// `_bulkEditService.apply(..., { editor })` (`edit.ts:17-34`,
+  /// `postEditWidget.ts:233`, `copyPasteController.ts:511-512`):
+  ///
+  ///   * when [DocumentDropEdit.insertText] is non-empty, one insertion at
+  ///     every normalised target range, in target order;
+  ///   * then `edit.additionalEdit?.edits` verbatim (upstream appends them
+  ///     after the per-range inserts, `edit.ts:24-32`);
+  ///   * when [DocumentDropEdit.insertText] is empty, only
+  ///     `edit.additionalEdit?.edits` are applied (upstream skips the
+  ///     per-range inserts, `edit.ts:18-22`).
+  ///
+  /// Text edits for the editor's own document go through
+  /// `editor.action.applyTextEdits` (upstream `EditorEditTask`), text edits for
+  /// other resources through [modelForResource]'s documents (upstream
+  /// `ModelEditTask`), and file edits through [fileOperationHost] (upstream
+  /// `BulkFileEdits`). A failure (unresolved resource, version mismatch,
+  /// vetoed/failed file operation, disposed controller) is reported as `false`
+  /// without throwing, like `PostEditWidgetManager.handleError`.
+  ///
+  /// After the editor-side edits apply, the selection collapses to the end of
+  /// each inserted text, with the offsets mapped through every editor-side
+  /// edit of the combined workspace edit (additional text edits included).
+  Future<bool> _applyEdit(
     MonacoEditorController controller, {
     required List<Range> ranges,
     required DocumentDropEdit edit,
-  }) {
+  }) async {
     final Document document = controller.model;
     final String eol = document.getEOL();
     final String insertText = edit.insertText.replaceAll(
       RegExp(r'\r\n|\r|\n'),
       eol,
     );
-    if (insertText.isEmpty) return false;
+    final WorkspaceEdit? additionalEdit = edit.additionalEdit;
+    final bool hasAdditionalEdits =
+        additionalEdit != null && !additionalEdit.isEmpty;
+    if (insertText.isEmpty && !hasAdditionalEdits) return false;
 
-    final List<({int start, int end})> targets = _normalizeTargets(
-      document,
-      ranges,
-    );
-    if (targets.isEmpty) return false;
+    final List<({int start, int end})> targets = insertText.isEmpty
+        ? const <({int start, int end})>[]
+        : _normalizeTargets(document, ranges);
+    if (insertText.isNotEmpty && targets.isEmpty) return false;
 
-    final List<MonacoTextEdit> textEdits = <MonacoTextEdit>[];
+    final List<MonacoTextEdit> insertEdits = <MonacoTextEdit>[];
     for (final ({int start, int end}) target in targets) {
       final Position start = document.getPositionAt(target.start);
       final Position end = document.getPositionAt(target.end);
-      textEdits.add(
+      insertEdits.add(
         MonacoTextEdit(
           range: Range(
             start.lineNumber,
@@ -2586,34 +2672,109 @@ class DropIntoEditorController {
       );
     }
 
-    // `editor.action.applyTextEdits` is the controller's public, read-only
-    // guarded, selection-mapping bulk edit command; it pushes one undo step.
-    final bool ran;
+    // Upstream appends `edit.additionalEdit?.edits ?? []` after the per-range
+    // inserts (`edit.ts:24-32`); the combined list is one bulk edit.
+    final List<WorkspaceEditOperation> operations = <WorkspaceEditOperation>[
+      for (final MonacoTextEdit textEdit in insertEdits)
+        WorkspaceTextEdit(resource: editorResource, textEdit: textEdit),
+      ...?additionalEdit?.edits,
+    ];
+    if (operations.isEmpty) return false;
+
+    List<MonacoTextEdit>? appliedEditorEdits;
+    List<({int start, int end})>? appliedEditorOffsets;
+    final WorkspaceEditApplier applier = WorkspaceEditApplier(
+      modelForResource: modelForResource,
+      fileOperationHost: fileOperationHost,
+    );
     try {
-      ran = controller.executeCommand(
-        'editor.action.applyTextEdits',
-        textEdits,
+      final BulkEditResult result = await applier.apply(
+        WorkspaceEdit(edits: operations),
+        editorModel: document,
+        editorResource: editorResource,
+        applyToEditor: (List<MonacoTextEdit> edits) {
+          // The insert edits open the combined edit, so the first editor-side
+          // text group always contains them. Snapshot the old-document offsets
+          // before the command mutates the document: they map the
+          // inserted-text ends afterwards.
+          if (appliedEditorEdits == null) {
+            appliedEditorOffsets = <({int start, int end})>[
+              for (final MonacoTextEdit textEdit in edits)
+                _offsetsForRange(document, textEdit.range),
+            ];
+            appliedEditorEdits = edits;
+          }
+          // `editor.action.applyTextEdits` is the controller's public,
+          // read-only guarded bulk edit command (upstream `EditorEditTask` ->
+          // `editor.executeEdits`); it pushes one undo step.
+          controller.executeCommand('editor.action.applyTextEdits', edits);
+        },
       );
-    } on StateError {
-      // The controller was disposed while an async provider was resolving.
+      if (!result.isApplied) return false;
+    } catch (_) {
+      // Upstream `PostEditWidgetManager` catches a bulk-edit failure
+      // (`handleError`) and reports the edit as not applied.
       return false;
     }
-    if (!ran) return false;
 
+    if (insertEdits.isNotEmpty) {
+      final List<MonacoTextEdit>? editorEdits = appliedEditorEdits;
+      final List<({int start, int end})>? editorOffsets = appliedEditorOffsets;
+      if (editorEdits != null &&
+          editorOffsets != null &&
+          editorEdits.length == editorOffsets.length) {
+        _selectInsertedTextEnds(
+          controller,
+          targets: targets,
+          insertEdits: insertEdits,
+          editorEdits: editorEdits,
+          editorOffsets: editorOffsets,
+        );
+      }
+    }
+    return true;
+  }
+
+  /// Collapses the selection to the end of each inserted text of a combined
+  /// workspace edit, like the old plain-text-only path did.
+  ///
+  /// `editor.action.applyTextEdits` maps a caret inside a replaced range to a
+  /// reversed selection covering the replacement; drop/paste have always
+  /// landed the caret after the inserted text instead, so the same offsets are
+  /// recomputed here through every editor-side edit of the combined edit
+  /// (additional text edits included), in `WorkspaceEditApplier`'s sorted
+  /// order.
+  void _selectInsertedTextEnds(
+    MonacoEditorController controller, {
+    required List<({int start, int end})> targets,
+    required List<MonacoTextEdit> insertEdits,
+    required List<MonacoTextEdit> editorEdits,
+    required List<({int start, int end})> editorOffsets,
+  }) {
+    final Document document = controller.model;
     final int newLength = document.getValue().length;
     final List<Selection> selections = <Selection>[];
-    int delta = 0;
-    for (final ({int start, int end}) target in targets) {
-      final int caretOffset = (target.start + delta + insertText.length).clamp(
-        0,
-        newLength,
+    for (int i = 0; i < insertEdits.length; i++) {
+      final MonacoTextEdit insertEdit = insertEdits[i];
+      final int index = editorEdits.indexWhere(
+        (MonacoTextEdit edit) => identical(edit, insertEdit),
       );
-      final Position caret = document.getPositionAt(caretOffset);
-      selections.add(Selection.collapsed(caret));
-      delta += insertText.length - (target.end - target.start);
+      int delta = 0;
+      if (index > 0) {
+        for (int j = 0; j < index; j++) {
+          final ({int start, int end}) oldRange = editorOffsets[j];
+          delta +=
+              editorEdits[j].newText.length - (oldRange.end - oldRange.start);
+        }
+      }
+      final int caretOffset =
+          (targets[i].start + delta + insertEdit.newText.length).clamp(
+            0,
+            newLength,
+          );
+      selections.add(Selection.collapsed(document.getPositionAt(caretOffset)));
     }
     if (selections.isNotEmpty) controller.setSelections(selections);
-    return true;
   }
 
   List<Range> _dropTargetRanges(
@@ -2688,22 +2849,7 @@ class DropIntoEditorController {
   ) {
     final List<({int start, int end})> raw = <({int start, int end})>[];
     for (final Range range in ranges) {
-      final Position startPos = _clampPosition(
-        document,
-        Position(range.startLineNumber, range.startColumn),
-      );
-      final Position endPos = _clampPosition(
-        document,
-        Position(range.endLineNumber, range.endColumn),
-      );
-      int start = document.getOffsetAt(startPos.lineNumber, startPos.column);
-      int end = document.getOffsetAt(endPos.lineNumber, endPos.column);
-      if (end < start) {
-        final int swap = start;
-        start = end;
-        end = swap;
-      }
-      raw.add((start: start, end: end));
+      raw.add(_offsetsForRange(document, range));
     }
     raw.sort((({int start, int end}) a, ({int start, int end}) b) {
       final int byStart = a.start.compareTo(b.start);
@@ -2726,6 +2872,29 @@ class DropIntoEditorController {
       }
     }
     return merged;
+  }
+
+  /// Validated, orientation-corrected old-document offsets of [range].
+  static ({int start, int end}) _offsetsForRange(
+    Document document,
+    Range range,
+  ) {
+    final Position startPos = _clampPosition(
+      document,
+      Position(range.startLineNumber, range.startColumn),
+    );
+    final Position endPos = _clampPosition(
+      document,
+      Position(range.endLineNumber, range.endColumn),
+    );
+    int start = document.getOffsetAt(startPos.lineNumber, startPos.column);
+    int end = document.getOffsetAt(endPos.lineNumber, endPos.column);
+    if (end < start) {
+      final int swap = start;
+      start = end;
+      end = swap;
+    }
+    return (start: start, end: end);
   }
 
   static Position _clampPosition(Document document, Position position) {

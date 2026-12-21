@@ -332,7 +332,10 @@ void main() {
 
     // Default request (no include): source/source-only provider is skipped,
     // refactor provider may contain quickfix? `refactor` does not intersect an
-    // empty filter, so it is invoked and its actions pass through.
+    // empty filter, so it is invoked and its actions pass through. Equal
+    // priorities are ordered later-registration-first, matching upstream
+    // `LanguageFeatureRegistry.ordered(model)` (`languageFeatureRegistry.ts:
+    // 206-227`), so the quickfix provider (registered last) comes first.
     expect(
       _titles(
         await service.provideCodeActions(
@@ -340,7 +343,7 @@ void main() {
           range: Range(1, 1, 1, 1),
         ),
       ),
-      <String>['refactor action', 'quickfix action'],
+      <String>['quickfix action', 'refactor action'],
     );
     expect(refactorOnly.calls, 1);
     expect(sourceOnly.calls, 1);

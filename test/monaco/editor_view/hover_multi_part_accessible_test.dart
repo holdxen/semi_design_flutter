@@ -81,7 +81,10 @@ void main() {
     expect(accessible, contains('first tip'));
     expect(accessible, contains('second tip'));
     // Each part is its own block (upstream `getAccessibleContent` joins with a
-    // blank line), so the two tips are separated, not concatenated.
-    expect(accessible, contains('first tip\n\nsecond tip'));
+    // blank line), so the two tips are separated, not concatenated. Equal
+    // priorities are ordered later-registration-first, matching upstream
+    // `LanguageFeatureRegistry.ordered(model)` (`languageFeatureRegistry.ts:
+    // 206-227`), so the second provider's tip comes first.
+    expect(accessible, contains('second tip\n\nfirst tip'));
   });
 }

@@ -27,6 +27,8 @@
 //   `allOf`, `anyOf`, `oneOf`, `not`, `if`/`then`/`else`,
 //   `required`, `properties`, `patternProperties`, `additionalProperties`,
 //   `propertyNames`, `minProperties`, `maxProperties`,
+//   `dependentRequired`, `dependentSchemas`, `dependencies` (array form,
+//   schema form and boolean schema form),
 //   `prefixItems`, `items` (object or draft-07 array form), `additionalItems`,
 //   `minItems`, `maxItems`, `uniqueItems`,
 //   `minimum`, `maximum`, `exclusiveMinimum`, `exclusiveMaximum`,
@@ -41,8 +43,7 @@
 //
 // Remaining gaps (documented, not claimed):
 //   * `unevaluatedProperties` / `unevaluatedItems` (and the processed-property
-//     tracking they need), `dependentRequired` / `dependentSchemas` /
-//     `dependencies`, `contains` / `minContains` / `maxContains`;
+//     tracking they need), `contains` / `minContains` / `maxContains`;
 //   * string `format` validation (uri, email, date-time, color-hex, ...);
 //   * `$ref`/`$dynamicRef` unsupported-feature warnings (`SchemaUnsupportedFeature`
 //     code 769) and the draft-03 "not supported" error;
@@ -774,6 +775,80 @@ class _ValidationSession {
           '${jsonNumberToString(minProperties)}',
         ),
       );
+    }
+
+    // --- dependentRequired / dependentSchemas / dependencies ----------------
+    //
+    // Upstream `_validatePropertyDependencies` (jsonParser.js:961-983): an
+    // array dependency requires every listed property to be present on the
+    // object; a schema dependency validates the object itself against that
+    // schema. Everything is reported on the object node (`node.offset`,
+    // `node.length`), and a satisfied array entry bumps
+    // `propertiesValueMatches`, while a schema branch goes through
+    // `mergePropertyMatch` (jsonParser.js:926-951).
+    void validatePropertyDependencies(String key, Object? propertyDependency) {
+      if (propertyDependency is List) {
+        for (final Object? rawRequiredProperty in propertyDependency) {
+          final String requiredProperty = '$rawRequiredProperty';
+          if (seenKeys[requiredProperty] == null) {
+            validationResult.problems.add(
+              _SchemaProblem(
+                node.offset,
+                node.length,
+                'Object is missing property $requiredProperty required by '
+                'property $key.',
+              ),
+            );
+          } else {
+            validationResult.propertiesValueMatches++;
+          }
+        }
+      } else {
+        final Map<String, Object?>? propertySchema = _asSchema(
+          propertyDependency,
+        );
+        if (propertySchema != null) {
+          final _ValidationResult propertyValidationResult =
+              _ValidationResult();
+          _validate(node, propertySchema, propertyValidationResult, depth + 1);
+          validationResult.mergePropertyMatch(propertyValidationResult);
+        }
+      }
+    }
+
+    final Map<String, Object?>? dependentRequired = mapOfJsonSchema(
+      schema['dependentRequired'],
+    );
+    if (dependentRequired != null) {
+      for (final MapEntry<String, Object?> entry in dependentRequired.entries) {
+        // Upstream `if (prop && Array.isArray(propertyDeps))`: the property
+        // must be present and the dependency value must be an array.
+        if (seenKeys[entry.key] != null && entry.value is List) {
+          validatePropertyDependencies(entry.key, entry.value);
+        }
+      }
+    }
+    final Map<String, Object?>? dependentSchemas = mapOfJsonSchema(
+      schema['dependentSchemas'],
+    );
+    if (dependentSchemas != null) {
+      for (final MapEntry<String, Object?> entry in dependentSchemas.entries) {
+        // Upstream `if (prop && isObject(propertyDeps))`: arrays and boolean
+        // schemas are ignored here (unlike `dependencies`).
+        if (seenKeys[entry.key] != null && entry.value is Map) {
+          validatePropertyDependencies(entry.key, entry.value);
+        }
+      }
+    }
+    final Map<String, Object?>? dependencies = mapOfJsonSchema(
+      schema['dependencies'],
+    );
+    if (dependencies != null) {
+      for (final MapEntry<String, Object?> entry in dependencies.entries) {
+        if (seenKeys[entry.key] != null) {
+          validatePropertyDependencies(entry.key, entry.value);
+        }
+      }
     }
 
     // --- propertyNames ------------------------------------------------------

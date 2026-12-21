@@ -159,6 +159,20 @@ typedef MonacoCodeEditorOpener = bool Function(
   Range? selection,
 );
 
+/// One opener registration entry, the port equivalent of the linked-list node
+/// each upstream registration creates (`openerService.ts` `registerOpener` and
+/// `abstractCodeEditorService.ts` `registerCodeEditorOpenHandler`).
+///
+/// Identity is per registration rather than per callback: registering the
+/// same function twice creates two independent entries, so disposing one
+/// subscription removes only that registration (upstream's `LinkedList.remove`
+/// removes the node returned by the matching `unshift`/`push`).
+class _OpenerRegistration<T> {
+  _OpenerRegistration(this.opener);
+
+  final T opener;
+}
+
 /// One model owned by [MonacoModelService].
 ///
 /// Mirrors the lifecycle of an upstream `ITextModel`:
@@ -1737,6 +1751,20 @@ class MonacoEditorAPI {
 
   void setTheme(String id) => _monaco.setTheme(id);
 
+  /// Upstream `monaco.editor.registerLinkOpener`
+  /// (`standaloneEditor.ts:444-454,567`): same registration lifecycle and
+  /// order as [Monaco.registerLinkOpener] (last registered runs first;
+  /// dispose the returned subscription to unregister).
+  MonacoSubscription registerLinkOpener(MonacoLinkOpener opener) =>
+      _monaco.registerLinkOpener(opener);
+
+  /// Upstream `monaco.editor.registerEditorOpener`
+  /// (`standaloneEditor.ts:479-497,569`): same registration lifecycle and
+  /// order as [Monaco.registerEditorOpener] (last registered runs first;
+  /// dispose the returned subscription to unregister).
+  MonacoSubscription registerEditorOpener(MonacoCodeEditorOpener opener) =>
+      _monaco.registerEditorOpener(opener);
+
   MonacoSubscription addCommand(MonacoCommandDescriptor descriptor) =>
       _monaco.addCommand(descriptor);
 
@@ -1788,9 +1816,20 @@ class Monaco {
       _tokenLimitOptionListeners =
       <MonacoEditorController, MonacoEditorListener>{};
   final List<MonacoDiffEditor> _diffEditors = <MonacoDiffEditor>[];
-  final List<MonacoLinkOpener> _linkOpeners = <MonacoLinkOpener>[];
-  final List<MonacoCodeEditorOpener> _editorOpeners =
-      <MonacoCodeEditorOpener>[];
+
+  /// Registered link openers, most recently registered first. Upstream
+  /// `registerLinkOpener` -> `OpenerService.registerOpener` unshifts into
+  /// `_openers` (`standaloneEditor.ts:444-454`, `openerService.ts:167-170`),
+  /// so "the handler that was registered last will be called first".
+  final List<_OpenerRegistration<MonacoLinkOpener>> _linkOpeners =
+      <_OpenerRegistration<MonacoLinkOpener>>[];
+
+  /// Registered code-editor openers, most recently registered first. Upstream
+  /// `registerEditorOpener` -> `CodeEditorService.registerCodeEditorOpenHandler`
+  /// unshifts into `_codeEditorOpenHandlers`
+  /// (`standaloneEditor.ts:479-497`, `abstractCodeEditorService.ts:282-295`).
+  final List<_OpenerRegistration<MonacoCodeEditorOpener>> _editorOpeners =
+      <_OpenerRegistration<MonacoCodeEditorOpener>>[];
   MonacoModel? _disposingModel;
 
   final MonacoEvent<MonacoEditorController> onDidCreateEditor =
@@ -2566,24 +2605,63 @@ class Monaco {
     allowFallback: allowFallback,
   ).tokens;
 
-  void registerLinkOpener(MonacoLinkOpener opener) {
-    _linkOpeners.add(opener);
+  /// Registers a link handler and returns a disposable that unregisters it
+  /// again.
+  ///
+  /// Upstream `registerLinkOpener` (`standaloneEditor.ts:444-454`) forwards
+  /// the opener to `IOpenerService.registerOpener`, which unshifts it: the
+  /// most recently registered opener is asked first, and an opener returning
+  /// `false` falls through to the next older one
+  /// (`openerService.ts:167-170,215-223`). Disposing the returned
+  /// [MonacoSubscription] removes exactly this registration.
+  MonacoSubscription registerLinkOpener(MonacoLinkOpener opener) {
+    final _OpenerRegistration<MonacoLinkOpener> registration =
+        _OpenerRegistration<MonacoLinkOpener>(opener);
+    _linkOpeners.insert(0, registration);
+    return MonacoSubscription(() {
+      _linkOpeners.remove(registration);
+    });
   }
 
-  void registerEditorOpener(MonacoCodeEditorOpener opener) {
-    _editorOpeners.add(opener);
+  /// Registers a code-editor opener and returns a disposable that unregisters
+  /// it again.
+  ///
+  /// Upstream `registerEditorOpener` (`standaloneEditor.ts:479-497`) forwards
+  /// to `CodeEditorService.registerCodeEditorOpenHandler`, which unshifts the
+  /// handler: the most recently registered handler is tried first and a
+  /// handler returning `false`/"not handled" falls through to older ones
+  /// (`abstractCodeEditorService.ts:282-295`). Disposing the returned
+  /// [MonacoSubscription] removes exactly this registration.
+  MonacoSubscription registerEditorOpener(MonacoCodeEditorOpener opener) {
+    final _OpenerRegistration<MonacoCodeEditorOpener> registration =
+        _OpenerRegistration<MonacoCodeEditorOpener>(opener);
+    _editorOpeners.insert(0, registration);
+    return MonacoSubscription(() {
+      _editorOpeners.remove(registration);
+    });
   }
 
+  /// Tries registered link openers, most recently registered first, until one
+  /// returns `true` (upstream `OpenerService.open`,
+  /// `openerService.ts:215-223`).
   bool openLink(String link) {
-    for (final MonacoLinkOpener opener in _linkOpeners) {
-      if (opener(link)) return true;
+    for (final _OpenerRegistration<MonacoLinkOpener> registration
+        in List<_OpenerRegistration<MonacoLinkOpener>>.of(_linkOpeners)) {
+      if (registration.opener(link)) return true;
     }
     return false;
   }
 
+  /// Tries registered code-editor openers, most recently registered first,
+  /// until one returns `true`; returns `false` when none handles the request
+  /// (upstream `CodeEditorService.openCodeEditor`,
+  /// `abstractCodeEditorService.ts:282-295`).
   bool openEditor(MonacoModel source, MonacoModel target, {Range? selection}) {
-    for (final MonacoCodeEditorOpener opener in _editorOpeners) {
-      if (opener(source, target, selection)) return true;
+    for (final _OpenerRegistration<MonacoCodeEditorOpener> registration
+        in List<_OpenerRegistration<MonacoCodeEditorOpener>>.of(
+          _editorOpeners,
+        )) {
+      if (registration.opener(source, target, selection)) return true;
     }
     return false;
   }

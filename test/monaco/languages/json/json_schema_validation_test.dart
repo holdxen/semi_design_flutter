@@ -9,13 +9,16 @@
 //
 // The reference covers the supported keyword subset (type, enum, const,
 // required, properties/patternProperties/additionalProperties/propertyNames,
-// min/maxProperties, items/prefixItems/additionalItems, min/maxItems,
-// uniqueItems, numeric/string constraints, allOf/anyOf/oneOf/not/if-then-else,
-// deprecated), draft selection (draft-07 array items vs default 2020-12),
+// dependentRequired/dependentSchemas/dependencies, min/maxProperties,
+// items/prefixItems/additionalItems, min/maxItems, uniqueItems,
+// numeric/string constraints, allOf/anyOf/oneOf/not/if-then-else, deprecated),
+// draft selection (draft-07 array items vs default 2020-12),
 // fileMatch/root `$schema` selection, resolve errors (code 768),
 // schemaRequest/schemaValidation severities, schema-selected comment /
 // trailing-comma allowances and diagnostic ordering. Remaining gaps are listed
-// in the header of `json_schema_validation.dart`.
+// in the header of `json_schema_validation.dart`. The "upstream parser.test.ts:
+// property dependencies" group replays the upstream unit tests for
+// `dependentRequired` / `dependentSchemas` / `dependencies`.
 
 import 'dart:convert';
 import 'dart:io';
@@ -89,6 +92,301 @@ void main() {
         expect(actual, c['diagnostics']);
       });
     }
+  });
+
+  // Upstream `src/test/parser.test.ts` (vscode-json-languageservice@5.3.11)
+  // "dependencies with array / dependentRequired" (lines 2179-2249) and
+  // "dependencies with schema / dependentSchemas" (lines 2251-2333). The
+  // valid/invalid counts, messages and ranges are the upstream assertions;
+  // full diagnostic shapes (severity, code, source) come from the captured
+  // reference cases above, which cover the same keyword blocks.
+  group('upstream parser.test.ts: property dependencies', () {
+    List<JsonDiagnostic> validateDependencies(
+      String text,
+      Map<String, Object?> schema,
+    ) {
+      return JsonLanguageService(
+        languageId: 'json',
+        schemas: <JsonSchemaAssociation>[
+          JsonSchemaAssociation(
+            uri: _schemaUri,
+            fileMatch: const <String>['*.json'],
+            schema: schema,
+          ),
+        ],
+      ).validate(text, uri: 'file:///test.json');
+    }
+
+    const Map<String, Object?> legacyArraySchema = <String, Object?>{
+      'type': 'object',
+      'properties': <String, Object?>{
+        'a': <String, Object?>{'type': 'boolean'},
+      },
+      'dependencies': <String, Object?>{
+        'a': <Object?>['b'],
+      },
+    };
+
+    const Map<String, Object?> dependentRequiredSchema = <String, Object?>{
+      'type': 'object',
+      'properties': <String, Object?>{
+        'name': <String, Object?>{'type': 'string'},
+        'credit_card': <String, Object?>{'type': 'number'},
+        'billing_address': <String, Object?>{'type': 'string'},
+      },
+      'required': <Object?>['name'],
+      'dependentRequired': <String, Object?>{
+        'credit_card': <Object?>['billing_address'],
+      },
+    };
+
+    const Map<String, Object?> legacySchemaDependency = <String, Object?>{
+      'type': 'object',
+      'properties': <String, Object?>{
+        'a': <String, Object?>{'type': 'boolean'},
+      },
+      'dependencies': <String, Object?>{
+        'a': <String, Object?>{
+          'properties': <String, Object?>{
+            'b': <String, Object?>{'type': 'integer'},
+          },
+        },
+      },
+    };
+
+    const Map<String, Object?> dependentSchemasSchema = <String, Object?>{
+      'type': 'object',
+      'properties': <String, Object?>{
+        'name': <String, Object?>{'type': 'string'},
+        'credit_card': <String, Object?>{'type': 'number'},
+      },
+      'required': <Object?>['name'],
+      'dependentSchemas': <String, Object?>{
+        'credit_card': <String, Object?>{
+          'properties': <String, Object?>{
+            'billing_address': <String, Object?>{'type': 'string'},
+          },
+          'required': <Object?>['billing_address'],
+        },
+      },
+    };
+
+    const String creditCardValid =
+        '{"name": "John Doe", "credit_card": 5555555555555555, '
+        '"billing_address": "555 Debtor\'s Lane"}';
+    const String creditCardMissingBilling =
+        '{"name": "John Doe", "credit_card": 5555555555555555}';
+    const String creditCardNoCard =
+        '{"name": "John Doe", "billing_address": "555 Debtor\'s Lane"}';
+
+    test('dependencies with array / dependentRequired', () {
+      expect(
+        validateDependencies('{"a":true, "b":42}', legacyArraySchema),
+        isEmpty,
+      );
+      expect(validateDependencies('{}', legacyArraySchema), isEmpty);
+      final List<JsonDiagnostic> missing = validateDependencies(
+        '{"a":true}',
+        legacyArraySchema,
+      );
+      expect(missing, hasLength(1));
+      expect(
+        missing.single.message,
+        'Object is missing property b required by property a.',
+      );
+      expect(rangeList(missing.single.range), <int>[1, 1, 1, 11]);
+      expect(missing.single.code, 0);
+      expect(missing.single.source, isNull);
+
+      expect(
+        validateDependencies(creditCardValid, dependentRequiredSchema),
+        isEmpty,
+      );
+      expect(
+        validateDependencies(creditCardMissingBilling, dependentRequiredSchema),
+        hasLength(1),
+      );
+      expect(
+        validateDependencies(creditCardNoCard, dependentRequiredSchema),
+        isEmpty,
+      );
+    });
+
+    test('dependencies with schema / dependentSchemas', () {
+      expect(
+        validateDependencies('{"a":true, "b":42}', legacySchemaDependency),
+        isEmpty,
+      );
+      expect(validateDependencies('{}', legacySchemaDependency), isEmpty);
+      expect(
+        validateDependencies('{"a":true}', legacySchemaDependency),
+        isEmpty,
+      );
+      final List<JsonDiagnostic> violation = validateDependencies(
+        '{"a":true, "b": "string"}',
+        legacySchemaDependency,
+      );
+      expect(violation, hasLength(1));
+      expect(violation.single.message, 'Incorrect type. Expected "integer".');
+
+      expect(
+        validateDependencies(creditCardValid, dependentSchemasSchema),
+        isEmpty,
+      );
+      final List<JsonDiagnostic> requiredMissing = validateDependencies(
+        creditCardMissingBilling,
+        dependentSchemasSchema,
+      );
+      expect(requiredMissing, hasLength(1));
+      expect(
+        requiredMissing.single.message,
+        'Missing property "billing_address".',
+      );
+      expect(rangeList(requiredMissing.single.range), <int>[1, 1, 1, 2]);
+      expect(
+        validateDependencies(creditCardNoCard, dependentSchemasSchema),
+        isEmpty,
+      );
+    });
+  });
+
+  group('property dependencies: keyword fan-out and edge semantics', () {
+    List<JsonDiagnostic> validateWith(
+      String text,
+      Map<String, Object?> schema,
+    ) {
+      return JsonLanguageService(
+        languageId: 'json',
+        schemas: <JsonSchemaAssociation>[
+          JsonSchemaAssociation(
+            uri: _schemaUri,
+            fileMatch: const <String>['*.json'],
+            schema: schema,
+          ),
+        ],
+      ).validate(text, uri: 'file:///test.json');
+    }
+
+    test('dependentRequired reports every missing property in list order', () {
+      final List<JsonDiagnostic> diagnostics = validateWith(
+        '{"a": true}',
+        <String, Object?>{
+          'dependentRequired': <String, Object?>{
+            'a': <Object?>['b', 'c'],
+          },
+        },
+      );
+      expect(
+        <String>[for (final JsonDiagnostic d in diagnostics) d.message],
+        <String>[
+          'Object is missing property b required by property a.',
+          'Object is missing property c required by property a.',
+        ],
+      );
+      expect(diagnostics, hasLength(2));
+      expect(
+        <List<int>>[
+          for (final JsonDiagnostic d in diagnostics) rangeList(d.range),
+        ],
+        <List<int>>[
+          <int>[1, 1, 1, 12],
+          <int>[1, 1, 1, 12],
+        ],
+      );
+    });
+
+    test('a property present with a null value still triggers', () {
+      final List<JsonDiagnostic> diagnostics = validateWith(
+        '{"credit_card": null}',
+        <String, Object?>{
+          'dependentRequired': <String, Object?>{
+            'credit_card': <Object?>['billing_address'],
+          },
+        },
+      );
+      expect(diagnostics, hasLength(1));
+      expect(rangeList(diagnostics.single.range), <int>[1, 1, 1, 22]);
+      expect(
+        diagnostics.single.message,
+        'Object is missing property billing_address required by property '
+        'credit_card.',
+      );
+    });
+
+    test('only arrays in dependentRequired and objects in dependentSchemas trigger', () {
+      expect(
+        validateWith('{"a": 1}', <String, Object?>{
+          'dependentRequired': <String, Object?>{
+            'a': <String, Object?>{
+              'required': <Object?>['b'],
+            },
+          },
+        }),
+        isEmpty,
+      );
+      expect(
+        validateWith('{"a": 1}', <String, Object?>{
+          'dependentSchemas': <String, Object?>{
+            'a': <Object?>['b'],
+          },
+        }),
+        isEmpty,
+      );
+      expect(
+        validateWith('{"a": 1}', <String, Object?>{
+          'dependentSchemas': <String, Object?>{'a': false},
+        }),
+        isEmpty,
+      );
+    });
+
+    test('dependencies accepts boolean schemas (unlike dependentSchemas)', () {
+      final List<JsonDiagnostic> rejected = validateWith(
+        '{"a": 1}',
+        <String, Object?>{
+          'dependencies': <String, Object?>{'a': false},
+        },
+      );
+      expect(rejected, hasLength(1));
+      expect(rejected.single.message, 'Matches a schema that is not allowed.');
+      expect(rangeList(rejected.single.range), <int>[1, 1, 1, 9]);
+      expect(
+        validateWith('{}', <String, Object?>{
+          'dependencies': <String, Object?>{'a': false},
+        }),
+        isEmpty,
+      );
+      expect(
+        validateWith('{"a": 1}', <String, Object?>{
+          'dependencies': <String, Object?>{'a': true},
+        }),
+        isEmpty,
+      );
+    });
+
+    test(
+      'nested dependency diagnostic covers the object node, not the key',
+      () {
+        final List<JsonDiagnostic> diagnostics = validateWith(
+          '{"user": {"a": 1}}',
+          <String, Object?>{
+            'properties': <String, Object?>{
+              'user': <String, Object?>{
+                'dependentRequired': <String, Object?>{
+                  'a': <Object?>['b'],
+                },
+              },
+            },
+          },
+        );
+        expect(diagnostics, hasLength(1));
+        expect(rangeList(diagnostics.single.range), <int>[1, 10, 1, 18]);
+        expect(
+          diagnostics.single.message,
+          'Object is missing property b required by property a.',
+        );
+      },
+    );
   });
 
   group('resolver: root \$schema without locally available content', () {

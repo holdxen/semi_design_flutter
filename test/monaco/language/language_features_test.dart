@@ -79,6 +79,43 @@ void main() {
         'early',
       ]);
     });
+
+    test('providersFor orders equal priorities later-registration-first', () {
+      // Upstream `LanguageFeatureRegistry.ordered(model)` uses the same
+      // `_compareByScoreAndTime` comparator as `orderedGroups(model)[0]`
+      // (`languageFeatureRegistry.ts:134-156,206-227`): higher score first,
+      // then later `_time` first.
+      final LanguageFeatureRegistry<String> registry =
+          LanguageFeatureRegistry<String>();
+      registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: 'early',
+        priority: 5,
+      );
+      registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: 'late',
+        priority: 5,
+      );
+      registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: 'low',
+        priority: 1,
+      );
+      registry.register(
+        selector: LanguageSelector.pattern(RegExp(r'^dart')),
+        provider: 'latest-pattern',
+        priority: 5,
+      );
+      expect(registry.providersFor('dart'), <String>[
+        'latest-pattern',
+        'late',
+        'early',
+        'low',
+      ]);
+      expect(registry.providersFor('dart-extra'), <String>['latest-pattern']);
+      expect(registry.providersFor('json'), isEmpty);
+    });
   });
 
   group('LanguageFeatureRegistry.topPriorityProvidersFor', () {

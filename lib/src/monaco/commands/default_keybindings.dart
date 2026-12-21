@@ -1087,6 +1087,30 @@ List<KeybindingRule> defaultMonacoKeybindings({
     'editorTextFocus && writable && editorHasCompletionItemProvider',
   );
 
+  // Suggest details focus (`contrib/suggest/browser/suggestController.ts`):
+  //   * editor.action.toggleSuggestionFocus — weight `EditorContrib + 90`
+  //     (1190), precondition `suggestWidgetVisible` folded with `kbExpr`
+  //     `textInputFocus`; `primary: CtrlCmd+Alt+Space`, `mac: WinCtrl+Alt+Space`.
+  //     `WinCtrl` is Control, so both resolve to Ctrl+Alt+Space.
+  //   * suggestWidgetCopy — weight `EditorContrib + 90 + 10` (1200),
+  //     precondition and `kbExpr` both `suggestWidgetDetailsFocused`, primary
+  //     CtrlCmd+C, with a Windows-only secondary CtrlCmd+Insert (VS Code
+  //     #207014, fixed in 4e1f33661de). The port's `EditorKey` has no Insert
+  //     yet, so that secondary chord is matched in
+  //     `SemiCodeEditor._handleSuggestDetailsKeyEvent` instead.
+  addWhen(
+    _c(EditorKey.space, ctrl: true, alt: true),
+    'editor.action.toggleSuggestionFocus',
+    'suggestWidgetVisible && textInputFocus',
+    weight: 1190,
+  );
+  addWhen(
+    ctrlCmd(EditorKey.keyC),
+    'suggestWidgetCopy',
+    'suggestWidgetDetailsFocused',
+    weight: 1200,
+  );
+
   // Inline suggestion cycling
   // (`contrib/inlineCompletions/browser/controller/commands.ts`):
   //   * editor.action.inlineSuggest.showNext     Alt+]   (weight 100)

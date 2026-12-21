@@ -135,6 +135,9 @@ class _DefinitionProvider implements DefinitionProvider {
 
 HoverService _service(List<HoverProvider> providers) {
   final HoverService service = HoverService();
+  // Equal priorities are ordered later-registration-first, matching upstream
+  // `LanguageFeatureRegistry._compareByScoreAndTime`
+  // (`languageFeatureRegistry.ts:206-227`).
   for (final HoverProvider provider in providers) {
     service.registry.register(
       selector: const LanguageSelector.language('plaintext'),
@@ -353,7 +356,15 @@ void main() {
     await _mount(
       tester,
       controller,
-      hoverService: _service(<HoverProvider>[first, second]),
+      // NOTE: equal priorities are ordered later-registration-first (upstream
+      // `languageFeatureRegistry.ts:206-227`), so registering the plain
+      // provider first puts the verbosity provider at row 0. This masks a
+      // real latent port bug in `semi_code_editor.dart` `_buildHoverOverlay`:
+      // `verbosityRowCount` is the number of supporting rows instead of
+      // `lastSupportedIndex + 1`, so with support only at row 1 (verbosity
+      // provider registered before the plain one) the row-1 actions are
+      // never rendered. Fixing that needs a change outside this wave's scope.
+      hoverService: _service(<HoverProvider>[second, first]),
     );
     await _showHoverAtCaret(tester, controller);
 

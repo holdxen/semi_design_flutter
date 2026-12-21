@@ -22,6 +22,7 @@
 //
 //   type, enum, const, deprecated/deprecationMessage, required,
 //   properties, patternProperties, additionalProperties, propertyNames,
+//   dependentRequired, dependentSchemas, dependencies (array/schema/boolean),
 //   minProperties, maxProperties, items/prefixItems/additionalItems,
 //   minItems, maxItems, uniqueItems, minimum/maximum/exclusive*,
 //   multipleOf, minLength/maxLength/pattern, allOf, anyOf, oneOf, not,
@@ -592,6 +593,411 @@ const fixtures = [
     {
       properties: { x: { type: 'number' } },
       required: ['z'],
+    },
+  ),
+
+  // --- property dependencies ------------------------------------------------
+  //
+  // Mirrors `src/test/parser.test.ts` "dependencies with array /
+  // dependentRequired" and "dependencies with schema / dependentSchemas"
+  // (vscode-json-languageservice@5.3.11) and the three keyword blocks in
+  // `_validateObjectNode` (jsonParser.js:926-951) + its
+  // `_validatePropertyDependencies` helper (jsonParser.js:961-983).
+  caseWith(
+    'dependentRequired_legacy_dependencies_satisfied',
+    '{"a":true, "b":42}',
+    {
+      type: 'object',
+      properties: { a: { type: 'boolean' } },
+      dependencies: { a: ['b'] },
+    },
+  ),
+  caseWith(
+    'dependentRequired_legacy_dependencies_not_triggered',
+    '{}',
+    {
+      type: 'object',
+      properties: { a: { type: 'boolean' } },
+      dependencies: { a: ['b'] },
+    },
+  ),
+  caseWith(
+    'dependentRequired_legacy_dependencies_missing',
+    '{"a":true}',
+    {
+      type: 'object',
+      properties: { a: { type: 'boolean' } },
+      dependencies: { a: ['b'] },
+    },
+  ),
+  caseWith(
+    'dependentRequired_reports_each_missing_in_list_order',
+    '{"a": true}',
+    {
+      type: 'object',
+      dependentRequired: {
+        a: ['b', 'c'],
+      },
+    },
+  ),
+  caseWith(
+    'dependentRequired_property_present_with_null_value',
+    '{"credit_card": null}',
+    {
+      type: 'object',
+      dependentRequired: {
+        credit_card: ['billing_address'],
+      },
+    },
+  ),
+  caseWith(
+    'dependentRequired_credit_card_satisfied',
+    J(
+      '{',
+      '  "name": "John Doe",',
+      '  "credit_card": 5555555555555555,',
+      '  "billing_address": "555 Debtor\'s Lane"',
+      '}',
+    ),
+    {
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+        credit_card: { type: 'number' },
+        billing_address: { type: 'string' },
+      },
+      required: ['name'],
+      dependentRequired: {
+        credit_card: ['billing_address'],
+      },
+    },
+  ),
+  caseWith(
+    'dependentRequired_credit_card_missing_billing_address',
+    J(
+      '{',
+      '  "name": "John Doe",',
+      '  "credit_card": 5555555555555555',
+      '}',
+    ),
+    {
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+        credit_card: { type: 'number' },
+        billing_address: { type: 'string' },
+      },
+      required: ['name'],
+      dependentRequired: {
+        credit_card: ['billing_address'],
+      },
+    },
+  ),
+  caseWith(
+    'dependentRequired_credit_card_not_triggered',
+    J(
+      '{',
+      '  "name": "John Doe",',
+      '  "billing_address": "555 Debtor\'s Lane"',
+      '}',
+    ),
+    {
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+        credit_card: { type: 'number' },
+        billing_address: { type: 'string' },
+      },
+      required: ['name'],
+      dependentRequired: {
+        credit_card: ['billing_address'],
+      },
+    },
+  ),
+  caseWith(
+    'dependentRequired_non_array_dependency_ignored',
+    '{"a": true}',
+    {
+      type: 'object',
+      dependentRequired: {
+        a: { required: ['b'] },
+      },
+    },
+  ),
+  caseWith(
+    'dependentRequired_nested_object_dependency_reported_on_object_node',
+    '{"user": {"a": 1}}',
+    {
+      type: 'object',
+      properties: {
+        user: {
+          type: 'object',
+          dependentRequired: {
+            a: ['b'],
+          },
+        },
+      },
+    },
+  ),
+  caseWith(
+    'dependencies_legacy_schema_satisfied',
+    '{"a":true, "b":42}',
+    {
+      type: 'object',
+      properties: { a: { type: 'boolean' } },
+      dependencies: {
+        a: {
+          properties: {
+            b: { type: 'integer' },
+          },
+        },
+      },
+    },
+  ),
+  caseWith(
+    'dependencies_legacy_schema_not_triggered_empty_object',
+    '{}',
+    {
+      type: 'object',
+      properties: { a: { type: 'boolean' } },
+      dependencies: {
+        a: {
+          properties: {
+            b: { type: 'integer' },
+          },
+        },
+      },
+    },
+  ),
+  caseWith(
+    'dependencies_legacy_schema_not_triggered_other_properties',
+    '{"a":true}',
+    {
+      type: 'object',
+      properties: { a: { type: 'boolean' } },
+      dependencies: {
+        a: {
+          properties: {
+            b: { type: 'integer' },
+          },
+        },
+      },
+    },
+  ),
+  caseWith(
+    'dependencies_legacy_schema_violation',
+    '{"a":true, "b": "string"}',
+    {
+      type: 'object',
+      properties: { a: { type: 'boolean' } },
+      dependencies: {
+        a: {
+          properties: {
+            b: { type: 'integer' },
+          },
+        },
+      },
+    },
+  ),
+  caseWith(
+    'dependentSchemas_credit_card_satisfied',
+    J(
+      '{',
+      '  "name": "John Doe",',
+      '  "credit_card": 5555555555555555,',
+      '  "billing_address": "555 Debtor\'s Lane"',
+      '}',
+    ),
+    {
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+        credit_card: { type: 'number' },
+      },
+      required: ['name'],
+      dependentSchemas: {
+        credit_card: {
+          properties: {
+            billing_address: { type: 'string' },
+          },
+          required: ['billing_address'],
+        },
+      },
+    },
+  ),
+  caseWith(
+    'dependentSchemas_credit_card_missing_required',
+    J(
+      '{',
+      '  "name": "John Doe",',
+      '  "credit_card": 5555555555555555',
+      '}',
+    ),
+    {
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+        credit_card: { type: 'number' },
+      },
+      required: ['name'],
+      dependentSchemas: {
+        credit_card: {
+          properties: {
+            billing_address: { type: 'string' },
+          },
+          required: ['billing_address'],
+        },
+      },
+    },
+  ),
+  caseWith(
+    'dependentSchemas_credit_card_not_triggered',
+    J(
+      '{',
+      '  "name": "John Doe",',
+      '  "billing_address": "555 Debtor\'s Lane"',
+      '}',
+    ),
+    {
+      type: 'object',
+      properties: {
+        name: { type: 'string' },
+        credit_card: { type: 'number' },
+      },
+      required: ['name'],
+      dependentSchemas: {
+        credit_card: {
+          properties: {
+            billing_address: { type: 'string' },
+          },
+          required: ['billing_address'],
+        },
+      },
+    },
+  ),
+  caseWith(
+    'dependentSchemas_array_value_ignored',
+    '{"a": 1}',
+    {
+      type: 'object',
+      dependentSchemas: {
+        a: ['b'],
+      },
+    },
+  ),
+  caseWith(
+    'dependentSchemas_boolean_value_ignored',
+    '{"a": 1}',
+    {
+      type: 'object',
+      dependentSchemas: {
+        a: false,
+      },
+    },
+  ),
+  caseWith(
+    'dependencies_boolean_false_rejects_when_present',
+    '{"a": 1}',
+    {
+      type: 'object',
+      dependencies: {
+        a: false,
+      },
+    },
+  ),
+  caseWith(
+    'dependencies_boolean_false_not_triggered',
+    '{}',
+    {
+      type: 'object',
+      dependencies: {
+        a: false,
+      },
+    },
+  ),
+  caseWith(
+    'dependencies_boolean_true_accepts',
+    '{"a": 1}',
+    {
+      type: 'object',
+      dependencies: {
+        a: true,
+      },
+    },
+  ),
+  caseWith(
+    'dependencies_mixed_array_and_schema_reported_in_key_order',
+    '{"a": 1, "b": 2}',
+    {
+      type: 'object',
+      dependencies: {
+        a: ['c'],
+        b: {
+          required: ['c'],
+        },
+      },
+    },
+  ),
+  caseWith(
+    'dependencies_schema_merges_processed_properties_and_validates',
+    '{"a": 1, "b": "x"}',
+    {
+      type: 'object',
+      dependencies: {
+        a: {
+          properties: {
+            b: { type: 'number' },
+            c: { type: 'string' },
+          },
+        },
+      },
+    },
+  ),
+  // `_validatePropertyDependencies` also feeds the `ValidationResult` match
+  // metrics (`propertiesValueMatches++` for a present required property;
+  // `mergePropertyMatch` for a schema dependency), which `testAlternatives`
+  // uses to pick the best anyOf branch (jsonParser.js:208-223, 368-416).
+  // Branch A comes first so a tie would report "Missing property \"d\".";
+  // the dependency bump makes the second branch strictly better and reports
+  // "Missing property \"c\"" instead.
+  caseWith(
+    'anyOf_dependentRequired_satisfied_bump_selects_best_branch',
+    '{"a": 1, "b": 2}',
+    {
+      anyOf: [
+        {
+          properties: { a: { type: 'number' } },
+          required: ['d'],
+        },
+        {
+          properties: { a: { type: 'number' } },
+          dependentRequired: {
+            a: ['b'],
+          },
+          required: ['c'],
+        },
+      ],
+    },
+  ),
+  caseWith(
+    'anyOf_dependency_schema_match_bump_selects_best_branch',
+    '{"a": 1, "b": 2}',
+    {
+      anyOf: [
+        {
+          properties: { a: { type: 'number' } },
+          required: ['d'],
+        },
+        {
+          properties: { a: { type: 'number' } },
+          dependencies: {
+            a: {
+              properties: { b: { type: 'number' } },
+            },
+          },
+          required: ['c'],
+        },
+      ],
     },
   ),
 ];

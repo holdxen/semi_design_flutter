@@ -31,8 +31,9 @@
 //   * no remote schema loading (an external `$ref` must point at a schema
 //     registered in the same association list); no `not`, `if`/`then`/`else`,
 //     `dependentSchemas` or `unevaluatedProperties` *matching* (completion,
-//     hover and colors); validation supports `not`/`if`/`then`/`else` but not
-//     `dependentSchemas`/`unevaluatedProperties` (see its header);
+//     hover and colors); validation supports `not`/`if`/`then`/`else`,
+//     `dependentRequired`/`dependentSchemas`/`dependencies` but not
+//     `unevaluatedProperties`/`unevaluatedItems` (see its header);
 //   * `anyOf`/`oneOf` are traversed as a union instead of upstream's
 //     "best matching branch" selection (validation does the upstream
 //     best-branch selection);
