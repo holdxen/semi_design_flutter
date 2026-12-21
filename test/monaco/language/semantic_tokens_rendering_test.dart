@@ -308,6 +308,13 @@ void main() {
             fake = _FakeScheduler(callback),
       );
       register(provider);
+      // Registering a provider fires the registry's `onDidChange`: upstream
+      // `handleRegistryChange()` schedules one refetch with the debounce delay
+      // (`documentSemanticTokens.ts:195-198`). Drop that pending run so this
+      // test observes only the content-change schedule.
+      expect(driver.isScheduled, isTrue);
+      expect(fake.delay, kSemanticTokensRequestMinDelay);
+      fake.cancel();
       expect(driver.isScheduled, isFalse);
       driver.handleContentChanged(
         const DocumentContentChangedEvent(
@@ -411,6 +418,10 @@ void main() {
             fake = _FakeScheduler(callback),
       );
       register(provider);
+      // Drop the debounced refetch that registering the provider scheduled
+      // (`handleRegistryChange`), so the in-flight provider event is the only
+      // trigger under test.
+      fake.cancel();
       final Future<void> request = driver.requestTokens();
       driver.handleProviderDidChange();
       // A request is running: remember to refetch instead of scheduling now.

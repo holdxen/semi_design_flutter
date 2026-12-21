@@ -878,6 +878,91 @@ void main() {
       r'${1/foo/bar/ig}',
     );
   });
+
+  test('adjustSnippetWhitespace runs before variable resolution', () {
+    // Upstream `createEditsAndSnippetsFromSelections` order: parse ->
+    // `SnippetSession.adjustWhitespace` -> `snippet.resolveVariables`. A
+    // resolved variable value that contains line breaks is substituted after
+    // the whitespace pass and is therefore inserted verbatim.
+    final Snippet resolved = adjustSnippetWhitespace(
+      SnippetParser.parse(
+        r'$MULTI',
+        variables: const <String, String>{'MULTI': 'x\n\ty'},
+      ),
+      lineLeadingWhitespace: '    ',
+      tabSize: 4,
+      insertSpaces: true,
+      eol: '\n',
+    );
+    expect(resolved.text, 'x\n\ty');
+
+    // A variable's default children are ordinary snippet text and are
+    // normalized during the walk, before the (unresolved) variable keeps them.
+    final Snippet defaulted = adjustSnippetWhitespace(
+      SnippetParser.parse(r'${MULTI:def' '\n' r'  alt}'),
+      lineLeadingWhitespace: '    ',
+      tabSize: 4,
+      insertSpaces: true,
+      eol: '\n',
+    );
+    expect(defaulted.text, 'def\n      alt');
+  });
+
+  test('adjustSnippetWhitespace converts EOL and normalizes only when asked', () {
+    // Upstream joins the normalized lines with `model.getEOL()`.
+    final Snippet normalized = adjustSnippetWhitespace(
+      SnippetParser.parse('a\r\tb\nc'),
+      lineLeadingWhitespace: '  ',
+      tabSize: 4,
+      insertSpaces: true,
+      eol: '\r\n',
+    );
+    expect(normalized.text, 'a\r\n    b\r\n  c');
+
+    // `adjustIndentation: false` mirrors the upstream call used by
+    // `createEditsAndSnippetsFromEdits` when `keepWhitespace` is set: only the
+    // line endings change, indentation/tabs are kept.
+    final Snippet raw = adjustSnippetWhitespace(
+      SnippetParser.parse('a\r\tb\nc'),
+      lineLeadingWhitespace: '  ',
+      tabSize: 4,
+      insertSpaces: true,
+      eol: '\r\n',
+      adjustIndentation: false,
+    );
+    expect(raw.text, 'a\r\n\tb\r\nc');
+  });
+
+  test('adjustSnippetWhitespace leaves its input snippet unchanged', () {
+    // The port returns a new snippet (upstream mutates the tree in place);
+    // the retained unresolved tree makes the operation repeatable and keeps
+    // the original snippet serialization intact.
+    final Snippet parsed = SnippetParser.parse('a\n\t\${1:b}\$0');
+    final Snippet first = adjustSnippetWhitespace(
+      parsed,
+      lineLeadingWhitespace: '  ',
+      tabSize: 4,
+      insertSpaces: true,
+    );
+    final Snippet second = adjustSnippetWhitespace(
+      parsed,
+      lineLeadingWhitespace: '  ',
+      tabSize: 4,
+      insertSpaces: true,
+    );
+    expect(parsed.text, 'a\n\tb');
+    expect(parsed.toTextmateString(), 'a\n\t\${1:b}\$0');
+    expect(first.text, 'a\n    b');
+    expect(second.text, first.text);
+    expect(first.toTextmateString(), 'a\n    \${1:b}\$0');
+    // The adjusted placeholder range follows the normalized text.
+    expect(
+      first.tabStops
+          .map((SnippetTabStop stop) => (stop.index, stop.start, stop.end))
+          .toList(),
+      <(int, int, int)>[(1, 6, 7), (0, 7, 7)],
+    );
+  });
 }
 
 List<(int, int, int)> _ranges(Snippet snippet) => snippet.tabStops

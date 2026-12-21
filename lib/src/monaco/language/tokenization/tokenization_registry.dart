@@ -15,6 +15,7 @@
 // colorization, indentation context, tokenized documents) can tokenize
 // unconditionally instead of branching on null.
 
+import 'line_limit.dart';
 import 'null_tokenize.dart';
 import 'tokenization_types.dart';
 
@@ -54,6 +55,36 @@ class LanguageTokenizationRegistry {
 
   final Map<String, TokenizationSupport> _supports =
       <String, TokenizationSupport>{};
+
+  /// `editor.maxTokenizationLineLength`: a line with
+  /// `line.length >= maxTokenizationLineLength` is not tokenized.
+  ///
+  /// Upstream's `MonarchTokenizer` (standalone) and
+  /// `TokenizationSupportWithLineLimit` (workbench TextMate) both return the
+  /// null tokenization for such a line (`monarchLexer.ts:480/489`,
+  /// `tokenizationSupportWithLineLimit.ts:40`): one whole-line `Other` token
+  /// and the *incoming* state unchanged. The default is the upstream
+  /// configuration default, 20000 (`editorConfigurationSchema.ts:94`).
+  ///
+  /// Upstream reads the value from `IConfigurationService` (optionally per
+  /// language override) and the tokenizer updates its captured value when the
+  /// configuration changes. The port keeps one value per registry instance,
+  /// which is the standalone-configuration scope (`standaloneServices.ts`
+  /// updates `editor.maxTokenizationLineLength` globally from the editor
+  /// construction options). `Monaco` mirrors the
+  /// `MonacoEditorOptions.maxTokenizationLineLength` of its created/attached
+  /// editors into this value. Changing it notifies [addChangeListener]
+  /// listeners for every registered language (with upstream `handleChange`)
+  /// so synchronously cached model token streams are dropped and re-tokenized;
+  /// upstream only updates the captured number.
+  int get maxTokenizationLineLength => _maxTokenizationLineLength;
+  set maxTokenizationLineLength(int value) {
+    if (value == _maxTokenizationLineLength) return;
+    _maxTokenizationLineLength = value;
+    if (_supports.isNotEmpty) handleChange(_supports.keys.toList());
+  }
+
+  int _maxTokenizationLineLength = kDefaultMaxTokenizationLineLength;
 
   final List<void Function(TokenizationSupportChangedEvent)> _changeListeners =
       <void Function(TokenizationSupportChangedEvent)>[];
@@ -172,6 +203,9 @@ class LanguageTokenizationRegistry {
       return nullTokenize(languageId, startState, line.length);
     }
     try {
+      if (isTokenizationLineTooLong(line, _maxTokenizationLineLength)) {
+        return nullTokenize(languageId, startState, line.length);
+      }
       return support.tokenizeLine(line, startState);
     } catch (_) {
       // Upstream `safeTokenize`'s catch branch: `onUnexpectedError(e)` then
@@ -207,7 +241,11 @@ class LanguageTokenizationRegistry {
       TokenizationLineResult result;
       if (useSupport) {
         try {
-          result = support!.tokenizeLine(line, state);
+          if (isTokenizationLineTooLong(line, _maxTokenizationLineLength)) {
+            result = nullTokenize(languageId, state, line.length);
+          } else {
+            result = support!.tokenizeLine(line, state);
+          }
         } catch (_) {
           result = nullTokenize(languageId, state, line.length);
         }
@@ -245,7 +283,11 @@ class LanguageTokenizationRegistry {
   }) {
     final TokenizationSupport? support = _supports[languageId];
     if (support == null) return null;
-    return support.tokenizeLine(line, state ?? support.initialState);
+    final TokenizerState startState = state ?? support.initialState;
+    if (isTokenizationLineTooLong(line, _maxTokenizationLineLength)) {
+      return nullTokenize(languageId, startState, line.length);
+    }
+    return support.tokenizeLine(line, startState);
   }
 
   /// Tokenizes a whole document line by line, carrying state across `\n`.
@@ -266,7 +308,10 @@ class LanguageTokenizationRegistry {
     int startOffset = 0;
     for (int i = 0; i < lines.length; i++) {
       final String line = lines[i];
-      final TokenizationLineResult result = support.tokenizeLine(line, state);
+      final TokenizationLineResult result =
+          isTokenizationLineTooLong(line, _maxTokenizationLineLength)
+          ? nullTokenize(languageId, state, line.length)
+          : support.tokenizeLine(line, state);
       tokenized.add(
         TokenizedLine(
           lineNumber: i + 1,

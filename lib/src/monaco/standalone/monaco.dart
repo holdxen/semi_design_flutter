@@ -1778,6 +1778,14 @@ class Monaco {
   /// detaches does not leave global commands behind on a host-owned controller.
   final Map<MonacoEditorController, Set<String>> _attachedCommandIds =
       <MonacoEditorController, Set<String>>{};
+
+  /// Option-change listeners that mirror
+  /// `MonacoEditorOptions.maxTokenizationLineLength` of controllers created or
+  /// attached by this facade into [tokenizers]. See
+  /// [_observeMaxTokenizationLineLength].
+  final Map<MonacoEditorController, MonacoEditorListener>
+      _tokenLimitOptionListeners =
+      <MonacoEditorController, MonacoEditorListener>{};
   final List<MonacoDiffEditor> _diffEditors = <MonacoDiffEditor>[];
   final List<MonacoLinkOpener> _linkOpeners = <MonacoLinkOpener>[];
   final List<MonacoCodeEditorOpener> _editorOpeners =
@@ -1984,8 +1992,47 @@ class Monaco {
     nextChord: rule.nextChord,
   );
 
+  /// Port of standalone `updateConfigurationService(configurationService,
+  /// options, false)` for `editor.maxTokenizationLineLength`
+  /// (`standaloneCodeEditor.ts:457/495`, `standaloneServices.ts:801-820`):
+  /// creating or updating an editor updates the standalone-global
+  /// configuration value the tokenizers read (`monarchLexer.ts:430-437`,
+  /// `textMateTokenizationFeatureImpl.ts:305-331`). The port keeps one value
+  /// per [tokenizers] registry, so the most recent created/attached editor or
+  /// option update wins, like the shared `StandaloneConfigurationService`.
+  void _syncMaxTokenizationLineLength(MonacoEditorOptions options) {
+    tokenizers.maxTokenizationLineLength = options.maxTokenizationLineLength;
+  }
+
+  /// Mirrors [controller]'s `maxTokenizationLineLength` option into
+  /// [tokenizers] now and on later option changes. Registers the listener at
+  /// most once per controller.
+  void _observeMaxTokenizationLineLength(MonacoEditorController controller) {
+    _syncMaxTokenizationLineLength(controller.options);
+    if (_tokenLimitOptionListeners.containsKey(controller)) return;
+    void listener(MonacoEditorChange change) {
+      if (change.options) {
+        _syncMaxTokenizationLineLength(controller.options);
+      }
+    }
+
+    _tokenLimitOptionListeners[controller] = listener;
+    controller.addListener(listener);
+  }
+
+  /// Stops mirroring [controller]'s option changes (detach / dispose). The
+  /// registry keeps the last value, as upstream's configuration service does.
+  void _stopObservingMaxTokenizationLineLength(
+    MonacoEditorController controller,
+  ) {
+    final MonacoEditorListener? listener =
+        _tokenLimitOptionListeners.remove(controller);
+    if (listener != null) controller.removeListener(listener);
+  }
+
   /// Connect a widget-owned or host-owned controller to this facade's globals.
   void attachEditor(MonacoEditorController controller) {
+    _observeMaxTokenizationLineLength(controller);
     _attachedEditors.add(controller);
     final Set<String> attachedIds = _attachedCommandIds[controller] ??=
         <String>{};
@@ -2013,6 +2060,7 @@ class Monaco {
   }
 
   void detachEditor(MonacoEditorController controller) {
+    _stopObservingMaxTokenizationLineLength(controller);
     _attachedEditors.remove(controller);
     final Set<String>? attachedIds = _attachedCommandIds.remove(controller);
     if (attachedIds != null) {
@@ -2127,6 +2175,7 @@ class Monaco {
       formattingService: formattingService,
       rangeFormattingService: rangeFormattingService,
     );
+    _observeMaxTokenizationLineLength(controller);
     for (final MapEntry<
           String,
           ({MonacoEditorCommandHandler handler, bool allowReadOnly})
@@ -2148,6 +2197,7 @@ class Monaco {
       List<MonacoEditorController>.unmodifiable(_editors);
 
   void disposeEditor(MonacoEditorController controller) {
+    _stopObservingMaxTokenizationLineLength(controller);
     _editors.remove(controller);
     controller.dispose();
   }
@@ -2297,6 +2347,23 @@ class Monaco {
   /// Whether a real language tokenizer is registered for [languageId].
   bool hasTokenizer(String languageId) => tokenizers.isRegistered(languageId);
 
+  /// The standalone `editor.maxTokenizationLineLength` value used by
+  /// [tokenizers] (default 20000, `editorConfigurationSchema.ts:94`).
+  ///
+  /// This is the port's equivalent of the standalone configuration value that
+  /// `MonacoEditorOptions.maxTokenizationLineLength` updates on editor
+  /// creation/update in upstream (`standaloneServices.ts:801-820`). It is
+  /// mirrored automatically from editors created with [createEditor] or
+  /// attached with [attachEditor]; set it directly for [tokenize]/[colorize]
+  /// calls made without an editor. A line whose length is at or above the
+  /// value is not tokenized: upstream `MonarchTokenizer`
+  /// (`monarchLexer.ts:480/489`) and `TokenizationSupportWithLineLimit`
+  /// (`tokenizationSupportWithLineLimit.ts:40`) return the null tokenization
+  /// for it (one whole-line `Other` token, incoming state kept).
+  int get maxTokenizationLineLength => tokenizers.maxTokenizationLineLength;
+  set maxTokenizationLineLength(int value) =>
+      tokenizers.maxTokenizationLineLength = value;
+
   /// Tokenizes [text] and reports which implementation produced the tokens.
   ///
   /// A registered tokenizer (see [tokenizers], [registerTokenizer]) is used
@@ -2433,6 +2500,10 @@ class Monaco {
   MonacoEditorAPI createMonacoEditorAPI() => MonacoEditorAPI(this);
 
   void dispose() {
+    for (final MonacoEditorController controller
+        in _tokenLimitOptionListeners.keys.toList()) {
+      _stopObservingMaxTokenizationLineLength(controller);
+    }
     for (final MonacoEditorController controller
         in List<MonacoEditorController>.of(_editors)) {
       controller.dispose();

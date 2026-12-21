@@ -7,3 +7,4 @@
 export 'tokenization_registry.dart';
 export 'tokenization_types.dart';
 export 'null_tokenize.dart';
+export 'line_limit.dart';

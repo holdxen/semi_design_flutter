@@ -26,6 +26,7 @@
 
 import 'package:flutter/foundation.dart' show ChangeNotifier;
 
+import '../language/tokenization/line_limit.dart';
 import '../language/tokenization/null_tokenize.dart';
 import '../language/tokenization/tokenization_registry.dart';
 import '../language/tokenization/tokenization_types.dart';
@@ -314,15 +315,31 @@ class TextModelTokenization extends ChangeNotifier {
         : (_lineCache[_validLineCount - 1]?.endState ?? support.initialState);
     for (int current = _validLineCount + 1; current <= line; current++) {
       final String content = _lineContent(current);
+      final LanguageTokenizationRegistry? registry = _registry;
       TokenizationLineResult result;
-      try {
-        result = support.tokenizeLine(content, state);
-      } catch (_) {
-        // Upstream `safeTokenize` (`textModelTokens.ts`): the tokenizer's error
-        // is reported (`onUnexpectedError`) and the line falls back to
-        // `nullTokenizeEncoded`, which keeps the line's start state so the next
-        // line resumes where this one began.
+      if (registry != null &&
+          isTokenizationLineTooLong(
+            content,
+            registry.maxTokenizationLineLength,
+          )) {
+        // Upstream's registered tokenizer skips a line at or above
+        // `editor.maxTokenizationLineLength` (`MonarchTokenizer.tokenizeEncoded`
+        // `monarchLexer.ts:489`; `TokenizationSupportWithLineLimit.tokenizeEncoded`
+        // `tokenizationSupportWithLineLimit.ts:40`) and returns
+        // `nullTokenizeEncoded(encodedLanguageId, state)`: one whole-line
+        // `Other` token, incoming state unchanged. The next line therefore
+        // resumes from the state before the skipped line.
         result = nullTokenize(model.languageId, state, content.length);
+      } else {
+        try {
+          result = support.tokenizeLine(content, state);
+        } catch (_) {
+          // Upstream `safeTokenize` (`textModelTokens.ts`): the tokenizer's error
+          // is reported (`onUnexpectedError`) and the line falls back to
+          // `nullTokenizeEncoded`, which keeps the line's start state so the next
+          // line resumes where this one began.
+          result = nullTokenize(model.languageId, state, content.length);
+        }
       }
       _lineCache[current - 1] =
           ModelLineTokens(tokens: result.tokens, endState: result.endState);

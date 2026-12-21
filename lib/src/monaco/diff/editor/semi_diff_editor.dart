@@ -104,6 +104,8 @@ import '../../controller/monaco_editor_controller.dart';
 import '../../language/document_symbol.dart';
 import '../../language/language_features.dart';
 import '../../textbuffer/document.dart';
+import '../../textbuffer/position.dart';
+import '../../textbuffer/selection.dart';
 import '../range_mapping.dart' show DetailedLineRangeMapping, RangeMapping;
 import 'diff_accessible_viewer.dart';
 import 'diff_editor_api.dart' show exitCompareMoveCommandId, revertCommandId;
@@ -817,6 +819,18 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   /// viewer closes, so keyboard navigation keeps working without re-clicking a
   /// pane.
   final FocusNode _focusNode = FocusNode(debugLabel: 'SemiDiffEditor');
+
+  /// The inner editors' own focus nodes (`ICodeEditor.focus()` upstream):
+  /// upstream's accessible diff viewer moves focus to the original editor for
+  /// removed rows, to the modified editor for every other row and on close
+  /// (`components/accessibleDiffViewer.ts:217-239, 704-732`). The pane hands
+  /// this node to its `MonacoEditorView` (`DiffEditorPane.editorFocusNode`).
+  final FocusNode _originalEditorFocusNode = FocusNode(
+    debugLabel: 'SemiDiffEditor.original',
+  );
+  final FocusNode _modifiedEditorFocusNode = FocusNode(
+    debugLabel: 'SemiDiffEditor.modified',
+  );
 
   /// Whether the modified pane has focus (`modifiedEditor.hasTextFocus()`, the
   /// precondition of `revertFocusedRangeMappings()`).
@@ -1714,6 +1728,8 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     _detachLayout();
     _detachControllers();
     _focusNode.dispose();
+    _originalEditorFocusNode.dispose();
+    _modifiedEditorFocusNode.dispose();
     _unifiedDocument?.dispose();
     _ownedScroll?.dispose();
     _breadcrumbToken?.cancel();
@@ -2241,15 +2257,75 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     });
   }
 
+  /// `AccessibleDiffViewerModelFromEditors.modifiedFocus()`: the close paths
+  /// move focus to the modified inner editor (`accessibleDiffViewer.ts:230-239,
+  /// 730-732`). The display-document `useTrueInlineView` fallback has no inner
+  /// editor view, so it falls back to the diff editor's own focus anchor.
+  void _focusModifiedEditor() {
+    if (_lastSideBySide || !widget.useTrueInlineView) {
+      _modifiedEditorFocusNode.requestFocus();
+    } else {
+      _focusNode.requestFocus();
+    }
+  }
+
+  /// Upstream `ViewModel` autorun (`accessibleDiffViewer.ts:173-181`):
+  ///
+  /// ```ts
+  /// if (currentViewItem && currentViewItem.type !== LineType.Header) {
+  ///   const lineNumber = currentViewItem.modifiedLineNumber
+  ///     ?? currentViewItem.diff.modified.startLineNumber;
+  ///   this._models.modifiedSetSelection(Range.fromPositions(new Position(lineNumber, 1)));
+  /// }
+  /// ```
+  ///
+  /// Header rows leave the selection untouched; removed rows select the
+  /// change's modified start line, every other row its own modified line.
+  void _syncViewerModifiedSelection() {
+    final MonacoEditorController? modified = _modifiedController;
+    if (modified == null || _accessibleGroups.isEmpty) return;
+    final DiffAccessibleGroup group =
+        _accessibleGroups[_viewerGroupIndex.clamp(
+          0,
+          _accessibleGroups.length - 1,
+        )];
+    final DiffAccessibleElement element =
+        group.lines[_viewerElementIndex.clamp(0, group.lines.length - 1)];
+    if (element.kind == DiffAccessibleElementKind.header) return;
+    final int? line = _viewerModifiedLine(element);
+    if (line == null || line < 1) return;
+    final int lineCount = _model.modifiedSource.length;
+    final int target = lineCount < 1 ? 1 : line.clamp(1, lineCount);
+    modified.setSelections(<Selection>[
+      Selection.collapsed(Position(target, 1)),
+    ]);
+  }
+
+  /// The modified line upstream selects for a viewer row
+  /// (`currentViewItem.modifiedLineNumber ?? currentViewItem.diff.modified.startLineNumber`).
+  int? _viewerModifiedLine(DiffAccessibleElement element) {
+    final int? rowLine = element.modifiedLineNumber;
+    if (rowLine != null) return rowLine;
+    final int? changeIndex = element.changeIndex;
+    if (changeIndex == null ||
+        changeIndex < 0 ||
+        changeIndex >= _model.changes.length) {
+      return null;
+    }
+    return _model.changes[changeIndex].modified.startLineNumber;
+  }
+
   void _closeAccessibleDiffViewer() {
     // Upstream's viewer gets `shouldClose: !onlyShowAccessibleDiffViewer`.
     if (_render.onlyShowAccessibleDiffViewer) return;
     if (!_viewerVisible) return;
     setState(() => _viewerVisible = false);
-    // The viewer's autofocus node is disposed with the panel; hand focus back
-    // to the editor so F7 / Alt+F5 keep working without clicking a pane first.
+    // The viewer's autofocus node is disposed with the panel; upstream's
+    // `close()` calls `AccessibleDiffViewerModelFromEditors.modifiedFocus()`,
+    // so keyboard input lands in the modified inner editor again (F7 / Alt+F5
+    // keep working through its preview-key handler).
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focusNode.requestFocus();
+      if (mounted) _focusModifiedEditor();
     });
   }
 
@@ -2266,6 +2342,9 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     );
     if (next != _viewerElementIndex) {
       setState(() => _viewerElementIndex = next);
+      // Upstream's `currentElement` autorun (`accessibleDiffViewer.ts:173-181`)
+      // selects the row's line in the modified editor.
+      _syncViewerModifiedSelection();
     }
   }
 
@@ -2288,9 +2367,15 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   ///
   /// Header rows only close (upstream passes `undefined` to
   /// `modifiedReveal`); removed lines reveal the original line; added and
-  /// unchanged lines reveal the modified line. The reveal is centred like
-  /// upstream `revealRangeInCenter`.
+  /// unchanged lines reveal the modified line. Upstream's
+  /// `originalReveal` / `modifiedReveal` (`accessibleDiffViewer.ts:217-228,
+  /// 704-724`) also collapse the selection at `(line, 1)` and focus that inner
+  /// editor; the reveal is centred like upstream `revealRangeInCenter`.
   void _revealViewerElement(DiffAccessibleElement element) {
+    // `revealCurrentElementInEditor()` starts with `if (!this.canClose.get())
+    // { return; }` — while `onlyShowAccessibleDiffViewer` forces the viewer
+    // open, Enter/Space/tap must not reveal or move focus.
+    if (_render.onlyShowAccessibleDiffViewer) return;
     // The side-by-side panes reveal model lines directly (upstream
     // `revealRangeInCenter` on the target position); the inline layout still
     // maps through its display rows.
@@ -2311,18 +2396,35 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
                     .changeIndexes
                     .first);
       setState(() {
-        if (!_render.onlyShowAccessibleDiffViewer) _viewerVisible = false;
+        _viewerVisible = false;
         if (_model.changes.isNotEmpty) {
           _changeIndex = newChangeIndex.clamp(0, _model.changes.length - 1);
         }
       });
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _focusNode.requestFocus();
-      });
-      if (targetLine == null || targetLine <= 0) return;
+      // `originalReveal` / `modifiedReveal`: `setSelection(range)` before
+      // `focus()`. The zoomed-out inline strip has no original inner editor
+      // view in the port, so the side-by-side branch is the only one where
+      // focusing the original editor applies.
+      final MonacoEditorController? targetController = onOriginal
+          ? _originalController
+          : _modifiedController;
+      if (targetLine != null && targetLine > 0 && targetController != null) {
+        targetController.setSelections(<Selection>[
+          Selection.collapsed(Position(targetLine, 1)),
+        ]);
+      }
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
-        _scrollToModelLine(targetLine, originalSide: onOriginal);
+        // `originalReveal` ends with `original.focus()`; `modifiedReveal`
+        // (including the header's `modifiedReveal(undefined)`) ends with
+        // `modified.focus()`.
+        final FocusNode focusNode = onOriginal
+            ? _originalEditorFocusNode
+            : _modifiedEditorFocusNode;
+        focusNode.requestFocus();
+        if (targetLine != null && targetLine > 0) {
+          _scrollToModelLine(targetLine, originalSide: onOriginal);
+        }
       });
       return;
     }
@@ -2355,15 +2457,28 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
                   .changeIndexes
                   .first);
     setState(() {
-      // `onlyShowAccessibleDiffViewer` keeps the viewer open (upstream's forced
-      // visibility); the reveal still moves the change navigation behind it.
-      if (!_render.onlyShowAccessibleDiffViewer) _viewerVisible = false;
+      _viewerVisible = false;
       if (_model.changes.isNotEmpty) {
         _changeIndex = newChangeIndex.clamp(0, _model.changes.length - 1);
       }
     });
+    // The inline layout renders a single modified inner editor; removed rows
+    // still `originalReveal` upstream, i.e. they set the original selection,
+    // but the only editor this layout can focus is the modified one.
+    final int? targetLine = element.kind == DiffAccessibleElementKind.deleted
+        ? element.originalLineNumber
+        : element.modifiedLineNumber;
+    final MonacoEditorController? targetController =
+        element.kind == DiffAccessibleElementKind.deleted
+        ? _originalController
+        : _modifiedController;
+    if (targetLine != null && targetLine > 0 && targetController != null) {
+      targetController.setSelections(<Selection>[
+        Selection.collapsed(Position(targetLine, 1)),
+      ]);
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focusNode.requestFocus();
+      if (mounted) _focusModifiedEditor();
     });
     if (targetRow < 0) return;
     final int displayLine = targetRow + 1;
@@ -2534,11 +2649,13 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       _closeAccessibleDiffViewer();
       return KeyEventResult.handled;
     }
-    if (key == LogicalKeyboardKey.arrowDown) {
+    // Upstream's viewer keydown handler (`accessibleDiffViewer.ts:400-445`)
+    // accepts plain, Ctrl/Cmd or Alt with Up/Down — not Shift.
+    if (key == LogicalKeyboardKey.arrowDown && !shift) {
       _moveViewerElement(1);
       return KeyEventResult.handled;
     }
-    if (key == LogicalKeyboardKey.arrowUp) {
+    if (key == LogicalKeyboardKey.arrowUp && !shift) {
       _moveViewerElement(-1);
       return KeyEventResult.handled;
     }
@@ -2971,6 +3088,9 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
           onFocusChanged: isOriginal
               ? (bool hasFocus) => _originalPaneFocused = hasFocus
               : (bool hasFocus) => _modifiedPaneFocused = hasFocus,
+          editorFocusNode: isOriginal
+              ? _originalEditorFocusNode
+              : _modifiedEditorFocusNode,
           resolveActiveMovedMove: () => _activeMovedText(),
           onToggleCompareMove: _toggleCompareMove,
         );
@@ -3221,6 +3341,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         // modified editor's keymap, like in the side-by-side panes.
         onPreviewKeyEvent: _handleDiffKey,
         onFocusChanged: (bool hasFocus) => _modifiedPaneFocused = hasFocus,
+        editorFocusNode: _modifiedEditorFocusNode,
         // `inlineDiffDeletedCodeMargin.ts` actions: the owning change
         // (`InlineDeletedCodeZone.changeIndex` → `DiffState.mappings`) and
         // its clipboard write seam; `Revert this change` is gated on the

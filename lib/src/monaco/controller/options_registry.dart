@@ -230,3 +230,28 @@ const List<MonacoOptionSpec> monacoModelOptionSpecs = <MonacoOptionSpec>[
   MonacoOptionSpec(key: "bracketPairColorization.enabled", type: "boolean", defaultValue: true, note: "映射到 MonacoEditorOptions.bracketPairColorization。", status: MonacoOptionStatus.implemented),
   MonacoOptionSpec(key: "bracketPairColorization.independentColorPoolPerBracketType", type: "boolean", defaultValue: false, note: "独立色池未实现；仅存值。", status: MonacoOptionStatus.explicitException),
 ];
+
+/// Standalone construction/configuration options that are not among the 180
+/// `EditorOption` keys of [monacoOptionSpecs].
+///
+/// `editor.maxTokenizationLineLength` is a configuration-schema key
+/// (`editorConfigurationSchema.ts:94`, integer, default 20_000) and a
+/// standalone construction option (`standaloneCodeEditor.ts:151`), not an
+/// `editorOptions.ts` option; it is therefore absent from the captured 180-key
+/// reference and from `options.json`. Hand-maintained here: the generator
+/// `tool/monaco_parity/build_options_reference.py` does not emit this list yet.
+const List<MonacoOptionSpec> monacoStandaloneOptionSpecs = <MonacoOptionSpec>[
+  MonacoOptionSpec(
+    key: "maxTokenizationLineLength",
+    type: "integer",
+    defaultValue: 20000,
+    status: MonacoOptionStatus.partial,
+    note: "`editor.maxTokenizationLineLength`（`editorConfigurationSchema.ts:94`，默认 20000；standalone 构造选项 `standaloneCodeEditor.ts:151`，非 180 个 EditorOption 之一）。阈值 `line.length >= max` 已在 LanguageTokenizationRegistry（注册 tokenizer 路径）、TextModelTokenization（绑定 registry 时）与 SyntaxHighlighter（TextMate/nullTokenizeEncoded 路径）落地；`MonacoEditorOptions.maxTokenizationLineLength` 经 Monaco.createEditor/attachEditor 同步到其 tokenizer registry。缺口：SyntaxHighlighter 为调用方所有，把编辑器选项同步到 highlighter.maxTokenizationLineLength 的接线仍待 SemiCodeEditor/宿主；不支持按语言 override（`overrideIdentifier`）；直接持有 raw TokenizationSupport 的消费者（inspectTokens 等）绕过 registry 阈值。偏差：注册在 registry 中的非 Monarch tokenizer（JSON/JSONC，上游是 TokensProvider adapter、不受此限）也套用同一阈值。",
+  ),
+];
+
+final Map<String, MonacoOptionSpec> monacoStandaloneOptionSpecByKey =
+    <String, MonacoOptionSpec>{
+  for (final MonacoOptionSpec spec in monacoStandaloneOptionSpecs)
+    spec.key: spec,
+};

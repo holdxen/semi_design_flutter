@@ -33,31 +33,53 @@
 //  * Upstream keeps snippet mode active at the last placeholder and lets Tab
 //    fall through to indentation; here `next()` from the last group finishes the
 //    session, which is what this controller's Tab handler expects.
-//  * `SnippetSession.adjustWhitespace` (multi-line indentation normalization),
-//    the choice suggest widget (`snippetController2`), nested snippet `merge`
+//  * The choice suggest widget (`snippetController2`), nested snippet `merge`
 //    and overtyping capture are not ported.
+//
+// Ported here: `SnippetSession.adjustWhitespace` (multi-line indentation
+// normalization, upstream `snippetSession.ts:427-478`) through the static
+// [SnippetSession.adjustWhitespace] and `start()`. `OneSnippet.move`'s
+// re-indentation of multiline transform output (`snippetSession.ts:105-121`)
+// is still not ported.
 import '../controller/monaco_editor_controller.dart';
 import '../textbuffer/document.dart';
+import '../textbuffer/model_types.dart' show getLeadingWhitespace;
+import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
 import '../textbuffer/selection.dart';
 import 'snippet.dart';
 
 class SnippetSession {
-  SnippetSession({required this.controller, required this.snippet});
+  // Public parameter name follows upstream `ISnippetSessionInsertOptions`;
+  // the lint's private initializing formal would require an underscore
+  // parameter name, and the static method below already uses the upstream
+  // `adjustWhitespace` name.
+  SnippetSession({
+    required this.controller,
+    required this.snippet,
+    bool adjustWhitespace = true,
+  })  :
+        // ignore: prefer_initializing_formals
+        _adjustWhitespace = adjustWhitespace;
 
   factory SnippetSession.fromSource({
     required MonacoEditorController controller,
     required String source,
     Map<String, String> variables = const <String, String>{},
+    bool adjustWhitespace = true,
   }) {
     return SnippetSession(
       controller: controller,
       snippet: SnippetParser.parse(source, variables: variables),
+      adjustWhitespace: adjustWhitespace,
     );
   }
 
   final MonacoEditorController controller;
-  final Snippet snippet;
+  Snippet snippet;
+
+  /// Upstream `ISnippetSessionInsertOptions.adjustWhitespace` (default true).
+  final bool _adjustWhitespace;
 
   final Map<int, List<_SnippetOccurrence>> _groups =
       <int, List<_SnippetOccurrence>>{};
@@ -106,10 +128,62 @@ class SnippetSession {
     return _rangeOf(occurrences.first.range);
   }
 
+  /// Port of upstream `SnippetSession.adjustWhitespace(model, position,
+  /// adjustIndentation, snippet)` (`snippetSession.ts:427-478`).
+  ///
+  /// Normalizes the multiline text of [snippet] for insertion at [position]:
+  /// text after a line break is indented with the line's leading whitespace
+  /// and all leading whitespace is converted per the controller's `tabSize` /
+  /// `insertSpaces` (the model's `normalizeIndentation`). Returns the adjusted
+  /// snippet; [snippet] itself is not changed. See [adjustSnippetWhitespace].
+  static Snippet adjustWhitespace(
+    MonacoEditorController controller,
+    Position position,
+    bool adjustIndentation,
+    Snippet snippet,
+  ) {
+    final String line = controller.model.getLineContent(position.lineNumber);
+    final String lineLeadingWhitespace =
+        getLeadingWhitespace(line, 0, position.column - 1);
+    return adjustSnippetWhitespace(
+      snippet,
+      lineLeadingWhitespace: lineLeadingWhitespace,
+      tabSize: controller.tabSize,
+      insertSpaces: controller.insertSpaces,
+      eol: controller.model.getEOL(),
+      adjustIndentation: adjustIndentation,
+    );
+  }
+
   /// Inserts the snippet at the primary selection and starts the session.
   bool start() {
     if (_started) return true;
     _started = true;
+
+    final Selection primary = controller.primarySelection;
+    final int anchor = controller.model.getOffsetAt(
+      primary.startLineNumber,
+      primary.startColumn,
+    );
+    final int extent = controller.model.getOffsetAt(
+      primary.endLineNumber,
+      primary.endColumn,
+    );
+    final int selectionStart = anchor <= extent ? anchor : extent;
+    final int selectionEnd = anchor <= extent ? extent : anchor;
+
+    // Upstream parses, then calls `adjustWhitespace` before resolving
+    // variables and before the insertion edit. The snippet here was already
+    // parsed with its variables resolved; `adjustSnippetWhitespace` replays
+    // the normalization from the retained unresolved marker tree.
+    if (_adjustWhitespace) {
+      snippet = SnippetSession.adjustWhitespace(
+        controller,
+        controller.model.getPositionAt(selectionStart),
+        true,
+        snippet,
+      );
+    }
 
     // Upstream insertion parses the template with `insertFinalTabstop: true`,
     // so a snippet that uses placeholders always ends in a final tab stop.
@@ -125,17 +199,6 @@ class SnippetSession {
       );
     }
 
-    final Selection primary = controller.primarySelection;
-    final int anchor = controller.model.getOffsetAt(
-      primary.startLineNumber,
-      primary.startColumn,
-    );
-    final int extent = controller.model.getOffsetAt(
-      primary.endLineNumber,
-      primary.endColumn,
-    );
-    final int selectionStart = anchor <= extent ? anchor : extent;
-    final int selectionEnd = anchor <= extent ? extent : anchor;
     final String value = controller.value;
     final String next =
         value.substring(0, selectionStart) +

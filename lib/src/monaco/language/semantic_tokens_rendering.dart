@@ -15,6 +15,12 @@
 //        provider goes away;
 //      - theme change clears the tokens and refetches with the new styling;
 //      - provider `onDidChange` refetches;
+//  * `DocumentSemanticTokensFeature` (`documentSemanticTokens.ts:77-118,212-215`)
+//    — the feature layer that binds the registry's `onDidChange` and each
+//    relevant provider's `onDidChange`, re-evaluates the relevant providers on
+//    a registry change, and only forwards a provider event when that provider
+//    applies to the model. The port's driver owns those bindings itself because
+//    it is the document-wide counterpart of this feature;
 //  * `src/vs/editor/contrib/semanticTokens/browser/viewportSemanticTokens.ts`
 //    (`ViewportSemanticTokensContribution`) — range providers fill the visible
 //    viewport when no document provider produced complete tokens; a result whose
@@ -40,7 +46,7 @@ import '../editor_view/text_model.dart' show TextModel;
 import '../textbuffer/document.dart';
 import 'semantic_token_merge.dart';
 import 'semantic_token_styling.dart';
-import 'language_features.dart' show CancellationTokenSource;
+import 'language_features.dart' show CancellationTokenSource, MonacoDisposable;
 import 'semantic_tokens.dart';
 
 /// 1:1: `ModelSemanticColoring.REQUEST_MIN_DELAY` (300ms).
@@ -142,6 +148,12 @@ class SemanticTokenRendering {
     _scheduler = (schedulerFactory ?? TimerSemanticTokensScheduler.new)(
       () => requestTokens(),
     );
+    // 1:1: `DocumentSemanticTokensFeature`'s constructor:
+    // `_updateRelevantProviders()`, `bindProviderChangeListeners()` and
+    // `provider.onDidChange(() => { bindProviderChangeListeners(); ... })`.
+    _updateRelevantProviders();
+    _bindProviderChangeListeners();
+    _registrySubscription = service.registry.onDidChange(handleRegistryChange);
   }
 
   /// Builds the debounce scheduler; null uses [TimerSemanticTokensScheduler].
@@ -195,6 +207,22 @@ class SemanticTokenRendering {
 
   /// 1:1: `_fetchDocumentSemanticTokens` (`RunOnceScheduler`).
   late final SemanticTokensScheduler _scheduler;
+
+  /// 1:1: `_relevantProviders` — every document provider registered for
+  /// [languageId] (`provider.all(model)`), across all priority groups.
+  ///
+  /// A provider's `onDidChange` is only honoured while it is in this set
+  /// (`handleProviderDidChange`'s `_relevantProviders.has(provider)` check).
+  final Set<SemanticTokensProvider> _relevantProviders =
+      Set<SemanticTokensProvider>.identity();
+
+  /// 1:1: `_providerChangeListeners` — the subscriptions to each relevant
+  /// provider's `onDidChange`, re-bound whenever the registry changes.
+  final List<MonacoDisposable> _providerChangeListeners = <MonacoDisposable>[];
+
+  /// 1:1: the feature's `provider.onDidChange` subscription (registry
+  /// add/remove/replace), disposed with the driver.
+  MonacoDisposable? _registrySubscription;
 
   /// Whether a debounced fetch is pending (`_fetchDocumentSemanticTokens.isScheduled()`).
   bool get isScheduled => _scheduler.isScheduled;
@@ -265,13 +293,62 @@ class SemanticTokenRendering {
   }
 
   /// 1:1: `handleProviderDidChange`.
-  void handleProviderDidChange() {
+  ///
+  /// An event from a provider that does not apply to this model is ignored
+  /// (`if (!this._relevantProviders.has(provider)) return`). With no argument
+  /// the change is treated as relevant, which is what the pre-existing direct
+  /// trigger did.
+  void handleProviderDidChange([SemanticTokensProvider? provider]) {
+    if (provider != null && !_relevantProviders.contains(provider)) return;
     if (_requestTokenSource != null) {
       // "there is already a request running" -> refetch when it finishes.
       _providersChangedDuringRequest = true;
       return;
     }
     schedule(Duration.zero);
+  }
+
+  /// 1:1: `handleRegistryChange` (`documentSemanticTokens.ts:195-198`) — the
+  /// provider set changed: re-evaluate the relevant providers, re-bind their
+  /// `onDidChange` listeners and refetch with the debounce delay.
+  void handleRegistryChange() {
+    _updateRelevantProviders();
+    _bindProviderChangeListeners();
+    schedule();
+  }
+
+  /// 1:1: `_updateRelevantProviders` (`documentSemanticTokens.ts:212-214`) —
+  /// `this._relevantProviders = new Set(this._provider.all(this._model))`.
+  void _updateRelevantProviders() {
+    _relevantProviders
+      ..clear()
+      ..addAll(service.registry.providersFor(languageId));
+  }
+
+  /// 1:1: `bindProviderChangeListeners` (`documentSemanticTokens.ts:77-86`):
+  /// drop the old subscriptions and subscribe to every relevant provider that
+  /// exposes `onDidChange`, forwarding its event with the provider identity so
+  /// [handleProviderDidChange] can apply the relevance filter.
+  void _bindProviderChangeListeners() {
+    _disposeProviderChangeListeners();
+    for (final SemanticTokensProvider provider in _relevantProviders) {
+      if (provider is! SemanticTokensDeltaProvider) continue;
+      final SemanticTokensDeltaProvider deltaProvider =
+          provider as SemanticTokensDeltaProvider;
+      final MonacoDisposable Function(void Function() listener)? subscribe =
+          deltaProvider.onDidChange;
+      if (subscribe == null) continue;
+      _providerChangeListeners.add(
+        subscribe(() => handleProviderDidChange(provider)),
+      );
+    }
+  }
+
+  void _disposeProviderChangeListeners() {
+    for (final MonacoDisposable dispose in _providerChangeListeners) {
+      dispose();
+    }
+    _providerChangeListeners.clear();
   }
 
   /// 1:1: `_fetchDocumentSemanticTokensNow`.
@@ -396,6 +473,10 @@ class SemanticTokenRendering {
     _requestTokenSource?.cancel();
     _requestTokenSource = null;
     _pendingChanges.clear();
+    _registrySubscription?.call();
+    _registrySubscription = null;
+    _disposeProviderChangeListeners();
+    _relevantProviders.clear();
     if (_currentResponse != null) {
       service.releaseLastResult();
       _currentResponse = null;

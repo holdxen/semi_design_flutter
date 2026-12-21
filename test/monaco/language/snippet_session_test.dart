@@ -7,9 +7,11 @@
 // are the same text with the first cursor's offsets (the document is empty, so
 // offsets are directly the expanded snippet offsets).
 import 'package:flutter_test/flutter_test.dart';
+import 'package:semi_design_flutter/src/monaco/controller/editor_options.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
 import 'package:semi_design_flutter/src/monaco/language/snippet.dart';
 import 'package:semi_design_flutter/src/monaco/language/snippet_session.dart';
+import 'package:semi_design_flutter/src/monaco/textbuffer/position.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/selection.dart';
 
@@ -380,6 +382,135 @@ void main() {
       ]);
     },
   );
+
+  // `SnippetSession.adjustWhitespace` (`snippetSession.ts:427-478`) normalizes
+  // the snippet's multiline text before insertion.
+
+  test('adjustWhitespace normalizes multiline indentation like upstream', () {
+    // upstream snippetSession.test.ts "normalize whitespace": model
+    // `function foo() {\n    console.log(a);\n}` with default tabSize 4 and
+    // insertSpaces true; each expectation is the upstream
+    // `snippet.toTextmateString()` after `SnippetSession.adjustWhitespace`.
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'function foo() {\n    console.log(a);\n}',
+    );
+    addTearDown(controller.dispose);
+    expect(controller.tabSize, 4);
+    expect(controller.insertSpaces, isTrue);
+
+    String normalized(int line, int column, String input) {
+      return SnippetSession.adjustWhitespace(
+        controller,
+        Position(line, column),
+        true,
+        SnippetParser.parse(input),
+      ).toTextmateString();
+    }
+
+    expect(normalized(1, 1, 'foo'), 'foo');
+    expect(normalized(1, 1, 'foo\rbar'), 'foo\nbar');
+    expect(normalized(2, 5, 'foo\r\tbar'), 'foo\n        bar');
+    expect(normalized(2, 3, 'foo\r\tbar'), 'foo\n    bar');
+    expect(normalized(2, 5, 'foo\r\tbar\nfoo'), 'foo\n        bar\n    foo');
+    // Indentation issue with choice elements that span multiple lines #46266:
+    // choice options are not normalized.
+    expect(
+      normalized(2, 5, 'a\nb\${1|foo,\nbar|}'),
+      'a\n    b\${1|foo,\nbar|}',
+    );
+  });
+
+  test('start adjusts multiline snippet text and its tab stop offsets', () {
+    // upstream "snippets, selections and new text with newlines":
+    // `foo\n\t${1:bar}\n$0` with the first cursor (1,1) and no leading
+    // whitespace. The tab is normalized to four spaces and the placeholder
+    // ranges move with the adjusted text.
+    final MonacoEditorController controller = MonacoEditorController(text: '');
+    addTearDown(controller.dispose);
+    final SnippetSession session = SnippetSession(
+      controller: controller,
+      snippet: SnippetParser.parse('foo\n\t\${1:bar}\n\$0'),
+    );
+    session.start();
+    expect(controller.value, 'foo\n    bar\n');
+    expect(controller.selections, <Selection>[Selection(2, 5, 2, 8)]);
+    expect(session.next(), isTrue);
+    expect(controller.selections, <Selection>[Selection(3, 1, 3, 1)]);
+    expect(session.isAtLastPlaceholder, isTrue);
+  });
+
+  test('start re-indents snippet lines to the insertion line whitespace', () {
+    // The same upstream test with the second cursor (2,5): the model's four
+    // leading spaces stay before `foo`; the snippet's `\t` becomes eight
+    // spaces; and the trailing newline text node keeps the four leading
+    // spaces before `console.log(a);` because its empty second line is
+    // normalized with the insertion line's leading whitespace.
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'function foo() {\n    console.log(a);\n}',
+    );
+    addTearDown(controller.dispose);
+    controller.setSelections(<Selection>[Selection(2, 5, 2, 5)]);
+    final SnippetSession session = SnippetSession.fromSource(
+      controller: controller,
+      source: 'foo\n\t\${1:bar}\n\$0',
+    );
+    session.start();
+    expect(
+      controller.value,
+      'function foo() {\n    foo\n        bar\n    console.log(a);\n}',
+    );
+    expect(controller.selections, <Selection>[Selection(3, 9, 3, 12)]);
+    expect(session.next(), isTrue);
+    expect(controller.selections, <Selection>[Selection(4, 5, 4, 5)]);
+  });
+
+  test('adjustWhitespace can be disabled like the upstream option', () {
+    // upstream "snippets, newline NO whitespace adjust": the snippet
+    // `abc\n    foo\n        bar\n$0` with `adjustWhitespace: false` is
+    // inserted verbatim (no tab normalization, no re-indentation).
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'function foo() {\n    console.log(a);\n}',
+    );
+    addTearDown(controller.dispose);
+    controller.setSelections(<Selection>[Selection(2, 5, 2, 5)]);
+    final SnippetSession session = SnippetSession(
+      controller: controller,
+      snippet: SnippetParser.parse('abc\n    foo\n        bar\n\$0'),
+      adjustWhitespace: false,
+    );
+    session.start();
+    expect(
+      controller.value,
+      'function foo() {\n    abc\n    foo\n        bar\nconsole.log(a);\n}',
+    );
+  });
+
+  test('adjustWhitespace follows the model tabSize and insertSpaces options', () {
+    // Upstream `model.normalizeIndentation` uses the model's `tabSize` /
+    // `insertSpaces`; with insertSpaces false indentation is emitted as tabs.
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'a\n        b',
+      options: MonacoEditorOptions(
+        detectIndentation: false,
+        tabSize: 2,
+        insertSpaces: false,
+      ),
+    );
+    addTearDown(controller.dispose);
+    expect(controller.tabSize, 2);
+    expect(controller.insertSpaces, isFalse);
+    // Position (2,9) has the eight spaces before it as lineLeadingWhitespace.
+    // `x\n\t\ty` becomes `x\n` + six tabs + `y`: eight leading spaces plus
+    // two tabs that advance to columns 10 and 12 (tabSize 2) = 6 tabs.
+    final Snippet adjusted = SnippetSession.adjustWhitespace(
+      controller,
+      Position(2, 9),
+      true,
+      SnippetParser.parse('x\n\t\ty'),
+    );
+    expect(adjusted.text, 'x\n\t\t\t\t\t\ty');
+    expect(adjusted.toTextmateString(), 'x\n\t\t\t\t\t\ty');
+  });
 }
 
 /// Types [text] like the platform text input client does: the primary selection

@@ -353,4 +353,7 @@ class _FixedSpanHighlighter implements SyntaxHighlighter {
 
   @override
   void truncateTo(int lineCount) {}
+
+  @override
+  int maxTokenizationLineLength = 20000;
 }

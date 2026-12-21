@@ -29,8 +29,15 @@
 //  * Regexp flags `y`, `d` and `v` are not supported (Dart's ECMAScript
 //    `RegExp` has no equivalent here). Every invalid flag or pattern makes the
 //    transform fall back to literal text, exactly like upstream `_parseTransform`.
-//  * `SnippetSession.adjustWhitespace` (multi-line indentation normalization)
-//    is not ported; it depends on model indentation options.
+//  * `SnippetSession.adjustWhitespace` (multi-line indentation normalization,
+//    upstream `snippetSession.ts:427-478`) is ported as
+//    [adjustSnippetWhitespace], which `SnippetSession.start` calls before
+//    insertion. Upstream runs it between parsing and variable resolution, so
+//    [SnippetParser.parse] keeps the unresolved marker tree; the walk uses the
+//    port's model `normalizeIndentation` (`tabSize` / `insertSpaces`) and the
+//    insertion line's leading whitespace.
+
+import '../textbuffer/indentation.dart' show normalizeIndentation;
 
 /// A tab stop / placeholder occurrence in the expanded snippet text.
 class SnippetTabStop {
@@ -59,6 +66,15 @@ class Snippet {
     required this.text,
     required this.tabStops,
     this.textmateString,
+  }) : _unresolvedTree = null,
+       _variables = const <String, String>{};
+
+  const Snippet._(
+    this._unresolvedTree,
+    this._variables, {
+    required this.text,
+    required this.tabStops,
+    this.textmateString,
   });
 
   /// The insertable text, i.e. `TextmateSnippet.toString()`.
@@ -71,6 +87,18 @@ class Snippet {
   /// (`TextmateSnippet.toTextmateString()`), or null when [Snippet] was built
   /// by hand.
   final String? textmateString;
+
+  /// The marker tree as parsed, before variable resolution and before
+  /// `adjustWhitespace`. Upstream runs `adjustWhitespace` at that point
+  /// (`SnippetSession.createEditsAndSnippetsFromSelections`), so keeping it
+  /// lets [adjustSnippetWhitespace] re-run the normalization and then resolve
+  /// variables in upstream order. Null when this [Snippet] was built by hand.
+  final _SnippetTree? _unresolvedTree;
+
+  /// The variables the tree was resolved with (`SnippetParser.parse`), kept
+  /// alongside [_unresolvedTree] so [adjustSnippetWhitespace] can resolve the
+  /// adjusted tree again.
+  final Map<String, String> _variables;
 
   SnippetTabStop? stopAt(int index) {
     for (final SnippetTabStop stop in tabStops) {
@@ -225,6 +253,7 @@ final RegExp _wordCaseRegExp = RegExp(
   r'\p{Lu}{2,}(?=\p{Lu}\p{Ll}+[0-9]*|[\s_-]|$)|\p{Lu}?\p{Ll}+[0-9]*|\p{Lu}(?=\p{Lu}\p{Ll})|\p{Lu}(?=[\s_-]|$)|[0-9]+',
   unicode: true,
 );
+final RegExp _lineBreakRegExp = RegExp(r'\r\n|\r|\n');
 
 /// Port of upstream `Transform`: a `regex/format/options` replacement.
 class SnippetTransform {
@@ -333,8 +362,16 @@ class SnippetParser {
   }) {
     final _SnippetTree tree = _SnippetParser().parseFragment(source);
     tree.ensureFinalTabstop(enforceFinalTabstop, insertFinalTabstop);
+    // Upstream calls `SnippetSession.adjustWhitespace` after parsing (with
+    // final tab stops already ensured) and before variable resolution. Keep
+    // that tree so `adjustSnippetWhitespace` can replay the same order.
+    final _SnippetTree unresolvedTree = tree.clone();
     tree.resolveVariables(variables);
-    return _toSnippet(tree);
+    return _toSnippet(
+      tree,
+      unresolvedTree: unresolvedTree,
+      variables: Map<String, String>.of(variables),
+    );
   }
 
   /// Takes a snippet and returns the insertable string, without any tab stop,
@@ -478,13 +515,66 @@ String _timezoneOffset(DateTime now) {
   return '$sign${_pad(hours, 2)}:${_pad(minutes, 2)}';
 }
 
-Snippet _toSnippet(_SnippetTree tree) {
+Snippet _toSnippet(
+  _SnippetTree tree, {
+  required _SnippetTree unresolvedTree,
+  required Map<String, String> variables,
+}) {
   final List<SnippetTabStop> stops = <SnippetTabStop>[];
   _collectStops(tree, tree, 0, stops);
-  return Snippet(
+  return Snippet._(
+    unresolvedTree,
+    variables,
     text: tree.toString(),
     tabStops: List<SnippetTabStop>.unmodifiable(stops),
     textmateString: tree.toTextmateString(),
+  );
+}
+
+/// Port of the text-normalizing part of upstream
+/// `SnippetSession.adjustWhitespace` (`snippetSession.ts:427-478`).
+///
+/// [lineLeadingWhitespace] is the leading whitespace of the insertion line up
+/// to the insertion column (`getLeadingWhitespace(line, 0, column - 1)`);
+/// [tabSize] and [insertSpaces] are the model's indentation options used by
+/// `normalizeIndentation`; [eol] is the model's EOL and replaces every line
+/// break in normalized text.
+///
+/// Like upstream, text markers are visited in walk order except text inside
+/// choice options (`#46266`): the first line of a marker at snippet offset 0
+/// is normalized without extra indentation, the first line of a marker that
+/// directly follows a line break is normalized with [lineLeadingWhitespace],
+/// and every later line is normalized with [lineLeadingWhitespace] as well.
+/// When [adjustIndentation] is false only line endings are changed to [eol].
+/// The walk runs before variables are resolved, matching the upstream order,
+/// so multiline variable values are not re-indented.
+///
+/// Returns a new [Snippet]; [snippet] is not modified. A [Snippet] built by
+/// hand (not through [SnippetParser.parse]) has no marker tree and is returned
+/// unchanged.
+Snippet adjustSnippetWhitespace(
+  Snippet snippet, {
+  required String lineLeadingWhitespace,
+  required int tabSize,
+  required bool insertSpaces,
+  String eol = '\n',
+  bool adjustIndentation = true,
+}) {
+  final _SnippetTree? unresolvedTree = snippet._unresolvedTree;
+  if (unresolvedTree == null) return snippet;
+  final _SnippetTree tree = unresolvedTree.clone();
+  tree.adjustWhitespace(
+    lineLeadingWhitespace: lineLeadingWhitespace,
+    tabSize: tabSize,
+    insertSpaces: insertSpaces,
+    eol: eol,
+    adjustIndentation: adjustIndentation,
+  );
+  tree.resolveVariables(snippet._variables);
+  return _toSnippet(
+    tree,
+    unresolvedTree: unresolvedTree,
+    variables: snippet._variables,
   );
 }
 
@@ -777,12 +867,67 @@ class _SnippetTree extends _Marker {
     }
   }
 
+  /// Port of the marker walk in upstream `SnippetSession.adjustWhitespace`
+  /// (`snippetSession.ts:431-476`); see [adjustSnippetWhitespace].
+  void adjustWhitespace({
+    required String lineLeadingWhitespace,
+    required int tabSize,
+    required bool insertSpaces,
+    required String eol,
+    required bool adjustIndentation,
+  }) {
+    // `snippetTextString` caches `toString()` for the "text starts after a
+    // line break" check and is reset whenever a text marker is replaced.
+    String? snippetTextString;
+    walk((_Marker marker) {
+      // All text elements that are not inside a choice.
+      if (marker is! _Text || marker.parent is _Choice) return true;
+
+      final List<String> lines = marker.value.split(_lineBreakRegExp);
+      if (adjustIndentation) {
+        // - the snippet start doesn't get extra-indented
+        //   (lineLeadingWhitespace), only normalized
+        // - all N+1 lines get extra-indented and normalized
+        // - the text start gets extra-indented and normalized when following
+        //   a line break
+        final int offset = this.offset(marker);
+        if (offset == 0) {
+          lines[0] = normalizeIndentation(lines[0], tabSize, insertSpaces);
+        } else if (offset > 0) {
+          final String textString = snippetTextString ??= toString();
+          final int prevChar = textString.codeUnitAt(offset - 1);
+          if (prevChar == 0x0A || prevChar == 0x0D) {
+            lines[0] = normalizeIndentation(
+              lineLeadingWhitespace + lines[0],
+              tabSize,
+              insertSpaces,
+            );
+          }
+        }
+        for (int i = 1; i < lines.length; i++) {
+          lines[i] = normalizeIndentation(
+            lineLeadingWhitespace + lines[i],
+            tabSize,
+            insertSpaces,
+          );
+        }
+      }
+      final String newValue = lines.join(eol);
+      if (newValue != marker.value) {
+        final _Marker? parent = marker.parent;
+        parent?.replace(marker, <_Marker>[_Text(newValue)]);
+        snippetTextString = null;
+      }
+      return true;
+    });
+  }
+
   @override
   String toTextmateString() =>
       _children.map((_Marker child) => child.toTextmateString()).join();
 
   @override
-  _Marker clone() {
+  _SnippetTree clone() {
     final _SnippetTree copy = _SnippetTree();
     for (final _Marker child in _children) {
       copy.appendChild(child.clone());

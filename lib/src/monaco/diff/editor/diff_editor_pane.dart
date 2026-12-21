@@ -219,6 +219,7 @@ class DiffEditorPane extends StatefulWidget {
     this.onRevertSelection,
     this.onCopyText,
     this.onFocusChanged,
+    this.editorFocusNode,
     this.resolveActiveMovedMove,
     this.onToggleCompareMove,
     this.inlineOriginalLineNumbers,
@@ -343,6 +344,17 @@ class DiffEditorPane extends StatefulWidget {
   /// `modifiedEditor.hasTextFocus()`; the diff widget forwards the modified
   /// pane's state so its `diffEditor.revert` command handler can apply it.
   final void Function(bool hasFocus)? onFocusChanged;
+
+  /// Focus node of the inner editor itself (`MonacoEditorView(_focus)`), i.e.
+  /// the port's equivalent of `ICodeEditor.focus()` on upstream's inner
+  /// `CodeEditorWidget`.
+  ///
+  /// The diff widget passes its own nodes so it can move focus like upstream's
+  /// `AccessibleDiffViewerModelFromEditors` (`originalReveal` /
+  /// `modifiedReveal` / `modifiedFocus` in
+  /// `components/accessibleDiffViewer.ts:704-732`).
+  /// `null` keeps the view's internally owned node.
+  final FocusNode? editorFocusNode;
 
   /// Resolves the move the cursor currently sits in
   /// (`DiffEditorViewModel.activeMovedText` via `setActiveMovedTextFromCursor`).
@@ -2050,6 +2062,7 @@ class _DiffEditorPaneState extends State<DiffEditorPane>
                       // The pane owns the scrollbars so they can sit above the
                       // bands and the margin.
                       showScrollbars: false,
+                      focusNode: widget.editorFocusNode,
                       focusable: true,
                       showCaretWhenUnfocused: false,
                       mouseStyle: EditorMouseStyle.text,

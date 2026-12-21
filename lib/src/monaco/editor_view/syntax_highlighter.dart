@@ -34,6 +34,7 @@
 // The comparison is `StateStackImpl.equals`, which includes resolved scope metadata —
 // so a theme change also fails the comparison, which is correct: colours would differ.
 
+import '../language/tokenization/line_limit.dart';
 import '../textmate/textmate.dart';
 
 import 'package:flutter/foundation.dart' show Listenable;
@@ -102,13 +103,37 @@ class SyntaxHighlighter {
     required Grammar grammar,
     required List<String?> colorMap,
     int defaultForeground = 0xFF000000,
+    int maxTokenizationLineLength = kDefaultMaxTokenizationLineLength,
   }) : _grammar = grammar,
        _colorMap = colorMap,
-       _defaultForeground = defaultForeground;
+       _defaultForeground = defaultForeground,
+       _maxTokenizationLineLength = maxTokenizationLineLength;
 
   Grammar _grammar;
   List<String?> _colorMap;
   int _defaultForeground;
+  int _maxTokenizationLineLength;
+
+  /// `editor.maxTokenizationLineLength` for the TextMate path.
+  ///
+  /// Upstream `TokenizationSupportWithLineLimit`
+  /// (`tokenizationSupportWithLineLimit.ts:40`) returns
+  /// `nullTokenizeEncoded(encodedLanguageId, state)` when
+  /// `line.length >= maxTokenizationLineLength`: the line gets one default
+  /// (`Other`, no font style) token covering it and the *incoming* rule stack
+  /// is kept, so the next line resumes from the state before the skipped line.
+  /// `textMateTokenizationFeatureImpl.ts:305-331` reads the limit from
+  /// `editor.maxTokenizationLineLength` (default 20000,
+  /// `editorConfigurationSchema.ts:94`).
+  ///
+  /// Changing the value drops the cached spans/states so the next `spansFor`
+  /// tokenizes the document again under the new limit.
+  int get maxTokenizationLineLength => _maxTokenizationLineLength;
+  set maxTokenizationLineLength(int value) {
+    if (value == _maxTokenizationLineLength) return;
+    _maxTokenizationLineLength = value;
+    invalidateAll();
+  }
 
   /// Optional notifier fired when the owning theme has rethemed this instance.
   Listenable? themeListenable;
@@ -219,12 +244,28 @@ class SyntaxHighlighter {
       final StateStackImpl? prevStack = line > 1 ? _lineStacks[line - 1] : null;
       final StateStackImpl? previousEndState = _lineStacks[line];
 
-      final ITokenizeLineResult2 result = _grammar.tokenizeLine2(
-        text,
-        prevStack,
-      );
-      _lineStacks[line] = result.ruleStack;
-      _lineSpans[line] = _spansFromBinary(result.tokens, text.length);
+      final StateStackImpl endStack;
+      final List<int> binaryTokens;
+      if (isTokenizationLineTooLong(text, _maxTokenizationLineLength)) {
+        // Upstream `TokenizationSupportWithLineLimit.tokenizeEncoded`:
+        // `nullTokenizeEncoded(encodedLanguageId, state)` is one default-styled
+        // token at offset 0 (`[0, 0]`: no language/type/font style, default
+        // foreground/background) with the incoming state unchanged. For the
+        // first line the incoming state is TextMate's `INITIAL`, which this
+        // port spells `StateStackImpl.nullState` (the sentinel `Grammar`
+        // recognizes as "start from the root rule").
+        endStack = prevStack ?? StateStackImpl.nullState;
+        binaryTokens = const <int>[0, 0];
+      } else {
+        final ITokenizeLineResult2 result = _grammar.tokenizeLine2(
+          text,
+          prevStack,
+        );
+        endStack = result.ruleStack;
+        binaryTokens = result.tokens;
+      }
+      _lineStacks[line] = endStack;
+      _lineSpans[line] = _spansFromBinary(binaryTokens, text.length);
       _retokenizedLineCount++;
 
       // The ending state is unchanged, so every later line still starts from the same
@@ -234,7 +275,7 @@ class SyntaxHighlighter {
       // the caller's contract: [invalidateFrom] is called with the first changed line,
       // and an edit that changes line N's text marks N as that line.
       if (previousEndState != null &&
-          result.ruleStack.equals(previousEndState)) {
+          endStack.equals(previousEndState)) {
         _staleFrom = null;
         return;
       }

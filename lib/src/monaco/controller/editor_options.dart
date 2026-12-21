@@ -12,6 +12,8 @@ import 'package:flutter/foundation.dart'
 
 import 'options_registry.dart';
 import '../language/color.dart' show MonacoDefaultColorDecorators;
+import '../language/tokenization/line_limit.dart'
+    show kDefaultMaxTokenizationLineLength;
 import '../textbuffer/word_character_classifier.dart' show usualWordSeparators;
 
 /// Monaco's platform-dependent default font size (macOS 12, others 14).
@@ -1119,6 +1121,7 @@ class MonacoEditorOptions {
     this.trimAutoWhitespace = true,
     this.largeFileOptimizations = true,
     this.independentColorPoolPerBracketType = false,
+    this.maxTokenizationLineLength = kDefaultMaxTokenizationLineLength,
     this.extraOptions = const <String, Object?>{},
   }) : colorDecoratorsLimit = (colorDecoratorsLimit ?? 500).clamp(1, 1000000),
        quickSuggestions = identical(quickSuggestions, _unset)
@@ -1466,6 +1469,28 @@ class MonacoEditorOptions {
   /// (explicit exception; stored for option parity).
   final bool independentColorPoolPerBracketType;
 
+  /// `editor.maxTokenizationLineLength`: a line whose length is at or above
+  /// this value is not tokenized (`line.length >= max`).
+  ///
+  /// Upstream declares it as a standalone construction option
+  /// (`IStandaloneEditorConstructionOptions.maxTokenizationLineLength`,
+  /// `standalone/browser/standaloneCodeEditor.ts:151`) and as the
+  /// configuration-schema key `editor.maxTokenizationLineLength` (integer,
+  /// default 20000; `common/config/editorConfigurationSchema.ts:94-98`).
+  /// `MonarchTokenizer` (`monarchLexer.ts:430/480/489`) and the workbench
+  /// TextMate wrapper (`TokenizationSupportWithLineLimit`,
+  /// `tokenizationSupportWithLineLimit.ts:40`) skip tokenization of such a
+  /// line and return the null tokenization with the line's start state
+  /// unchanged. It is not one of the 180 `EditorOption` keys, hence the
+  /// separate `monacoStandaloneOptionSpecs` entry in `options_registry.dart`.
+  ///
+  /// The port applies the threshold in `LanguageTokenizationRegistry`,
+  /// `TextModelTokenization` (registry-bound) and `SyntaxHighlighter`; the
+  /// `Monaco` facade mirrors this value from its created/attached editors into
+  /// its tokenizer registry. The value is not clamped: like upstream, a value
+  /// of 0 (or less) skips tokenization of every non-empty line.
+  final int maxTokenizationLineLength;
+
   /// Explicit-exception option overrides for keys not yet modelled as fields.
   final Map<String, Object?> extraOptions;
 
@@ -1553,6 +1578,7 @@ class MonacoEditorOptions {
     bool? colorDecorators,
     MonacoColorDecoratorActivatedOn? colorDecoratorActivatedOn,
     int? colorDecoratorsLimit,
+    int? maxTokenizationLineLength,
     MonacoDefaultColorDecorators? defaultColorDecorators,
     bool? links,
     bool? detectIndentation,
@@ -1677,6 +1703,8 @@ class MonacoEditorOptions {
       colorDecoratorActivatedOn:
           colorDecoratorActivatedOn ?? this.colorDecoratorActivatedOn,
       colorDecoratorsLimit: colorDecoratorsLimit ?? this.colorDecoratorsLimit,
+      maxTokenizationLineLength:
+          maxTokenizationLineLength ?? this.maxTokenizationLineLength,
       defaultColorDecorators:
           defaultColorDecorators ?? this.defaultColorDecorators,
       links: links ?? this.links,
@@ -1943,6 +1971,8 @@ class MonacoEditorOptions {
         return colorDecoratorActivatedOn.key;
       case 'colorDecoratorsLimit':
         return colorDecoratorsLimit;
+      case 'maxTokenizationLineLength':
+        return maxTokenizationLineLength;
       case 'defaultColorDecorators':
         // Upstream option values are the strings `'auto' | 'always' | 'never'`;
         // the enum member names match them.
@@ -2041,6 +2071,7 @@ class MonacoEditorOptions {
         other.colorDecorators == colorDecorators &&
         other.colorDecoratorActivatedOn == colorDecoratorActivatedOn &&
         other.colorDecoratorsLimit == colorDecoratorsLimit &&
+        other.maxTokenizationLineLength == maxTokenizationLineLength &&
         other.defaultColorDecorators == defaultColorDecorators &&
         other.links == links &&
         other.detectIndentation == detectIndentation &&
@@ -2120,6 +2151,7 @@ class MonacoEditorOptions {
     colorDecorators,
     colorDecoratorActivatedOn,
     colorDecoratorsLimit,
+    maxTokenizationLineLength,
     defaultColorDecorators,
     links,
     detectIndentation,
@@ -2149,7 +2181,8 @@ class MonacoEditorOptions {
       'placeholder: $placeholder, rulers: $rulers, minimap: $minimap, '
       'glyphMargin: $glyphMargin, renderWhitespace: $renderWhitespace, '
       'mouseWheelZoom: $mouseWheelZoom, stickyScroll: $stickyScroll, '
-      'overtype: $overtype)';
+      'overtype: $overtype, '
+      'maxTokenizationLineLength: $maxTokenizationLineLength)';
 }
 
 bool _sameIntList(List<int> a, List<int> b) {
