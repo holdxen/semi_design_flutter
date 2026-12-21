@@ -3164,27 +3164,14 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
 
   /// Modified model line → original model line for the inline original strip.
   ///
-  /// Upstream's original editor renders the **original** document with
-  /// `setHiddenAreas(...)`: the lines that a change replaced (the deleted
-  /// range) are hidden and the unchanged lines keep their numbers aligned row by
-  /// row with the modified editor (`diffEditorWidget.ts` lays both editors out
-  /// over the same height, the modified side with alignment view zones). The
-  /// port's inline pane renders only the modified document, so the strip maps
-  /// each modified line to the original line shown beside it:
-  ///
-  ///   * unchanged rows pair 1:1 with their original line;
-  ///   * an **inserted** line (the change has an empty original range) has no
-  ///     original row (`null`);
-  ///   * a **modified/replaced** range pairs its consecutive modified rows with
-  ///     the change's original start line onward (the original lines that the
-  ///     change hid are the ones the deleted-code zone margin shows when the
-  ///     zone exists).
+  /// Only unchanged rows have an original line on the same visual row.
+  /// Deleted lines align with the modified editor's deleted-code zone, while
+  /// inserted lines align with a spacer in the original editor
+  /// (`diffEditorViewZones.ts`).
   Map<int, int?> _inlineOriginalLineNumbers() {
     final List<String> original = _model.originalSource;
     final List<String> modified = _model.modifiedSource;
-    final Map<int, int?> byModifiedLine = <int, int?>{
-      for (int i = 0; i < modified.length; i++) i + 1: null,
-    };
+    final Map<int, int?> byModifiedLine = <int, int?>{};
     int originalCursor = 1;
     int modifiedCursor = 1;
     for (final DetailedLineRangeMapping change in _model.changes) {
@@ -3196,29 +3183,8 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         originalCursor++;
         modifiedCursor++;
       }
-      final int modifiedEnd = change.modified.endLineNumberExclusive;
-      final int originalEnd = change.original.endLineNumberExclusive;
-      if (change.original.isEmpty) {
-        // Pure insertion: the modified rows have no original line.
-        modifiedCursor = math.max(modifiedCursor, modifiedEnd);
-      } else if (change.modified.isEmpty) {
-        // Pure deletion: the deleted lines live in the zone margin (no
-        // modified row); the original cursor advances.
-        originalCursor = math.max(originalCursor, originalEnd);
-      } else {
-        // Replaced range: pair each modified row with the next original line
-        // from the change's original start (the original rows the change
-        // hides).
-        final int rows = modifiedEnd - modifiedStart;
-        for (int i = 0; i < rows; i++) {
-          final int originalLine = originalStart + i;
-          if (originalLine < originalEnd) {
-            byModifiedLine[modifiedStart + i] = originalLine;
-          }
-        }
-        modifiedCursor = math.max(modifiedCursor, modifiedEnd);
-        originalCursor = math.max(originalCursor, originalEnd);
-      }
+      originalCursor = change.original.endLineNumberExclusive;
+      modifiedCursor = change.modified.endLineNumberExclusive;
     }
     while (originalCursor <= original.length &&
         modifiedCursor <= modified.length) {
@@ -3245,6 +3211,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     final bool showsStrip =
         widget.showLineNumbers &&
         modifiedController.options.lineNumbersEnabled &&
+        originalNumbersMode != MonacoLineNumbers.off &&
         !hidesOriginalLineNumbers;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -3277,18 +3244,6 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
                       .lineNumber
                 : null,
             inlineOriginalFinalLineNumber: _model.originalSource.length,
-            inlineOriginalSignLines: showsStrip
-                ? <int>{
-                    for (final DetailedLineRangeMapping change in _model.changes)
-                      if (!change.original.isEmpty)
-                        for (
-                          int line = change.original.startLineNumber;
-                          line < change.original.endLineNumberExclusive;
-                          line++
-                        )
-                          line,
-                  }
-                : const <int>{},
             showIndentGuides: widget.showIndentGuides,
             showScrollbars: widget.showScrollbars,
             renderIndicators: _render.renderIndicators,

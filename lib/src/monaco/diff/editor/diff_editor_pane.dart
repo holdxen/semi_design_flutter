@@ -21,8 +21,8 @@
 // `suppressMouseDown: false` → `hitPolicy.nearestLine`). The zone's content renders
 // the original model's deleted lines with the `.line-delete` background and the
 // `diffDeleteDecoration` char ranges; its margin
-// (`.inline-deleted-margin-view-zone`) shows the original line numbers and one
-// `−` per line under `renderIndicators`.
+// (`.inline-deleted-margin-view-zone`) shows one `−` per line under
+// `renderIndicators`. The original strip shows the deleted line numbers.
 //
 // `inlineDiffDeletedCodeMargin.ts` margin actions are wired: hovering the
 // deleted-code margin lane shows the upstream lightbulb
@@ -222,7 +222,6 @@ class DiffEditorPane extends StatefulWidget {
     this.inlineOriginalLineNumbersMode = MonacoLineNumbers.on,
     this.inlineOriginalCursorLine,
     this.inlineOriginalFinalLineNumber = 1,
-    this.inlineOriginalSignLines = const <int>{},
   });
 
   /// The inner editor's controller — the source of truth for selections, edits
@@ -316,9 +315,6 @@ class DiffEditorPane extends StatefulWidget {
   final MonacoLineNumbers inlineOriginalLineNumbersMode;
   final int? inlineOriginalCursorLine;
   final int inlineOriginalFinalLineNumber;
-
-  /// Original lines whose strip row is tinted (`gutter-delete`).
-  final Set<int> inlineOriginalSignLines;
 
   /// `RevertButton` hunk click → `DiffEditorWidget.revert(lineRangeMapping)`.
   final void Function(DetailedLineRangeMapping mapping)? onRevertHunk;
@@ -782,17 +778,14 @@ class _DiffEditorPaneState extends State<DiffEditorPane>
   /// }
   /// ```
   ///
-  /// The margin lane also numbers the deleted lines with the **original** model
-  /// line numbers (the zone renders the original model's lines, cf.
-  /// `renderLines`). The port draws both through the pane's own `ViewLayout`
-  /// (so the margin follows view zones and hidden areas exactly like the text)
-  /// instead of a per-zone absolute grid.
+  /// The original strip renders deleted line numbers alongside this margin.
+  /// Both follow the pane's view-zone layout so they stay aligned with the text.
   Widget _buildDeletedCodeZoneMargins() {
     final List<DiffDeletedCodeZone> zones = widget.projection.deletedCodeZones;
     if (zones.isEmpty || !widget.showLineNumbers) {
       return const SizedBox.shrink();
     }
-    final double left = _deletedCodeMarginLeft;
+    final double originalWidth = _inlineOriginalStripWidth;
     return Positioned.fill(
       child: IgnorePointer(
         child: ListenableBuilder(
@@ -825,20 +818,34 @@ class _DiffEditorPaneState extends State<DiffEditorPane>
                           constraints.maxHeight,
                         ))
                       Positioned(
-                        left: left,
+                        left: _deletedCodeMarginLeft - originalWidth,
                         top: visible.top,
-                        width: widget.gutterWidth,
+                        width: originalWidth + widget.gutterWidth,
                         height: visible.height,
-                        child: _DiffDeletedCodeZoneMargin(
-                          key: ValueKey<String>(
-                            'diff-deleted-code-margin-'
-                            '${visible.zone.zoneId}',
-                          ),
-                          zone: visible.zone,
-                          metrics: widget.metrics,
-                          textStyle: widget.textStyle,
-                          theme: widget.theme,
-                          renderIndicators: widget.renderIndicators,
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            if (originalWidth > 0)
+                              SizedBox(
+                                width: originalWidth,
+                                child: _buildDeletedCodeOriginalNumbers(
+                                  visible.zone,
+                                ),
+                              ),
+                            Expanded(
+                              child: _DiffDeletedCodeZoneMargin(
+                                key: ValueKey<String>(
+                                  'diff-deleted-code-margin-'
+                                  '${visible.zone.zoneId}',
+                                ),
+                                zone: visible.zone,
+                                metrics: widget.metrics,
+                                textStyle: widget.textStyle,
+                                theme: widget.theme,
+                                renderIndicators: widget.renderIndicators,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                   ],
@@ -851,10 +858,58 @@ class _DiffEditorPaneState extends State<DiffEditorPane>
     );
   }
 
-  /// The split gutter + glyph margin columns the deleted-code margin lane starts
-  /// after (the pane reserves `[gutter][glyph][line numbers][text]`).
+  Widget _buildDeletedCodeOriginalNumbers(DiffDeletedCodeZone zone) {
+    final MonacoLineNumbers mode = widget.inlineOriginalLineNumbersMode;
+    final int cursor = widget.inlineOriginalCursorLine ?? 1;
+    return ColoredBox(
+      color: widget.theme.gutterRemoved,
+      child: Column(
+        children: <Widget>[
+          for (int i = 0; i < zone.zone.originalLineNumbers.length; i++)
+            SizedBox(
+              height: zone.lineHeight,
+              child: Padding(
+                padding: const EdgeInsets.only(right: diffSignColumnWidth + 10),
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    lineNumberLabel(
+                      mode: mode,
+                      modelLineNumber: zone.zone.originalLineNumbers[i],
+                      cursorModelLineNumber: cursor,
+                      finalModelLineNumber: widget.inlineOriginalFinalLineNumber,
+                    ),
+                    key: ValueKey<String>(
+                      'diff-deleted-code-number-${zone.zoneId}-$i',
+                    ),
+                    style: widget.textStyle.copyWith(
+                      color:
+                          mode == MonacoLineNumbers.relative &&
+                              zone.zone.originalLineNumbers[i] == cursor
+                          ? widget.theme.lineNumberActiveForeground
+                          : widget.theme.lineNumberForeground,
+                      fontSize: widget.metrics.fontSize,
+                    ),
+                    maxLines: 1,
+                    softWrap: false,
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  double get _inlineOriginalStripWidth =>
+      widget.inlineOriginalLineNumbers == null ? 0 : widget.gutterWidth;
+
+  /// The modified gutter begins after the original strip and optional lanes.
   double get _deletedCodeMarginLeft =>
-      (widget.showRevertGutterMenu ? diffGutterMenuWidth : 0) +
+      _inlineOriginalStripWidth +
+      (widget.showRevertGutterMenu && widget.onRevertHunk != null
+          ? diffGutterMenuWidth
+          : 0) +
       (widget.glyphMargin ? diffGlyphMarginWidth : 0);
 
   /// The inline deleted-code zones that are visible at the current scroll
@@ -1937,8 +1992,6 @@ class _DiffEditorPaneState extends State<DiffEditorPane>
                         theme: widget.theme,
                         gutterWidth: widget.gutterWidth,
                         originalLineNumbers: widget.inlineOriginalLineNumbers!,
-                        deletedCodeZones: widget.projection.deletedCodeZones,
-                        originalSignLines: widget.inlineOriginalSignLines,
                         lineNumbersMode: widget.inlineOriginalLineNumbersMode,
                         cursorLine: widget.inlineOriginalCursorLine,
                         finalOriginalLineNumber:
@@ -2435,10 +2488,8 @@ class _DiffDeletedCodeZoneLinesState extends State<_DiffDeletedCodeZoneLines> {
 
 /// One inline deleted-code zone's margin (`.inline-deleted-margin-view-zone`).
 ///
-/// 1:1: the margin lane shows the **original** line numbers of the zone's
-/// rendered lines (`renderLines` of the original model) on the
-/// `diffEditor.gutterRemovedLineBackground` tint, and one `−` `delete-sign` per
-/// line when `diffEditor.renderIndicators` is on.
+/// The modified gutter shows the removal tint and optional `−` signs, but no
+/// line numbers. The original numbers belong to the strip on its left.
 class _DiffDeletedCodeZoneMargin extends StatelessWidget {
   const _DiffDeletedCodeZoneMargin({
     super.key,
@@ -2457,13 +2508,6 @@ class _DiffDeletedCodeZoneMargin extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // `editorLineNumber.foreground` (`editorColorRegistry.ts:30`): the original
-    // line numbers in the deleted-code margin use the editor's line-number
-    // colour, like the inner editors' `LineNumbersOverlay`.
-    final TextStyle numberStyle = textStyle.copyWith(
-      color: theme.lineNumberForeground,
-      fontSize: metrics.fontSize,
-    );
     final TextStyle signStyle = textStyle.copyWith(
       color: textStyle.color?.withValues(alpha: 0.7),
       fontSize: metrics.fontSize - 1,
@@ -2479,48 +2523,23 @@ class _DiffDeletedCodeZoneMargin extends StatelessWidget {
           for (int line = 0; line < zone.zone.lines.length; line++)
             SizedBox(
               height: zone.lineHeight,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.only(
-                        left: 4,
-                        right: diffSignColumnWidth,
-                      ),
-                      child: Align(
-                        alignment: Alignment.centerRight,
-                        child: zone.hideOriginalLineNumbers
-                            ? const SizedBox.shrink()
-                            : Text(
-                                '${zone.zone.originalLineNumbers[line]}',
-                                key: ValueKey<String>(
-                                  'diff-deleted-code-number-'
-                                  '${zone.zoneId}-$line',
-                                ),
-                                style: numberStyle,
-                                maxLines: 1,
-                                softWrap: false,
-                              ),
-                      ),
-                    ),
-                  ),
-                  SizedBox(
-                    width: diffSignColumnWidth,
-                    child: renderIndicators
-                        ? Center(
-                            child: Text(
-                              '−',
-                              key: ValueKey<String>(
-                                'diff-deleted-code-sign-${zone.zoneId}-$line',
-                              ),
-                              style: signStyle,
-                              maxLines: 1,
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: SizedBox(
+                  width: diffSignColumnWidth,
+                  child: renderIndicators
+                      ? Center(
+                          child: Text(
+                            '−',
+                            key: ValueKey<String>(
+                              'diff-deleted-code-sign-${zone.zoneId}-$line',
                             ),
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-                ],
+                            style: signStyle,
+                            maxLines: 1,
+                          ),
+                        )
+                      : const SizedBox.shrink(),
+                ),
               ),
             ),
         ],
@@ -2788,11 +2807,8 @@ class _DiffEditorGutter extends StatelessWidget {
 ///
 ///   * a visible modified row shows its paired original line number (or an
 ///     empty cell when the change inserted a line);
-///   * a deleted-code zone row (whose margin lane sits in the modified gutter,
-///     see [_DiffDeletedCodeZoneMargin]) is left empty — the strip's numbers
-///     are the original numbers of the *modified* rows, while the deleted
-///     rows print theirs in the deleted-code margin. This matches upstream:
-///     the original editor is hidden behind the zone's margin on those rows;
+///   * a deleted-code zone row is not part of the modified view model; its
+///     original number is rendered in this column by the zone overlay;
 ///   * the original editor's `editor.lineNumbers` mode, colours and gutter
 ///     width (`setHiddenAreas` hides the same rows the modified pane hides).
 ///
@@ -2810,8 +2826,6 @@ class DiffInlineOriginalLineNumberStrip extends StatelessWidget {
     required this.theme,
     required this.gutterWidth,
     required this.originalLineNumbers,
-    required this.deletedCodeZones,
-    this.originalSignLines = const <int>{},
     this.lineNumbersMode = MonacoLineNumbers.on,
     this.cursorLine,
     this.finalOriginalLineNumber = 1,
@@ -2825,19 +2839,9 @@ class DiffInlineOriginalLineNumberStrip extends StatelessWidget {
   final SemiDiffTheme theme;
   final double gutterWidth;
 
-  /// Model line → original line number of its row (`null` for an inserted
-  /// modified line). Hidden rows (`diffCollapsed` bands) are not in the map;
-  /// the band's placeholder zone hides the rows beneath it.
+  /// Modified model line → original line number for unchanged rows. The view
+  /// model omits rows hidden by collapsed unchanged regions.
   final Map<int, int?> originalLineNumbers;
-
-  /// The inline deleted-code zones: their rows are drawn by the deleted-code
-  /// margin lane in the modified gutter, so the strip leaves those rows empty.
-  final List<DiffDeletedCodeZone> deletedCodeZones;
-
-  /// Original model lines whose gutter is tinted with
-  /// `diffEditorGutter.removedLineBackground` (`diffEditorDecorations.ts`
-  /// `gutter-delete` on the original side).
-  final Set<int> originalSignLines;
 
   /// `editor.lineNumbers` of the original editor (the diff sub-editor
   /// inherits the base editor option).
@@ -2848,7 +2852,7 @@ class DiffInlineOriginalLineNumberStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: scroll,
+      listenable: Listenable.merge(<Listenable>[scroll, zones]),
       builder: (BuildContext context, Widget? child) {
         return CustomPaint(
           key: const ValueKey<String>('diff-inline-original-strip'),
@@ -2859,8 +2863,6 @@ class DiffInlineOriginalLineNumberStrip extends StatelessWidget {
             zones: zones,
             gutterWidth: gutterWidth,
             originalLineNumbers: originalLineNumbers,
-            deletedCodeZones: deletedCodeZones,
-            originalSignLines: originalSignLines,
             theme: theme,
             textStyle: textStyle,
             lineNumbersMode: lineNumbersMode,
@@ -2881,8 +2883,6 @@ class DiffInlineOriginalLineNumberStripPainter extends CustomPainter {
     required this.zones,
     required this.gutterWidth,
     required this.originalLineNumbers,
-    required this.deletedCodeZones,
-    required this.originalSignLines,
     required this.theme,
     required this.textStyle,
     required this.lineNumbersMode,
@@ -2897,8 +2897,6 @@ class DiffInlineOriginalLineNumberStripPainter extends CustomPainter {
   final int zoneRevision;
   final double gutterWidth;
   final Map<int, int?> originalLineNumbers;
-  final List<DiffDeletedCodeZone> deletedCodeZones;
-  final Set<int> originalSignLines;
   final SemiDiffTheme theme;
   final TextStyle textStyle;
   final MonacoLineNumbers lineNumbersMode;
@@ -2939,24 +2937,9 @@ class DiffInlineOriginalLineNumberStripPainter extends CustomPainter {
       viewportHeight: size.height,
       viewZoneController: zones,
     );
-    // The deleted-code margin lane in the modified gutter paints the zone
-    // rows' numbers (see [_DiffDeletedCodeZoneMargin]); the strip leaves the
-    // zones' rects empty. Membership is resolved from the resolved zones'
-    // geometry (`top` / `height`), since the layout already placed them.
-    final List<({double top, double bottom})> zoneRects =
-        <({double top, double bottom})>[
-          for (final ResolvedViewZone resolved in layout.resolvedZones)
-            if (_isDeletedCodeZone(resolved.spec.id))
-              (
-                top: resolved.top - scrollTop,
-                bottom: resolved.top - scrollTop + resolved.height,
-              ),
-        ];
-
     final ({int startLineNumber, int endLineNumber}) range =
         layout.visibleRowRange;
     final TextStyle baseStyle = textStyle.copyWith(fontSize: metrics.fontSize);
-    final Paint lineFill = Paint();
     final List<GutterPaintedText> painted = <GutterPaintedText>[];
 
     for (int row = range.startLineNumber; row <= range.endLineNumber; row++) {
@@ -2966,26 +2949,8 @@ class DiffInlineOriginalLineNumberStripPainter extends CustomPainter {
       }
       final double top = layout.lineTop(row) - scrollTop;
       final double rowHeight = layout.lineHeightFor(row);
-      // A deleted-code zone row: painted by the margin lane instead.
-      final double rowMid = top + rowHeight / 2;
-      if (zoneRects.any(
-        (({double top, double bottom}) rect) =>
-            rowMid >= rect.top && rowMid < rect.bottom,
-      )) {
-        continue;
-      }
       final int? original = originalLineNumbers[modelLine];
       if (original == null) continue;
-      // The unchanged-region bands hide rows; a band placeholder zone is not
-      // a line row, and the hidden rows are removed by `setHiddenAreas`.
-      final Color fillColor = theme.gutterRemoved;
-      // `diffEditorDecorations.ts`: the original side's `gutter-delete`
-      // (`diffEditorGutter.removedLineBackground`) is a whole-line tint for a
-      // changed (removed) original line.
-      if (_isSignLine(original)) {
-        lineFill.color = fillColor;
-        canvas.drawRect(Rect.fromLTWH(0, top, size.width, rowHeight), lineFill);
-      }
       final String label = labelForModifiedLine(modelLine);
       if (label.isNotEmpty) {
         final Color color = numberColorForOriginalLine(original);
@@ -3019,11 +2984,6 @@ class DiffInlineOriginalLineNumberStripPainter extends CustomPainter {
     lastPaintedTexts = painted;
   }
 
-  bool _isDeletedCodeZone(String id) => id.startsWith(diffDeletedCodeZoneIdPrefix);
-
-  bool _isSignLine(int originalLine) =>
-      originalLine > 0 && originalSignLines.contains(originalLine);
-
   @override
   bool shouldRepaint(DiffInlineOriginalLineNumberStripPainter oldDelegate) =>
       oldDelegate.scrollTop != scrollTop ||
@@ -3031,7 +2991,6 @@ class DiffInlineOriginalLineNumberStripPainter extends CustomPainter {
       oldDelegate.zoneRevision != zoneRevision ||
       oldDelegate.gutterWidth != gutterWidth ||
       oldDelegate.originalLineNumbers != originalLineNumbers ||
-      oldDelegate.originalSignLines != originalSignLines ||
       oldDelegate.lineNumbersMode != lineNumbersMode ||
       oldDelegate.cursorLine != cursorLine ||
       oldDelegate.finalOriginalLineNumber != finalOriginalLineNumber ||

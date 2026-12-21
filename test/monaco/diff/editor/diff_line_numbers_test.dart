@@ -638,11 +638,21 @@ void main() {
       bool compactMode = false,
       MonacoEditorOptions? originalOptions,
     }) async {
+      final MonacoEditorController? originalController = originalOptions == null
+          ? null
+          : MonacoEditorController(text: original, options: originalOptions);
+      final MonacoEditorController? modifiedController = originalOptions == null
+          ? null
+          : MonacoEditorController(text: modified);
+      if (originalController != null) addTearDown(originalController.dispose);
+      if (modifiedController != null) addTearDown(modifiedController.dispose);
       await tester.pumpWidget(
         _host(
           SemiDiffEditor(
             originalText: original,
             modifiedText: modified,
+            originalController: originalController,
+            modifiedController: modifiedController,
             hideOriginalLineNumbers: hideOriginalLineNumbers,
             compactMode: compactMode,
             renderSideBySide: false,
@@ -682,6 +692,32 @@ void main() {
         painter.lastPaintedTexts.map((GutterPaintedText t) => t.text),
         <String>['1', '2', '3', '4'],
       );
+    });
+
+    testWidgets('deleted rows obey the original editor line-number mode', (
+      WidgetTester tester,
+    ) async {
+      await pumpInline(
+        tester,
+        original: 'a\nold\nz',
+        modified: 'a\nz',
+        originalOptions: MonacoEditorOptions(
+          lineNumbers: MonacoLineNumbers.relative,
+        ),
+      );
+      final Finder deletedNumber = find.byKey(
+        const ValueKey<String>('diff-deleted-code-number-diff-deleted-code-0-0'),
+      );
+      expect(tester.widget<Text>(deletedNumber).data, '1');
+
+      await pumpInline(
+        tester,
+        original: 'a\nold\nz',
+        modified: 'a\nz',
+        originalOptions: MonacoEditorOptions(lineNumbers: MonacoLineNumbers.off),
+      );
+      expect(deletedNumber, findsNothing);
+      expect(_paneGutter(tester, 'unified').labelForModelLine(2), '2');
     });
 
     testWidgets('hideOriginalLineNumbers hides the strip '
@@ -735,18 +771,46 @@ void main() {
       expect(strip.width, modifiedGutter.width);
     });
 
-    testWidgets('a replaced range pairs its first modified row with the '
-        'original start line', (WidgetTester tester) async {
-      // Original `a, b, c`, modified `a, B, c`: the change replaces original
-      // line 2 with modified line 2; the strip's row 2 shows the change's
-      // original start line 2, row 3 pairs with original 3.
-      await pumpInline(tester, original: 'a\nb\nc', modified: 'a\nB\nc');
-      final DiffInlineOriginalLineNumberStripPainter painter = stripPainter(
+    testWidgets('replaced rows number the deleted and added lines separately', (
+      WidgetTester tester,
+    ) async {
+      await pumpInline(tester, original: 'a\none\ntwo\nz', modified: 'a\nX\nz');
+      final DiffInlineOriginalLineNumberStripPainter original = stripPainter(
         tester,
       );
-      expect(painter.labelForModifiedLine(1), '1');
-      expect(painter.labelForModifiedLine(2), '2');
-      expect(painter.labelForModifiedLine(3), '3');
+      final DiffEditorGutterPainter modified = _paneGutter(tester, 'unified');
+      expect(original.labelForModifiedLine(1), '1');
+      expect(original.labelForModifiedLine(2), '');
+      expect(original.labelForModifiedLine(3), '4');
+      _recordPaintDiffEditorStrip(original);
+      _recordPaintDiffEditor(modified);
+      final List<GutterPaintedText> oldRows = original.lastPaintedTexts;
+      final List<GutterPaintedText> newRows = modified.lastPaintedTexts
+          .where((t) => !t.isSign)
+          .toList();
+      expect(oldRows.map((t) => t.text), <String>['1', '4']);
+      expect(newRows.map((t) => t.text), <String>['1', '2', '3']);
+      expect(oldRows.first.offset.dy, newRows.first.offset.dy);
+      expect(oldRows.last.offset.dy, newRows.last.offset.dy);
+      final Rect margin = tester.getRect(
+        find.byKey(const ValueKey('diff-deleted-code-margin-diff-deleted-code-0')),
+      );
+      final Rect gutter = tester.getRect(
+        find.byKey(const ValueKey('diff-gutter-unified')),
+      );
+      expect(margin.left, gutter.left);
+      expect(margin.right, gutter.right);
+      for (int i = 0; i < 2; i++) {
+        final Finder number = find.byKey(
+          ValueKey<String>('diff-deleted-code-number-diff-deleted-code-0-$i'),
+        );
+        final Finder text = find.byKey(
+          ValueKey<String>('diff-deleted-code-line-diff-deleted-code-0-$i'),
+        );
+        expect(tester.widget<Text>(number).data, '${i + 2}');
+        expect(tester.getRect(number).right, lessThan(margin.left));
+        expect(tester.getCenter(number).dy, tester.getCenter(text).dy);
+      }
     });
   });
 }
