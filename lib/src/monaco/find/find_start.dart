@@ -238,7 +238,9 @@ String? seedSearchStringForFindStart(
 /// 1:1: `FindController.getGlobalBufferTerm()` (`findController.ts:441-448`)
 /// read through the editor controller's host seam.
 String _readGlobalBufferTerm(MonacoEditorController editor) {
-  if (editor.value.length > 50 * 1024 * 1024) return ''; // `isTooLargeForSyncing`
+  if (editor.value.length > 50 * 1024 * 1024) {
+    return ''; // `isTooLargeForSyncing`
+  }
   final String Function()? read = editor.readFindText;
   return read != null ? read() : findTextClipboard.text;
 }

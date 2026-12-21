@@ -8,7 +8,7 @@
 //   the last line, `on` shows the model line.
 // * `diffEditorEditors.ts:180-210`: the diff sub-editors inherit
 //   `editor.lineNumbers`; `lineNumbers: off` gives `lineNumbersWidth = 0`
-//   (`editorOptions.ts:3050-3058`), which the port's `_gutterWidth()` mirrors
+//   (`editorOptions.ts:3050-3058`), which the port's `_lineNumbersWidth()` mirrors
 //   and the panes gate the whole line-number gutter on.
 // * `editorOptions.ts:3055-3058`:
 //   `lineNumbersWidth = round(max(lineNumbersDigitCount, lineNumbersMinChars) *
@@ -26,6 +26,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/monaco_editor.dart';
 import 'package:semi_design_flutter/src/monaco/diff/editor/diff_editor_pane.dart'
     show
+        diffSignColumnWidth,
         DiffEditorPane,
         DiffEditorGutterPainter,
         DiffInlineOriginalLineNumberStripPainter,
@@ -38,6 +39,14 @@ import 'package:semi_design_flutter/src/monaco/editor_view/monaco_editor_view.da
     show MonacoEditorView;
 import 'package:semi_design_flutter/src/monaco/editor_view/layers/background_layer.dart'
     show EditorLayerColors;
+import 'package:semi_design_flutter/src/monaco/editor_view/lib_text_metrics.dart'
+    show measureDigitWidth;
+
+double _digitWidth(DiffEditorPane pane) => measureDigitWidth(
+  fontSize: pane.metrics.fontSize,
+  fontFamily: pane.textStyle.fontFamily,
+  fontFamilyFallback: pane.textStyle.fontFamilyFallback,
+);
 
 /// Paints [painter] into a throwaway recording canvas so the painter records
 /// its `lastPaintedTexts` (the same path `CustomPaint` takes).
@@ -499,10 +508,10 @@ void main() {
         ]);
         expect(modifiedSigns.single.modelLine, 5);
 
-        // The sign sits in the 14px `diffSignColumnWidth` lane at the right
-        // edge of the gutter: `size.width - diffSignColumnWidth + ...`.
-        expect(originalSigns.single.offset.dx, greaterThanOrEqualTo(70 - 14));
-        expect(originalSigns.single.offset.dx, lessThanOrEqualTo(70));
+        // The sign sits in the 10px `diffSignColumnWidth` lane at the right
+        // edge of the gutter: `size.width - diffSignColumnWidth`.
+        expect(originalSigns.single.offset.dx, 70 - diffSignColumnWidth);
+        expect(modifiedSigns.single.offset.dx, 70 - diffSignColumnWidth);
         // The number runs include line 5 on both sides and are flagged as
         // numbers, not signs.
         final List<GutterPaintedText> originalNumbers = original
@@ -637,13 +646,15 @@ void main() {
       bool hideOriginalLineNumbers = false,
       bool compactMode = false,
       MonacoEditorOptions? originalOptions,
+      MonacoEditorOptions? modifiedOptions,
     }) async {
-      final MonacoEditorController? originalController = originalOptions == null
-          ? null
-          : MonacoEditorController(text: original, options: originalOptions);
-      final MonacoEditorController? modifiedController = originalOptions == null
-          ? null
-          : MonacoEditorController(text: modified);
+      final bool useControllers = originalOptions != null || modifiedOptions != null;
+      final MonacoEditorController? originalController = useControllers
+          ? MonacoEditorController(text: original, options: originalOptions)
+          : null;
+      final MonacoEditorController? modifiedController = useControllers
+          ? MonacoEditorController(text: modified, options: modifiedOptions)
+          : null;
       if (originalController != null) addTearDown(originalController.dispose);
       if (modifiedController != null) addTearDown(modifiedController.dispose);
       await tester.pumpWidget(
@@ -765,10 +776,54 @@ void main() {
       final Rect modifiedGutter = tester.getRect(
         find.byKey(const ValueKey<String>('diff-gutter-unified')),
       );
-      expect(strip.right, lessThanOrEqualTo(modifiedGutter.left + 0.01));
+      expect(strip.right, modifiedGutter.left);
       expect(strip.top, modifiedGutter.top);
       expect(strip.bottom, modifiedGutter.bottom);
-      expect(strip.width, modifiedGutter.width);
+      final double digit = _digitWidth(
+        tester.widget<DiffEditorPane>(find.byType(DiffEditorPane)),
+      );
+      expect(strip.width, (5 * digit).roundToDouble());
+      expect(modifiedGutter.width, strip.width + diffSignColumnWidth);
+    });
+
+    testWidgets('each width uses its own document length and minimum digits', (
+      WidgetTester tester,
+    ) async {
+      await pumpInline(
+        tester,
+        original: List<String>.generate(100, (i) => 'line $i').join('\n'),
+        modified: 'line 0\nline 1',
+        originalOptions: MonacoEditorOptions(lineNumbersMinChars: 1),
+        modifiedOptions: MonacoEditorOptions(lineNumbersMinChars: 2),
+      );
+      final double digit = _digitWidth(
+        tester.widget<DiffEditorPane>(find.byType(DiffEditorPane)),
+      );
+      expect(
+        tester.getSize(find.byKey(const ValueKey('diff-inline-original-strip'))).width,
+        (3 * digit).roundToDouble(),
+      );
+      expect(
+        tester.getSize(find.byKey(const ValueKey('diff-gutter-unified'))).width,
+        (2 * digit).roundToDouble() + diffSignColumnWidth,
+      );
+    });
+
+    testWidgets('original digits remain visible with modified numbers off', (
+      WidgetTester tester,
+    ) async {
+      await pumpInline(
+        tester,
+        original: 'a\nold\nz',
+        modified: 'a\nz',
+        modifiedOptions: MonacoEditorOptions(lineNumbers: MonacoLineNumbers.off),
+      );
+      expect(find.byKey(const ValueKey('diff-gutter-unified')), findsNothing);
+      expect(find.byKey(const ValueKey('diff-inline-original-strip')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('diff-deleted-code-number-diff-deleted-code-0-0')),
+        findsOneWidget,
+      );
     });
 
     testWidgets('replaced rows number the deleted and added lines separately', (
@@ -808,7 +863,7 @@ void main() {
           ValueKey<String>('diff-deleted-code-line-diff-deleted-code-0-$i'),
         );
         expect(tester.widget<Text>(number).data, '${i + 2}');
-        expect(tester.getRect(number).right, lessThan(margin.left));
+        expect(tester.getRect(number).right, margin.left);
         expect(tester.getCenter(number).dy, tester.getCenter(text).dy);
       }
     });

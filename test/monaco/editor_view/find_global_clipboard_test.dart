@@ -38,10 +38,7 @@ import 'package:semi_design_flutter/src/monaco/textbuffer/strings.dart'
 
 const ValueKey<String> _searchKey = ValueKey<String>('monaco-find-search');
 
-typedef _Harness = ({
-  MonacoEditorController controller,
-  FocusNode focus,
-});
+typedef _Harness = ({MonacoEditorController controller, FocusNode focus});
 
 Future<_Harness> _pumpEditor(
   WidgetTester tester, {
@@ -73,10 +70,8 @@ Future<_Harness> _pumpEditor(
   return (controller: controller, focus: focus);
 }
 
-String _searchText(WidgetTester tester) => tester
-    .widget<TextField>(find.byKey(_searchKey))
-    .controller!
-    .text;
+String _searchText(WidgetTester tester) =>
+    tester.widget<TextField>(find.byKey(_searchKey)).controller!.text;
 
 void main() {
   setUp(() {
@@ -85,9 +80,7 @@ void main() {
 
   group('FindController.getGlobalBufferTerm / setGlobalBufferTerm', () {
     test('is off unless editor.find.globalFindClipboard is on', () {
-      final MonacoEditorController editor = MonacoEditorController(
-        text: 'abc',
-      );
+      final MonacoEditorController editor = MonacoEditorController(text: 'abc');
       addTearDown(editor.dispose);
       final FindController find = FindController(editor);
       addTearDown(find.dispose);
@@ -185,10 +178,7 @@ void main() {
       const FindStartSeedOptions seed = FindStartSeedOptions(
         seedSearchStringFromGlobalClipboard: true,
       );
-      expect(
-        seedSearchStringForFindStart(editor, seed, isRegex: false),
-        'foo',
-      );
+      expect(seedSearchStringForFindStart(editor, seed, isRegex: false), 'foo');
     });
 
     test('the global term is ignored when the option is off', () {
@@ -205,7 +195,10 @@ void main() {
         seedSearchStringFromNonEmptySelection: true,
         seedSearchStringFromGlobalClipboard: true,
       );
-      expect(seedSearchStringForFindStart(editor, seed, isRegex: false), isNull);
+      expect(
+        seedSearchStringForFindStart(editor, seed, isRegex: false),
+        isNull,
+      );
     });
 
     test('forOption / matchFindSeedOptions carry the clipboard flag', () {
@@ -271,10 +264,7 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.f3);
       await tester.pump();
       expect(_searchText(tester), 'baz');
-      expect(
-        harness.controller.primarySelection,
-        Selection(1, 13, 1, 16),
-      );
+      expect(harness.controller.primarySelection, Selection(1, 13, 1, 16));
     });
 
     testWidgets('the host readFindText / writeFindText seam drives the '

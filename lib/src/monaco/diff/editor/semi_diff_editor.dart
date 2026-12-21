@@ -110,7 +110,7 @@ import 'diff_editor_api.dart' show exitCompareMoveCommandId, revertCommandId;
 import 'diff_breadcrumbs.dart';
 import 'diff_editor_options.dart';
 import 'diff_editor_model_state.dart';
-import 'diff_editor_pane.dart' hide diffSignColumnWidth;
+import 'diff_editor_pane.dart';
 import 'diff_editor_view_zones.dart';
 import 'diff_moved_blocks.dart';
 import 'diff_moved_blocks_overlay.dart';
@@ -580,8 +580,6 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     'Courier New',
     'monospace',
   ];
-  static const double _lineNumberPadding = 10;
-  static const double _minGutterWidth = 40;
 
   /// Whether the overview-ruler part is rendered
   /// (`diffEditor.renderOverviewRuler`; [SemiDiffEditor.showOverviewRuler] is
@@ -1948,48 +1946,34 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   static List<String> _toLines(String text) =>
       text.replaceAll('\r\n', '\n').replaceAll('\r', '\n').split('\n');
 
-  /// The line-number gutter width of a pane.
-  ///
-  /// 1:1: `EditorLayoutInfoComputer` (`editorOptions.ts:3050-3058`):
-  /// `lineNumbersWidth = round(max(lineNumbersDigitCount, lineNumbersMinChars)
-  /// * maxDigitWidth)`, and `showLineNumbers` is false (`lineNumbersWidth = 0`)
-  /// when `editor.lineNumbers` is `off` — the diff sub-editors inherit the
-  /// editor's `lineNumbers` (`diffEditorEditors.ts:180-210`). The port's diff
-  /// gutter adds the sign column and its own padding; the digit count is
-  /// `max(digitCount, editor.lineNumbersMinChars)`.
-  double _gutterWidth() {
+  /// `EditorLayoutInfoComputer`: the digit column depends on the individual
+  /// model's line count and options. Signs occupy a separate decoration lane.
+  double _lineNumbersWidth({required bool isOriginal, int? lineCount}) {
     final MonacoEditorOptions options =
-        _modifiedController?.options ?? _originalController?.options ??
-            MonacoEditorOptions.defaults;
-    if (!options.lineNumbersEnabled) return 0;
-    final int lines = math.max(
-      _model.originalSource.length,
-      _model.modifiedSource.length,
-    );
+        (isOriginal ? _originalController : _modifiedController)?.options ??
+        MonacoEditorOptions.defaults;
+    if (!widget.showLineNumbers || !options.lineNumbersEnabled) return 0;
+    final int lines =
+        lineCount ??
+        (isOriginal ? _model.originalSource : _model.modifiedSource).length;
     final int digitCount = math.max(
       math.max(1, lines.toString().length),
       options.lineNumbersMinChars,
     );
     final double perDigit = measureDigitWidth(
       fontSize: widget.fontSize,
-      fontFamily: widget.fontFamily ?? _defaultMonospaceFamily,
-      fontFamilyFallback: widget.fontFamily == null
-          ? _defaultMonospaceFallback
-          : null,
+      fontFamily: _textStyle.fontFamily,
+      fontFamilyFallback: _textStyle.fontFamilyFallback,
     );
-    final double width =
-        digitCount * perDigit + _lineNumberPadding * 2 + diffSignColumnWidth;
-    return math.max(width, _minGutterWidth);
+    return (digitCount * perDigit).roundToDouble();
   }
 
-  /// Whether the panes show the line-number gutter: the `showLineNumbers`
-  /// prop and the inner editor's `editor.lineNumbers !== off`.
-  bool _showsLineNumbers() {
-    if (!widget.showLineNumbers) return false;
-    final MonacoEditorOptions options =
-        _modifiedController?.options ?? _originalController?.options ??
-            MonacoEditorOptions.defaults;
-    return options.lineNumbersEnabled;
+  double _gutterWidth({required bool isOriginal, int? lineCount}) {
+    final double numbers = _lineNumbersWidth(
+      isOriginal: isOriginal,
+      lineCount: lineCount,
+    );
+    return numbers == 0 ? 0 : numbers + diffSignColumnWidth;
   }
 
   /// `editor.lineNumbers` of the inline/fallback pane (the modified editor's
@@ -2773,13 +2757,13 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       // real content edge is `sashLeft - 14 + glyph + lineNumbers`.)
       originalVerticalScrollbarWidth: 14,
       modifiedContentLeft:
-          _gutterWidth() +
+          _gutterWidth(isOriginal: false) +
           diffGlyphMarginWidth +
           (_modifiedPaneShowsGutterMenu() ? diffGutterMenuWidth : 0),
       // `movedBlocksLinesFeature.ts:114`: `rectWidth = infoMod.glyphMarginWidth
       // + infoMod.lineNumbersWidth` — the split gutter is not a ring-fenced
       // part of either column upstream.
-      rectWidth: _gutterWidth() + diffGlyphMarginWidth,
+      rectWidth: _lineNumbersWidth(isOriginal: false) + diffGlyphMarginWidth,
     );
   }
 
@@ -2868,11 +2852,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     ];
   }
 
-  Widget _buildSideBySide(
-    SemiDiffTheme diffTheme,
-    double gutterWidth,
-    double rulerWidth,
-  ) {
+  Widget _buildSideBySide(SemiDiffTheme diffTheme, double rulerWidth) {
     final DiffRender? rows = _sideRows;
     final DiffEditorProjection? originalProjection = _originalProjection;
     final DiffEditorProjection? modifiedProjection = _modifiedProjection;
@@ -2938,7 +2918,8 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         // overlay (`.currentMove` path/arrow) and the block decorations
         // (`movedOriginal.currentMove` / `movedModified.currentMove`) read it.
         final MovedText? activeMovedMove = _activeMovedText();
-        final bool showsLineNumbers = _showsLineNumbers();
+        final double originalGutterWidth = _gutterWidth(isOriginal: true);
+        final double modifiedGutterWidth = _gutterWidth(isOriginal: false);
         Widget pane({required bool isOriginal}) => DiffEditorPane(
           controller: isOriginal ? originalController : modifiedController,
           document:
@@ -2947,12 +2928,13 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
           textStyle: _textStyle,
           colors: widget.theme.colors,
           scroll: _scroll,
-          gutterWidth: gutterWidth,
+          gutterWidth: isOriginal ? originalGutterWidth : modifiedGutterWidth,
           projection: isOriginal ? originalProjection : modifiedProjection,
           isOriginal: isOriginal,
           sideLabel: isOriginal ? 'original' : 'modified',
           theme: diffTheme,
-          showLineNumbers: showsLineNumbers,
+          showLineNumbers:
+              (isOriginal ? originalGutterWidth : modifiedGutterWidth) > 0,
           showIndentGuides: widget.showIndentGuides,
           showScrollbars: widget.showScrollbars,
           renderIndicators: _render.renderIndicators,
@@ -3176,24 +3158,18 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     return byModifiedLine;
   }
 
-  Widget _buildInline(
-    SemiDiffTheme diffTheme,
-    double gutterWidth,
-    double rulerWidth,
-  ) {
+  Widget _buildInline(SemiDiffTheme diffTheme, double rulerWidth) {
     final UnifiedDiffRender? render = _unifiedRender;
     final DiffEditorProjection? projection = _inlineProjection;
     final MonacoEditorController? modifiedController = _modifiedController;
     if (render == null || projection == null || modifiedController == null) {
       return const SizedBox.shrink();
     }
-    final bool hidesOriginalLineNumbers = _inlineViewHidesOriginalLineNumbers;
-    final MonacoLineNumbers originalNumbersMode = _originalLineNumbersMode;
-    final bool showsStrip =
-        widget.showLineNumbers &&
-        modifiedController.options.lineNumbersEnabled &&
-        originalNumbersMode != MonacoLineNumbers.off &&
-        !hidesOriginalLineNumbers;
+    final double gutterWidth = _gutterWidth(isOriginal: false);
+    final double originalNumbersWidth = _inlineViewHidesOriginalLineNumbers
+        ? 0
+        : _lineNumbersWidth(isOriginal: true);
+    final bool showsStrip = originalNumbersWidth > 0;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -3210,7 +3186,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
             isOriginal: false,
             sideLabel: 'unified',
             theme: diffTheme,
-            showLineNumbers: _showsLineNumbers(),
+            showLineNumbers: gutterWidth > 0,
             // Inline layout's narrow original line-number strip
             // (`diffEditorWidget.ts:172-180` `originalWidth =
             // layoutInfoDecorationsLeft`, hidden by
@@ -3218,7 +3194,8 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
             inlineOriginalLineNumbers: showsStrip
                 ? _inlineOriginalLineNumbers()
                 : null,
-            inlineOriginalLineNumbersMode: originalNumbersMode,
+            inlineOriginalLineNumbersWidth: originalNumbersWidth,
+            inlineOriginalLineNumbersMode: _originalLineNumbersMode,
             inlineOriginalCursorLine: showsStrip
                 ? _originalController?.primarySelection
                       .getPosition()
@@ -3285,16 +3262,20 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   /// `diffEditorDecorations.ts`); the port's real editor has no injected-text
   /// support, so the injected rows stay a display document while this option is
   /// on. Every other inline configuration renders through [_buildInline].
-  Widget _buildUnified(
-    SemiDiffTheme diffTheme,
-    double gutterWidth,
-    double rulerWidth,
-  ) {
+  Widget _buildUnified(SemiDiffTheme diffTheme, double rulerWidth) {
     final UnifiedDiffRender? render = _unifiedRender;
     final Document? document = _unifiedDocument;
     if (render == null || document == null) {
       return const SizedBox.shrink();
     }
+    // The single fallback gutter can contain numbers from either model.
+    final double gutterWidth = _gutterWidth(
+      isOriginal: false,
+      lineCount: math.max(
+        _model.originalSource.length,
+        _model.modifiedSource.length,
+      ),
+    );
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -3327,7 +3308,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
             inlineDeletedCodeZones: render.inlineDeletedCodeZones,
             sideLabel: 'unified',
             theme: diffTheme,
-            showLineNumbers: _showsLineNumbers(),
+            showLineNumbers: gutterWidth > 0,
             lineNumbersMode: _fallbackLineNumbersMode,
             cursorLine: _fallbackCursorLine,
             showIndentGuides: widget.showIndentGuides,
@@ -3357,7 +3338,6 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   @override
   Widget build(BuildContext context) {
     final SemiDiffTheme diffTheme = _diffTheme;
-    final double gutterWidth = _gutterWidth();
     // 1:1: `OverviewRulerFeature.ENTIRE_DIFF_OVERVIEW_WIDTH` (30) is the width
     // the diff editor reserves and subtracts from the panes' width.
     final double rulerWidth = _overviewRulerEnabled
@@ -3420,26 +3400,14 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
                                 _scheduleExitCompareMoveForInlineLayout();
                               }
                               return sideBySide
-                                  ? _buildSideBySide(
-                                      diffTheme,
-                                      gutterWidth,
-                                      rulerWidth,
-                                    )
+                                  ? _buildSideBySide(diffTheme, rulerWidth)
                                   : widget.useTrueInlineView
                                   // `experimental.useTrueInlineView` needs
                                   // injected text, which the real modified
                                   // editor cannot render yet (see
                                   // [_buildUnified]).
-                                  ? _buildUnified(
-                                      diffTheme,
-                                      gutterWidth,
-                                      rulerWidth,
-                                    )
-                                  : _buildInline(
-                                      diffTheme,
-                                      gutterWidth,
-                                      rulerWidth,
-                                    );
+                                  ? _buildUnified(diffTheme, rulerWidth)
+                                  : _buildInline(diffTheme, rulerWidth);
                             },
                           ),
                         ),

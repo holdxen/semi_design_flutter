@@ -118,8 +118,11 @@ import 'diff_revert_feature.dart';
 import 'diff_theme.dart';
 import 'diff_view_model.dart';
 
-/// Matches Monaco's line-decorations margin: the `+` / `-` sign column.
-const double diffSignColumnWidth = 14;
+/// Monaco's default `lineDecorationsWidth`, separate from the digit column.
+const double diffSignColumnWidth = 10;
+
+/// Font size of the upstream `.insert-sign` and `.delete-sign` decorations.
+const double diffSignFontSize = 11;
 
 /// 1:1: `features/gutterFeature.ts` `const width = 35` — the split gutter that
 /// hosts the per-hunk / selection action toolbars.
@@ -219,6 +222,7 @@ class DiffEditorPane extends StatefulWidget {
     this.resolveActiveMovedMove,
     this.onToggleCompareMove,
     this.inlineOriginalLineNumbers,
+    this.inlineOriginalLineNumbersWidth = 0,
     this.inlineOriginalLineNumbersMode = MonacoLineNumbers.on,
     this.inlineOriginalCursorLine,
     this.inlineOriginalFinalLineNumber = 1,
@@ -310,6 +314,7 @@ class DiffEditorPane extends StatefulWidget {
   /// (`null` for inserted rows). `null` hides the strip (not the inline layout,
   /// or `inlineViewHideOriginalLineNumbers`).
   final Map<int, int?>? inlineOriginalLineNumbers;
+  final double inlineOriginalLineNumbersWidth;
 
   /// `editor.lineNumbers` of the original inner editor.
   final MonacoLineNumbers inlineOriginalLineNumbersMode;
@@ -782,10 +787,10 @@ class _DiffEditorPaneState extends State<DiffEditorPane>
   /// Both follow the pane's view-zone layout so they stay aligned with the text.
   Widget _buildDeletedCodeZoneMargins() {
     final List<DiffDeletedCodeZone> zones = widget.projection.deletedCodeZones;
-    if (zones.isEmpty || !widget.showLineNumbers) {
+    final double originalWidth = _inlineOriginalStripWidth;
+    if (zones.isEmpty || (originalWidth == 0 && !widget.showLineNumbers)) {
       return const SizedBox.shrink();
     }
-    final double originalWidth = _inlineOriginalStripWidth;
     return Positioned.fill(
       child: IgnorePointer(
         child: ListenableBuilder(
@@ -832,19 +837,19 @@ class _DiffEditorPaneState extends State<DiffEditorPane>
                                   visible.zone,
                                 ),
                               ),
-                            Expanded(
-                              child: _DiffDeletedCodeZoneMargin(
-                                key: ValueKey<String>(
-                                  'diff-deleted-code-margin-'
-                                  '${visible.zone.zoneId}',
+                            if (widget.showLineNumbers)
+                              Expanded(
+                                child: _DiffDeletedCodeZoneMargin(
+                                  key: ValueKey<String>(
+                                    'diff-deleted-code-margin-'
+                                    '${visible.zone.zoneId}',
+                                  ),
+                                  zone: visible.zone,
+                                  textStyle: widget.textStyle,
+                                  theme: widget.theme,
+                                  renderIndicators: widget.renderIndicators,
                                 ),
-                                zone: visible.zone,
-                                metrics: widget.metrics,
-                                textStyle: widget.textStyle,
-                                theme: widget.theme,
-                                renderIndicators: widget.renderIndicators,
                               ),
-                            ),
                           ],
                         ),
                       ),
@@ -868,31 +873,28 @@ class _DiffEditorPaneState extends State<DiffEditorPane>
           for (int i = 0; i < zone.zone.originalLineNumbers.length; i++)
             SizedBox(
               height: zone.lineHeight,
-              child: Padding(
-                padding: const EdgeInsets.only(right: diffSignColumnWidth + 10),
-                child: Align(
-                  alignment: Alignment.centerRight,
-                  child: Text(
-                    lineNumberLabel(
-                      mode: mode,
-                      modelLineNumber: zone.zone.originalLineNumbers[i],
-                      cursorModelLineNumber: cursor,
-                      finalModelLineNumber: widget.inlineOriginalFinalLineNumber,
-                    ),
-                    key: ValueKey<String>(
-                      'diff-deleted-code-number-${zone.zoneId}-$i',
-                    ),
-                    style: widget.textStyle.copyWith(
-                      color:
-                          mode == MonacoLineNumbers.relative &&
-                              zone.zone.originalLineNumbers[i] == cursor
-                          ? widget.theme.lineNumberActiveForeground
-                          : widget.theme.lineNumberForeground,
-                      fontSize: widget.metrics.fontSize,
-                    ),
-                    maxLines: 1,
-                    softWrap: false,
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: Text(
+                  lineNumberLabel(
+                    mode: mode,
+                    modelLineNumber: zone.zone.originalLineNumbers[i],
+                    cursorModelLineNumber: cursor,
+                    finalModelLineNumber: widget.inlineOriginalFinalLineNumber,
                   ),
+                  key: ValueKey<String>(
+                    'diff-deleted-code-number-${zone.zoneId}-$i',
+                  ),
+                  style: widget.textStyle.copyWith(
+                    color:
+                        mode == MonacoLineNumbers.relative &&
+                            zone.zone.originalLineNumbers[i] == cursor
+                        ? widget.theme.lineNumberActiveForeground
+                        : widget.theme.lineNumberForeground,
+                    fontSize: widget.metrics.fontSize,
+                  ),
+                  maxLines: 1,
+                  softWrap: false,
                 ),
               ),
             ),
@@ -901,8 +903,7 @@ class _DiffEditorPaneState extends State<DiffEditorPane>
     );
   }
 
-  double get _inlineOriginalStripWidth =>
-      widget.inlineOriginalLineNumbers == null ? 0 : widget.gutterWidth;
+  double get _inlineOriginalStripWidth => widget.inlineOriginalLineNumbersWidth;
 
   /// The modified gutter begins after the original strip and optional lanes.
   double get _deletedCodeMarginLeft =>
@@ -911,6 +912,8 @@ class _DiffEditorPaneState extends State<DiffEditorPane>
           ? diffGutterMenuWidth
           : 0) +
       (widget.glyphMargin ? diffGlyphMarginWidth : 0);
+
+  double get _contentLeft => _deletedCodeMarginLeft + widget.gutterWidth;
 
   /// The inline deleted-code zones that are visible at the current scroll
   /// offset, with the geometry of their `marginDomNode`.
@@ -1248,11 +1251,10 @@ class _DiffEditorPaneState extends State<DiffEditorPane>
                 0,
                 math.max(0, constraints.maxHeight - menuHeight),
               );
-              final double left = (_deletedCodeMarginLeft + widget.gutterWidth)
-                  .clamp(
-                    0,
-                    math.max(0, constraints.maxWidth - _deletedCodeMenuWidth),
-                  );
+              final double left = _contentLeft.clamp(
+                0,
+                math.max(0, constraints.maxWidth - _deletedCodeMenuWidth),
+              );
               return Stack(
                 children: <Widget>[
                   // Click outside the menu dismisses it (`onHide`).
@@ -1342,8 +1344,8 @@ class _DiffEditorPaneState extends State<DiffEditorPane>
     side: _side,
     metrics: widget.metrics,
     theme: widget.theme,
-    showLineNumbers: widget.showLineNumbers,
-    gutterWidth: widget.gutterWidth + _deletedCodeMarginLeft,
+    showLineNumbers: widget.showLineNumbers || _inlineOriginalStripWidth > 0,
+    gutterWidth: _contentLeft,
     persistentCollapseControl: widget.persistentCollapseControl,
     onExpand: widget.onExpand,
     onCollapse: widget.onCollapse,
@@ -1505,10 +1507,7 @@ class _DiffEditorPaneState extends State<DiffEditorPane>
                     // `contentLeft`: the split gutter (modified pane only), the
                     // glyph margin lane and the line-number gutter all sit left
                     // of the text.
-                    contentLeft:
-                        widget.gutterWidth +
-                        (widget.glyphMargin ? diffGlyphMarginWidth : 0) +
-                        (widget.showRevertGutterMenu ? diffGutterMenuWidth : 0),
+                    contentLeft: _contentLeft,
                     // `contentWidth = remainingWidth - minimapWidth`; the port
                     // has no minimap and the vertical scrollbar is an overlay.
                     contentWidth: constraints.maxWidth,
@@ -1982,7 +1981,7 @@ class _DiffEditorPaneState extends State<DiffEditorPane>
                   // strip here.
                   if (widget.inlineOriginalLineNumbers != null)
                     SizedBox(
-                      width: widget.gutterWidth,
+                      width: _inlineOriginalStripWidth,
                       child: DiffInlineOriginalLineNumberStrip(
                         scroll: widget.scroll,
                         viewModel: _viewModel,
@@ -1990,7 +1989,7 @@ class _DiffEditorPaneState extends State<DiffEditorPane>
                         metrics: widget.metrics,
                         textStyle: widget.textStyle,
                         theme: widget.theme,
-                        gutterWidth: widget.gutterWidth,
+                        gutterWidth: _inlineOriginalStripWidth,
                         originalLineNumbers: widget.inlineOriginalLineNumbers!,
                         lineNumbersMode: widget.inlineOriginalLineNumbersMode,
                         cursorLine: widget.inlineOriginalCursorLine,
@@ -2097,7 +2096,7 @@ class _DiffEditorPaneState extends State<DiffEditorPane>
                             _DiffPaneScrollbars(
                               scroll: widget.scroll,
                               colors: widget.colors,
-                              gutterWidth: widget.gutterWidth,
+                              gutterWidth: _contentLeft,
                               side: _side,
                             ),
                       );
@@ -2494,14 +2493,12 @@ class _DiffDeletedCodeZoneMargin extends StatelessWidget {
   const _DiffDeletedCodeZoneMargin({
     super.key,
     required this.zone,
-    required this.metrics,
     required this.textStyle,
     required this.theme,
     required this.renderIndicators,
   });
 
   final DiffDeletedCodeZone zone;
-  final EditorLineMetrics metrics;
   final TextStyle textStyle;
   final SemiDiffTheme theme;
   final bool renderIndicators;
@@ -2510,7 +2507,7 @@ class _DiffDeletedCodeZoneMargin extends StatelessWidget {
   Widget build(BuildContext context) {
     final TextStyle signStyle = textStyle.copyWith(
       color: textStyle.color?.withValues(alpha: 0.7),
-      fontSize: metrics.fontSize - 1,
+      fontSize: diffSignFontSize,
     );
     return DecoratedBox(
       // `.monaco-editor .inline-deleted-margin-view-zone` =
@@ -2528,7 +2525,8 @@ class _DiffDeletedCodeZoneMargin extends StatelessWidget {
                 child: SizedBox(
                   width: diffSignColumnWidth,
                   child: renderIndicators
-                      ? Center(
+                      ? Align(
+                          alignment: Alignment.centerLeft,
                           child: Text(
                             '−',
                             key: ValueKey<String>(
@@ -2771,7 +2769,6 @@ class _DiffEditorGutter extends StatelessWidget {
             renderIndicators: renderIndicators,
             theme: theme,
             textStyle: textStyle,
-            padding: 10,
             lineNumbersMode: lineNumbersMode,
             cursorLine: cursorLine,
             finalModelLineNumber: finalModelLineNumber,
@@ -2962,9 +2959,8 @@ class DiffInlineOriginalLineNumberStripPainter extends CustomPainter {
           textDirection: TextDirection.ltr,
           maxLines: 1,
         )..layout();
-        final double padding = 10;
         final Offset offset = Offset(
-          size.width - diffSignColumnWidth - padding - number.width,
+          size.width - number.width,
           top + (rowHeight - number.height) / 2,
         );
         number.paint(canvas, offset);
@@ -3035,7 +3031,6 @@ class DiffEditorGutterPainter extends CustomPainter {
     required this.renderIndicators,
     required this.theme,
     required this.textStyle,
-    required this.padding,
     this.lineNumbersMode = MonacoLineNumbers.on,
     this.cursorLine,
     this.finalModelLineNumber = 1,
@@ -3096,7 +3091,6 @@ class DiffEditorGutterPainter extends CustomPainter {
   final bool renderIndicators;
   final SemiDiffTheme theme;
   final TextStyle textStyle;
-  final double padding;
 
   /// The text runs painted by the last [paint] call, in paint order (numbers
   /// first then the `+` / `−` indicator for each visible changed line).
@@ -3116,7 +3110,7 @@ class DiffEditorGutterPainter extends CustomPainter {
     final TextStyle baseNumberStyle = textStyle.copyWith(fontSize: metrics.fontSize);
     final TextStyle signStyle = textStyle.copyWith(
       color: textStyle.color?.withValues(alpha: 0.7),
-      fontSize: metrics.fontSize - 1,
+      fontSize: diffSignFontSize,
     );
     final Paint fill = Paint();
     final List<GutterPaintedText> painted = <GutterPaintedText>[];
@@ -3147,7 +3141,7 @@ class DiffEditorGutterPainter extends CustomPainter {
           maxLines: 1,
         )..layout();
         final Offset offset = Offset(
-          size.width - diffSignColumnWidth - padding - number.width,
+          size.width - diffSignColumnWidth - number.width,
           top + (rowHeight - number.height) / 2,
         );
         number.paint(canvas, offset);
@@ -3173,9 +3167,7 @@ class DiffEditorGutterPainter extends CustomPainter {
           maxLines: 1,
         )..layout();
         final Offset offset = Offset(
-          size.width -
-              diffSignColumnWidth +
-              (diffSignColumnWidth - sign.width) / 2,
+          size.width - diffSignColumnWidth,
           top + (rowHeight - sign.height) / 2,
         );
         sign.paint(canvas, offset);
@@ -3183,7 +3175,7 @@ class DiffEditorGutterPainter extends CustomPainter {
           GutterPaintedText(
             text: signText,
             color: style.color ?? const Color(0x00000000),
-            fontSize: style.fontSize ?? metrics.fontSize - 1,
+            fontSize: diffSignFontSize,
             offset: offset,
             isSign: true,
             modelLine: modelLine,

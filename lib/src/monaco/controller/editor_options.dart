@@ -405,12 +405,6 @@ enum MonacoSeedSearchStringFromSelection { never, singleSelection, always }
 /// (`editorOptions.ts:1787-1794`): `'never' | 'workspace'`.
 enum MonacoFindHistory { never, workspace }
 
-MonacoFindHistory _findHistoryFromValue(Object? value) {
-  if (value is MonacoFindHistory) return value;
-  if (value is String && value == 'never') return MonacoFindHistory.never;
-  return MonacoFindHistory.workspace;
-}
-
 /// Mirrors `editor.find.autoFindInSelection`.
 ///
 /// Upstream values are `'never' | 'always' | 'multiline'`; `multiline` turns

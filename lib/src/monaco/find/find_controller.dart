@@ -297,7 +297,8 @@ class FindController {
   /// selection to the next match (`editor.find.cursorMoveOnType`).
   void updateOptions(FindOptions options, {bool moveCursor = false}) {
     if (_disposed || options == _options) return;
-    final bool searchStringChanged = options.searchString != _options.searchString;
+    final bool searchStringChanged =
+        options.searchString != _options.searchString;
     _options = options;
     _research(moveCursor: moveCursor);
     // 1:1: `FindController._onStateChanged` (`findController.ts:193-195`):

@@ -83,7 +83,7 @@
 | M12 | P2 | A | 行号栏缺多光标修饰键 | WP5 | open |  |  |
 | M13 | P2 | C | 触摸/笔 | WP5 | open |  |  |
 | M14 | P2 | A | 触控板捏合、滚轮归一化、120Hz 拖选滚动（需实机） | WP0 | open |  | low-confidence; needs runtime/device verification (WP0 checklist) |
-| U1 | P1 | A | Find 选项与交互缺口 | WP6 | open |  |  |
+| U1 | P1 | A | Find 选项与交互缺口 | WP6 | open | test/monaco/editor_view/find_global_clipboard_test.dart | 未关闭；wave105 回补 `find.globalFindClipboard`（`MonacoEditorController.readFindText`/`writeFindText` 宿主回调或 `findTextClipboard`，`_openFind`/F3 无选区种子时读全局词并回写、重新聚焦同步）与 `find.history`/`replaceHistory`（`never` 时历史为空）；仍缺 workspace 持久化存储、历史下拉 UI、多光标 selection seed 差异 |
 | U2 | P1 | A+B | Suggest 过滤是前缀匹配，不是 fuzzy | WP6 | in_progress | fuzzy_match_test + semi_code_editor_test（suggest uses fuzzy subsequence matching） | Fuzzy subsequence and word-start behavior wired; upstream score ordering, match highlight and suggest.* filters remain |
 | U3 | P1 | A+B | Hover 内容与定位 | WP6 | in_progress | monaco_markdown_blocks_test | Fenced code, headings, quotes, flat lists and visible-link URLs render; marker hover/range/default above placement and richer Markdown remain |
 | U4 | P1 | A | Rename UI 简化 | WP6 | open |  |  |

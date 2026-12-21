@@ -55,7 +55,8 @@ import 'package:flutter/widgets.dart';
 
 import '../../textbuffer/document.dart';
 import 'diff_breadcrumbs.dart';
-import 'diff_editor_pane.dart' show GutterPaintedText;
+import 'diff_editor_pane.dart'
+    show diffSignColumnWidth, diffSignFontSize, GutterPaintedText;
 import 'diff_collapsed_band.dart';
 import 'diff_view_model.dart';
 import '../../controller/editor_options.dart' show MonacoLineNumbers;
@@ -68,9 +69,6 @@ import '../../editor_view/editor_scrollbar.dart';
 import '../../editor_view/monaco_editor_view.dart';
 import '../../editor_view/syntax_highlighter.dart';
 import 'diff_theme.dart';
-
-/// Matches Monaco's line-decorations margin: the `+` / `-` sign column.
-const double diffSignColumnWidth = 14;
 
 class DiffPane extends StatefulWidget {
   const DiffPane({
@@ -267,7 +265,6 @@ class _DiffPaneState extends State<DiffPane> {
                               renderIndicators: pane.renderIndicators,
                               theme: pane.theme,
                               textStyle: pane.textStyle,
-                              padding: 10,
                               lineNumbersMode: pane.lineNumbersMode,
                               cursorLine: pane.cursorLine,
                               finalModelLineNumber: pane.finalModelLineNumber,
@@ -487,7 +484,6 @@ class DiffGutterPainter extends CustomPainter {
     this.renderIndicators = true,
     required this.theme,
     required this.textStyle,
-    required this.padding,
     this.lineNumbersMode = MonacoLineNumbers.on,
     this.cursorLine,
     this.finalModelLineNumber = 1,
@@ -548,7 +544,6 @@ class DiffGutterPainter extends CustomPainter {
 
   final SemiDiffTheme theme;
   final TextStyle textStyle;
-  final double padding;
 
   /// The text runs painted by the last [paint] call (see
   /// `GutterPaintedText` in `diff_editor_pane.dart`).
@@ -576,7 +571,7 @@ class DiffGutterPainter extends CustomPainter {
     final TextStyle baseNumberStyle = textStyle.copyWith(fontSize: metrics.fontSize);
     final TextStyle signStyle = textStyle.copyWith(
       color: textStyle.color?.withValues(alpha: 0.7),
-      fontSize: metrics.fontSize - 1,
+      fontSize: diffSignFontSize,
     );
     final Paint marker = Paint();
     final List<GutterPaintedText> painted = <GutterPaintedText>[];
@@ -628,7 +623,7 @@ class DiffGutterPainter extends CustomPainter {
           maxLines: 1,
         )..layout();
         final Offset offset = Offset(
-          size.width - diffSignColumnWidth - padding - painter.width,
+          size.width - diffSignColumnWidth - painter.width,
           top + (metrics.lineHeight - painter.height) / 2,
         );
         painter.paint(canvas, offset);
@@ -654,9 +649,7 @@ class DiffGutterPainter extends CustomPainter {
           maxLines: 1,
         )..layout();
         final Offset offset = Offset(
-          size.width -
-              diffSignColumnWidth +
-              (diffSignColumnWidth - painter.width) / 2,
+          size.width - diffSignColumnWidth,
           top + (metrics.lineHeight - painter.height) / 2,
         );
         painter.paint(canvas, offset);
@@ -664,7 +657,7 @@ class DiffGutterPainter extends CustomPainter {
           GutterPaintedText(
             text: signText,
             color: style.color ?? const Color(0x00000000),
-            fontSize: style.fontSize ?? metrics.fontSize - 1,
+            fontSize: diffSignFontSize,
             offset: offset,
             isSign: true,
             modelLine: lineNumber,
