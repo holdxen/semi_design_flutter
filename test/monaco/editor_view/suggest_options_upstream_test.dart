@@ -493,6 +493,7 @@ void main() {
           CompletionItemKind.typeParameter: 'symbol-type-parameter',
           CompletionItemKind.user: 'account',
           CompletionItemKind.issue: 'issues',
+          CompletionItemKind.tool: 'tools',
         };
     expect(expected.length, CompletionItemKind.values.length);
     for (final MapEntry<CompletionItemKind, String> entry in expected.entries) {

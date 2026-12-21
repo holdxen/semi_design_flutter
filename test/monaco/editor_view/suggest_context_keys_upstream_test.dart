@@ -582,6 +582,113 @@ void main() {
     );
   });
 
+  // The `acceptSelectedSuggestion` Enter keybinding is gated by
+  // `MakesTextEdit` (`suggestController.ts:855-857`): with smart Enter on an
+  // automatic session where the suggestion has nothing left to type, Enter
+  // does not accept (nor memorize) the suggestion.
+  testWidgets('smart Enter does not accept a no-op suggestion', (
+    WidgetTester tester,
+  ) async {
+    const ValueKey<String> item0 = ValueKey<String>('monaco-suggest-item-0');
+    const ValueKey<String> item1 = ValueKey<String>('monaco-suggest-item-1');
+    final _Harness harness = await _mount(
+      tester,
+      service: _serviceWith(const <CompletionItem>[
+        // B (`text`, preselect): default selection; kind order (Text=18) puts
+        // it after A (`method`=0) on a label tie.
+        CompletionItem(
+          label: 'al',
+          insertText: 'al',
+          kind: CompletionItemKind.text,
+          preselect: true,
+        ),
+        // A (`method`): the no-op item (typed 'al' == insertText 'al'). If Enter
+        // accepted it, `recentlyUsed` memory would select A on the next trigger.
+        CompletionItem(
+          label: 'al',
+          insertText: 'al',
+          kind: CompletionItemKind.method,
+        ),
+      ]),
+      text: 'a',
+      options: _options(
+        acceptSuggestionOnEnter: MonacoAcceptSuggestionOnEnter.smart,
+      ).copyWith(suggestSelection: MonacoSuggestSelection.recentlyUsed),
+    );
+    harness.controller.setSelections(<Selection>[
+      Selection.collapsed(const Position(1, 2)),
+    ]);
+    await tester.pump();
+    await _type(tester, 'al');
+    expect(_suggestWidget, findsOneWidget);
+    // Row 1 (B, preselect) is focused on open.
+    expect(
+      tester.getSemantics(find.byKey(item1)),
+      isSemantics(isSelected: true),
+    );
+    // Move to row 0 (A), whose insertText equals the already typed text.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    expect(
+      tester.getSemantics(find.byKey(item0)),
+      isSemantics(isSelected: true),
+    );
+    expect(
+      harness.state.suggestContextKeysForTest()['suggestionMakesTextEdit'],
+      isFalse,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(_suggestWidget, findsNothing);
+    expect(harness.controller.value, 'al');
+
+    // A was not accepted, so the `recentlyUsed` memory is still empty: the
+    // next manual trigger selects B (its `preselect`) again. An accept would
+    // have memorized A (`kind: method`) and selected row 0 instead.
+    await _triggerSuggest(tester);
+    expect(_suggestWidget, findsOneWidget);
+    expect(
+      tester.getSemantics(find.byKey(item1)),
+      isSemantics(isSelected: true),
+    );
+    expect(
+      tester.getSemantics(find.byKey(item0)),
+      isSemantics(isSelected: false),
+    );
+  });
+
+  // Same text but an explicit trigger (`State.Manual`): `MakesTextEdit` stays
+  // true (`suggestController.ts:185-206`), so the Enter keybinding accepts and
+  // the key does not reach the editor.
+  testWidgets('smart Enter accepts on an explicit trigger', (
+    WidgetTester tester,
+  ) async {
+    final _Harness harness = await _mount(
+      tester,
+      service: _serviceWith(const <CompletionItem>[
+        CompletionItem(label: 'al', insertText: 'al'),
+      ]),
+      text: 'al',
+      options: _options(
+        acceptSuggestionOnEnter: MonacoAcceptSuggestionOnEnter.smart,
+      ),
+    );
+    harness.controller.setSelections(<Selection>[
+      Selection.collapsed(const Position(1, 3)),
+    ]);
+    await tester.pump();
+    await _triggerSuggest(tester);
+    expect(_suggestWidget, findsOneWidget);
+    expect(
+      harness.state.suggestContextKeysForTest()['suggestionMakesTextEdit'],
+      isTrue,
+    );
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(_suggestWidget, findsNothing);
+    expect(harness.controller.value, 'al');
+  });
+
   // Equal length, but the already typed text differs from `insertText`:
   // `oldText !== insertText` -> true.
   testWidgets('MakesTextEdit is true when the insert text differs', (

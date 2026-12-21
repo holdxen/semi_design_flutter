@@ -34,6 +34,18 @@ class _FailingProvider implements CompletionProvider {
       throw StateError('boom');
 }
 
+class _ListProvider implements CompletionProvider {
+  _ListProvider(this.items);
+  final List<CompletionItem> items;
+
+  @override
+  Future<CompletionList?> provideCompletionItems(
+    Document model,
+    Position position,
+    CancellationToken token,
+  ) async => CompletionList(items: items);
+}
+
 void main() {
   test('completion service merges providers in priority order', () async {
     final CompletionService service = CompletionService();
@@ -93,4 +105,49 @@ void main() {
     );
     controller.dispose();
   });
+
+  // `defaultComparator` (`contrib/suggest/browser/suggest.ts:339-358`) breaks
+  // sortText+label ties by the numeric `CompletionItemKind` value
+  // (`common/languages.ts:350-383`): Method=0 … Text=18 … User=25, Issue=26,
+  // Tool=27, Snippet=28 "highest value (used for compare!)". The Dart enum's
+  // declaration order differs from that, so the port maps kinds with
+  // `completionItemKindOrder` instead of comparing `kind.index`.
+  test(
+    'defaultComparator breaks ties by upstream kind numeric order',
+    () async {
+      final CompletionService service = CompletionService();
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: _ListProvider(<CompletionItem>[
+          // Same label -> same `sortText ?? label`, so the kind tie-break decides.
+          const CompletionItem(label: 'same', kind: CompletionItemKind.snippet),
+          const CompletionItem(label: 'same', kind: CompletionItemKind.tool),
+          const CompletionItem(label: 'same', kind: CompletionItemKind.text),
+          const CompletionItem(label: 'same', kind: CompletionItemKind.method),
+          const CompletionItem(label: 'same', kind: CompletionItemKind.issue),
+          const CompletionItem(label: 'same', kind: CompletionItemKind.user),
+        ]),
+      );
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 's',
+        languageId: 'dart',
+      );
+      final CompletionList? list = await service.provideCompletions(
+        controller: controller,
+        position: const Position(1, 1),
+      );
+      expect(
+        list!.items.map((CompletionItem item) => item.kind),
+        <CompletionItemKind>[
+          CompletionItemKind.method, // 0
+          CompletionItemKind.text, // 18
+          CompletionItemKind.user, // 25
+          CompletionItemKind.issue, // 26
+          CompletionItemKind.tool, // 27
+          CompletionItemKind.snippet, // 28
+        ],
+      );
+      controller.dispose();
+    },
+  );
 }

@@ -16591,7 +16591,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     }
     if (event.logicalKey == LogicalKeyboardKey.enter && !hasModifier) {
       // `acceptSelectedSuggestion` requires `HasFocusedSuggestion` and
-      // `MakesTextEdit`; `AcceptSuggestionsOnEnter` mirrors the option.
+      // `MakesTextEdit`; `AcceptSuggestionsOnEnter` mirrors the option
+      // (`suggestController.ts:850-857`). Use the same `MakesTextEdit`
+      // semantics that `_buildKeyContext` publishes so smart Enter only
+      // accepts when the focused suggestion actually makes a text edit (an
+      // explicit-trigger session or a differing insertText); otherwise the
+      // key falls through to the editor like upstream's unmatched keybinding.
       if (_suggestIndex < 0) {
         _hideSuggest();
         return KeyEventResult.ignored;
@@ -16603,7 +16608,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       final bool accepts =
           policy == MonacoAcceptSuggestionOnEnter.on ||
           (policy == MonacoAcceptSuggestionOnEnter.smart &&
-              _suggestionMakesTextEdit(item));
+              _suggestionMakesTextEditKey(item));
       if (accepts) {
         _acceptSuggestion(item);
         return KeyEventResult.handled;
@@ -23169,6 +23174,8 @@ String completionKindCodicon(CompletionItemKind kind) {
       return 'account';
     case CompletionItemKind.issue:
       return 'issues';
+    case CompletionItemKind.tool:
+      return 'tools';
     case CompletionItemKind.text:
       return 'symbol-text';
   }

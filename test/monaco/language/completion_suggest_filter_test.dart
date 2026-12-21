@@ -217,6 +217,48 @@ void main() {
       expect(hiddenCompletionKinds(MonacoEditorOptions.defaults), isEmpty);
     });
 
+    // `createSuggestFilter` (`suggestModel.ts:678-712`) has no toggle for
+    // `Tool` (`languages.ts:381`): tool-kind items are kept even when every
+    // other kind's `show*` option is false.
+    test('Tool is never hidden (no show* toggle upstream)', () {
+      final Set<CompletionItemKind> hidden = hiddenCompletionKinds(
+        MonacoEditorOptions(
+          suggest: const MonacoSuggestOptions(
+            showMethods: false,
+            showFunctions: false,
+            showConstructors: false,
+            showFields: false,
+            showVariables: false,
+            showClasses: false,
+            showStructs: false,
+            showInterfaces: false,
+            showModules: false,
+            showProperties: false,
+            showEvents: false,
+            showOperators: false,
+            showUnits: false,
+            showValues: false,
+            showConstants: false,
+            showEnums: false,
+            showEnumMembers: false,
+            showKeywords: false,
+            showWords: false,
+            showColors: false,
+            showFiles: false,
+            showReferences: false,
+            showFolders: false,
+            showTypeParameters: false,
+            showSnippets: false,
+            showUsers: false,
+            showIssues: false,
+          ),
+        ),
+      );
+      expect(hidden, isNot(contains(CompletionItemKind.tool)));
+      // Every other kind maps to a `show*` toggle.
+      expect(hidden.length, CompletionItemKind.values.length - 1);
+    });
+
     // `createSuggestFilter`: `snippetSuggestions === 'none'` adds `Snippet`
     // to the filter independently of `showSnippets`.
     test('snippetSuggestions none hides snippets', () {

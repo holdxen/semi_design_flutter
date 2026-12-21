@@ -1761,11 +1761,13 @@ List<WorkspaceSymbol>? lspWorkspaceSymbolsFromJson(Object? json) {
 /// `Unit` (11) and `Value` (12) are distinct protocol codes, so the earlier
 /// off-by-one `Value` mapping is fixed here.
 ///
-/// VS Code has three kinds the protocol does not define (`Customcolor`, `User`,
-/// `Issue`). Upstream `extHostTypeConverters`' kind map passes `User`/`Issue`
-/// through as their `vscode.d.ts` numbers (25/26) and falls back to `Property`
-/// for `Customcolor`; doing the same keeps the round trip inside VS Code
-/// consistent (an LSP peer treats 25/26 as unknown, exactly like upstream).
+/// VS Code has four kinds the protocol does not define (`Customcolor`, `User`,
+/// `Issue`, `Tool`). Upstream `extHostTypeConverters`' kind map
+/// (`extHostTypeConverters.ts:1299-1342`) passes `User`/`Issue` through as
+/// their `vscode.d.ts` numbers (25/26) and falls back to `Property` for
+/// `Customcolor` and `Tool` (neither is in the `_to` map); doing the same keeps
+/// the round trip inside VS Code consistent (an LSP peer treats 25/26 as
+/// unknown, exactly like upstream).
 int lspCompletionItemKindToCode(CompletionItemKind kind) => switch (kind) {
   CompletionItemKind.text => 1,
   CompletionItemKind.method => 2,
@@ -1796,6 +1798,10 @@ int lspCompletionItemKindToCode(CompletionItemKind kind) => switch (kind) {
   CompletionItemKind.issue => 26,
   // `Customcolor` has no protocol code; upstream maps it to `Property`.
   CompletionItemKind.customcolor => 10,
+  // `Tool` (`common/languages.ts:381`) has no LSP code either; upstream
+  // `CompletionItemKind.to` (`extHostTypeConverters.ts:1337-1339`) falls back
+  // to `Property`.
+  CompletionItemKind.tool => 10,
 };
 
 /// Re-encodes a [LspCompletionItem] for `completionItem/resolve`.

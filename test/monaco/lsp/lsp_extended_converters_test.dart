@@ -757,6 +757,18 @@ void main() {
       ]);
     });
 
+    // `CompletionItemKind.tool` (`common/languages.ts:381`) has no LSP code;
+    // upstream `CompletionItemKind.to` (`extHostTypeConverters.ts:1337-1339`)
+    // falls back to `Property` (LSP code 10) because `Tool` is not in `_to`.
+    test('Tool kind is re-encoded as Property', () {
+      final LspCompletionItem builtTool = LspCompletionItem(
+        label: 't',
+        insertText: 't',
+        kind: CompletionItemKind.tool,
+      );
+      expect(lspCompletionItemToJson(builtTool)['kind'], 10);
+    });
+
     test('code action keeps raw JSON or builds a changes-only edit', () {
       final LspCodeAction action = lspCodeActionFromJson(<String, Object?>{
         'title': 'Fix',

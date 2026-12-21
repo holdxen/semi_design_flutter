@@ -30,6 +30,17 @@ import 'language_features.dart';
 // `wordBasedSuggestions` suggestion limit (`$textualSuggest`).
 const int _wordBasedSuggestionsLimit = 10000;
 
+/// `CompletionItemKind` (`common/languages.ts:350-383`): all 29 upstream kinds,
+/// including `Tool` (`languages.ts:381`, codicon `tools` via
+/// `CompletionItemKinds.byKind`, `:419`).
+///
+/// The Dart declaration order is the port's existing order and is kept because
+/// `suggest_memory_codec.dart` serialises the enum index of remembered items;
+/// it is *not* upstream's numeric order (Method=0 … Text=18, Color=19 … User=25,
+/// Issue=26, Tool=27, Snippet=28 "highest value (used for compare!)"). Anything
+/// that depends on upstream's numeric ordering, such as
+/// [CompletionService.defaultCompletionItemComparator]'s kind tie-break, uses
+/// [completionItemKindOrder].
 enum CompletionItemKind {
   text,
   method,
@@ -59,6 +70,72 @@ enum CompletionItemKind {
   typeParameter,
   user,
   issue,
+  tool,
+}
+
+/// Upstream `CompletionItemKind` numeric value (`common/languages.ts:350-383`),
+/// used by `defaultComparator`'s kind tie-break (`suggest.ts:354-357`).
+int completionItemKindOrder(CompletionItemKind kind) {
+  switch (kind) {
+    case CompletionItemKind.method:
+      return 0;
+    case CompletionItemKind.function:
+      return 1;
+    case CompletionItemKind.constructor:
+      return 2;
+    case CompletionItemKind.field:
+      return 3;
+    case CompletionItemKind.variable:
+      return 4;
+    case CompletionItemKind.class_:
+      return 5;
+    case CompletionItemKind.struct:
+      return 6;
+    case CompletionItemKind.interface:
+      return 7;
+    case CompletionItemKind.module:
+      return 8;
+    case CompletionItemKind.property:
+      return 9;
+    case CompletionItemKind.event:
+      return 10;
+    case CompletionItemKind.operator:
+      return 11;
+    case CompletionItemKind.unit:
+      return 12;
+    case CompletionItemKind.value:
+      return 13;
+    case CompletionItemKind.constant:
+      return 14;
+    case CompletionItemKind.enum_:
+      return 15;
+    case CompletionItemKind.enumMember:
+      return 16;
+    case CompletionItemKind.keyword:
+      return 17;
+    case CompletionItemKind.text:
+      return 18;
+    case CompletionItemKind.color:
+      return 19;
+    case CompletionItemKind.file:
+      return 20;
+    case CompletionItemKind.reference:
+      return 21;
+    case CompletionItemKind.customcolor:
+      return 22;
+    case CompletionItemKind.folder:
+      return 23;
+    case CompletionItemKind.typeParameter:
+      return 24;
+    case CompletionItemKind.user:
+      return 25;
+    case CompletionItemKind.issue:
+      return 26;
+    case CompletionItemKind.tool:
+      return 27;
+    case CompletionItemKind.snippet:
+      return 28;
+  }
 }
 
 class CompletionItem {
@@ -186,6 +263,8 @@ Set<CompletionItemKind> hiddenCompletionKinds(MonacoEditorOptions options) {
   if (!suggest.showSnippets) hidden.add(CompletionItemKind.snippet);
   if (!suggest.showUsers) hidden.add(CompletionItemKind.user);
   if (!suggest.showIssues) hidden.add(CompletionItemKind.issue);
+  // Upstream `createSuggestFilter` (`suggestModel.ts:678-712`) has no toggle
+  // for `Tool`, so tool-kind items are always kept.
   return hidden;
 }
 
@@ -293,7 +372,10 @@ class CompletionService {
     if (bySortText != 0) return bySortText;
     final int byLabel = a.label.compareTo(b.label);
     if (byLabel != 0) return byLabel;
-    return a.kind.index - b.kind.index;
+    // Upstream compares the numeric `CompletionItemKind` values
+    // (`suggest.ts:354-357`), where Snippet is the highest value (28) and Tool
+    // is 27; the Dart enum's declaration order is not that order.
+    return completionItemKindOrder(a.kind) - completionItemKindOrder(b.kind);
   }
 
   /// Word-based suggestions (`WordBasedCompletionItemProvider` +

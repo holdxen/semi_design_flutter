@@ -166,6 +166,36 @@ void main() {
     expect(padding.padding, const EdgeInsets.only(right: 4));
   });
 
+  // Upstream's 29th kind `Tool` (`common/languages.ts:381`) maps to
+  // `Codicon.tools` (`CompletionItemKinds.byKind`, `:419`); it shares the
+  // `.codicon` 16px size and `.suggest-icon` 4px margin.
+  testWidgets('tool kind renders the tools codicon', (
+    WidgetTester tester,
+  ) async {
+    final CompletionService service = CompletionService();
+    service.registry.register(
+      selector: const LanguageSelector.language('plaintext'),
+      provider: _ItemsProvider(const <CompletionItem>[
+        CompletionItem(
+          label: 'alpha',
+          insertText: 'alpha',
+          kind: CompletionItemKind.tool,
+        ),
+      ]),
+    );
+    await _mount(tester, service: service);
+    expect(_suggestWidget, findsOneWidget);
+    final CodiconIcon icon = tester.widget<CodiconIcon>(_rowIcon(0));
+    expect(icon.icon, isNotNull);
+    expect(icon.icon!.codePoint, Codicon.tools.codePoint);
+    expect(icon.icon!.fontFamily, 'codicon');
+    expect(icon.size, 16);
+    final Padding padding = tester.widget<Padding>(
+      find.ancestor(of: _rowIcon(0), matching: find.byType(Padding)).first,
+    );
+    expect(padding.padding, const EdgeInsets.only(right: 4));
+  });
+
   // `SuggestWidget` row colours: the focused row's `.codicon` uses
   // `editorSuggestWidget.selectedIconForeground` (falling back to the focused
   // row's selected foreground, because `list.activeSelectionIconForeground`
