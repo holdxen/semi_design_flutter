@@ -1,6 +1,6 @@
 // Upstream-derived tests for the `editor.suggest` interaction options:
-// `insertMode`, `showStatusBar`, `preview` and the completion-kind → display
-// glyph path.
+// `insertMode`, `showStatusBar`, `preview` and the completion-kind → codicon
+// path.
 //
 // Every expectation below is taken from the upstream VS Code sources at
 // `bfbf12b35b9`:
@@ -14,6 +14,10 @@
 //    (`CompletionItem` normalisation of `{insert, replace}` vs legacy ranges);
 //  * `src/vs/editor/contrib/suggest/browser/suggestWidget.ts`
 //    (`getLayoutInfo` `statusBarHeight`, `with-status-bar`);
+//  * `src/vs/editor/common/languages.ts` (`CompletionItemKinds.byKind` /
+//    `toIcon`) and `suggestWidgetRenderer.ts` (`renderElement` adds
+//    `suggest-icon` + `ThemeIcon.asClassNameArray(CompletionItemKinds.toIcon(
+//    completion.kind))`, i.e. the codicon font glyph, not a text letter).
 //  * `src/vs/editor/contrib/suggest/browser/suggestWidgetStatus.ts`
 //    (the status bar is an action bar fed by that menu);
 //  * `src/vs/editor/common/config/editorOptions.ts`
@@ -28,6 +32,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:semi_design_flutter/src/monaco/codicon/codicon.dart';
 import 'package:semi_design_flutter/src/monaco/controller/editor_options.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/semi_code_editor.dart';
@@ -453,50 +458,61 @@ void main() {
     expect(defaults.insertMode, MonacoSuggestInsertMode.insert);
   });
 
-  // The kind → display-type mapping path (`CompletionItemKind` supplied by a
-  // provider → the glyph rendered in the suggest row). Every upstream kind has
-  // a case, so no provider kind falls through without a display type.
-  test('every completion kind maps to a display glyph', () {
-    const Map<CompletionItemKind, String> expected = <CompletionItemKind, String>{
-      CompletionItemKind.text: 'T',
-      CompletionItemKind.method: 'M',
-      CompletionItemKind.function: 'ƒ',
-      CompletionItemKind.constructor: 'C',
-      CompletionItemKind.field: 'F',
-      CompletionItemKind.variable: 'V',
-      CompletionItemKind.class_: 'C',
-      CompletionItemKind.interface: 'I',
-      CompletionItemKind.module: 'P',
-      CompletionItemKind.property: 'P',
-      CompletionItemKind.unit: 'U',
-      CompletionItemKind.value: 'V',
-      CompletionItemKind.enum_: 'E',
-      CompletionItemKind.keyword: 'K',
-      CompletionItemKind.snippet: 'S',
-      CompletionItemKind.color: 'C',
-      CompletionItemKind.file: 'F',
-      CompletionItemKind.reference: 'R',
-      CompletionItemKind.customcolor: 'c',
-      CompletionItemKind.folder: 'D',
-      CompletionItemKind.enumMember: 'E',
-      CompletionItemKind.constant: 'C',
-      CompletionItemKind.struct: 'S',
-      CompletionItemKind.event: 'E',
-      CompletionItemKind.operator: 'O',
-      CompletionItemKind.typeParameter: 'T',
-      CompletionItemKind.user: '@',
-      CompletionItemKind.issue: '!',
-    };
+  // The kind → codicon mapping (`CompletionItemKinds.byKind`, languages.ts:
+  // 388-419; `toIcon`, :424-433; applied by SuggestWidgetRenderer:202). Every
+  // upstream kind has a case, and every mapped name resolves in the bundled
+  // codicon font.
+  test('every completion kind maps to its upstream codicon', () {
+    const Map<CompletionItemKind, String> expected =
+        <CompletionItemKind, String>{
+          CompletionItemKind.text: 'symbol-text',
+          CompletionItemKind.method: 'symbol-method',
+          CompletionItemKind.function: 'symbol-function',
+          CompletionItemKind.constructor: 'symbol-constructor',
+          CompletionItemKind.field: 'symbol-field',
+          CompletionItemKind.variable: 'symbol-variable',
+          CompletionItemKind.class_: 'symbol-class',
+          CompletionItemKind.interface: 'symbol-interface',
+          CompletionItemKind.module: 'symbol-module',
+          CompletionItemKind.property: 'symbol-property',
+          CompletionItemKind.unit: 'symbol-unit',
+          CompletionItemKind.value: 'symbol-value',
+          CompletionItemKind.enum_: 'symbol-enum',
+          CompletionItemKind.keyword: 'symbol-keyword',
+          CompletionItemKind.snippet: 'symbol-snippet',
+          CompletionItemKind.color: 'symbol-color',
+          CompletionItemKind.file: 'symbol-file',
+          CompletionItemKind.reference: 'symbol-reference',
+          CompletionItemKind.customcolor: 'symbol-customcolor',
+          CompletionItemKind.folder: 'symbol-folder',
+          CompletionItemKind.enumMember: 'symbol-enum-member',
+          CompletionItemKind.constant: 'symbol-constant',
+          CompletionItemKind.struct: 'symbol-struct',
+          CompletionItemKind.event: 'symbol-event',
+          CompletionItemKind.operator: 'symbol-operator',
+          CompletionItemKind.typeParameter: 'symbol-type-parameter',
+          CompletionItemKind.user: 'account',
+          CompletionItemKind.issue: 'issues',
+        };
     expect(expected.length, CompletionItemKind.values.length);
-    for (final MapEntry<CompletionItemKind, String> entry
-        in expected.entries) {
-      expect(completionKindGlyph(entry.key), entry.value,
-          reason: '${entry.key}');
+    for (final MapEntry<CompletionItemKind, String> entry in expected.entries) {
+      expect(
+        completionKindCodicon(entry.key),
+        entry.value,
+        reason: '${entry.key}',
+      );
+      expect(
+        Codicon.byName(entry.value),
+        isNotNull,
+        reason: 'codicon font must contain ${entry.value}',
+      );
     }
   });
 
-  // The mapping path end to end: a provider's kind reaches the rendered row.
-  testWidgets('provider kinds render their display glyph in the suggest row', (
+  // The mapping path end to end: a provider's kind reaches the rendered row as
+  // a 16px codicon (`.codicon[class*='codicon-']` is `16px/1 codicon` in
+  // `codicon.css:12-14`; `.suggest-icon` in suggest.css:345-349).
+  testWidgets('provider kinds render their codicon in the suggest row', (
     WidgetTester tester,
   ) async {
     final CompletionService service = CompletionService();
@@ -534,17 +550,28 @@ void main() {
     await tester.pump();
     await _triggerSuggest(tester);
     expect(_suggestWidget, findsOneWidget);
-    for (final ({int index, String glyph}) row in <({int index, String glyph})>[
-      (index: 0, glyph: 'M'),
-      (index: 1, glyph: 'U'),
-      (index: 2, glyph: '!'),
-    ]) {
-      expect(
+    for (final ({int index, IconData icon}) row
+        in <({int index, IconData icon})>[
+          (index: 0, icon: Codicon.symbolMethod),
+          (index: 1, icon: Codicon.symbolUnit),
+          (index: 2, icon: Codicon.issues),
+        ]) {
+      final CodiconIcon kindIcon = tester.widget<CodiconIcon>(
         find.descendant(
           of: _suggestItem(row.index),
-          matching: find.text(row.glyph),
+          matching: find.byType(CodiconIcon),
         ),
-        findsOneWidget,
+      );
+      expect(kindIcon.icon, isNotNull);
+      expect(kindIcon.icon!.codePoint, row.icon.codePoint);
+      expect(kindIcon.icon!.fontFamily, 'codicon');
+      expect(kindIcon.size, 16);
+    }
+    // The old single-letter text glyphs are gone.
+    for (final String glyph in <String>['M', 'U', '!']) {
+      expect(
+        find.descendant(of: _suggestWidget, matching: find.text(glyph)),
+        findsNothing,
       );
     }
   });

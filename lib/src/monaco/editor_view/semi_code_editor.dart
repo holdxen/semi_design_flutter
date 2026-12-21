@@ -3361,6 +3361,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     fallback: _widgetBackground,
   );
 
+  /// `editorSuggestWidget.foreground` (`suggestWidget.ts:45`; registered
+  /// default is `editorForeground`). Upstream rows inherit this colour, and
+  /// the non-focused kind codicon inherits it too.
+  Color get _suggestForeground => _theme.color(
+    'editorSuggestWidget.foreground',
+    fallback: _theme.colors.foreground,
+  );
+
   Color get _suggestBorder =>
       _theme.color('editorSuggestWidget.border', fallback: _widgetBorder);
 
@@ -16606,10 +16614,6 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _acceptSuggestion(item);
   }
 
-  String _completionKindGlyph(CompletionItemKind kind) {
-    return completionKindGlyph(kind);
-  }
-
   /// Renders the label with the characters matched by the typed word
   /// highlighted (`editorSuggestWidget.highlightForeground` /
   /// `focusHighlightForeground`, upstream `IconLabel` in the suggest widget).
@@ -16876,15 +16880,28 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                               child: Row(
                                 children: <Widget>[
                                   if (_options.suggest.showIcons)
-                                    SizedBox(
-                                      width: 16,
-                                      child: Text(
-                                        _completionKindGlyph(items[i].kind),
-                                        style: TextStyle(
-                                          color: fg.withValues(alpha: 0.6),
-                                          fontSize: 11,
-                                          fontWeight: FontWeight.bold,
-                                        ),
+                                    // Upstream `SuggestWidgetRenderer`
+                                    // (`suggestWidgetRenderer.ts:118,202`): the
+                                    // kind is a codicon inside
+                                    // `.suggest-icon` (16px codicon font, 4px
+                                    // right margin, `suggest.css:345-349`).
+                                    // Focused rows use
+                                    // `editorSuggestWidget.selectedIconForeground`
+                                    // (`suggest.css:128-130`); other rows
+                                    // inherit the row's
+                                    // `editorSuggestWidget.foreground`.
+                                    Padding(
+                                      padding: const EdgeInsets.only(right: 4),
+                                      child: CodiconIcon.byName(
+                                        completionKindCodicon(items[i].kind),
+                                        size: 16,
+                                        color: i == selectedIndex
+                                            ? _theme.color(
+                                                'editorSuggestWidget.selectedIconForeground',
+                                                fallback:
+                                                    _suggestSelectedForeground,
+                                              )
+                                            : _suggestForeground,
                                       ),
                                     ),
                                   Expanded(
@@ -22894,69 +22911,71 @@ class _RulerPainter extends CustomPainter {
       oldDelegate.rulers != rulers;
 }
 
-/// The suggest widget's completion-kind glyph (`SuggestWidgetRenderer` /
-/// `CompletionItemKinds` icons upstream; the port renders a single-letter glyph
-/// instead of a codicon). One case per `CompletionItemKind` so a provider's
-/// kind always reaches a display type — the mapping path the category tests
-/// exercise.
-String completionKindGlyph(CompletionItemKind kind) {
+/// The suggest widget's completion-kind codicon name: upstream
+/// `CompletionItemKinds.toIcon(kind)` (`editor/common/languages.ts:424-433`)
+/// resolved through its `byKind` table (`languages.ts:390-419`), which
+/// `SuggestWidgetRenderer.renderElement` applies with
+/// `ThemeIcon.asClassNameArray(...)` (`suggestWidgetRenderer.ts:202`).
+/// One case per port `CompletionItemKind`, so a provider's kind always reaches
+/// the codicon font (via `Codicon.byName`) instead of a text glyph.
+String completionKindCodicon(CompletionItemKind kind) {
   switch (kind) {
     case CompletionItemKind.method:
-      return 'M';
+      return 'symbol-method';
     case CompletionItemKind.function:
-      return 'ƒ';
+      return 'symbol-function';
     case CompletionItemKind.constructor:
-      return 'C';
+      return 'symbol-constructor';
     case CompletionItemKind.field:
-      return 'F';
+      return 'symbol-field';
     case CompletionItemKind.variable:
-      return 'V';
+      return 'symbol-variable';
     case CompletionItemKind.class_:
-      return 'C';
+      return 'symbol-class';
     case CompletionItemKind.interface:
-      return 'I';
+      return 'symbol-interface';
     case CompletionItemKind.module:
-      return 'P';
+      return 'symbol-module';
     case CompletionItemKind.property:
-      return 'P';
+      return 'symbol-property';
     case CompletionItemKind.unit:
-      return 'U';
+      return 'symbol-unit';
     case CompletionItemKind.value:
-      return 'V';
+      return 'symbol-value';
     case CompletionItemKind.enum_:
-      return 'E';
+      return 'symbol-enum';
     case CompletionItemKind.keyword:
-      return 'K';
+      return 'symbol-keyword';
     case CompletionItemKind.snippet:
-      return 'S';
+      return 'symbol-snippet';
     case CompletionItemKind.color:
-      return 'C';
+      return 'symbol-color';
     case CompletionItemKind.file:
-      return 'F';
+      return 'symbol-file';
     case CompletionItemKind.reference:
-      return 'R';
+      return 'symbol-reference';
     case CompletionItemKind.customcolor:
-      return 'c';
+      return 'symbol-customcolor';
     case CompletionItemKind.folder:
-      return 'D';
+      return 'symbol-folder';
     case CompletionItemKind.enumMember:
-      return 'E';
+      return 'symbol-enum-member';
     case CompletionItemKind.constant:
-      return 'C';
+      return 'symbol-constant';
     case CompletionItemKind.struct:
-      return 'S';
+      return 'symbol-struct';
     case CompletionItemKind.event:
-      return 'E';
+      return 'symbol-event';
     case CompletionItemKind.operator:
-      return 'O';
+      return 'symbol-operator';
     case CompletionItemKind.typeParameter:
-      return 'T';
+      return 'symbol-type-parameter';
     case CompletionItemKind.user:
-      return '@';
+      return 'account';
     case CompletionItemKind.issue:
-      return '!';
+      return 'issues';
     case CompletionItemKind.text:
-      return 'T';
+      return 'symbol-text';
   }
 }
 

@@ -75,6 +75,8 @@ import '../language/rename.dart';
 import '../languages/json/json_bindings.dart';
 import '../lsp/lsp.dart';
 import '../textbuffer/document.dart';
+import '../textbuffer/position.dart';
+import '../textbuffer/selection.dart';
 import 'language_runtime_options.dart';
 import 'language_runtime_services.dart';
 import 'lsp_runtime_bridge.dart';
@@ -249,7 +251,12 @@ class MonacoLanguageRuntime {
   ///
   /// `markerModelsProvider` defaults to the runtime's attached models so
   /// multi-file marker navigation (`nextInFiles`/`prevInFiles`) spans every
-  /// controller attached to this runtime.
+  /// controller attached to this runtime. When neither `onOpenMarkerDocument`
+  /// nor `onOpenMarkerEditor` is given, `onOpenMarkerEditor` defaults to
+  /// [_openAttachedMarkerEditor], so a marker of another attached model opens
+  /// that controller and continues `navigate(next, multiFile)` there (upstream
+  /// `gotoError.ts:149-168`); pass a custom opener to replace it, or a legacy
+  /// `onOpenMarkerDocument` callback to keep the host-driven hand-off.
   MonacoEditorController createController({
     String? text,
     Document? model,
@@ -265,6 +272,7 @@ class MonacoLanguageRuntime {
     MarkerSortOrder markerNavigationOrder = MarkerSortOrder.severity,
     Iterable<Object> Function()? markerModelsProvider,
     void Function(Object model, MarkerData marker)? onOpenMarkerDocument,
+    MarkerEditorOpener? onOpenMarkerEditor,
     UnusualLineTerminatorsConfirmationService?
     unusualLineTerminatorsConfirmationService,
     void Function(UnusualLineTerminatorsPrompt prompt)?
@@ -289,6 +297,7 @@ class MonacoLanguageRuntime {
       markerModelsProvider:
           markerModelsProvider ?? () => List<Object>.of(attachedModels),
       onOpenMarkerDocument: onOpenMarkerDocument,
+      onOpenMarkerEditor: onOpenMarkerEditor,
       unusualLineTerminatorsConfirmationService:
           unusualLineTerminatorsConfirmationService,
       onUnusualLineTerminatorsPrompt: onUnusualLineTerminatorsPrompt,
@@ -361,6 +370,13 @@ class MonacoLanguageRuntime {
       // providers never participate and only the built-in word/bracket
       // fallbacks would run).
       controller.attachSelectionRangeService(services.selectionRange);
+      // Cross-resource marker navigation: resolve the controller bound to the
+      // target model (upstream `openCodeEditor` + `MarkerController.get`).
+      // A host-supplied opener is kept; a legacy `onOpenMarkerDocument`-only
+      // host keeps its old notification-only, host-driven hand-off.
+      if (controller.onOpenMarkerDocument == null) {
+        controller.onOpenMarkerEditor ??= _openAttachedMarkerEditor;
+      }
     } catch (_) {
       controller.removeListener(listener);
       binding._listener = null;
@@ -373,6 +389,29 @@ class MonacoLanguageRuntime {
     _bindJsonDiagnostics(binding);
     _syncLspTracking(binding);
     return binding;
+  }
+
+  /// Default `onOpenMarkerEditor` for controllers attached to this runtime:
+  /// find the controller attached to [model], collapse its selection onto
+  /// [marker]'s start (upstream `openCodeEditor({selection: marker})`) and
+  /// return its marker controller. Returns `null` when [model] has no attached
+  /// controller, leaving the hand-off to the host's
+  /// `onOpenMarkerDocument`/UI opening.
+  MarkerNavigationController? _openAttachedMarkerEditor(
+    Object model,
+    MarkerData marker,
+  ) {
+    final MonacoLanguageRuntimeBinding? binding = _byModel[model];
+    if (binding == null || !binding._attached) return null;
+    final MonacoEditorController controller = binding.controller;
+    final Position start = marker.range.getStartPosition();
+    try {
+      controller.setSelections(<Selection>[Selection.collapsed(start)]);
+    } on StateError {
+      // The controller was disposed without detaching: no editor to activate.
+      return null;
+    }
+    return controller.markerNavigationController;
   }
 
   /// Detaches [controller]: removes the language listener, cancels JSON

@@ -42,7 +42,15 @@
 //     a new one starts, on Escape, or when the document/selection changes
 //     while the providers are still running.
 //   * `insertText` is plain text only (no snippet syntax, no `additionalEdit`
-//     workspace edits, no `resolveDocumentDropEdit` lazy resolution).
+//     workspace edits). Upstream's `resolveDocumentDropEdit` is declared on
+//     the provider interface but never invoked by `dropIntoEditorController.ts`
+//     (which resolves with `async edit => edit`); `resolveDocumentPasteEdit`'s
+//     lazy resolution on the automatic paste path is not ported.
+//   * `pasteAs` / `pasteInto(preference: …)` show upstream's inline
+//     "No paste edits for '<kind>' found" message through
+//     [MonacoMessageController] when an explicit paste-as preference matches
+//     no edit (`copyPasteController.ts` `showPasteAsNoEditMessage`), and a new
+//     paste closes any previous message (`handlePaste`).
 //   * A drop or paste whose providers returned several edits opens the
 //     upstream post-edit selector ("Drop as…" / "Paste as…"): the unique edit
 //     applies directly, the chooser lists every edit (title / description /
@@ -445,6 +453,29 @@ class PastePreference {
   final List<String>? preferredKinds;
   final String? providerId;
 }
+
+/// Upstream `showPasteAsNoEditMessage`'s `kindLabel`
+/// (`contrib/dropOrPasteInto/browser/copyPasteController.ts:311-317`):
+///
+///   * `only` → the kind value;
+///   * `preferences` → the comma-joined kind values, or `empty`
+///     (`localize('noPreferences', "empty")`) when the list is empty;
+///   * `providerId` → the id.
+String pasteAsNoEditKindLabel(PastePreference preference) {
+  final String? onlyKind = preference.onlyKind;
+  if (onlyKind != null) return onlyKind;
+  final List<String>? preferredKinds = preference.preferredKinds;
+  if (preferredKinds != null) {
+    return preferredKinds.isEmpty ? 'empty' : preferredKinds.join(', ');
+  }
+  return preference.providerId ?? '';
+}
+
+/// Upstream `localize('pasteAsError', "No paste edits for '{0}' found", kindLabel)`
+/// shown inline by `CopyPasteController.showPasteAsNoEditMessage`
+/// (`copyPasteController.ts:311-319`).
+String pasteAsNoEditMessage(PastePreference preference) =>
+    "No paste edits for '${pasteAsNoEditKindLabel(preference)}' found";
 
 /// Upstream `DocumentDropEditProvider`.
 abstract interface class DocumentDropEditProvider {
@@ -1728,6 +1759,12 @@ class DropIntoEditorController {
   /// id); with no preference the default paste providers run in automatic
   /// mode. If no edit matches, the result has `applied: false` and callers can
   /// fall back to their normal paste path.
+  ///
+  /// When a [preference] is given and matches no edit, upstream
+  /// `showPasteAsNoEditMessage` shows `No paste edits for '<kind>' found`
+  /// inline in the editor (`controller.messageController`), anchored at the
+  /// first target range's start; the automatic path (no preference) stays
+  /// silent, exactly like upstream's `doPasteInline` fallback.
   Future<DropOrPasteEditResult> pasteInto({
     required MonacoEditorController controller,
     required EditorDataTransfer dataTransfer,
@@ -1739,6 +1776,10 @@ class DropIntoEditorController {
     bool? showSelector,
   }) async {
     if (_disposed) return _failure('disposed');
+    // Upstream `handlePaste`: `MessageController.get(this._editor)?.closeMessage()`
+    // runs before the preference is evaluated, so a previous no-edit message
+    // never survives a new paste.
+    controller.messageController.closeMessage();
     if (!enabled) return _failure('disabled');
     if (controller.readOnly) return _failure('read-only');
 
@@ -1752,6 +1793,7 @@ class DropIntoEditorController {
       ranges: targetRanges,
       editIndex: editIndex,
       selectorMode: DropPasteSelectorMode.paste,
+      pastePreference: preference,
       showSelectorOption:
           showSelector ??
           (showPasteSelector == DropPasteSelectorTiming.afterApply),
@@ -1779,9 +1821,11 @@ class DropIntoEditorController {
   ///     the single edit directly otherwise.
   ///
   /// When no edit matches and a preference was given, upstream
-  /// `showPasteAsNoEditMessage` reports "No paste edits for 'kind' found";
-  /// the result carries `reason: 'no-edit'` so the caller can surface the
-  /// same message.
+  /// `showPasteAsNoEditMessage` shows `No paste edits for '<kind>' found`
+  /// inline at the first selection's start position (`MessageController`),
+  /// which this port does through `controller.messageController`; the result
+  /// still carries `reason: 'no-edit'`. Without a preference an empty edit
+  /// list is silent (upstream `showPasteAsPick` returns false).
   Future<DropOrPasteEditResult> pasteAs({
     required MonacoEditorController controller,
     required EditorDataTransfer dataTransfer,
@@ -1790,6 +1834,9 @@ class DropIntoEditorController {
     int? editIndex,
   }) async {
     if (_disposed) return _failure('disposed');
+    // Upstream `handlePaste`: closes the previous inline message before the
+    // paste-as preference is evaluated.
+    controller.messageController.closeMessage();
     if (!enabled) return _failure('disabled');
     if (controller.readOnly) return _failure('read-only');
 
@@ -1839,7 +1886,12 @@ class DropIntoEditorController {
       }
       final List<DocumentPasteEdit> edits = resolution.edits;
       if (edits.isEmpty) {
-        // Upstream `showPasteAsNoEditMessage`; the caller renders the message.
+        // Upstream `showPasteAsPick`: `if (!edits.length) { if (preference) {
+        // this.showPasteAsNoEditMessage(selections, preference); } return
+        // false; }` (`copyPasteController.ts:463-468`).
+        if (preference != null) {
+          _showPasteAsNoEditMessage(controller, targetRanges, preference);
+        }
         return DropOrPasteEditResult(
           applied: false,
           edits: edits,
@@ -2062,6 +2114,10 @@ class DropIntoEditorController {
     required int? editIndex,
     required DropPasteSelectorMode selectorMode,
     required bool showSelectorOption,
+    // Set for an explicit paste-as preference (`pasteAs` /
+    // `pasteInto(preference: …)`): an empty edit list then shows upstream's
+    // "No paste edits for '<kind>' found" inline message.
+    PastePreference? pastePreference,
     required Future<DropEditResolution<DocumentDropEdit>> Function(
       CancellationToken token,
     )
@@ -2108,6 +2164,9 @@ class DropIntoEditorController {
       }
       final List<DocumentDropEdit> edits = resolution.edits;
       if (edits.isEmpty) {
+        if (pastePreference != null) {
+          _showPasteAsNoEditMessage(controller, ranges, pastePreference);
+        }
         return DropOrPasteEditResult(
           applied: false,
           edits: edits,
@@ -2423,6 +2482,36 @@ class DropIntoEditorController {
       return edit.providerId == preference.providerId;
     }
     return true;
+  }
+
+  /// Upstream `CopyPasteController.showPasteAsNoEditMessage`
+  /// (`copyPasteController.ts:311-319`):
+  ///
+  /// ```ts
+  /// const kindLabel = 'only' in preference
+  ///   ? preference.only.value
+  ///   : 'preferences' in preference
+  ///     ? (preference.preferences.length ? preference.preferences.map(preference => preference.value).join(', ') : localize('noPreferences', "empty"))
+  ///     : preference.providerId;
+  /// MessageController.get(this._editor)?.showMessage(localize('pasteAsError', "No paste edits for '{0}' found", kindLabel), selections[0].getStartPosition());
+  /// ```
+  ///
+  /// `controller.messageController` is the port's `MessageController`: the
+  /// [SemiCodeEditor]-backed views render the message inline, anchored at
+  /// [ranges]' first start position. When no range was supplied the primary
+  /// selection's start stands in for `selections[0].getStartPosition()`.
+  static void _showPasteAsNoEditMessage(
+    MonacoEditorController controller,
+    List<Range> ranges,
+    PastePreference preference,
+  ) {
+    final Position anchor = ranges.isNotEmpty
+        ? ranges.first.getStartPosition()
+        : controller.primarySelection.getStartPosition();
+    controller.messageController.showMessage(
+      pasteAsNoEditMessage(preference),
+      anchor,
+    );
   }
 
   static DropOrPasteEditResult _failure(String reason) =>

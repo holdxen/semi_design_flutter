@@ -27,6 +27,22 @@
 //     `MarkerController.close` hand back to the editor are host hooks
 //     (`revealInCenterIfOutsideViewport` / `focusEditor`) instead of direct
 //     editor access; the data half of the controller is unchanged.
+//   * Cross-resource navigation follows upstream `gotoError.ts:144-168`: when
+//     the selected marker belongs to another model the current list/popup is
+//     torn down (`_cleanUp`), the host opens the target editor through
+//     `onOpenMarkerEditor` (the `ICodeEditorService.openCodeEditor` seam), and
+//     the target's marker controller is closed and asked to
+//     `navigate(next, multiFile)` again. The legacy `onOpenMarkerDocument`
+//     notification still runs; when no opener returns a target controller the
+//     hand-off stays host-driven, as before.
+//   * The multi-file list's model order is the host `modelsProvider` order
+//     (a stable global order shared by every controller). When the provider
+//     omits the current model it is prepended. Upstream orders by
+//     `resource.toString()`; the port has no URI ordering, but keeps the order
+//     stable across controllers so recursive cross-resource navigation visits
+//     every model before wrapping instead of rotating the list on each hop.
+
+import 'dart:async';
 
 import '../language/marker_service.dart';
 import '../textbuffer/document.dart';
@@ -42,6 +58,29 @@ enum MarkerSortOrder {
   /// Position first, then severity.
   position,
 }
+
+/// Host seam mirroring `ICodeEditorService.openCodeEditor` for marker
+/// navigation (`gotoError.ts:151-158`).
+///
+/// Called with the target [model] and the selected [marker]. The host opens or
+/// activates an editor showing [model], reveals [marker] (upstream
+/// `options: { pinned: false, revealIfOpened: true, selectionRevealType:
+/// NearTop, selection: marker }`, which collapses the target selection onto
+/// the marker start) and returns that editor's marker controller
+/// (`MarkerController.get(otherEditor)`). Returning `null` means no editor was
+/// opened (`if (otherEditor)`); the local popup still stays closed.
+///
+/// When a controller is returned, [MarkerNavigationController.navigate]
+/// mirrors upstream by calling `close()` and then `navigate(next, multiFile)`
+/// on it, so the target shows its popup (or continues to yet another
+/// resource). The callback may return synchronously or asynchronously; a
+/// synchronous return keeps [MarkerNavigationController.navigate]
+/// synchronous.
+typedef MarkerEditorOpener =
+    FutureOr<MarkerNavigationController?> Function(
+      Object model,
+      MarkerData marker,
+    );
 
 /// The selected marker plus its 1-based position in the active marker list.
 ///
@@ -452,6 +491,7 @@ class MarkerNavigationController {
     Iterable<Object> Function()? modelsProvider,
     MarkerSortOrder sortOrder = MarkerSortOrder.severity,
     void Function(Object model, MarkerData marker)? onOpenMarkerDocument,
+    MarkerEditorOpener? onOpenMarkerEditor,
     void Function(Position position)? revealInCenterIfOutsideViewport,
     void Function()? focusEditor,
     void Function(MarkerRelatedInformation related)? onOpenRelatedInformation,
@@ -463,6 +503,7 @@ class MarkerNavigationController {
        _modelsProvider = modelsProvider,
        _sortOrder = sortOrder,
        _onOpenMarkerDocument = onOpenMarkerDocument,
+       _onOpenMarkerEditor = onOpenMarkerEditor,
        _revealInCenterIfOutsideViewport = revealInCenterIfOutsideViewport,
        _focusEditor = focusEditor,
        _onOpenRelatedInformation = onOpenRelatedInformation;
@@ -476,6 +517,7 @@ class MarkerNavigationController {
   Iterable<Object> Function()? _modelsProvider;
   MarkerSortOrder _sortOrder;
   void Function(Object model, MarkerData marker)? _onOpenMarkerDocument;
+  MarkerEditorOpener? _onOpenMarkerEditor;
   void Function(Position position)? _revealInCenterIfOutsideViewport;
   void Function()? _focusEditor;
   void Function(MarkerRelatedInformation related)? _onOpenRelatedInformation;
@@ -507,6 +549,20 @@ class MarkerNavigationController {
     void Function(Object model, MarkerData marker)? value,
   ) {
     _onOpenMarkerDocument = value;
+  }
+
+  /// Host seam mirroring `ICodeEditorService.openCodeEditor` for cross-resource
+  /// navigation: open/activate the editor for [MarkerData]'s target model and
+  /// return its marker controller (or `null` when none was opened).
+  ///
+  /// When set, a cross-resource [navigate] closes the local session, notifies
+  /// [onOpenMarkerDocument] if that legacy callback is set, then closes the
+  /// returned controller and calls `navigate(next, multiFile)` on it
+  /// (`gotoError.ts:149-168`). Without it, only [onOpenMarkerDocument] runs and
+  /// the hand-off remains host-driven.
+  MarkerEditorOpener? get onOpenMarkerEditor => _onOpenMarkerEditor;
+  set onOpenMarkerEditor(MarkerEditorOpener? value) {
+    _onOpenMarkerEditor = value;
   }
 
   /// Host hook mirroring `MarkerNavigationWidget.showAtMarker`'s
@@ -555,9 +611,11 @@ class MarkerNavigationController {
   ///
   /// Moves the marker index, places a collapsed cursor on the marker (the
   /// current cursor when it already sits inside the marker) and shows the
-  /// popup. A marker in another document closes the local session and is
-  /// handed to [onOpenMarkerDocument] instead. No markers is a no-op returning
-  /// null.
+  /// popup. A marker in another document closes the local session, notifies
+  /// [onOpenMarkerDocument], and — when [onOpenMarkerEditor] returns a target
+  /// controller — closes that controller and recursively calls `navigate(next,
+  /// multiFile)` on it (upstream `gotoError.ts:149-168`). No markers is a no-op
+  /// returning null.
   MarkerCoordinate? navigate({required bool next, bool multiFile = false}) {
     if (_disposed) return null;
     final MarkerService? service = _markerService();
@@ -572,10 +630,11 @@ class MarkerNavigationController {
       return null;
     }
     if (!identical(selected.model, document)) {
-      // Show in another editor: nothing local to display.
+      // Show in another editor (`gotoError.ts:149-158`): `_cleanUp()` first,
+      // then ask the host to open the target editor.
       _cleanUp();
-      _onOpenMarkerDocument?.call(selected.model, selected.marker);
       if (!identical(before, _state)) _notify();
+      _openInOtherEditor(selected.model, selected.marker, next, multiFile);
       return selected;
     }
     final Position cursor = _cursorPosition();
@@ -712,19 +771,66 @@ class MarkerNavigationController {
     return list;
   }
 
-  /// Models for a multi-file list: the current document first, then the
-  /// host-supplied models (deduplicated by identity).
+  /// Models for a multi-file list: the host-supplied models in provider order
+  /// (deduplicated by identity). When the provider omits the current document
+  /// it is prepended, so the current document is always present and the old
+  /// "current first, then other models" provider shape keeps working.
+  ///
+  /// Upstream `MarkerNavigationService` builds one unfiltered `MarkerList`
+  /// ordered by `resource.toString()`, so every editor shares the same global
+  /// marker order. Keeping the provider order stable across controllers is the
+  /// port's equivalent; putting the current model first would rotate the list
+  /// on every cross-resource hop and skip a model when wrapping.
   Iterable<Object> _effectiveModels() {
     final Document document = _document();
-    final List<Object> models = <Object>[document];
-    final Set<Object> seen = Set<Object>.identity()..add(document);
+    final List<Object> models = <Object>[];
+    final Set<Object> seen = Set<Object>.identity();
     final Iterable<Object>? provider = _modelsProvider?.call();
     if (provider != null) {
       for (final Object model in provider) {
         if (seen.add(model)) models.add(model);
       }
     }
-    return models;
+    if (seen.contains(document)) return models;
+    return <Object>[document, ...models];
+  }
+
+  /// Upstream `gotoError.ts:149-168` cross-resource branch.
+  ///
+  /// The legacy `onOpenMarkerDocument` callback is always notified first (hosts
+  /// that only open/reveal a document keep working). When `onOpenMarkerEditor`
+  /// returns a target controller, it is closed and re-navigated exactly like
+  /// `MarkerController.get(otherEditor)?.close(); ...navigate(next, multiFile)`.
+  void _openInOtherEditor(
+    Object model,
+    MarkerData marker,
+    bool next,
+    bool multiFile,
+  ) {
+    _onOpenMarkerDocument?.call(model, marker);
+    final MarkerEditorOpener? opener = _onOpenMarkerEditor;
+    if (opener == null) return;
+    final FutureOr<MarkerNavigationController?> opened = opener(model, marker);
+    if (opened is Future<MarkerNavigationController?>) {
+      unawaited(
+        opened.then(
+          (MarkerNavigationController? other) =>
+              _continueInOtherEditor(other, next, multiFile),
+        ),
+      );
+    } else {
+      _continueInOtherEditor(opened, next, multiFile);
+    }
+  }
+
+  void _continueInOtherEditor(
+    MarkerNavigationController? other,
+    bool next,
+    bool multiFile,
+  ) {
+    if (other == null) return;
+    other.close();
+    other.navigate(next: next, multiFile: multiFile);
   }
 
   void _onListChanged() {

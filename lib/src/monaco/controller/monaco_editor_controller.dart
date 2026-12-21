@@ -158,6 +158,7 @@ abstract interface class MonacoEditorController {
     MarkerSortOrder markerNavigationOrder = MarkerSortOrder.severity,
     Iterable<Object> Function()? markerModelsProvider,
     void Function(Object model, MarkerData marker)? onOpenMarkerDocument,
+    MarkerEditorOpener? onOpenMarkerEditor,
     UnusualLineTerminatorsConfirmationService?
     unusualLineTerminatorsConfirmationService,
     void Function(UnusualLineTerminatorsPrompt prompt)?
@@ -181,6 +182,7 @@ abstract interface class MonacoEditorController {
       markerNavigationOrder: markerNavigationOrder,
       markerModelsProvider: markerModelsProvider,
       onOpenMarkerDocument: onOpenMarkerDocument,
+      onOpenMarkerEditor: onOpenMarkerEditor,
       unusualLineTerminatorsConfirmationService:
           unusualLineTerminatorsConfirmationService,
       onUnusualLineTerminatorsPrompt: onUnusualLineTerminatorsPrompt,
@@ -530,10 +532,14 @@ abstract interface class MonacoEditorController {
 
   /// Other models that may own markers for `nextInFiles` / `prevInFiles`.
   ///
-  /// The current document is always included first. Because `MarkerService`
-  /// is keyed by the model object (not by a URI resource) and cannot enumerate
-  /// its models, the host supplies the other open documents here; a null
-  /// provider makes multi-file navigation equivalent to single-file.
+  /// The provider order is the multi-file navigation order (upstream orders the
+  /// unfiltered list by `resource.toString()`; the port has no URI ordering,
+  /// so a stable provider order shared by every controller is the equivalent).
+  /// The current document is prepended when the provider omits it, so it is
+  /// always included. Because `MarkerService` is keyed by the model object (not
+  /// by a URI resource) and cannot enumerate its models, the host supplies the
+  /// other open documents here; a null provider makes multi-file navigation
+  /// equivalent to single-file.
   Iterable<Object> Function()? get markerModelsProvider;
   set markerModelsProvider(Iterable<Object> Function()? value);
 
@@ -541,10 +547,35 @@ abstract interface class MonacoEditorController {
   /// another document (upstream `ICodeEditorService.openCodeEditor`). The local
   /// popup is closed and the current selection is left untouched; the host is
   /// expected to open the model and reveal the marker.
+  ///
+  /// This legacy notification-only callback is still called when
+  /// [onOpenMarkerEditor] is also set. When only this callback is set, the
+  /// hand-off remains host-driven (no automatic continuation).
   void Function(Object model, MarkerData marker)? get onOpenMarkerDocument;
   set onOpenMarkerDocument(
     void Function(Object model, MarkerData marker)? value,
   );
+
+  /// Host seam mirroring `ICodeEditorService.openCodeEditor` for cross-resource
+  /// marker navigation (`gotoError.ts:149-168`).
+  ///
+  /// The host opens or activates the editor showing the marker's model, reveals
+  /// the marker (upstream collapses the selection onto the marker start), and
+  /// returns that editor's [markerNavigationController]. The current popup is
+  /// closed first; then the returned controller is closed and asked to
+  /// `navigate(next, multiFile)` again, so the target shows its marker popup
+  /// (and recursively continues across further resources). Returning `null`
+  /// means no editor was opened (upstream `if (otherEditor)`).
+  ///
+  /// The callback may return synchronously or asynchronously. On controllers
+  /// attached to a [MonacoLanguageRuntime], a default opener resolves the
+  /// already-attached controller for the target model and collapses its
+  /// selection onto the marker start, so multi-file navigation continues across
+  /// resources automatically when neither this seam nor the legacy
+  /// [onOpenMarkerDocument] callback is set. A non-null custom opener replaces
+  /// that default; a legacy callback alone keeps the old host-driven hand-off.
+  MarkerEditorOpener? get onOpenMarkerEditor;
+  set onOpenMarkerEditor(MarkerEditorOpener? value);
 
   /// Mirrors `MarkerNavigationWidget.showAtMarker`'s
   /// `this.editor.revealPositionInCenterIfOutsideViewport(position,
@@ -578,8 +609,10 @@ abstract interface class MonacoEditorController {
   /// or of all provided models (`multiFile: true`), wrapping at both ends.
   /// Places a collapsed cursor on the marker start (or keeps the cursor when
   /// it already sits inside the marker), reveals it and shows the marker
-  /// popup. No markers → no-op returning null. Available on read-only models
-  /// like upstream.
+  /// popup. Selecting a marker of another model closes the local popup, opens
+  /// that document through [onOpenMarkerEditor] and continues navigation on
+  /// its controller (upstream `gotoError.ts:149-168`). No markers → no-op
+  /// returning null. Available on read-only models like upstream.
   MarkerCoordinate? navigateMarker({
     required bool next,
     bool multiFile = false,
@@ -609,6 +642,11 @@ abstract interface class MonacoEditorController {
   /// Markers of the active marker list in navigation order; empty before the
   /// first navigation or when no marker service is attached.
   List<MarkerData> get markerNavigationMarkers;
+
+  /// This controller's `MarkerController` contribution (`gotoError.ts`), used
+  /// by [onOpenMarkerEditor] hosts to return the target editor's marker
+  /// controller for cross-resource continuation.
+  MarkerNavigationController get markerNavigationController;
 
   // --- In-place replace (`contrib/inPlaceReplace`) -------------------------
 
@@ -888,6 +926,7 @@ class _MonacoEditorController implements MonacoEditorController {
     MarkerSortOrder markerNavigationOrder = MarkerSortOrder.severity,
     Iterable<Object> Function()? markerModelsProvider,
     void Function(Object model, MarkerData marker)? onOpenMarkerDocument,
+    MarkerEditorOpener? onOpenMarkerEditor,
     UnusualLineTerminatorsConfirmationService?
     unusualLineTerminatorsConfirmationService,
     void Function(UnusualLineTerminatorsPrompt prompt)?
@@ -912,6 +951,7 @@ class _MonacoEditorController implements MonacoEditorController {
        _markerNavigationOrder = markerNavigationOrder,
        _markerModelsProvider = markerModelsProvider,
        _onOpenMarkerDocument = onOpenMarkerDocument,
+       _onOpenMarkerEditor = onOpenMarkerEditor,
        _unusualLineTerminatorsConfirmationService =
            unusualLineTerminatorsConfirmationService,
        _onUnusualLineTerminatorsPrompt = onUnusualLineTerminatorsPrompt {
@@ -955,6 +995,7 @@ class _MonacoEditorController implements MonacoEditorController {
       modelsProvider: () => _markerModelsProvider?.call() ?? const <Object>[],
       sortOrder: _markerNavigationOrder,
       onOpenMarkerDocument: _onOpenMarkerDocument,
+      onOpenMarkerEditor: _onOpenMarkerEditor,
       revealInCenterIfOutsideViewport: (Position position) =>
           _onRevealMarkerInCenterIfOutsideViewport?.call(position),
       focusEditor: () => _onFocusEditorAfterMarkerNavigation?.call(),
@@ -1004,6 +1045,7 @@ class _MonacoEditorController implements MonacoEditorController {
   MarkerSortOrder _markerNavigationOrder;
   Iterable<Object> Function()? _markerModelsProvider;
   void Function(Object model, MarkerData marker)? _onOpenMarkerDocument;
+  MarkerEditorOpener? _onOpenMarkerEditor;
   void Function(Position position)? _onRevealMarkerInCenterIfOutsideViewport;
   void Function()? _onFocusEditorAfterMarkerNavigation;
   void Function(Range range)? _onRevealWordHighlightInCenterIfOutsideViewport;
@@ -1869,6 +1911,15 @@ class _MonacoEditorController implements MonacoEditorController {
   }
 
   @override
+  MarkerEditorOpener? get onOpenMarkerEditor => _onOpenMarkerEditor;
+
+  @override
+  set onOpenMarkerEditor(MarkerEditorOpener? value) {
+    _onOpenMarkerEditor = value;
+    _markerNavigation.onOpenMarkerEditor = value;
+  }
+
+  @override
   void Function(Position position)?
   get onRevealMarkerInCenterIfOutsideViewport =>
       _onRevealMarkerInCenterIfOutsideViewport;
@@ -1938,6 +1989,10 @@ class _MonacoEditorController implements MonacoEditorController {
 
   @override
   List<MarkerData> get markerNavigationMarkers => _markerNavigation.markers;
+
+  @override
+  MarkerNavigationController get markerNavigationController =>
+      _markerNavigation;
 
   // ---------------------------------------------------------------------------
   // Tab focus mode (`contrib/toggleTabFocusMode/browser/toggleTabFocusMode.ts`)

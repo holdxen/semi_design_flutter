@@ -2283,16 +2283,32 @@ class Monaco {
   /// `attribute.value.hex`, or `text` for the null-tokenization fallback of
   /// an unregistered language. Un-tokenized gaps (line breaks in real
   /// tokenizer output) are emitted as escaped plain text, so the returned HTML
-  /// reproduces the input text when stripped.
+  /// reproduces the input text when stripped, except that tabs are expanded to
+  /// spaces at [tabSize] tab stops (see below).
   ///
   /// Null-tokenization fallback tokens (no language tokenizer registered, and
   /// `allowFallback` left true) additionally carry the `mtk-fallback` class,
   /// so consumers can tell the upstream null fallback from a real language
   /// token.
+  ///
+  /// Tabs are expanded to spaces at [tabSize] column tab stops before the
+  /// spans are emitted, the way upstream `Colorizer.colorize` renders through
+  /// `renderViewLine` (`viewLineRenderer.ts` `_renderLine`): a tab at visible
+  /// column `c` produces `tabSize - (c % tabSize)` spaces, the visible column
+  /// advances by the produced width (full-width characters advance it by two,
+  /// `strings.isFullWidthCharacter`), and it restarts at every line break.
+  /// [tabSize] defaults to 4, which is what upstream `Colorizer.colorize` uses
+  /// when `IColorizerOptions.tabSize` is absent or not a number
+  /// (`standalone/browser/colorizer.ts:54-57`). A numeric value is used
+  /// literally (upstream checks `typeof options.tabSize === 'number'`, not
+  /// `|| 4`), so a non-positive [tabSize] makes tabs expand to zero spaces,
+  /// matching the upstream renderer whose `for (... <= producedCharacters)`
+  /// loop emits nothing for a non-positive width.
   String colorize(
     String text, {
     String languageId = 'plaintext',
     bool allowFallback = true,
+    int tabSize = 4,
   }) {
     final List<MonacoToken> tokens = tokenizeResult(
       text,
@@ -2300,27 +2316,33 @@ class Monaco {
       allowFallback: allowFallback,
     ).tokens;
     final StringBuffer out = StringBuffer();
+    final _TabExpandWriter writer = _TabExpandWriter(tabSize);
     int cursor = 0;
     for (final MonacoToken token in tokens) {
       if (token.startIndex > cursor) {
-        out.write(
-          const HtmlEscape().convert(text.substring(cursor, token.startIndex)),
-        );
+        writer.writeHtml(out, text, cursor, token.startIndex);
       }
       final String classes = token.isFallback
           ? 'mtk-${token.type} mtk-fallback'
           : 'mtk-${token.type}';
       out.write('<span class="$classes">');
-      out.write(const HtmlEscape().convert(token.text));
+      writer.writeHtml(out, text, token.startIndex, token.endIndex);
       out.write('</span>');
       cursor = token.endIndex;
     }
     if (cursor < text.length) {
-      out.write(const HtmlEscape().convert(text.substring(cursor)));
+      writer.writeHtml(out, text, cursor, text.length);
     }
     return out.toString();
   }
 
+  /// Colorizes line [lineNumber] (1-based; clamped to the model's line count)
+  /// of [model] with [model]'s language tokenizer.
+  ///
+  /// [tabSize] is forwarded to [colorize] so tabs expand at the requested tab
+  /// stops (upstream `Colorizer.colorizeModelLine` passes its `tabSize`
+  /// argument, default 4, to `colorizeLine`;
+  /// `standalone/browser/colorizer.ts:101-108`, `standaloneEditor.ts:363-366`).
   String colorizeModelLine(
     MonacoModel model,
     int lineNumber, {
@@ -2330,6 +2352,7 @@ class Monaco {
     return colorize(
       model.document.getLineContent(line),
       languageId: model.languageId,
+      tabSize: tabSize,
     );
   }
 
@@ -2525,3 +2548,62 @@ class Monaco {
     _editorOpeners.clear();
   }
 }
+
+/// Writes [text] substrings as escaped HTML with tabs expanded at [tabSize]
+/// column tab stops, carrying the visible column across calls.
+///
+/// Mirrors the tab handling of upstream `renderViewLine`
+/// (`viewLineRenderer.ts` `_renderLine`): a tab at visible column `c` produces
+/// `tabSize - (c % tabSize)` spaces when that width is positive (a
+/// non-positive [tabSize] makes upstream emit no spaces for a tab, so none are
+/// emitted here either), and each line break restarts the column. Full-width
+/// characters advance the column by two
+/// (`strings.isFullWidthCharacter`); every other code unit advances it by one,
+/// exactly like the upstream renderer's per-code-unit loop.
+class _TabExpandWriter {
+  _TabExpandWriter(this.tabSize);
+
+  /// Tab stop width, used literally like upstream's resolved `tabSize`.
+  final int tabSize;
+
+  int _visibleColumn = 0;
+
+  void writeHtml(StringBuffer out, String text, int start, int end) {
+    final HtmlEscape escape = const HtmlEscape();
+    int chunkStart = start;
+    for (int i = start; i < end; i++) {
+      final int codeUnit = text.codeUnitAt(i);
+      if (codeUnit == 0x09) {
+        if (i > chunkStart) {
+          out.write(escape.convert(text.substring(chunkStart, i)));
+        }
+        if (tabSize > 0) {
+          final int width = tabSize - (_visibleColumn % tabSize);
+          out.write(' ' * width);
+          _visibleColumn += width;
+        }
+        chunkStart = i + 1;
+      } else if (codeUnit == 0x0A || codeUnit == 0x0D) {
+        // `strings.splitLines` splits on `\r\n`, `\r`, `\n`; each break starts
+        // a new line whose first visible column is 0.
+        out.write(escape.convert(text.substring(chunkStart, i + 1)));
+        chunkStart = i + 1;
+        _visibleColumn = 0;
+      } else {
+        _visibleColumn += _isFullWidthCharacter(codeUnit) ? 2 : 1;
+      }
+    }
+    if (end > chunkStart) {
+      out.write(escape.convert(text.substring(chunkStart, end)));
+    }
+  }
+}
+
+/// Unit-for-unit port of `strings.isFullWidthCharacter`
+/// (VS Code `src/vs/base/common/strings.ts:717-767`): these code units count as
+/// two visible columns, so a tab after one lands on the right tab stop.
+bool _isFullWidthCharacter(int codeUnit) =>
+    (codeUnit >= 0x2E80 && codeUnit <= 0xD7AF) ||
+    (codeUnit >= 0xF900 && codeUnit <= 0xFAFF) ||
+    (codeUnit >= 0xFF01 && codeUnit <= 0xFF5E) ||
+    (codeUnit >= 0xFFE0 && codeUnit <= 0xFFE6);
