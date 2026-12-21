@@ -18,6 +18,7 @@ import 'package:flutter/gestures.dart'
         PointerHoverEvent,
         PointerSignalEvent,
         kSecondaryButton;
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart'
     show
         Icons,
@@ -996,21 +997,16 @@ abstract class SemiCodeEditorStateOf extends State<SemiCodeEditor> {
   /// `accessibilityModeEnabled` + `editor.hasSelection`), as published by
   /// `_buildKeyContext`.
   Map<String, Object?> inlineSuggestionContextKeysForTest();
-}
 
-/// Cache key for the minimap section headers: the model version + identity, the
-/// language (+ its configuration identity) and the `editor.minimap` options
-/// that change the result.
-typedef _MinimapSectionHeaderKey = ({
-  int version,
-  Document model,
-  String languageId,
-  bool findRegion,
-  bool findMark,
-  String regex,
-  int languageConfiguration,
-  int folds,
-});
+  /// `SectionHeaderDetector.computeSectionHeaders.isScheduled()` — whether a
+  /// minimap section-header recompute is pending in the `RunOnceScheduler`.
+  bool get minimapSectionHeadersScheduledForTest;
+
+  /// Lowers/restores the `TextModel._MODEL_SYNC_LIMIT` used by the
+  /// section-header detector's `isTooLargeForSyncing()` guard, so tests can
+  /// exercise the guard without building a 50 MB document.
+  set minimapSectionHeaderModelSyncLimitForTest(int value);
+}
 
 class _SemiCodeEditorState extends SemiCodeEditorStateOf
     with WidgetsBindingObserver {
@@ -1228,6 +1224,21 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   @visibleForTesting
   Map<String, Object?> get unicodeRuntimeOverridesForTest =>
       Map<String, Object?>.unmodifiable(_unicodeRuntimeOverrides);
+
+  /// `SectionHeaderDetector.computeSectionHeaders.isScheduled()`.
+  @visibleForTesting
+  @override
+  bool get minimapSectionHeadersScheduledForTest =>
+      _minimapSectionHeaderTimer != null;
+
+  /// Lowers/restores the `isTooLargeForSyncing()` limit for the section-header
+  /// detector (see the state facade's
+  /// `minimapSectionHeaderModelSyncLimitForTest`).
+  @visibleForTesting
+  @override
+  set minimapSectionHeaderModelSyncLimitForTest(int value) {
+    _minimapSectionHeaderModelSyncLimit = value;
+  }
 
   /// Whether the link trigger modifier (Ctrl/Cmd) was held during the last
   /// hover sample. Upstream `LinkDetector._onEditorMouseMove` only activates
@@ -1628,10 +1639,43 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _stickyRowsCache = null;
   }
 
-  /// Last computed minimap section headers and the state they were derived
-  /// from (`contrib/sectionHeaders` `SectionHeaderDetector`).
-  _MinimapSectionHeaderKey? _minimapSectionHeaderCacheKey;
+  /// The minimap section headers currently shown to the painter — the result
+  /// of the last `RunOnceScheduler` run (`updateDecorations` in upstream
+  /// terms). Content changes keep the previous list visible until the 250 ms
+  /// debounce expires; model/language/language-configuration/minimap changes
+  /// stop pending work and schedule a 0 ms run.
   List<SectionHeader> _minimapSectionHeaderCache = const <SectionHeader>[];
+
+  /// The `RunOnceScheduler` of `SectionHeaderDetector`
+  /// (`sectionHeaders.ts:25, 92-96`): a pending run, or null when none is
+  /// scheduled (`isScheduled()` upstream).
+  Timer? _minimapSectionHeaderTimer;
+
+  /// The `editor.minimap` option snapshot last seen, so configuration changes
+  /// can model `e.hasChanged(EditorOption.minimap)` (`sectionHeaders.ts:65-80`).
+  Map<String, Object?>? _lastMinimapOptions;
+
+  /// Whether `SectionHeaderDetector.createOptions` produced options at the
+  /// last snapshot (`this.options !== undefined` upstream). While false, an
+  /// option change does not take the `!e.hasChanged(minimap)` early return.
+  bool _minimapSectionHeaderHasOptions = false;
+
+  /// Model length limit used by the `model.isTooLargeForSyncing()` guard of
+  /// `findSectionHeaders`; overridable through
+  /// [SemiCodeEditorStateOf.minimapSectionHeaderModelSyncLimitForTest].
+  int _minimapSectionHeaderModelSyncLimit = kSectionHeaderModelSyncLimit;
+
+  /// `TokenizationRegistry.onDidChange` listener — the counterpart of
+  /// `editor.onDidChangeModelTokens` (`sectionHeaders.ts:86-90`).
+  void Function(TokenizationSupportChangedEvent)? _minimapTokenChangeListener;
+  LanguageTokenizationRegistry? _minimapTokenRegistry;
+
+  /// Language-configuration identity and language id the current scheduler
+  /// snapshot was taken for. `LanguageConfigurationRegistry` has no change
+  /// notification yet, so a replaced configuration is noticed on the next
+  /// build and treated like `languageConfigurationService.onDidChange`.
+  int? _minimapSectionHeaderConfigIdentity;
+  String? _minimapSectionHeaderLanguageId;
 
   /// Whether the view computes [_foldingRegions] itself (upstream
   /// `FoldingController.getRangeProvider`) instead of using a host-supplied
@@ -3451,6 +3495,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _controller.messageController.addListener(_onMessageChanged);
     _monaco.attachEditor(_controller);
     _wireControllerTokenization();
+    _attachMinimapTokenChangeListener();
+    _syncMinimapSectionHeaderSnapshot();
+    // `SectionHeaderDetector`'s constructor ends with `schedule(0)`.
+    _scheduleMinimapSectionHeaderDetection(Duration.zero);
     _attachMarkerNavigationHooks();
     _attachFindHighlightHook();
     _attachCursorRevealHook();
@@ -3829,6 +3877,12 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _controller.messageController.addListener(_onMessageChanged);
       _monaco.attachEditor(_controller);
       _wireControllerTokenization();
+      _attachMinimapTokenChangeListener();
+      // A controller swap is an `onDidChangeModel`: drop the previous
+      // model's headers, rebuild the options snapshot and schedule(0).
+      _minimapSectionHeaderCache = const <SectionHeader>[];
+      _syncMinimapSectionHeaderSnapshot();
+      _scheduleMinimapSectionHeaderDetection(Duration.zero);
       _attachMarkerNavigationHooks();
       _attachFindHighlightHook();
     _attachCursorRevealHook();
@@ -3905,6 +3959,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (monacoChanged) {
       oldMonaco.keybindingRevision.removeListener(_onGlobalKeybindingsChanged);
       _monaco.keybindingRevision.addListener(_onGlobalKeybindingsChanged);
+      // The token registry follows the Monaco instance; move the
+      // `onDidChangeModelTokens` listener with it.
+      _attachMinimapTokenChangeListener();
     }
     if (!identical(oldWidget.codeLensService, widget.codeLensService)) {
       _subscribeCodeLensProviderChanges();
@@ -4457,6 +4514,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _foldingToken = null;
     _foldingRegistrySubscription?.call();
     _foldingRegistrySubscription = null;
+    // `SectionHeaderDetector.dispose`: stop the RunOnceScheduler and drop the
+    // token listener; the displayed headers go with the widget.
+    _stopMinimapSectionHeaderDetection();
+    _detachMinimapTokenChangeListener();
+    _minimapSectionHeaderCache = const <SectionHeader>[];
     _unicodeTimer?.cancel();
     _unicodeCancel?.cancel();
     _unicodeCancel = null;
@@ -5116,6 +5178,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // cursor and sessions; the view rebuilds the ViewModel and re-schedules
       // model-derived features (CodeLens, links) below via the content flag.
       _pendingSequenceChord = null;
+      // `SectionHeaderDetector.onDidChangeModel` (`sectionHeaders.ts:41-46`):
+      // drop the previous model's decorations, rebuild the options, stop
+      // pending work and schedule(0). The old headers belong to the old model,
+      // so they are cleared immediately (upstream decorations live on the
+      // model that was just detached).
+      _minimapSectionHeaderCache = const <SectionHeader>[];
+      _syncMinimapSectionHeaderSnapshot();
+      _scheduleMinimapSectionHeaderDetection(Duration.zero);
       // `gotoError.ts` closes its session (= disposes `MarkerNavigationWidget`,
       // which clears `_positionMarkerId`) on `onDidChangeModel`; a tracked
       // range belongs to the previous model.
@@ -5219,6 +5289,20 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       }
     }
     if (change.options) {
+      // `SectionHeaderDetector.onDidChangeConfiguration`
+      // (`sectionHeaders.ts:65-80`): only an `editor.minimap` change (or any
+      // configuration change while `this.options` was undefined) clears the
+      // decorations, stops pending work and schedules(0). Other option
+      // changes leave a pending 250 ms content run alone.
+      final Map<String, Object?> minimapOptions = _minimapOptionsSnapshot();
+      if (!mapEquals(_lastMinimapOptions, minimapOptions) ||
+          !_minimapSectionHeaderHasOptions) {
+        _lastMinimapOptions = minimapOptions;
+        _minimapSectionHeaderHasOptions = _minimapSectionHeaderOptionsAvailable;
+        // `updateDecorations([])` (for the getting-disabled case).
+        _minimapSectionHeaderCache = const <SectionHeader>[];
+        _scheduleMinimapSectionHeaderDetection(Duration.zero);
+      }
       _measureMetrics();
       _syncBracketColorizer();
       _applyWrap();
@@ -5371,6 +5455,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _scheduleSemanticTokens();
       // `onDidChangeModelContent` -> `triggerFoldingModelChanged`.
       if (_foldingFromComputed) _scheduleFoldingRanges();
+      // `SectionHeaderDetector.onDidChangeModelContent` (`sectionHeaders.ts:82-84`):
+      // `schedule()` uses the scheduler's 250 ms timeout and cancels a pending
+      // run. A model switch also emits `content` in this port but handled by
+      // `onDidChangeModel` above, which schedules(0) instead.
+      if (!change.model) {
+        _scheduleMinimapSectionHeaderDetection(
+          const Duration(milliseconds: 250),
+        );
+      }
     } else if (change.language || change.options) {
       // Upstream `LinkDetector` re-computes on model-language and
       // configuration (`editor.links`) changes, and clears decorations when
@@ -5378,6 +5471,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _scheduleDocumentLinks();
     }
     if (change.language) {
+      // `SectionHeaderDetector.onDidChangeModelLanguage`
+      // (`sectionHeaders.ts:48-53`): rebuild the options, stop pending work
+      // and schedule(0). The previous headers stay visible until that run.
+      _syncMinimapSectionHeaderSnapshot();
+      _scheduleMinimapSectionHeaderDetection(Duration.zero);
       // Upstream `onDidChangeModelLanguage` -> `_onModelChange`, which
       // re-queries the providers selected for the new language id.
       // `referencesController.ts` also closes the references peek on a
@@ -18722,6 +18820,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         languageId: languageId,
         lineNumber: lineNumber,
         lineContent: (int line) => _controller.model.getLineContent(line),
+        maxTokenizationLineLength: _options.maxTokenizationLineLength,
       ),
       languageId: languageId,
       tokenPostfix: tokenPostfix,
@@ -20981,56 +21080,120 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     return spacing.clamp(0.0, 5.0).toDouble();
   }
 
-  /// Signature of the collapsed fold regions.
-  ///
-  /// The minimap paints headers through the projection, so collapsing a
-  /// region can move them and must refresh the cached set.
-  int _minimapFoldSignature() {
-    int signature = 0;
-    // `_sortedFoldRegions` allocates and sorts on every access, so read the
-    // unsorted list: the hash does not depend on order and this runs per build.
-    for (final FoldingRegion region in _foldingRegions) {
-      if (!region.isCollapsed) continue;
-      signature = Object.hash(signature, region.startLine, region.endLine);
+  /// Effective `editor.minimap` option values, the snapshot behind
+  /// `onDidChangeConfiguration`'s `e.hasChanged(EditorOption.minimap)`
+  /// (`sectionHeaders.ts:65-80`). `extraOptions['minimap']` overrides the
+  /// defaults, like [_minimapOption].
+  Map<String, Object?> _minimapOptionsSnapshot() {
+    final Object? value = _options.optionValue('minimap');
+    final Map<String, Object?> snapshot = <String, Object?>{
+      if (value is Map)
+        for (final MapEntry<Object?, Object?> entry in value.entries)
+          '${entry.key}': entry.value,
+    };
+    final Object? overrides = _options.extraOptions['minimap'];
+    if (overrides is Map) {
+      for (final MapEntry<Object?, Object?> entry in overrides.entries) {
+        snapshot['${entry.key}'] = entry.value;
+      }
     }
-    return signature;
+    return snapshot;
   }
 
-  /// The section header labels the minimap should draw for the current model.
+  /// Whether `SectionHeaderDetector.createOptions` (`sectionHeaders.ts:99-124`)
+  /// would return a `FindSectionHeaderOptions` object for the current editor
+  /// state: minimap enabled, a model with a language id, and a language
+  /// configuration with comments or folding markers.
+  bool get _minimapSectionHeaderOptionsAvailable {
+    if (!_options.minimap) return false;
+    final String languageId = _controller.languageId;
+    if (languageId.isEmpty) return false;
+    final SectionHeaderLanguageConfig language = sectionHeaderLanguageConfigFor(
+      languageId,
+      languageConfiguration: _controller.languageConfiguration,
+    );
+    return sectionHeaderOptionsFor(
+          language: language,
+          minimapOptions: <String, Object?>{
+            'showRegionSectionHeaders': _showRegionSectionHeaders,
+            'showMarkSectionHeaders': _showMarkSectionHeaders,
+            'markSectionHeaderRegex': _markSectionHeaderRegex,
+          },
+        ) !=
+        null;
+  }
+
+  /// Records the options snapshot `SectionHeaderDetector.createOptions`
+  /// rebuilds on model / language / language-configuration /
+  /// `editor.minimap` changes: the last minimap option map, whether options
+  /// exist at all (`this.options !== undefined` upstream), and the language
+  /// configuration identity the snapshot was taken for.
+  void _syncMinimapSectionHeaderSnapshot() {
+    _lastMinimapOptions = _minimapOptionsSnapshot();
+    _minimapSectionHeaderHasOptions = _minimapSectionHeaderOptionsAvailable;
+    _minimapSectionHeaderConfigIdentity = identityHashCode(
+      _controller.languageConfiguration,
+    );
+    _minimapSectionHeaderLanguageId = _controller.languageId;
+  }
+
+  /// `RunOnceScheduler.schedule(delay)` (`async.ts:1226-1229`): cancel any
+  /// pending run and schedule the detection `delay` later. Content changes use
+  /// the scheduler's 250 ms timeout; model / language / language-configuration
+  /// / minimap changes use 0; a tokenization change uses 1000.
+  void _scheduleMinimapSectionHeaderDetection(Duration delay) {
+    _minimapSectionHeaderTimer?.cancel();
+    _minimapSectionHeaderTimer = Timer(delay, _onMinimapSectionHeaderTimer);
+  }
+
+  /// `SectionHeaderDetector.stop()` (`sectionHeaders.ts:182-188`): cancel the
+  /// pending run. The port computes synchronously, so there is no in-flight
+  /// promise to cancel; a run that has not fired yet never applies an old
+  /// model version because the callback reads the current model.
+  void _stopMinimapSectionHeaderDetection() {
+    _minimapSectionHeaderTimer?.cancel();
+    _minimapSectionHeaderTimer = null;
+  }
+
+  /// The `RunOnceScheduler` callback: `findSectionHeaders()` followed by
+  /// `updateDecorations(sectionHeaders)` (`sectionHeaders.ts:126-180`).
+  void _onMinimapSectionHeaderTimer() {
+    _minimapSectionHeaderTimer = null;
+    _minimapSectionHeaderCache = _findMinimapSectionHeaders();
+    _syncMinimapSectionHeaderSnapshot();
+    if (mounted) setState(() {});
+  }
+
+  /// 1:1: `SectionHeaderDetector.findSectionHeaders`
+  /// (`sectionHeaders.ts:126-146`) for the current model and options.
   ///
-  /// Mirrors `SectionHeaderDetector`: the options are rebuilt from
-  /// `editor.minimap` whenever the model, the language, the language
-  /// configuration or the options change; the headers are computed for the
-  /// model; and mark headers (`shouldBeInComments: true`) that are not inside a
-  /// comment token are dropped using the language tokenizer, while region
-  /// headers always stay. Upstream debounces the computation through a worker;
-  /// the port computes it synchronously and caches the result per model version
-  /// so unrelated rebuilds (scroll, selection) never rescan the document.
-  List<SectionHeader> _minimapSectionHeaders() {
-    if (!_options.minimap) return const <SectionHeader>[];
+  /// Upstream runs this through the editor worker and applies the result only
+  /// when the captured model version still matches and the model is neither
+  /// disposed nor `isTooLargeForSyncing()`. The port has no worker and runs the
+  /// finder synchronously in the scheduler callback: the version guard is
+  /// structural (the callback reads the current model version, and `stop()`
+  /// cancelled any run scheduled for an older version), and the 50 MB
+  /// `TextModel._MODEL_SYNC_LIMIT` (`textModel.ts:188,368`) is checked before
+  /// scanning.
+  List<SectionHeader> _findMinimapSectionHeaders() {
+    // `createOptions(...)` returned undefined (minimap off, no language id,
+    // or a language without comments/folding markers): both
+    // `findMarkSectionHeaders` / `findRegionSectionHeaders` are undefined, so
+    // `findSectionHeaders` returns early.
+    if (!_minimapSectionHeaderOptionsAvailable) return const <SectionHeader>[];
     final bool findRegion = _showRegionSectionHeaders;
     final bool findMark = _showMarkSectionHeaders;
-    // `SectionHeaderDetector.findSectionHeaders` returns early when both kinds
-    // are disabled.
+    // `findSectionHeaders` returns early when both kinds are disabled.
     if (!findRegion && !findMark) return const <SectionHeader>[];
     final Document document = _controller.model;
+    if (isSectionHeaderModelTooLargeForSyncing(
+      document.getLength(),
+      limit: _minimapSectionHeaderModelSyncLimit,
+    )) {
+      return const <SectionHeader>[];
+    }
     final String languageId = _controller.languageId;
     final String regex = _markSectionHeaderRegex;
-    final _MinimapSectionHeaderKey key = (
-      version: document.getVersionId(),
-      model: document,
-      languageId: languageId,
-      findRegion: findRegion,
-      findMark: findMark,
-      regex: regex,
-      languageConfiguration: identityHashCode(
-        _controller.languageConfiguration,
-      ),
-      folds: _minimapFoldSignature(),
-    );
-    if (_minimapSectionHeaderCacheKey == key) {
-      return _minimapSectionHeaderCache;
-    }
     final Map<String, Object?> minimapOptions = <String, Object?>{
       'showRegionSectionHeaders': findRegion,
       'showMarkSectionHeaders': findMark,
@@ -21053,9 +21216,67 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         headers = filterSectionHeadersInComments(headers, isInComment);
       }
     }
-    _minimapSectionHeaderCacheKey = key;
-    _minimapSectionHeaderCache = headers;
     return headers;
+  }
+
+  /// Tokenization-support listener: the Dart counterpart of
+  /// `editor.onDidChangeModelTokens` (`sectionHeaders.ts:86-90`). Only starts
+  /// a 1000 ms run when the detector is not already scheduled.
+  void _attachMinimapTokenChangeListener() {
+    final LanguageTokenizationRegistry registry = _monaco.tokenizers;
+    if (identical(_minimapTokenRegistry, registry)) return;
+    _detachMinimapTokenChangeListener();
+    void listener(TokenizationSupportChangedEvent event) {
+      if (!mounted) return;
+      // `onDidChangeModelTokens` only fires for the model's own language.
+      if (!event.changedLanguages.contains(_controller.languageId)) return;
+      // `if (!this.computeSectionHeaders.isScheduled()) schedule(1000)`.
+      if (_minimapSectionHeaderTimer != null) return;
+      _scheduleMinimapSectionHeaderDetection(
+        const Duration(milliseconds: 1000),
+      );
+    }
+
+    _minimapTokenRegistry = registry;
+    _minimapTokenChangeListener = listener;
+    registry.addChangeListener(listener);
+  }
+
+  void _detachMinimapTokenChangeListener() {
+    final LanguageTokenizationRegistry? registry = _minimapTokenRegistry;
+    final void Function(TokenizationSupportChangedEvent)? listener =
+        _minimapTokenChangeListener;
+    if (registry != null && listener != null) {
+      registry.removeChangeListener(listener);
+    }
+    _minimapTokenRegistry = null;
+    _minimapTokenChangeListener = null;
+  }
+
+  /// The section header labels the minimap currently draws — the result the
+  /// last scheduler run applied (`updateDecorations` upstream terms).
+  ///
+  /// Upstream's model / language / options handlers `schedule(0)` instead of
+  /// recomputing inline, so the previous list stays visible until that run
+  /// executes; a content change likewise keeps the previous labels until the
+  /// 250 ms debounce expires. The minimap maps the header lines through the
+  /// current projection at paint time, so collapsing folds needs no rescan.
+  ///
+  /// `LanguageConfigurationRegistry` has no change notification yet, so a
+  /// build that observes a replaced configuration identity (or language id)
+  /// treats it like upstream's `languageConfigurationService.onDidChange`:
+  /// stop pending work and schedule(0).
+  List<SectionHeader> _minimapSectionHeaders() {
+    final int configIdentity = identityHashCode(
+      _controller.languageConfiguration,
+    );
+    final String languageId = _controller.languageId;
+    if (_minimapSectionHeaderConfigIdentity != configIdentity ||
+        _minimapSectionHeaderLanguageId != languageId) {
+      _syncMinimapSectionHeaderSnapshot();
+      _scheduleMinimapSectionHeaderDetection(Duration.zero);
+    }
+    return _minimapSectionHeaderCache;
   }
 
   /// `contrib/unusualLineTerminators`: the built-in confirmation dialog.

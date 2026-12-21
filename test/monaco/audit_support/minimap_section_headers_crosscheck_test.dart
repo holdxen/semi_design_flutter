@@ -1,21 +1,33 @@
-// Cross-check for the half of MON-F-51's `open_issues[0]` that has been
-// closed:
+// Cross-check for MON-F-51's `open_issues[0]`:
 //
 //   "在 SemiCodeEditor 接线 sectionHeaders（含 debounce/选项变化），
 //    补 folding.markers 建模后再提升。"
 //
 // `SemiCodeEditor` now detects the minimap section headers itself and hands
-// them to `EditorMinimap`; an `editor.minimap` option change, a document change
-// and a language change are all reflected on the next frame. Upstream
-// (`contrib/sectionHeaders/browser/sectionHeaders.ts`) recomputes from
-// `onDidChangeConfiguration` / `onModelChanged` / `onLanguageChanged`; it only
-// *debounces* because the detection runs on a background worker, which the port
-// does not have (it computes synchronously and caches per model version).
+// them to `EditorMinimap`. Wave111 modelled `SectionHeaderDetector`'s
+// `RunOnceScheduler` (`contrib/sectionHeaders/browser/sectionHeaders.ts:25,
+// 41-96`):
 //
-// The `folding.markers` modelling half is still open and is deliberately NOT
-// asserted here: `LanguageConfiguration` has no folding field yet, so region
-// marker patterns come from `_regionMarkerPatterns`
-// (`lib/src/monaco/editor_view/section_headers.dart:167-180`).
+//   * content change (`onDidChangeModelContent`) -> `schedule()` = 250 ms,
+//     cancelling any pending run; the previous headers stay visible until it
+//     fires;
+//   * model / language / language-configuration / `editor.minimap` change ->
+//     stop pending work and `schedule(0)` (a minimap change also clears the
+//     previous decorations immediately via `updateDecorations([])`);
+//   * `onDidChangeModelTokens` -> `schedule(1000)` only if nothing is already
+//     scheduled;
+//   * the constructor ends with `schedule(0)`, and dispose stops the scheduler;
+//   * `findSectionHeaders` returns early for `model.isTooLargeForSyncing()`
+//     (50 MB, `textModel.ts:188,368`).
+//
+// A zero-duration timer only runs once the fake clock advances, so the tests
+// pump 1 ms for `schedule(0)` runs and 250 ms for content debounces (the
+// scheduler/too-large/token-timing cases live in
+// `test/monaco/editor_view/section_headers_scheduler_test.dart`).
+//
+// Region markers resolve from `LanguageConfiguration.foldingRules.markers.start`
+// (`foldingRules` is modelled now) and fall back to `_regionMarkerPatterns` for
+// languages whose configuration does not declare markers.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/controller/editor_options.dart';
@@ -57,7 +69,8 @@ Future<MonacoEditorController> _pumpEditor(
   await tester.pumpWidget(
     featureHost(SemiCodeEditor(controller: controller, focusNode: focus)),
   );
-  await tester.pump();
+  // Initial `schedule(0)` (`sectionHeaders.ts:96`).
+  await tester.pump(const Duration(milliseconds: 1));
   return controller;
 }
 
@@ -82,20 +95,22 @@ void main() {
     controller.options = _minimapOptions(<String, Object?>{
       'showMarkSectionHeaders': false,
     });
-    await tester.pump();
+    // `onDidChangeConfiguration` -> `updateDecorations([])` + `stop()` +
+    // `schedule(0)` (`sectionHeaders.ts:65-80`).
+    await tester.pump(const Duration(milliseconds: 1));
     expect(_texts(tester), <String>['Alpha']);
 
     controller.options = _minimapOptions(<String, Object?>{
       'showRegionSectionHeaders': false,
     });
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1));
     expect(_texts(tester), <String>['Marked']);
 
     controller.options = _minimapOptions(<String, Object?>{
       'showRegionSectionHeaders': false,
       'showMarkSectionHeaders': false,
     });
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1));
     expect(_minimap(tester).sectionHeaders, isEmpty);
   });
 
@@ -109,7 +124,11 @@ void main() {
     expect(_texts(tester), <String>['One']);
 
     controller.value = '// MARK: One\n// MARK: Two\n';
+    // `onDidChangeModelContent` -> `schedule()` (250 ms); the old headers stay
+    // visible while the debounce is pending.
     await tester.pump();
+    expect(_texts(tester), <String>['One']);
+    await tester.pump(const Duration(milliseconds: 250));
     expect(_texts(tester), <String>['One', 'Two']);
   });
 
@@ -125,11 +144,13 @@ void main() {
     // `plaintext` has neither comments nor folding markers, so
     // `SectionHeaderDetector.createOptions` yields no options at all.
     controller.languageId = 'plaintext';
-    await tester.pump();
+    // `onDidChangeModelLanguage` -> `stop()` + `schedule(0)`
+    // (`sectionHeaders.ts:48-53`).
+    await tester.pump(const Duration(milliseconds: 1));
     expect(_minimap(tester).sectionHeaders, isEmpty);
 
     controller.languageId = 'javascript';
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1));
     expect(_texts(tester), <String>['Section']);
   });
 }

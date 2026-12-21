@@ -40,6 +40,22 @@ const String kDefaultMarkSectionHeaderRegex =
 const int kSectionHeaderChunkSize = 100;
 const int kSectionHeaderMaxSectionLines = 5;
 
+/// 1:1: `TextModel._MODEL_SYNC_LIMIT` (`textModel.ts:188`): a model whose text
+/// is longer than 50 MB is `isTooLargeForSyncing()`
+/// (`textModel.ts:368,633-634`).
+const int kSectionHeaderModelSyncLimit = 50 * 1024 * 1024;
+
+/// 1:1: `model.isTooLargeForSyncing()` as read by
+/// `SectionHeaderDetector.findSectionHeaders` (`sectionHeaders.ts:133`).
+///
+/// [modelValueLength] is `TextModel`'s `bufferTextLength`. The [limit] parameter
+/// exists so the widget's `RunOnceScheduler` run can be exercised without a
+/// 50 MB document; production callers use the constant.
+bool isSectionHeaderModelTooLargeForSyncing(
+  int modelValueLength, {
+  int limit = kSectionHeaderModelSyncLimit,
+}) => modelValueLength > limit;
+
 final RegExp _trimDashesRegex = RegExp(r'^-+|-+$');
 
 /// 1:1: `IRange`-shaped location + label of one section header.
@@ -551,8 +567,11 @@ SectionHeaderCommentChecker? createTokenizationCommentChecker({
 ///
 /// Resolves the language options, computes the headers and — when
 /// [isInComment] is supplied — drops mark headers that are not inside a
-/// comment. Upstream also debounces and cancels in-flight worker results; that
-/// scheduling lives with the host that owns the document lifecycle.
+/// comment. The `RunOnceScheduler` debounce, the 0 ms model / language /
+/// configuration / minimap runs and the 1000 ms token-change fallback live in
+/// the host that owns the document lifecycle: `SemiCodeEditor`'s
+/// `_minimapSectionHeaderTimer` mirrors `SectionHeaderDetector`'s
+/// `computeSectionHeaders` (`sectionHeaders.ts:25, 41-96`).
 List<SectionHeader> findMinimapSectionHeaders(
   Document document, {
   required String languageId,

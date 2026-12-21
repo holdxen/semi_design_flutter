@@ -54,7 +54,10 @@ Future<MonacoEditorController> _pumpEditor(
   await tester.pumpWidget(
     featureHost(SemiCodeEditor(controller: controller, focusNode: focus)),
   );
-  await tester.pump();
+  // `SectionHeaderDetector`'s constructor ends with `schedule(0)`
+  // (`sectionHeaders.ts:96`); a zero-duration timer only runs once the fake
+  // clock advances (one event-loop turn), so pump 1 ms past it.
+  await tester.pump(const Duration(milliseconds: 1));
   return controller;
 }
 
@@ -114,7 +117,9 @@ void main() {
     controller.options = _minimapOptions(<String, Object?>{
       'showMarkSectionHeaders': false,
     });
-    await tester.pump();
+    // `onDidChangeConfiguration` clears the decorations and schedules(0)
+    // (`sectionHeaders.ts:65-80`).
+    await tester.pump(const Duration(milliseconds: 1));
     expect(_texts(tester), <String>[
       'Alpha',
     ], reason: 'region headers are independent of the mark option');
@@ -123,7 +128,7 @@ void main() {
     controller.options = _minimapOptions(<String, Object?>{
       'showRegionSectionHeaders': false,
     });
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1));
     expect(_texts(tester), <String>['Marked']);
 
     // Both off: `findSectionHeaders` returns early and nothing is painted.
@@ -131,7 +136,7 @@ void main() {
       'showRegionSectionHeaders': false,
       'showMarkSectionHeaders': false,
     });
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1));
     expect(_minimap(tester).sectionHeaders, isEmpty);
     expect(_painter(tester).sectionHeaders, isEmpty);
   });
@@ -226,7 +231,7 @@ void main() {
       'sectionHeaderFontSize': 13,
       'sectionHeaderLetterSpacing': 2.5,
     });
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1));
     minimap = _minimap(tester);
     expect(minimap.sectionHeaderFontSize, 13);
     expect(minimap.sectionHeaderLetterSpacing, 2.5);
@@ -239,7 +244,7 @@ void main() {
       'sectionHeaderFontSize': 100,
       'sectionHeaderLetterSpacing': 9,
     });
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1));
     expect(_minimap(tester).sectionHeaderFontSize, 32);
     expect(_minimap(tester).sectionHeaderLetterSpacing, 5);
 
@@ -247,7 +252,7 @@ void main() {
       'sectionHeaderFontSize': 1,
       'sectionHeaderLetterSpacing': -2,
     });
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1));
     expect(_minimap(tester).sectionHeaderFontSize, 4);
     expect(_minimap(tester).sectionHeaderLetterSpacing, 0);
   });
@@ -262,15 +267,22 @@ void main() {
     expect(_texts(tester), <String>['One']);
 
     controller.value = '// MARK: One\n// MARK: Two\n';
+    // `onDidChangeModelContent` calls `schedule()` with the scheduler's
+    // 250 ms timeout (`sectionHeaders.ts:82-84, 92-94`). The previous
+    // headers stay visible until that run applies the new result.
     await tester.pump();
+    expect(_texts(tester), <String>['One']);
+    await tester.pump(const Duration(milliseconds: 249));
+    expect(_texts(tester), <String>['One']);
+    await tester.pump(const Duration(milliseconds: 1));
     expect(_texts(tester), <String>[
       'One',
       'Two',
-    ], reason: 'the cache key includes the model version');
+    ], reason: 'the debounced run sees the new model version');
     expect(_painter(tester).sectionHeaders, _minimap(tester).sectionHeaders);
 
     controller.value = 'no headers here\n';
-    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 250));
     expect(_texts(tester), isEmpty);
     expect(_painter(tester).sectionHeaders, isEmpty);
   });
