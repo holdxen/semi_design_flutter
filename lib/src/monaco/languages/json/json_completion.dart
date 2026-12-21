@@ -20,7 +20,7 @@
 //     and the current unquoted word (`isIncomplete: true`);
 //   * value completion with a schema: `enum`/`const` (+ descriptions),
 //     `default`/`examples` (+ "Default value" label details), `allOf`/`anyOf`/
-//     `oneOf` unions, object `items` / array-form `items` (+ `uniqueItems`),
+//     `oneOf` matching, object `items` / array-form `items` (+ `uniqueItems`),
 //     `properties`/`patternProperties`/`additionalProperties` lookup, boolean
 //     and null types, object/array filler suggestions, `$schema` suggestion
 //     values;
@@ -39,8 +39,11 @@
 //     color`/`color-hex` values and for schema-less keys that look like color
 //     properties (`color`, `background`, `tint`, ...), controlled by
 //     `includeColorHexTemplates`.
-//   * `anyOf`/`oneOf` are traversed as unions and array-form `items` is
-//     matched by position (see `json_schema.dart`).
+//   * schema matching follows upstream `JSONDocument.getMatchingSchemas`
+//     through the shared validation traversal (`json_schema.dart` /
+//     `json_schema_validation.dart`): `not` inversion, `if`/`then`/`else`,
+//     `dependentSchemas`, `anyOf`/`oneOf` best-branch selection and
+//     draft-dependent array items.
 //
 // `defaultSnippets` (object/array/scalar `body` and `bodyText`), completion
 // resolve (`doResolve`), and the upstream commit-character definitions are
@@ -75,9 +78,10 @@
 // runs. Still not supported in this slice: triggerSuggest commands on the
 // package's existing `CompletionItem` (no command surface), remote schema
 // loading (an external `$ref` only resolves to a locally registered schema),
-// `if`/`then`/`else`/`not`/`dependentSchemas`, and completion *collection*
-// contributions (`collectPropertyCompletions`/`collectValueCompletions`;
-// resolve contributions are supported through [JsonCompletionComputer.resolve]).
+// relative `$schema` resolution, `unevaluatedProperties`/`unevaluatedItems`
+// matching, and completion *collection* contributions
+// (`collectPropertyCompletions`/`collectValueCompletions`; resolve
+// contributions are supported through [JsonCompletionComputer.resolve]).
 //
 // Pure Dart: no Flutter, no controller, no `Document`.
 

@@ -4,8 +4,9 @@
 //   * `vs/editor/contrib/dropOrPasteInto/browser/defaultProviders.ts`
 //     — the text / absolute path / relative path / HTML providers.
 //   * `vs/editor/contrib/dropOrPasteInto/browser/edit.ts`
-//     — `sortEditsByYieldTo` (and `createCombinedWorkspaceEdit`, reduced to the
-//       plain-string insert path this slice supports).
+//     — `sortEditsByYieldTo` and `createCombinedWorkspaceEdit` (per-range
+//       `insertAsSnippet: true` edits: plain string escaped + `$0`, or a
+//       `{snippet}` template verbatim, then `additionalEdit.edits`).
 //   * `vs/editor/contrib/dropOrPasteInto/browser/dropIntoEditorController.ts`
 //     — provider ordering / MIME filtering, the yield-to sort, the preferred
 //       kind configuration, and cancellation of a previous drop operation.
@@ -41,16 +42,27 @@
 //   * Providers resolve asynchronously; a previous operation is cancelled when
 //     a new one starts, on Escape, or when the document/selection changes
 //     while the providers are still running.
-//   * `insertText` is plain text only (no snippet syntax). `additionalEdit`
-//     (`WorkspaceEdit`) is applied together with the per-range insert edits
-//     through `WorkspaceEditApplier`, like upstream
-//     `createCombinedWorkspaceEdit` (`edit.ts:17-34`): the per-range inserts
-//     come first, then `additionalEdit.edits`; text edits for the editor's own
-//     document go through `editor.action.applyTextEdits` (upstream
-//     `EditorEditTask`), text edits for other resources through
-//     [DropIntoEditorController.modelForResource] (upstream `ModelEditTask`),
-//     and file edits through [DropIntoEditorController.fileOperationHost]
-//     (upstream `BulkFileEdits`). Upstream's `resolveDocumentDropEdit` is
+//   * `insertText` is upstream's `string | { snippet: string }` union
+//     (`languages.ts:1215`, `:2696`): a plain string is inserted literally
+//     (`SnippetParser.escape(text) + '$0'`, `edit.ts:29`), a
+//     [DocumentDropEditSnippet] is parsed as snippet syntax. Both become
+//     `insertAsSnippet: true` workspace edits, so the editor-document group is
+//     applied through a [SnippetSession] (`EditorEditTask.apply` ->
+//     `SnippetController2.apply`; placeholders become tab stops and repeated
+//     placeholder indices share one group across ranges). Snippet edits with
+//     `keepWhitespace` / `insertAsSnippet` flags in `additionalEdit` follow
+//     upstream `EditorEditTask` as well. `additionalEdit` (`WorkspaceEdit`) is
+//     applied together with the per-range insert edits through
+//     `WorkspaceEditApplier`, like upstream `createCombinedWorkspaceEdit`
+//     (`edit.ts:17-34`): the per-range inserts come first, then
+//     `additionalEdit.edits`; text edits for the editor's own document go
+//     through the snippet session (when a snippet edit is present, upstream
+//     `EditorEditTask`, else `editor.action.applyTextEdits`), text edits for
+//     other resources through [DropIntoEditorController.modelForResource]
+//     (upstream `ModelEditTask`, snippet templates expanded with
+//     `SnippetParser.asInsertText`), and file edits through
+//     [DropIntoEditorController.fileOperationHost] (upstream `BulkFileEdits`).
+//     Upstream's `resolveDocumentDropEdit` is
 //     declared on the provider interface but never invoked by
 //     `dropIntoEditorController.ts` (which resolves with `async edit => edit`);
 //     `resolveDocumentPasteEdit` lazy resolution is ported for the automatic
@@ -84,6 +96,8 @@ import '../language/language_features.dart'
         CancellationTokenSource,
         LanguageSelector,
         MonacoDisposable;
+import '../language/snippet.dart' show SnippetParser;
+import '../language/snippet_session.dart';
 import '../language/workspace_edit.dart';
 import '../textbuffer/document.dart';
 import '../textbuffer/position.dart';
@@ -331,8 +345,10 @@ class DropYieldTo {
 
 /// An edit proposed for a drop, modelled on upstream `DocumentDropEdit`.
 ///
-/// Only the plain-string [insertText] form is supported in this slice (upstream
-/// also allows `{ snippet: string }`, see `edit.ts:17-34`).
+/// [insertText] is upstream's `string | { snippet: string }` union
+/// (`vs/editor/common/languages.ts:2696`, `:1215` for paste): a plain string is
+/// inserted literally; a [DocumentDropEditSnippet] is inserted as snippet
+/// syntax through a snippet session (`edit.ts:17-34`).
 class DocumentDropEdit {
   const DocumentDropEdit({
     required this.insertText,
@@ -344,8 +360,14 @@ class DocumentDropEdit {
     this.additionalEdit,
   });
 
-  /// The text inserted at each target range.
-  final String insertText;
+  /// The text inserted at each target range: a plain [String] or a
+  /// [DocumentDropEditSnippet] (`{ snippet: string }`).
+  ///
+  /// `createCombinedWorkspaceEdit` (`edit.ts:17-34`) escapes a plain string
+  /// with `SnippetParser.escape(text) + '$0'` and passes a snippet template
+  /// verbatim; both get `insertAsSnippet: true`. An empty value (`''` or
+  /// `{snippet: ''}`) skips the per-range inserts entirely.
+  final Object insertText;
 
   /// The label shown for the edit (upstream `title`), e.g. `Insert Plain Text`.
   final String title;
@@ -373,6 +395,32 @@ class DocumentDropEdit {
   /// `WorkspaceEditApplier`).
   final WorkspaceEdit? additionalEdit;
 
+  /// The snippet template when [insertText] is a [DocumentDropEditSnippet],
+  /// else null (a plain string is literal text).
+  String? get insertTextSnippet => switch (insertText) {
+    DocumentDropEditSnippet(:final String snippet) => snippet,
+    _ => null,
+  };
+
+  /// Whether [insertText] is empty for `createCombinedWorkspaceEdit`'s
+  /// "skip applying at each range" check (`edit.ts:18-22`): the plain string
+  /// is `''` or the snippet template is `''`.
+  bool get insertTextIsEmpty => switch (insertText) {
+    String text => text.isEmpty,
+    DocumentDropEditSnippet(:final String snippet) => snippet.isEmpty,
+    _ => true,
+  };
+
+  /// [insertText] as display text: a plain string verbatim, a snippet's
+  /// insertable text (`SnippetParser.asInsertText`, without snippet syntax).
+  /// Used for the chooser preview only; upstream does not render previews.
+  String get insertTextPreview => switch (insertText) {
+    String text => text,
+    DocumentDropEditSnippet(:final String snippet) =>
+      SnippetParser.asInsertText(snippet),
+    _ => '',
+  };
+
   DocumentDropEdit withProviderId(String? id) => DocumentDropEdit(
     insertText: insertText,
     title: title,
@@ -387,6 +435,24 @@ class DocumentDropEdit {
   String toString() =>
       'DocumentDropEdit(title: $title, kind: ${kind?.value}, '
       'handledMimeType: $handledMimeType, providerId: $providerId)';
+}
+
+/// Upstream `{ readonly snippet: string }`: the snippet arm of
+/// `DocumentDropEdit['insertText']` / `DocumentPasteEdit['insertText']`
+/// (`vs/editor/common/languages.ts:2696`, `:1215`).
+///
+/// A `{snippet}` edit's template uses snippet syntax (`$1`, `${1:default}`,
+/// `${1|a,b|}`, `$0`, variables, transforms) and is applied through the
+/// snippet session; a plain [String] `insertText` is escaped and inserted
+/// literally (`edit.ts:29`).
+class DocumentDropEditSnippet {
+  const DocumentDropEditSnippet(this.snippet);
+
+  /// The snippet template (`{ snippet: string }`).
+  final String snippet;
+
+  @override
+  String toString() => 'DocumentDropEditSnippet($snippet)';
 }
 
 /// An edit proposed for a paste, modelled on upstream `DocumentPasteEdit`.
@@ -1143,6 +1209,7 @@ class DropOrPasteEditResult {
     this.errors = const <Object>[],
     this.reason,
     this.selectorShown = false,
+    this.snippetSession,
   });
 
   /// Whether the document changed.
@@ -1177,6 +1244,22 @@ class DropOrPasteEditResult {
   /// selector applies it later; the result of that apply is reported by
   /// [DropIntoEditorController.selectSelectorItem].
   final bool selectorShown;
+
+  /// The snippet session started by the applied combined edit when the
+  /// editor-document edits ran through the snippet controller path (at least
+  /// one edit had `insertAsSnippet`: `createCombinedWorkspaceEdit` sets it for
+  /// both plain and `{snippet}` insert texts, `edit.ts:29`), else null.
+  ///
+  /// Advance it with `next()` / `previous()` / `chooseOption()` (Tab /
+  /// Shift+Tab / choice acceptance). A session whose snippet had no placeholder
+  /// is returned already finished (`isActive == false`).
+  ///
+  /// Port note: upstream's `SnippetController2` is the editor's own snippet
+  /// contributor, so its session is what Tab/Escape reach. In this port the
+  /// drop/paste controller owns the session and the widget's Tab handler does
+  /// not adopt it yet; hosts driving a drop/paste programmatically can use
+  /// this field or [DropIntoEditorController.activeSnippetSession].
+  final SnippetSession? snippetSession;
 
   @override
   String toString() =>
@@ -1449,12 +1532,24 @@ class DropIntoEditorController {
   _SelectorSession? _selectorSession;
   _SelectorSession? _rememberedSelectorSession;
   final List<void Function()> _selectorListeners = <void Function()>[];
+  SnippetSession? _snippetSession;
 
   DropEditProviderRegistry<DocumentDropEditProvider> get dropProviders =>
       _dropProviders;
 
   DropEditProviderRegistry<DocumentPasteEditProvider> get pasteProviders =>
       _pasteProviders;
+
+  /// The snippet session started by the last applied combined edit whose
+  /// editor-document edits ran through the snippet controller path, else null.
+  ///
+  /// Upstream's `SnippetController2` is an editor contributor, so a drop/paste
+  /// applied there starts the editor's snippet session and Tab/Shift+Tab walk
+  /// it. In this port the drop/paste controller owns that session instead: a
+  /// host that wants Tab navigation can drive this session
+  /// (`next()` / `previous()` / `chooseOption()`); the editor widget's Tab
+  /// handler does not adopt it yet. See [DropOrPasteEditResult.snippetSession].
+  SnippetSession? get activeSnippetSession => _snippetSession;
 
   /// The open "Drop as…" / "Paste as…" selector, or null.
   DropPasteSelectorRequest? get selector => _selector;
@@ -1531,6 +1626,8 @@ class DropIntoEditorController {
     if (_disposed) return;
     _disposed = true;
     cancelPending();
+    _snippetSession?.dispose();
+    _snippetSession = null;
     _dismissSelector(remember: false, notify: false);
     _dropProviders.clear();
     _pasteProviders.clear();
@@ -2101,6 +2198,7 @@ class DropIntoEditorController {
         ranges: targetRanges,
         errors: resolution.errors,
         reason: applied ? null : 'not-applied',
+        snippetSession: _snippetSession,
       );
     } finally {
       controller.removeListener(onControllerChanged);
@@ -2161,7 +2259,11 @@ class DropIntoEditorController {
     }
     if (session.applied) {
       // Undo the applied edit, then apply the picked one (upstream
-      // `onDidSelectEdit`). A failed undo aborts the switch.
+      // `onDidSelectEdit`). A failed undo aborts the switch. The snippet
+      // session of the undone edit is dropped first so it does not track the
+      // undo's content change.
+      _snippetSession?.dispose();
+      _snippetSession = null;
       final bool undone = session.controller.executeCommand('undo');
       if (!undone) {
         _dismissSelector();
@@ -2313,8 +2415,10 @@ class DropIntoEditorController {
   ///
   /// Port extension: upstream renders no preview, but the chooser needs to
   /// distinguish e.g. "Insert HTML" from "Insert Plain Text" without applying.
+  /// A `{snippet}` edit previews its insertable text
+  /// (`SnippetParser.asInsertText`), not the raw template.
   static String _editPreview(DocumentDropEdit edit) {
-    final String firstLine = edit.insertText
+    final String firstLine = edit.insertTextPreview
         .split(RegExp(r'\r\n|\r|\n'))
         .first
         .trimRight();
@@ -2481,7 +2585,7 @@ class DropIntoEditorController {
           );
         }
       }
-      if (edit.insertText.isEmpty && !_hasAdditionalEdits(edit)) {
+      if (edit.insertTextIsEmpty && !_hasAdditionalEdits(edit)) {
         // Upstream `createCombinedWorkspaceEdit` skips the per-range inserts
         // for empty text but still applies `additionalEdit.edits`
         // (`edit.ts:18-22`); with neither there is nothing to apply.
@@ -2530,6 +2634,7 @@ class DropIntoEditorController {
         errors: errors,
         reason: applied ? null : 'not-applied',
         selectorShown: showsSelector,
+        snippetSession: _snippetSession,
       );
     } finally {
       controller.removeListener(onControllerChanged);
@@ -2615,25 +2720,39 @@ class DropIntoEditorController {
   /// `_bulkEditService.apply(..., { editor })` (`edit.ts:17-34`,
   /// `postEditWidget.ts:233`, `copyPasteController.ts:511-512`):
   ///
-  ///   * when [DocumentDropEdit.insertText] is non-empty, one insertion at
-  ///     every normalised target range, in target order;
+  ///   * when [DocumentDropEdit.insertText] is non-empty, one
+  ///     `insertAsSnippet: true` edit at every normalised target range, in
+  ///     target order: a plain string escaped with a trailing `$0`
+  ///     (`SnippetParser.escape(text) + '$0'`), a
+  ///     [DocumentDropEditSnippet] template verbatim (`edit.ts:24-30`);
   ///   * then `edit.additionalEdit?.edits` verbatim (upstream appends them
   ///     after the per-range inserts, `edit.ts:24-32`);
   ///   * when [DocumentDropEdit.insertText] is empty, only
   ///     `edit.additionalEdit?.edits` are applied (upstream skips the
   ///     per-range inserts, `edit.ts:18-22`).
   ///
-  /// Text edits for the editor's own document go through
-  /// `editor.action.applyTextEdits` (upstream `EditorEditTask`), text edits for
-  /// other resources through [modelForResource]'s documents (upstream
-  /// `ModelEditTask`), and file edits through [fileOperationHost] (upstream
-  /// `BulkFileEdits`). A failure (unresolved resource, version mismatch,
-  /// vetoed/failed file operation, disposed controller) is reported as `false`
-  /// without throwing, like `PostEditWidgetManager.handleError`.
+  /// Through [WorkspaceEditApplier], the editor-document text group is applied
+  /// by the snippet session when any of its edits has `insertAsSnippet`
+  /// (upstream `EditorEditTask.apply` -> `SnippetController2.apply`): plain
+  /// edits become escaped snippet templates and the session's placeholders
+  /// become tab stops. Without a snippet edit the group goes through
+  /// `editor.action.applyTextEdits` (upstream's non-snippet `EditorEditTask`
+  /// branch). Text edits for other resources go through
+  /// [modelForResource]'s documents (upstream `ModelEditTask`, snippet
+  /// templates expanded with `SnippetParser.asInsertText`), and file edits
+  /// through [fileOperationHost] (upstream `BulkFileEdits`). A failure
+  /// (unresolved resource, version mismatch, vetoed/failed file operation,
+  /// disposed controller) is reported as `false` without throwing, like
+  /// `PostEditWidgetManager.handleError`.
   ///
-  /// After the editor-side edits apply, the selection collapses to the end of
-  /// each inserted text, with the offsets mapped through every editor-side
-  /// edit of the combined workspace edit (additional text edits included).
+  /// When the group ran through the snippet session, the session set the
+  /// selection (first placeholder group, or the end of each inserted text for
+  /// a placeholder-less snippet) and is kept in
+  /// [DropIntoEditorController.activeSnippetSession] /
+  /// [DropOrPasteEditResult.snippetSession]. Otherwise the selection collapses
+  /// to the end of each inserted text, with the offsets mapped through every
+  /// editor-side edit of the combined workspace edit (additional text edits
+  /// included).
   Future<bool> _applyEdit(
     MonacoEditorController controller, {
     required List<Range> ranges,
@@ -2641,19 +2760,26 @@ class DropIntoEditorController {
   }) async {
     final Document document = controller.model;
     final String eol = document.getEOL();
-    final String insertText = edit.insertText.replaceAll(
-      RegExp(r'\r\n|\r|\n'),
-      eol,
-    );
+    final String? snippetText = edit.insertTextSnippet;
+    final String plainText = snippetText == null
+        ? (edit.insertText as String).replaceAll(RegExp(r'\r\n|\r|\n'), eol)
+        : '';
+    final bool isEmptyInsert = edit.insertTextIsEmpty;
     final WorkspaceEdit? additionalEdit = edit.additionalEdit;
     final bool hasAdditionalEdits =
         additionalEdit != null && !additionalEdit.isEmpty;
-    if (insertText.isEmpty && !hasAdditionalEdits) return false;
+    if (isEmptyInsert && !hasAdditionalEdits) return false;
 
-    final List<({int start, int end})> targets = insertText.isEmpty
+    final List<({int start, int end})> targets = isEmptyInsert
         ? const <({int start, int end})>[]
         : _normalizeTargets(document, ranges);
-    if (insertText.isNotEmpty && targets.isEmpty) return false;
+    if (!isEmptyInsert && targets.isEmpty) return false;
+
+    // `createCombinedWorkspaceEdit` (`edit.ts:24-30`): every range gets
+    // `insertAsSnippet: true`; a plain string is escaped and ends in `$0`, a
+    // `{snippet}` template is used verbatim.
+    final String insertTemplate =
+        snippetText ?? '${SnippetParser.escape(plainText)}\$0';
 
     final List<MonacoTextEdit> insertEdits = <MonacoTextEdit>[];
     for (final ({int start, int end}) target in targets) {
@@ -2667,7 +2793,7 @@ class DropIntoEditorController {
             end.lineNumber,
             end.column,
           ),
-          newText: insertText,
+          newText: insertTemplate,
         ),
       );
     }
@@ -2676,13 +2802,24 @@ class DropIntoEditorController {
     // inserts (`edit.ts:24-32`); the combined list is one bulk edit.
     final List<WorkspaceEditOperation> operations = <WorkspaceEditOperation>[
       for (final MonacoTextEdit textEdit in insertEdits)
-        WorkspaceTextEdit(resource: editorResource, textEdit: textEdit),
+        WorkspaceTextEdit(
+          resource: editorResource,
+          textEdit: textEdit,
+          insertAsSnippet: true,
+        ),
       ...?additionalEdit?.edits,
     ];
     if (operations.isEmpty) return false;
 
+    // A new combined edit replaces the snippet session started by a previous
+    // drop/paste (upstream `SnippetController2` would cancel/replace its
+    // session when a new snippet edit applies).
+    _snippetSession?.dispose();
+    _snippetSession = null;
+
     List<MonacoTextEdit>? appliedEditorEdits;
     List<({int start, int end})>? appliedEditorOffsets;
+    SnippetSession? startedSession;
     final WorkspaceEditApplier applier = WorkspaceEditApplier(
       modelForResource: modelForResource,
       fileOperationHost: fileOperationHost,
@@ -2709,15 +2846,39 @@ class DropIntoEditorController {
           // `editor.executeEdits`); it pushes one undo step.
           controller.executeCommand('editor.action.applyTextEdits', edits);
         },
+        applySnippetEditsToEditor: (List<SnippetEdit> edits) {
+          // Upstream `EditorEditTask.apply` -> `SnippetController2.apply`:
+          // every editor-document edit of the combined edit runs as one
+          // snippet session (`SnippetSession.applyEdits` applies the fragment
+          // edits and selects the first placeholder group). A second snippet
+          // group of the same combined edit (text group -> file edit -> text
+          // group) cancels the session the first one started, like upstream
+          // `SnippetController2._doInsert`'s `this.cancel()`.
+          startedSession?.dispose();
+          final SnippetSession? session = SnippetSession.applyEdits(
+            controller,
+            edits,
+          );
+          if (session == null) {
+            throw StateError('snippet edits could not be applied');
+          }
+          startedSession = session;
+        },
       );
       if (!result.isApplied) return false;
     } catch (_) {
+      startedSession?.dispose();
       // Upstream `PostEditWidgetManager` catches a bulk-edit failure
       // (`handleError`) and reports the edit as not applied.
       return false;
     }
 
-    if (insertEdits.isNotEmpty) {
+    if (startedSession != null) {
+      // The snippet session already set the selection (first placeholder
+      // group; or the end of each inserted text without placeholders) and is
+      // exposed to the host on the controller/result.
+      _snippetSession = startedSession;
+    } else if (insertEdits.isNotEmpty) {
       final List<MonacoTextEdit>? editorEdits = appliedEditorEdits;
       final List<({int start, int end})>? editorOffsets = appliedEditorOffsets;
       if (editorEdits != null &&

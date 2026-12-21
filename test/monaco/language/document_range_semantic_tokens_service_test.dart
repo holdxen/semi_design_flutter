@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
 import 'package:semi_design_flutter/src/monaco/language/document_range_semantic_tokens.dart';
@@ -53,6 +55,32 @@ class _RangeTokensProvider implements DocumentRangeSemanticTokensProvider {
   }
 }
 
+/// A top-group provider whose future stays pending until the test completes
+/// it, so the order in which the service starts and awaits providers is
+/// observable.
+class _PendingRangeTokensProvider
+    implements DocumentRangeSemanticTokensProvider {
+  @override
+  SemanticTokensLegend get legend => _legend;
+
+  final Completer<SemanticTokens?> completer = Completer<SemanticTokens?>();
+  int calls = 0;
+  Range? lastRange;
+  CancellationToken? receivedToken;
+
+  @override
+  Future<SemanticTokens?> provideDocumentRangeSemanticTokens(
+    Document model,
+    Range range,
+    CancellationToken token,
+  ) {
+    calls++;
+    lastRange = range;
+    receivedToken = token;
+    return completer.future;
+  }
+}
+
 MonacoEditorController _controller({String languageId = 'dart'}) =>
     MonacoEditorController(text: 'foo bar\nbaz', languageId: languageId);
 
@@ -70,8 +98,9 @@ void main() {
         _tokens('variable'),
       );
       // Same priority: upstream orders the later registration first, so
-      // `topNull` (registered second) is `providers[0]` and is asked before
-      // `topHit` in the port's sequential top-group loop.
+      // `topNull` (registered second) is `providers[0]`. `Promise.all`
+      // (`getSemanticTokens.ts:110`) asks the whole top group before the
+      // provider-order loop (:127-131) picks the first non-null result.
       service.registry.register(
         selector: const LanguageSelector.language('dart'),
         provider: topHit,
@@ -242,65 +271,226 @@ void main() {
       controller.dispose();
     });
 
-    test(
-      'cancelled token skips providers and drops in-flight results',
-      () async {
-        final DocumentRangeSemanticTokensService service =
-            DocumentRangeSemanticTokensService();
-        final _RangeTokensProvider provider = _RangeTokensProvider(
-          _tokens('function'),
-        );
-        service.registry.register(
-          selector: const LanguageSelector.language('dart'),
-          provider: provider,
-          priority: 5,
-        );
-        final MonacoEditorController controller = _controller();
-
-        final CancellationTokenSource cancelled = CancellationTokenSource()
-          ..cancel();
-        expect(
-          await service.provideTokens(
+    test('all top-group providers are requested concurrently and awaited '
+        'before choosing', () async {
+      final DocumentRangeSemanticTokensService service =
+          DocumentRangeSemanticTokensService();
+      final _PendingRangeTokensProvider early = _PendingRangeTokensProvider();
+      final _PendingRangeTokensProvider late = _PendingRangeTokensProvider();
+      // Same priority: the later registration (`late`) is ordered first.
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: early,
+        priority: 5,
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: late,
+        priority: 5,
+      );
+      final MonacoEditorController controller = _controller();
+      final Range range = Range(1, 1, 1, 6);
+      final CancellationTokenSource source = CancellationTokenSource();
+      bool completed = false;
+      final Future<SemanticTokens?> request = service
+          .provideTokens(
             controller: controller,
-            range: Range(1, 1, 1, 6),
-            token: cancelled.token,
-          ),
-          isNull,
-        );
-        expect(provider.calls, 0);
+            range: range,
+            token: source.token,
+          )
+          .then((SemanticTokens? tokens) {
+            completed = true;
+            return tokens;
+          });
+      await Future<void>.delayed(Duration.zero);
+      // `Promise.all` (`getSemanticTokens.ts:110`): every provider of the top
+      // group is invoked before any result is awaited/selected.
+      expect(early.calls, 1);
+      expect(late.calls, 1);
+      expect(early.lastRange, range);
+      expect(late.lastRange, range);
+      // The same token instance is forwarded to every provider (:113).
+      expect(identical(early.receivedToken, source.token), isTrue);
+      expect(identical(late.receivedToken, source.token), isTrue);
+      expect(completed, isFalse);
 
-        final DocumentRangeSemanticTokensService cancelling =
-            DocumentRangeSemanticTokensService();
-        final CancellationTokenSource source = CancellationTokenSource();
-        final _RangeTokensProvider fallback = _RangeTokensProvider(
-          _tokens('variable'),
-        );
-        // Register the cancelling provider second so the tie-break orders it
-        // first; it cancels the token before `fallback` is reached.
-        cancelling.registry.register(
-          selector: const LanguageSelector.language('dart'),
-          provider: fallback,
-          priority: 5,
-        );
-        cancelling.registry.register(
-          selector: const LanguageSelector.language('dart'),
-          provider: _RangeTokensProvider(
-            _tokens('function'),
-            onCall: (CancellationToken token) => source.cancel(),
-          ),
-          priority: 5,
-        );
-        expect(
-          await cancelling.provideTokens(
+      // The provider ordered second resolves first with tokens; the request
+      // must still await the provider ordered first, because that one's
+      // tokens would take precedence.
+      early.completer.complete(_tokens('variable'));
+      await Future<void>.delayed(Duration.zero);
+      expect(completed, isFalse);
+
+      // The provider ordered first answered null, so the later result wins.
+      late.completer.complete(null);
+      final SemanticTokens? tokens = await request;
+      expect(completed, isTrue);
+      expect(tokens!.data.single.tokenType, 'variable');
+      controller.dispose();
+    });
+
+    test('the first non-null result in provider order wins even when a later '
+        'provider resolves first', () async {
+      final DocumentRangeSemanticTokensService service =
+          DocumentRangeSemanticTokensService();
+      final _PendingRangeTokensProvider early = _PendingRangeTokensProvider();
+      final _PendingRangeTokensProvider late = _PendingRangeTokensProvider();
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: early,
+        priority: 5,
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: late,
+        priority: 5,
+      );
+      final MonacoEditorController controller = _controller();
+      bool completed = false;
+      final Future<SemanticTokens?> request = service
+          .provideTokens(controller: controller, range: Range(1, 1, 1, 6))
+          .then((SemanticTokens? tokens) {
+            completed = true;
+            return tokens;
+          });
+      await Future<void>.delayed(Duration.zero);
+      expect(early.calls, 1);
+      expect(late.calls, 1);
+
+      // `early` (ordered second) resolves first...
+      early.completer.complete(_tokens('variable'));
+      await Future<void>.delayed(Duration.zero);
+      expect(completed, isFalse);
+
+      // ...but `late` is `providers[0]`; its tokens win (:127-131).
+      late.completer.complete(_tokens('function'));
+      final SemanticTokens? tokens = await request;
+      expect(tokens!.data.single.tokenType, 'function');
+      controller.dispose();
+    });
+
+    test('a provider that throws counts as null; an earlier error does not '
+        'preempt a later result', () async {
+      final DocumentRangeSemanticTokensService service =
+          DocumentRangeSemanticTokensService();
+      final _PendingRangeTokensProvider failing = _PendingRangeTokensProvider();
+      final _PendingRangeTokensProvider fallback =
+          _PendingRangeTokensProvider();
+      // Register `failing` second so it is ordered first: its error is the
+      // first result visited. Unlike the document-wide loop (:68-71),
+      // `getDocumentRangeSemanticTokens` catches the error, logs it via
+      // `onUnexpectedExternalError` and treats that provider as null
+      // (:114-117), then picks the later non-null result (:127-131).
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: fallback,
+        priority: 5,
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: failing,
+        priority: 5,
+      );
+      final MonacoEditorController controller = _controller();
+      bool completed = false;
+      final Future<SemanticTokens?> request = service
+          .provideTokens(controller: controller, range: Range(1, 1, 1, 6))
+          .then((SemanticTokens? tokens) {
+            completed = true;
+            return tokens;
+          });
+      await Future<void>.delayed(Duration.zero);
+      expect(failing.calls, 1);
+      expect(fallback.calls, 1);
+
+      failing.completer.completeError(
+        StateError('range semantic tokens failed'),
+      );
+      await Future<void>.delayed(Duration.zero);
+      // The failing provider became null; the request still awaits `fallback`.
+      expect(completed, isFalse);
+
+      fallback.completer.complete(_tokens('variable'));
+      final SemanticTokens? tokens = await request;
+      expect(tokens!.data.single.tokenType, 'variable');
+      controller.dispose();
+    });
+
+    test('a cancelled token is forwarded to all providers; the service '
+        'neither skips providers nor discards their results', () async {
+      // `getDocumentRangeSemanticTokens` (:106-139) has no cancellation gate
+      // of its own: it passes the caller's token to every provider (:113) and
+      // visits the results regardless. Honouring the token is the provider's
+      // responsibility; callers such as the viewport driver drop stale results.
+      final DocumentRangeSemanticTokensService service =
+          DocumentRangeSemanticTokensService();
+      final CancellationTokenSource cancelled = CancellationTokenSource()
+        ..cancel();
+      CancellationToken? earlyToken;
+      CancellationToken? lateToken;
+      final _RangeTokensProvider early = _RangeTokensProvider(
+        _tokens('variable'),
+        onCall: (CancellationToken token) => earlyToken = token,
+      );
+      final _RangeTokensProvider late = _RangeTokensProvider(
+        _tokens('function'),
+        onCall: (CancellationToken token) => lateToken = token,
+      );
+      // Same priority: `late` (registered second) is `providers[0]`.
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: early,
+        priority: 5,
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: late,
+        priority: 5,
+      );
+      final MonacoEditorController controller = _controller();
+      final SemanticTokens? tokens = await service.provideTokens(
+        controller: controller,
+        range: Range(1, 1, 1, 6),
+        token: cancelled.token,
+      );
+      expect(tokens!.data.single.tokenType, 'function');
+      expect(early.calls, 1);
+      expect(late.calls, 1);
+      expect(identical(earlyToken, cancelled.token), isTrue);
+      expect(identical(lateToken, cancelled.token), isTrue);
+
+      // A token cancelled while the group is running does not stop the other
+      // providers from being invoked or drop their results.
+      final DocumentRangeSemanticTokensService cancelling =
+          DocumentRangeSemanticTokensService();
+      final CancellationTokenSource source = CancellationTokenSource();
+      final _RangeTokensProvider fallback = _RangeTokensProvider(
+        _tokens('variable'),
+      );
+      // Register the cancelling provider second so the tie-break orders it
+      // first; it cancels the token as it answers.
+      cancelling.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: fallback,
+        priority: 5,
+      );
+      cancelling.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: _RangeTokensProvider(
+          _tokens('function'),
+          onCall: (CancellationToken token) => source.cancel(),
+        ),
+        priority: 5,
+      );
+      final SemanticTokens? cancelledDuringRequest = await cancelling
+          .provideTokens(
             controller: controller,
             range: Range(1, 1, 1, 6),
             token: source.token,
-          ),
-          isNull,
-        );
-        expect(fallback.calls, 0);
-        controller.dispose();
-      },
-    );
+          );
+      expect(cancelledDuringRequest!.data.single.tokenType, 'function');
+      expect(fallback.calls, 1);
+      controller.dispose();
+    });
   });
 }

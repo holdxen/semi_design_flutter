@@ -53,13 +53,14 @@ Widget _host(Widget child) => Directionality(
 
 class _VerbosityProvider implements HoverVerbosityProvider {
   _VerbosityProvider({
+    this.canIncrease = true,
     this.canDecrease = true,
     this.baseContents = 'short tip',
   });
 
-  // `Hover.canIncreaseVerbosity` (`hoverActions.ts` only lowers the increase
-  // side in the tests that need an unsupported direction).
-  static const bool canIncrease = true;
+  // `Hover.canIncreaseVerbosity` / `Hover.canDecreaseVerbosity`: the tests
+  // lower one side when a row should support only one direction.
+  final bool canIncrease;
   final bool canDecrease;
   final String baseContents;
 
@@ -356,22 +357,71 @@ void main() {
     await _mount(
       tester,
       controller,
-      // NOTE: equal priorities are ordered later-registration-first (upstream
-      // `languageFeatureRegistry.ts:206-227`), so registering the plain
-      // provider first puts the verbosity provider at row 0. This masks a
-      // real latent port bug in `semi_code_editor.dart` `_buildHoverOverlay`:
-      // `verbosityRowCount` is the number of supporting rows instead of
-      // `lastSupportedIndex + 1`, so with support only at row 1 (verbosity
-      // provider registered before the plain one) the row-1 actions are
-      // never rendered. Fixing that needs a change outside this wave's scope.
-      hoverService: _service(<HoverProvider>[second, first]),
+      // Equal priorities are ordered later-registration-first (upstream
+      // `languageFeatureRegistry.ts:206-227`): the plain provider registered
+      // second is rendered at row 0, the verbosity provider registered first
+      // at row 1.
+      hoverService: _service(<HoverProvider>[first, second]),
     );
     await _showHoverAtCaret(tester, controller);
 
-    // Only the verbosity provider's row has the actions (`_renderHoverPart`
-    // per row); the plain row has none.
+    // `MarkdownHoverParticipant._renderHoverPart` prepends
+    // `div.verbosity-actions` to the supporting row's own `.hover-row`: only
+    // the row at index 1 (the verbosity provider) has the actions, the plain
+    // row at index 0 has none (not even a disabled one).
+    expect(_actionsRow(0), findsNothing);
+    expect(_increase(0), findsNothing);
+    expect(_decrease(0), findsNothing);
+    expect(_actionsRow(1), findsOneWidget);
+    expect(_increase(1), findsOneWidget);
+    expect(_decrease(1), findsOneWidget);
+    expect(find.text('first tip'), findsOneWidget);
+    expect(find.text('second tip'), findsOneWidget);
+
+    await tester.tap(_increase(1));
+    await tester.pump();
+    await tester.pump();
+
+    // `ContentHoverRendered.updateHoverVerbosityLevel(action, 1)`: only the
+    // markdown part at index 1 is re-fetched, the other provider result is
+    // kept and merged again.
+    expect(first.requests, hasLength(1));
+    expect(first.requests.single.verbosityRequest!.verbosityDelta, 1);
+    expect(second.calls, 1);
+    expect(find.text('detailed tip'), findsOneWidget);
+    expect(find.text('second tip'), findsOneWidget);
+    // `_updateRenderedHoverPart` replaced row 1 in place; its actions stay on
+    // row 1 and row 0 still has none.
+    expect(_actionsRow(0), findsNothing);
+    expect(_actionsRow(1), findsOneWidget);
+  });
+
+  testWidgets('verbosity support on row 0 renders only the row-0 actions', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc',
+    );
+    addTearDown(controller.dispose);
+    final _VerbosityProvider verbosity = _VerbosityProvider(
+      baseContents: 'first tip',
+    );
+    final _PlainProvider plain = _PlainProvider('second tip');
+    await _mount(
+      tester,
+      controller,
+      // Later-registration-first: the verbosity provider is registered last,
+      // so it is rendered at row 0 and the plain provider at row 1.
+      hoverService: _service(<HoverProvider>[plain, verbosity]),
+    );
+    await _showHoverAtCaret(tester, controller);
+
     expect(_actionsRow(0), findsOneWidget);
+    expect(_increase(0), findsOneWidget);
+    expect(_decrease(0), findsOneWidget);
     expect(_actionsRow(1), findsNothing);
+    expect(_increase(1), findsNothing);
+    expect(_decrease(1), findsNothing);
     expect(find.text('first tip'), findsOneWidget);
     expect(find.text('second tip'), findsOneWidget);
 
@@ -379,13 +429,269 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    // `ContentHoverRendered.updateHoverVerbosityLevel(action, 0)`: only the
-    // markdown part at index 0 is re-fetched, the other provider result is
-    // kept and merged again.
-    expect(first.requests, hasLength(1));
-    expect(second.calls, 1);
+    expect(verbosity.requests, hasLength(1));
+    expect(verbosity.requests.single.verbosityRequest!.verbosityDelta, 1);
+    expect(plain.calls, 1);
     expect(find.text('detailed tip'), findsOneWidget);
     expect(find.text('second tip'), findsOneWidget);
+    expect(_actionsRow(0), findsOneWidget);
+    expect(_actionsRow(1), findsNothing);
+  });
+
+  testWidgets('a supporting row keeps its true index under non-supporting rows', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc',
+    );
+    addTearDown(controller.dispose);
+    final _VerbosityProvider verbosity = _VerbosityProvider(
+      baseContents: 'middle tip',
+    );
+    final _PlainProvider before = _PlainProvider('before tip');
+    final _PlainProvider after = _PlainProvider('after tip');
+    await _mount(
+      tester,
+      controller,
+      // Later-registration-first: [after, verbosity, before] renders
+      // before (row 0), verbosity (row 1), after (row 2).
+      hoverService: _service(<HoverProvider>[after, verbosity, before]),
+    );
+    await _showHoverAtCaret(tester, controller);
+
+    expect(find.text('before tip'), findsOneWidget);
+    expect(find.text('middle tip'), findsOneWidget);
+    expect(find.text('after tip'), findsOneWidget);
+    // Only row 1 supports verbosity: row 0 (below the first supporting row)
+    // and row 2 (after the last supporting row) render no actions column.
+    expect(_actionsRow(0), findsNothing);
+    expect(_increase(0), findsNothing);
+    expect(_actionsRow(1), findsOneWidget);
+    expect(_increase(1), findsOneWidget);
+    expect(_decrease(1), findsOneWidget);
+    expect(_actionsRow(2), findsNothing);
+    expect(_increase(2), findsNothing);
+
+    await tester.tap(_increase(1));
+    await tester.pump();
+    await tester.pump();
+
+    expect(verbosity.requests, hasLength(1));
+    expect(verbosity.requests.single.verbosityRequest!.verbosityDelta, 1);
+    expect(before.calls, 1);
+    expect(after.calls, 1);
+    expect(find.text('before tip'), findsOneWidget);
+    expect(find.text('detailed tip'), findsOneWidget);
+    expect(find.text('after tip'), findsOneWidget);
+    expect(_actionsRow(0), findsNothing);
+    expect(_actionsRow(1), findsOneWidget);
+    expect(_actionsRow(2), findsNothing);
+  });
+
+  testWidgets('two supporting rows each render and update their own actions', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc',
+    );
+    addTearDown(controller.dispose);
+    final _VerbosityProvider first = _VerbosityProvider(
+      baseContents: 'first tip',
+    );
+    final _VerbosityProvider second = _VerbosityProvider(
+      baseContents: 'second tip',
+    );
+    await _mount(
+      tester,
+      controller,
+      // Later-registration-first: second is row 0, first is row 1.
+      hoverService: _service(<HoverProvider>[first, second]),
+    );
+    await _showHoverAtCaret(tester, controller);
+
+    expect(find.text('second tip'), findsOneWidget);
+    expect(find.text('first tip'), findsOneWidget);
+    expect(_actionsRow(0), findsOneWidget);
+    expect(_actionsRow(1), findsOneWidget);
+    expect(_increase(0), findsOneWidget);
+    expect(_increase(1), findsOneWidget);
+
+    // Row 1's button targets the provider whose result is rendered at row 1
+    // (the first-registered provider), not the row-0 provider.
+    await tester.tap(_increase(1));
+    await tester.pump();
+    await tester.pump();
+
+    expect(first.requests, hasLength(1));
+    expect(first.requests.single.verbosityRequest!.verbosityDelta, 1);
+    expect(second.requests, isEmpty);
+    expect(find.text('detailed tip'), findsOneWidget);
+    expect(find.text('second tip'), findsOneWidget);
+    expect(_actionsRow(0), findsOneWidget);
+    expect(_actionsRow(1), findsOneWidget);
+
+    // Row 0's button targets the row-0 provider and leaves row 1's updated
+    // result untouched.
+    await tester.tap(_decrease(0));
+    await tester.pump();
+    await tester.pump();
+
+    expect(second.requests, hasLength(1));
+    expect(second.requests.single.verbosityRequest!.verbosityDelta, -1);
+    expect(first.requests, hasLength(1));
+    expect(find.text('concise tip'), findsOneWidget);
+    expect(find.text('detailed tip'), findsOneWidget);
+  });
+
+  testWidgets('each row renders only the directions its own provider supports', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc',
+    );
+    addTearDown(controller.dispose);
+    final _VerbosityProvider increaseOnly = _VerbosityProvider(
+      canIncrease: true,
+      canDecrease: false,
+      baseContents: 'increase tip',
+    );
+    final _VerbosityProvider decreaseOnly = _VerbosityProvider(
+      canIncrease: false,
+      canDecrease: true,
+      baseContents: 'decrease tip',
+    );
+    await _mount(
+      tester,
+      controller,
+      // Later-registration-first: decreaseOnly is row 0, increaseOnly is row 1.
+      hoverService: _service(<HoverProvider>[increaseOnly, decreaseOnly]),
+    );
+    await _showHoverAtCaret(tester, controller);
+
+    expect(find.text('decrease tip'), findsOneWidget);
+    expect(find.text('increase tip'), findsOneWidget);
+    expect(_actionsRow(0), findsOneWidget);
+    expect(_actionsRow(1), findsOneWidget);
+
+    bool isClickable(Finder finder) => find
+        .descendant(
+          of: finder,
+          matching: find.byType(GestureDetector),
+          matchRoot: true,
+        )
+        .evaluate()
+        .isNotEmpty;
+    // `_renderHoverExpansionAction`: an unsupported direction keeps the
+    // disabled icon (no `ClickAction`), per row.
+    expect(isClickable(_increase(0)), isFalse);
+    expect(isClickable(_decrease(0)), isTrue);
+    expect(isClickable(_increase(1)), isTrue);
+    expect(isClickable(_decrease(1)), isFalse);
+
+    await tester.tap(_increase(1));
+    await tester.pump();
+    await tester.pump();
+
+    expect(increaseOnly.requests, hasLength(1));
+    expect(increaseOnly.requests.single.verbosityRequest!.verbosityDelta, 1);
+    expect(decreaseOnly.requests, isEmpty);
+    expect(find.text('decrease tip'), findsOneWidget);
+    expect(find.text('detailed tip'), findsOneWidget);
+
+    await tester.tap(_decrease(0));
+    await tester.pump();
+    await tester.pump();
+
+    expect(decreaseOnly.requests, hasLength(1));
+    expect(decreaseOnly.requests.single.verbosityRequest!.verbosityDelta, -1);
+    expect(increaseOnly.requests, hasLength(1));
+    expect(find.text('concise tip'), findsOneWidget);
+    expect(find.text('detailed tip'), findsOneWidget);
+    // The updated rows keep their own support: row 0 still cannot increase,
+    // row 1 still cannot decrease.
+    expect(isClickable(_increase(0)), isFalse);
+    expect(isClickable(_decrease(0)), isTrue);
+    expect(isClickable(_increase(1)), isTrue);
+    expect(isClickable(_decrease(1)), isFalse);
+  });
+
+  testWidgets('a press on the left of a non-supporting row is not a verbosity hit', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc',
+    );
+    addTearDown(controller.dispose);
+    final _VerbosityProvider verbosity = _VerbosityProvider();
+    final _PlainProvider plain = _PlainProvider('plain tip');
+    await _mount(
+      tester,
+      controller,
+      // Later-registration-first: plain is row 0, verbosity is row 1.
+      hoverService: _service(<HoverProvider>[verbosity, plain]),
+    );
+    await _showHoverAtCaret(tester, controller);
+
+    expect(_actionsRow(0), findsNothing);
+    expect(_actionsRow(1), findsOneWidget);
+    // Same x as the row-1 actions column, but at row 0's height: row 0 has no
+    // `div.verbosity-actions`, so the press is on the (non-supporting) row
+    // text and the hover's pointer-down listener dismisses the hover.
+    final Offset columnCenter = tester.getCenter(_actionsRow(1));
+    final Offset row0Center = tester.getCenter(find.text('plain tip'));
+    await tester.tapAt(Offset(columnCenter.dx, row0Center.dy));
+    await tester.pump();
+
+    expect(_hoverFinder, findsNothing);
+    expect(verbosity.requests, isEmpty);
+    expect(plain.calls, 1);
+  });
+
+  testWidgets('a press on the row-1 actions column keeps the hover and runs the action', (
+    WidgetTester tester,
+  ) async {
+    final MonacoEditorController controller = MonacoEditorController(
+      text: 'abc',
+    );
+    addTearDown(controller.dispose);
+    final _VerbosityProvider verbosity = _VerbosityProvider(canDecrease: false);
+    final _PlainProvider plain = _PlainProvider('plain tip');
+    await _mount(
+      tester,
+      controller,
+      // Later-registration-first: plain is row 0, verbosity is row 1.
+      hoverService: _service(<HoverProvider>[verbosity, plain]),
+    );
+    await _showHoverAtCaret(tester, controller);
+
+    expect(_actionsRow(0), findsNothing);
+    expect(_actionsRow(1), findsOneWidget);
+    // The disabled decrease button has no press handler of its own, but the
+    // press is inside row 1's rendered actions column: the hit test must keep
+    // the hover open so a subsequent click can run the command.
+    await tester.tap(_decrease(1));
+    await tester.pump();
+    expect(_hoverFinder, findsOneWidget);
+    expect(verbosity.requests, isEmpty);
+    expect(find.text('plain tip'), findsOneWidget);
+
+    // The enabled increase button runs the upstream action
+    // (`executeCommand(increaseHoverVerbosity, { focus: true })`) with the
+    // true rendered row index 1.
+    await tester.tap(_increase(1));
+    await tester.pump();
+    await tester.pump();
+    expect(_hoverFinder, findsOneWidget);
+    expect(verbosity.requests, hasLength(1));
+    expect(verbosity.requests.single.verbosityRequest!.verbosityDelta, 1);
+    expect(
+      verbosity.requests.single.verbosityRequest!.previousHover.contents,
+      'short tip',
+    );
+    expect(find.text('detailed tip'), findsOneWidget);
+    expect(plain.calls, 1);
+    expect(_actionsRow(0), findsNothing);
+    expect(_actionsRow(1), findsOneWidget);
   });
 
   testWidgets('the verbosity actions do nothing while no hover is visible', (

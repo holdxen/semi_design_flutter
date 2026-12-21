@@ -409,7 +409,7 @@ void main() {
       expect(_item(value, '5').labelDetails!.description, 'Default value');
     });
 
-    test('anyOf is traversed as a union (documented simplification)', () {
+    test('anyOf merges equally valid branches (upstream best-match)', () {
       final JsonLanguageService service = JsonLanguageService(
         schemas: _schemaAssoc(<String, Object?>{
           'anyOf': <Object?>[

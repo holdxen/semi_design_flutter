@@ -18,7 +18,8 @@
 //
 // Not in this slice (see the file header of each module and the WP8 design):
 // remote schema loading (schema `$ref`s are resolved against locally
-// registered associations; see `json_schema_refs.dart`), and worker/isolate
+// registered associations; see `json_schema_refs.dart`), relative `$schema`
+// resolution, completion collection contributions, and worker/isolate
 // transport. Schema validation diagnostics are a focused subset
 // (`json_schema_validation.dart`); its remaining gaps are listed there.
 // Tokenization already lives in
@@ -36,8 +37,9 @@
 //
 // Deviations from upstream (all intentional, documented in tests):
 //   * Documented schema support for `documentColors` is a color-matching
-//     subset (no `anyOf`/`oneOf`/`if` matching); schema `$ref`s are resolved
-//     by the shared `JsonSchemaResolver`.
+//     subset (no `not`/`if`/`then`/`else`/`dependentSchemas`/`anyOf`/`oneOf`/
+//     `unevaluatedProperties` matching); schema `$ref`s are resolved by the
+//     shared `JsonSchemaResolver`.
 //   * `findDocumentSymbols2`'s `keybindings.json` special case is not ported.
 //   * `resultLimit` callbacks (`onResultLimitExceeded`) and folding
 //     `onRangeLimitExceeded` callbacks are not modelled.
@@ -57,8 +59,12 @@
 //     against a URI (no remote loading or relative `$schema` resolution);
 //     schema `$ref`s (local JSON pointers, `$defs`, anchors, chained/recursive
 //     refs, sibling merge, external absolute/relative refs to registered
-//     schemas) are resolved (`json_schema_refs.dart`); `anyOf`/`oneOf` are
-//     unioned for matching (see `json_schema.dart`).
+//     schemas) are resolved (`json_schema_refs.dart`); completion/hover
+//     matching follows upstream `getMatchingSchemas` through the shared
+//     validation traversal (`not` inversion, `if`/`then`/`else`,
+//     `dependentSchemas`, `anyOf`/`oneOf` best-branch selection; see
+//     `json_schema.dart` and `json_schema_validation.dart`), while
+//     `documentColors` keeps its own focused traversal.
 //   * `validate` runs the focused schema validation subset from
 //     `json_schema_validation.dart` (type/enum/required/structural/composition
 //     keywords; see that file for supported keywords and remaining gaps). A

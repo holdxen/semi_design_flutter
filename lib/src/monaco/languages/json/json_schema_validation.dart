@@ -41,9 +41,21 @@
 // as `{allOf: [...]}` and therefore uses the 2020-12 default, matching
 // upstream `createCombinedSchema` + `getSchemaDraft`.
 //
+// The same traversal also serves schema *matching* for completion/hover:
+// `JsonSchemaValidator.matchingSchemas` / `matchingSchemasForAll` run
+// `validate` with a schema collector instead of a diagnostics sink (upstream
+// `JSONDocument.getMatchingSchemas` passes a `SchemaCollector` where
+// validation passes `NoOpSchemaCollector`). That provides upstream-faithful
+// `not` inversion, `if`/`then`/`else` branch matching,
+// `dependentSchemas`/`dependencies` matching, `anyOf`/`oneOf` best-branch
+// selection and draft-dependent array-item matching; see `json_schema.dart`
+// for `JsonSchemaMatcher`. Document colors still uses its own focused
+// traversal (`json_colors.dart`).
+//
 // Remaining gaps (documented, not claimed):
 //   * `unevaluatedProperties` / `unevaluatedItems` (and the processed-property
-//     tracking they need), `contains` / `minContains` / `maxContains`;
+//     tracking they need), `contains` / `minContains` / `maxContains` (these
+//     also remain matching gaps, since matching shares this traversal);
 //   * string `format` validation (uri, email, date-time, color-hex, ...);
 //   * `$ref`/`$dynamicRef` unsupported-feature warnings (`SchemaUnsupportedFeature`
 //     code 769) and the draft-03 "not supported" error;
@@ -134,6 +146,61 @@ class JsonSchemaValidator {
     if (root == null || schemas.isEmpty) return const <JsonDiagnostic>[];
     final _ValidationSession session = _ValidationSession(document, severity);
     return session.validateDocument(root, schemas);
+  }
+
+  /// Upstream `JSONDocument.getMatchingSchemas(schema, focusOffset, exclude)`:
+  /// the same `validate` traversal as diagnostics, run with a schema collector
+  /// instead of a diagnostics sink (upstream passes a `SchemaCollector` in
+  /// place of `NoOpSchemaCollector`).
+  ///
+  /// Returns every `(node, schema)` match that upstream's traversal produces
+  /// (including `inverted` matches from `not`), in traversal order. This is
+  /// the validation-driven matching used by completion/hover: `not` submatches
+  /// are inverted, `if` always contributes while only the selected
+  /// `then`/`else` branch contributes, `dependentSchemas`/`dependencies` only
+  /// contribute when their trigger property is present, and `anyOf`/`oneOf`
+  /// select the best branch through the same `ValidationResult` comparison as
+  /// `JSONDocument.validate`.
+  static List<JsonSchemaMatch> matchingSchemas(
+    JsonNode root,
+    Object? schemaRef, {
+    int focusOffset = -1,
+    JsonNode? exclude,
+  }) {
+    final _ValidationSession session = _ValidationSession.forMatching();
+    return session.matchingSchemas(
+      root,
+      schemaRef,
+      focusOffset: focusOffset,
+      exclude: exclude,
+    );
+  }
+
+  /// Matches for several resolved schemas, equivalent to upstream's
+  /// `createCombinedSchema` (`{allOf: [...]}` when more than one schema is
+  /// associated with the document). A single schema keeps its own root draft;
+  /// the combined wrapper falls back to the 2020-12 draft like upstream.
+  static List<JsonSchemaMatch> matchingSchemasForAll(
+    JsonNode root,
+    List<Map<String, Object?>> schemas, {
+    int focusOffset = -1,
+    JsonNode? exclude,
+  }) {
+    if (schemas.isEmpty) return const <JsonSchemaMatch>[];
+    if (schemas.length == 1) {
+      return matchingSchemas(
+        root,
+        schemas.single,
+        focusOffset: focusOffset,
+        exclude: exclude,
+      );
+    }
+    return matchingSchemas(
+      root,
+      <String, Object?>{'allOf': schemas},
+      focusOffset: focusOffset,
+      exclude: exclude,
+    );
   }
 }
 
@@ -228,6 +295,35 @@ class _ValidationResult {
   }
 }
 
+/// Port of upstream `SchemaCollector`: focus/exclude filtering plus the
+/// `(node, schema)` matches collected during validation.
+class _SchemaCollector {
+  _SchemaCollector(this.focusOffset, this.exclude);
+
+  final int focusOffset;
+  final JsonNode? exclude;
+  final List<JsonSchemaMatch> schemas = <JsonSchemaMatch>[];
+
+  void add(JsonSchemaMatch schema) {
+    schemas.add(schema);
+  }
+
+  void merge(_SchemaCollector other) {
+    schemas.addAll(other.schemas);
+  }
+
+  bool include(JsonNode node) {
+    return (focusOffset == -1 ||
+            (focusOffset >= node.offset &&
+                focusOffset < node.offset + node.length)) &&
+        node != exclude;
+  }
+
+  /// Upstream `newSub()`: sub-schema matching on the same node is not
+  /// focus-filtered (only `exclude` is inherited).
+  _SchemaCollector newSub() => _SchemaCollector(-1, exclude);
+}
+
 class _NormalizedFloat {
   const _NormalizedFloat(this.value, this.multiplier);
 
@@ -239,7 +335,11 @@ class _NormalizedFloat {
 class _ValidationSession {
   _ValidationSession(this.document, this.defaultSeverity);
 
-  final JsonTextDocument document;
+  _ValidationSession.forMatching()
+    : document = null,
+      defaultSeverity = MarkerSeverity.warning;
+
+  final JsonTextDocument? document;
   final MarkerSeverity defaultSeverity;
   _JsonSchemaDraft _draft = _JsonSchemaDraft.v2020_12;
 
@@ -275,8 +375,9 @@ class _ValidationSession {
   }
 
   JsonDiagnostic _toDiagnostic(_SchemaProblem problem) {
-    final start = document.positionAt(problem.offset);
-    final end = document.positionAt(problem.offset + problem.length);
+    final JsonTextDocument textDocument = document!;
+    final start = textDocument.positionAt(problem.offset);
+    final end = textDocument.positionAt(problem.offset + problem.length);
     return JsonDiagnostic(
       range: Range(start.lineNumber, start.column, end.lineNumber, end.column),
       severity: problem.severity ?? defaultSeverity,
@@ -286,6 +387,27 @@ class _ValidationSession {
       // `Diagnostic.create(range, message, severity, code)` without a source.
       source: null,
     );
+  }
+
+  /// Runs the upstream `validate` traversal with a [SchemaCollector].
+  List<JsonSchemaMatch> matchingSchemas(
+    JsonNode root,
+    Object? schemaRef, {
+    int focusOffset = -1,
+    JsonNode? exclude,
+  }) {
+    if (schemaRef is bool && !schemaRef) return const <JsonSchemaMatch>[];
+    final Map<String, Object?>? schema = schemaRef is bool
+        ? const <String, Object?>{}
+        : mapOfJsonSchema(schemaRef);
+    if (schema == null) return const <JsonSchemaMatch>[];
+    _draft = _draftOf(schema);
+    final _SchemaCollector matchingSchemas = _SchemaCollector(
+      focusOffset,
+      exclude,
+    );
+    _validate(root, schema, _ValidationResult(), 0, matchingSchemas);
+    return matchingSchemas.schemas;
   }
 
   /// Upstream `asSchema`: booleans become `{}` / `{not: {}}`, objects pass
@@ -329,23 +451,43 @@ class _ValidationSession {
     JsonNode? node,
     Object? schemaRef,
     _ValidationResult validationResult,
-    int depth,
-  ) {
+    int depth, [
+    _SchemaCollector? matchingSchemas,
+  ]) {
     if (node == null || depth > _maxDepth) return;
+    if (matchingSchemas != null && !matchingSchemas.include(node)) return;
     if (node.type == JsonNodeType.property) {
-      _validate(node.valueNode, schemaRef, validationResult, depth + 1);
+      _validate(
+        node.valueNode,
+        schemaRef,
+        validationResult,
+        depth + 1,
+        matchingSchemas,
+      );
       return;
     }
     final Map<String, Object?>? schema = _asSchema(schemaRef);
     if (schema == null) return;
 
-    _validateNode(node, schema, validationResult, depth);
+    _validateNode(node, schema, validationResult, depth, matchingSchemas);
 
     switch (node.type) {
       case JsonNodeType.object:
-        _validateObjectNode(node, schema, validationResult, depth);
+        _validateObjectNode(
+          node,
+          schema,
+          validationResult,
+          depth,
+          matchingSchemas,
+        );
       case JsonNodeType.array:
-        _validateArrayNode(node, schema, validationResult, depth);
+        _validateArrayNode(
+          node,
+          schema,
+          validationResult,
+          depth,
+          matchingSchemas,
+        );
       case JsonNodeType.string:
         _validateStringNode(node, schema, validationResult);
       case JsonNodeType.number:
@@ -355,14 +497,18 @@ class _ValidationSession {
       case JsonNodeType.property:
         break;
     }
+    if (matchingSchemas != null) {
+      matchingSchemas.add(JsonSchemaMatch(node: node, schema: schema));
+    }
   }
 
   void _validateNode(
     JsonNode node,
     Map<String, Object?> schema,
     _ValidationResult validationResult,
-    int depth,
-  ) {
+    int depth, [
+    _SchemaCollector? matchingSchemas,
+  ]) {
     // --- type ---------------------------------------------------------------
     final Object? type = schema['type'];
     if (type is List) {
@@ -395,13 +541,18 @@ class _ValidationSession {
     if (allOf is List) {
       for (final Object? subSchemaRef in allOf) {
         final _ValidationResult subValidationResult = _ValidationResult();
+        final _SchemaCollector? subMatchingSchemas = matchingSchemas?.newSub();
         _validate(
           node,
           _asSchema(subSchemaRef),
           subValidationResult,
           depth + 1,
+          subMatchingSchemas,
         );
         validationResult.merge(subValidationResult);
+        if (subMatchingSchemas != null) {
+          matchingSchemas!.merge(subMatchingSchemas);
+        }
       }
     }
 
@@ -409,7 +560,14 @@ class _ValidationSession {
     final Map<String, Object?>? notSchema = _asSchema(schema['not']);
     if (notSchema != null) {
       final _ValidationResult subValidationResult = _ValidationResult();
-      _validate(node, notSchema, subValidationResult, depth + 1);
+      final _SchemaCollector? subMatchingSchemas = matchingSchemas?.newSub();
+      _validate(
+        node,
+        notSchema,
+        subValidationResult,
+        depth + 1,
+        subMatchingSchemas,
+      );
       if (!subValidationResult.hasProblems) {
         validationResult.problems.add(
           _SchemaProblem(
@@ -419,33 +577,80 @@ class _ValidationSession {
           ),
         );
       }
+      if (subMatchingSchemas != null) {
+        for (final JsonSchemaMatch match in subMatchingSchemas.schemas) {
+          matchingSchemas!.add(
+            JsonSchemaMatch(
+              node: match.node,
+              schema: match.schema,
+              inverted: !match.inverted,
+            ),
+          );
+        }
+      }
     }
 
     // --- anyOf / oneOf ------------------------------------------------------
     final Object? anyOf = schema['anyOf'];
     if (anyOf is List) {
-      _testAlternatives(node, anyOf, false, validationResult, depth);
+      _testAlternatives(
+        node,
+        anyOf,
+        false,
+        validationResult,
+        depth,
+        matchingSchemas,
+      );
     }
     final Object? oneOf = schema['oneOf'];
     if (oneOf is List) {
-      _testAlternatives(node, oneOf, true, validationResult, depth);
+      _testAlternatives(
+        node,
+        oneOf,
+        true,
+        validationResult,
+        depth,
+        matchingSchemas,
+      );
     }
 
     // --- if / then / else ---------------------------------------------------
     final Map<String, Object?>? ifSchema = _asSchema(schema['if']);
     if (ifSchema != null) {
       final _ValidationResult subValidationResult = _ValidationResult();
-      _validate(node, ifSchema, subValidationResult, depth + 1);
+      final _SchemaCollector? subMatchingSchemas = matchingSchemas?.newSub();
+      _validate(
+        node,
+        ifSchema,
+        subValidationResult,
+        depth + 1,
+        subMatchingSchemas,
+      );
+      if (subMatchingSchemas != null) {
+        matchingSchemas!.merge(subMatchingSchemas);
+      }
       validationResult.mergeProcessedProperties(subValidationResult);
       if (!subValidationResult.hasProblems) {
         final Map<String, Object?>? thenSchema = _asSchema(schema['then']);
         if (thenSchema != null) {
-          _testBranch(node, thenSchema, validationResult, depth);
+          _testBranch(
+            node,
+            thenSchema,
+            validationResult,
+            depth,
+            matchingSchemas,
+          );
         }
       } else {
         final Map<String, Object?>? elseSchema = _asSchema(schema['else']);
         if (elseSchema != null) {
-          _testBranch(node, elseSchema, validationResult, depth);
+          _testBranch(
+            node,
+            elseSchema,
+            validationResult,
+            depth,
+            matchingSchemas,
+          );
         }
       }
     }
@@ -530,18 +735,28 @@ class _ValidationSession {
     List<Object?> alternatives,
     bool maxOneMatch,
     _ValidationResult validationResult,
-    int depth,
-  ) {
+    int depth, [
+    _SchemaCollector? matchingSchemas,
+  ]) {
     final List<Map<String, Object?>> matches = <Map<String, Object?>>[];
     _ValidationResult? best;
+    _SchemaCollector? bestMatchingSchemas;
     for (final Object? subSchemaRef in alternatives) {
       final Map<String, Object?>? subSchema = _asSchema(subSchemaRef);
       if (subSchema == null) continue;
       final _ValidationResult subValidationResult = _ValidationResult();
-      _validate(node, subSchema, subValidationResult, depth + 1);
+      final _SchemaCollector? subMatchingSchemas = matchingSchemas?.newSub();
+      _validate(
+        node,
+        subSchema,
+        subValidationResult,
+        depth + 1,
+        subMatchingSchemas,
+      );
       if (!subValidationResult.hasProblems) matches.add(subSchema);
       if (best == null) {
         best = subValidationResult;
+        bestMatchingSchemas = subMatchingSchemas;
       } else if (!maxOneMatch &&
           !subValidationResult.hasProblems &&
           !best.hasProblems) {
@@ -550,14 +765,21 @@ class _ValidationSession {
         best.propertiesValueMatches +=
             subValidationResult.propertiesValueMatches;
         best.mergeProcessedProperties(subValidationResult);
+        if (bestMatchingSchemas != null && subMatchingSchemas != null) {
+          bestMatchingSchemas.merge(subMatchingSchemas);
+        }
       } else {
         final int compareResult = subValidationResult.compare(best);
         if (compareResult > 0) {
           // our node is the best matching so far
           best = subValidationResult;
+          bestMatchingSchemas = subMatchingSchemas;
         } else if (compareResult == 0) {
           // there's already a best matching but we are as good
           best.mergeEnumValues(subValidationResult);
+          if (bestMatchingSchemas != null && subMatchingSchemas != null) {
+            bestMatchingSchemas.merge(subMatchingSchemas);
+          }
         }
       }
     }
@@ -572,6 +794,9 @@ class _ValidationSession {
     }
     if (best != null) {
       validationResult.merge(best);
+      if (matchingSchemas != null && bestMatchingSchemas != null) {
+        matchingSchemas.merge(bestMatchingSchemas);
+      }
     }
     return matches.length;
   }
@@ -580,11 +805,16 @@ class _ValidationSession {
     JsonNode node,
     Map<String, Object?> schema,
     _ValidationResult validationResult,
-    int depth,
-  ) {
+    int depth, [
+    _SchemaCollector? matchingSchemas,
+  ]) {
     final _ValidationResult subValidationResult = _ValidationResult();
-    _validate(node, schema, subValidationResult, depth + 1);
+    final _SchemaCollector? subMatchingSchemas = matchingSchemas?.newSub();
+    _validate(node, schema, subValidationResult, depth + 1, subMatchingSchemas);
     validationResult.merge(subValidationResult);
+    if (subMatchingSchemas != null) {
+      matchingSchemas!.merge(subMatchingSchemas);
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -595,8 +825,9 @@ class _ValidationSession {
     JsonNode node,
     Map<String, Object?> schema,
     _ValidationResult validationResult,
-    int depth,
-  ) {
+    int depth, [
+    _SchemaCollector? matchingSchemas,
+  ]) {
     final Map<String, JsonNode?> seenKeys = <String, JsonNode?>{};
     final Set<String> unprocessedProperties = <String>{};
     for (final JsonNode propertyNode in node.properties) {
@@ -662,7 +893,13 @@ class _ValidationSession {
         } else if (propertySchema is Map) {
           final _ValidationResult propertyValidationResult =
               _ValidationResult();
-          _validate(child, propertySchema, propertyValidationResult, depth + 1);
+          _validate(
+            child,
+            propertySchema,
+            propertyValidationResult,
+            depth + 1,
+            matchingSchemas,
+          );
           validationResult.mergePropertyMatch(propertyValidationResult);
         }
       }
@@ -710,6 +947,7 @@ class _ValidationSession {
               propertySchema,
               propertyValidationResult,
               depth + 1,
+              matchingSchemas,
             );
             validationResult.mergePropertyMatch(propertyValidationResult);
           }
@@ -747,6 +985,7 @@ class _ValidationSession {
             additionalProperties,
             propertyValidationResult,
             depth + 1,
+            matchingSchemas,
           );
           validationResult.mergePropertyMatch(propertyValidationResult);
         }
@@ -810,7 +1049,13 @@ class _ValidationSession {
         if (propertySchema != null) {
           final _ValidationResult propertyValidationResult =
               _ValidationResult();
-          _validate(node, propertySchema, propertyValidationResult, depth + 1);
+          _validate(
+            node,
+            propertySchema,
+            propertyValidationResult,
+            depth + 1,
+            matchingSchemas,
+          );
           validationResult.mergePropertyMatch(propertyValidationResult);
         }
       }
@@ -859,6 +1104,8 @@ class _ValidationSession {
       for (final JsonNode property in node.properties) {
         final JsonNode? key = property.keyNode;
         if (key != null) {
+          // Upstream uses `NoOpSchemaCollector` for `propertyNames`, so the
+          // key-node matches are not collected.
           _validate(key, propertyNames, validationResult, depth + 1);
         }
       }
@@ -873,8 +1120,9 @@ class _ValidationSession {
     JsonNode node,
     Map<String, Object?> schema,
     _ValidationResult validationResult,
-    int depth,
-  ) {
+    int depth, [
+    _SchemaCollector? matchingSchemas,
+  ]) {
     final List<Object?>? prefixItemsSchemas;
     final Object? additionalItemSchema;
     if (_draft.supportsPrefixItems) {
@@ -904,6 +1152,7 @@ class _ValidationSession {
             subSchema,
             itemValidationResult,
             depth + 1,
+            matchingSchemas,
           );
         }
         validationResult.mergePropertyMatch(itemValidationResult);
@@ -938,6 +1187,7 @@ class _ValidationSession {
               itemSchema,
               itemValidationResult,
               depth + 1,
+              matchingSchemas,
             );
             validationResult.mergePropertyMatch(itemValidationResult);
             validationResult.processedProperties.add('$index');

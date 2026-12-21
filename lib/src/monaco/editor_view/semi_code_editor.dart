@@ -18800,16 +18800,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
             hoverService != null &&
             _hoverPartSupportsVerbosity(i, MonacoHoverVerbosityAction.decrease),
     ];
-    // The actions column exists when at least one row supports a direction
-    // (`_renderHoverPart` prepends it only then); its 22px width + 4px gap is
-    // what the overlay's pointer-down hit test uses to keep the hover open.
-    final int verbosityRowCount = <int>[
-      for (int i = 0; i < parts.length; i++)
-        if (canIncreaseByIndex[i] || canDecreaseByIndex[i]) i,
-    ].length;
-    final ({double left, int count})? verbosityHitTest = verbosityRowCount == 0
-        ? null
-        : (left: 22.0 + 4, count: verbosityRowCount);
+    // `MarkdownHoverParticipant._renderHoverPart` prepends
+    // `div.verbosity-actions` to the `.hover-row` of every row whose
+    // `HoverSource` supports a direction (`canIncreaseByIndex[i] ||
+    // canDecreaseByIndex[i]`), at that row's own index — an unsupported row at
+    // a lower index has no column, and a supporting row at any index gets its
+    // own. The overlay builds the column per row below and hit-tests the
+    // columns actually rendered (`_isHoverVerbosityHit`).
     final int viewLine = _viewModel.modelToViewLine(
       position.lineNumber,
       position.column,
@@ -18912,7 +18909,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
             // belong to: `ClickAction` on `div.verbosity-actions` runs the
             // command against the still-open hover
             // (`markdownHoverParticipant.ts`).
-            if (_isHoverVerbosityHit(event.localPosition, verbosityHitTest)) {
+            if (_isHoverVerbosityHit(event.position)) {
               return;
             }
             // The row copy buttons (`HoverCopyButton`) are `ClickAction`s too
@@ -18945,97 +18942,20 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
               children: <Widget>[
                 if (definitionPreview)
                   ..._buildDefinitionPreviewRows(textStyle),
-                // `_renderHoverPart` renders the row's
-                // `div.verbosity-actions` before the markdown, so the actions
-                // column is a sibling of the row text rather than part of it.
-                if (verbosityRowCount > 0)
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: <Widget>[
-                      SizedBox(
-                        width: 22,
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            for (int i = 0; i < verbosityRowCount; i++)
-                              Padding(
-                                padding: EdgeInsets.only(
-                                  top: (definitionPreview || i > 0) ? 8 : 0,
-                                ),
-                                child: _buildHoverVerbosityRowActions(
-                                  index: i,
-                                  canIncrease: canIncreaseByIndex[i],
-                                  canDecrease: canDecreaseByIndex[i],
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Flexible(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            for (int i = 0; i < parts.length; i++)
-                              GestureDetector(
-                                // `_createListenersForPart`: hover row `i`
-                                // becomes the `_focusedHoverPartIndex` when it
-                                // takes focus; the verbosity actions default
-                                // their target to it.
-                                onTapDown: (_) => _hoverFocusedPartIndex = i,
-                                behavior: HitTestBehavior.opaque,
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: <Widget>[
-                                    _buildHoverPartRow(
-                                      index: i,
-                                      parts: parts,
-                                      textStyle: textStyle,
-                                      codeBackground: codeBackground,
-                                      linkColor: linkColor,
-                                      topPadding: (definitionPreview || i > 0)
-                                          ? 8
-                                          : 0,
-                                      withCopyButton: true,
-                                      sidePadding: _hoverCopyButtonRowPadding,
-                                    ),
-                                    ..._hoverImageRowsFor(parts[i].contents, textStyle),
-                                  ],
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  )
-                else
-                  for (int i = 0; i < parts.length; i++)
-                    GestureDetector(
-                      // `_createListenersForPart`: see above.
-                      onTapDown: (_) => _hoverFocusedPartIndex = i,
-                      behavior: HitTestBehavior.opaque,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: <Widget>[
-                          _buildHoverPartRow(
-                            index: i,
-                            parts: parts,
-                            textStyle: textStyle,
-                            codeBackground: codeBackground,
-                            linkColor: linkColor,
-                            topPadding: (definitionPreview || i > 0) ? 8 : 0,
-                            withCopyButton: true,
-                            sidePadding: _hoverCopyButtonRowPadding,
-                          ),
-                          ..._hoverImageRowsFor(parts[i].contents, textStyle),
-                        ],
-                      ),
-                    ),
+                // `_renderHoverPart` renders the row's own
+                // `div.verbosity-actions` before that row's markdown, so only
+                // a supporting row gets an actions column, at its true index.
+                for (int i = 0; i < parts.length; i++)
+                  _buildHoverPartRowWithActions(
+                    index: i,
+                    parts: parts,
+                    textStyle: textStyle,
+                    codeBackground: codeBackground,
+                    linkColor: linkColor,
+                    definitionPreview: definitionPreview,
+                    canIncrease: canIncreaseByIndex[i],
+                    canDecrease: canDecreaseByIndex[i],
+                  ),
                 // `appendLink(uri, 'Adjust settings', …)` of the unicode
                 // participant: the span renderer has no link activation, so the
                 // link is one row of tappable spans, one per participant row.
@@ -19093,18 +19013,37 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     return hit;
   }
 
-  /// Whether [localPosition] (relative to the `monaco-hover` container, which
-  /// has a 8px horizontal / 4px vertical padding) is on a verbosity button.
+  /// Whether the press at [globalPosition] is on a rendered verbosity actions
+  /// column.
   ///
-  /// The buttons are rendered before the row text, so the overlay records the
-  /// horizontal span its actions columns occupied (left to right) together
-  /// with how many rows rendered them.
-  bool _isHoverVerbosityHit(
-    Offset localPosition,
-    ({double left, int count})? hitTest,
-  ) {
-    if (hitTest == null || hitTest.count <= 0) return false;
-    return localPosition.dx - 8 < hitTest.left;
+  /// `MarkdownHoverParticipant._renderHoverPart` prepends
+  /// `div.verbosity-actions` only to a supporting row's own `.hover-row`, so
+  /// the hit test checks the columns that were actually rendered (keyed
+  /// `monaco-hover-verbosity-column-$index`) rather than a shared horizontal
+  /// bound: pressing the left area of a non-supporting row is not a verbosity
+  /// hit, and the column of a supporting row at a higher index is.
+  bool _isHoverVerbosityHit(Offset globalPosition) {
+    bool hit = false;
+    void visit(Element element) {
+      if (hit) return;
+      final Widget widget = element.widget;
+      final RenderObject? renderObject = element.renderObject;
+      final Key? key = widget.key;
+      if (key is ValueKey<String> &&
+          key.value.startsWith('monaco-hover-verbosity-column-') &&
+          renderObject is RenderBox &&
+          renderObject.hasSize) {
+        if ((renderObject.localToGlobal(Offset.zero) & renderObject.size)
+            .contains(globalPosition)) {
+          hit = true;
+          return;
+        }
+      }
+      element.visitChildren(visit);
+    }
+
+    visit(context as Element);
+    return hit;
   }
 
   /// One `.hover-row` of the hover (`MarkdownHoverParticipant._renderHoverPart`):
@@ -19129,6 +19068,76 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       ));
     }
     return images;
+  }
+
+  /// One rendered hover row (`MarkdownHoverParticipant._renderHoverPart`): the
+  /// row's markdown (with its copy button and images) and, only when this
+  /// row's `HoverSource` supports a verbosity direction, the row's own
+  /// `div.verbosity-actions` column to its left.
+  ///
+  /// Upstream prepends the column inside the supporting row's `.hover-row`
+  /// element and the `.hover-row` is a flex row (`.verbosity-actions` 22px,
+  /// then the row contents), so the column belongs to that row alone: a
+  /// non-supporting row at a lower index has no column (its markdown starts at
+  /// the left edge), while a supporting row at any index gets its own.
+  Widget _buildHoverPartRowWithActions({
+    required int index,
+    required List<MonacoHoverPart> parts,
+    required TextStyle textStyle,
+    required Color? codeBackground,
+    required Color? linkColor,
+    required bool definitionPreview,
+    required bool canIncrease,
+    required bool canDecrease,
+  }) {
+    final double topPadding = (definitionPreview || index > 0) ? 8 : 0;
+    final Widget row = GestureDetector(
+      // `_createListenersForPart`: hover row `i` becomes the
+      // `_focusedHoverPartIndex` when it takes focus; the verbosity actions
+      // default their target to it.
+      onTapDown: (_) => _hoverFocusedPartIndex = index,
+      behavior: HitTestBehavior.opaque,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          _buildHoverPartRow(
+            index: index,
+            parts: parts,
+            textStyle: textStyle,
+            codeBackground: codeBackground,
+            linkColor: linkColor,
+            topPadding: topPadding,
+            withCopyButton: true,
+            sidePadding: _hoverCopyButtonRowPadding,
+          ),
+          ..._hoverImageRowsFor(parts[index].contents, textStyle),
+        ],
+      ),
+    );
+    if (!canIncrease && !canDecrease) return row;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Padding(
+          padding: EdgeInsets.only(top: topPadding),
+          child: SizedBox(
+            // The column's rect is what the overlay's pointer-down hit test
+            // checks (`_isHoverVerbosityHit`).
+            key: ValueKey<String>('monaco-hover-verbosity-column-$index'),
+            width: 22,
+            child: _buildHoverVerbosityRowActions(
+              index: index,
+              canIncrease: canIncrease,
+              canDecrease: canDecrease,
+            ),
+          ),
+        ),
+        const SizedBox(width: 4),
+        Flexible(child: row),
+      ],
+    );
   }
 
   /// [_buildHoverVerbosityRowActions] in the overlay's actions column.

@@ -51,15 +51,22 @@
 // diagnostics are a focused subset in `json_schema_validation.dart`
 // (type/enum/const/required/object/array/number/string/composition keywords
 // plus resolve errors and schema-selected comment/trailing-comma allowances;
-// supported keywords and remaining gaps are documented there). Not in this
-// slice: remote schema loading (an external `$ref` must point at a registered
-// schema), relative `$schema` resolution, `not`/`if`/`then`/`else` matching,
+// supported keywords and remaining gaps are documented there).
+// Completion/hover schema *matching* shares that validation traversal with a
+// schema collector (`JsonSchemaMatcher` -> `JsonSchemaValidator.matchingSchemas`,
+// mirroring upstream `JSONDocument.getMatchingSchemas`), so `not` inversion,
+// `if`/`then`/`else`, `dependentSchemas`/`dependencies` and `anyOf`/`oneOf`
+// best-branch selection match upstream; document colors keep a separate
+// focused traversal (see `json_colors.dart`). Not in this slice: remote schema
+// loading (an external `$ref` must point at a registered schema), relative
+// `$schema` resolution, `unevaluatedProperties`/`unevaluatedItems`/`contains`/
+// `format` validation and 769 warnings, completion collection contributions,
 // tokenization (existing `json_tokenizer.dart`), a real worker/isolate
 // transport (`json_executor.dart` only defines the executor seam), on-type
-// formatting and controller/UI wiring. Completion/hover
-// deviations and extensions are documented in `json_completion.dart` /
-// `json_hover.dart`; completion resolve (`doResolve`) is included (identity
-// unless resolve contributions are registered, as in Monaco's configuration).
+// formatting and controller/UI wiring. Completion/hover deviations and
+// extensions are documented in `json_completion.dart` / `json_hover.dart`;
+// completion resolve (`doResolve`) is included (identity unless resolve
+// contributions are registered, as in Monaco's configuration).
 
 export 'json_colors.dart';
 export 'json_completion.dart';

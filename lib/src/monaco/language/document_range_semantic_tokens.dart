@@ -2,9 +2,13 @@
 //
 // Mirrors upstream `getDocumentRangeSemanticTokens` (getSemanticTokens.ts):
 // only the highest-priority provider group (all providers sharing the top
-// priority) is queried; the first non-null token result in priority order wins;
-// providers that throw count as null results. Unlike the document-wide
-// semantic-token service, lower-priority groups are never consulted.
+// priority) is queried, and every provider in that group is asked at the same
+// time (`Promise.all`). Results are then visited in provider order and the
+// first non-null token result wins; providers that throw count as null results
+// (`onUnexpectedExternalError`) and never reject the request. Unlike the
+// document-wide semantic-token service, lower-priority groups are never
+// consulted. `getDocumentRangeSemanticTokens` has no cancellation gate of its
+// own: the caller's token is only forwarded to the providers.
 import '../controller/monaco_editor_controller.dart';
 import '../textbuffer/document.dart';
 import '../textbuffer/range.dart';
@@ -90,6 +94,18 @@ class DocumentRangeSemanticTokensService {
   ///
   /// Mirrors the document-wide service's model-based entry point so controller-
   /// free drivers (the viewport renderer) share one code path with the view.
+  ///
+  /// 1:1: `getDocumentRangeSemanticTokens` (`getSemanticTokens.ts:106-139`):
+  ///   * every top-group provider is invoked before any of them is awaited
+  ///     (`Promise.all` at :110);
+  ///   * a provider that throws is turned into a null result
+  ///     (`onUnexpectedExternalError`, :114-117), so one failing provider
+  ///     neither rejects the request nor hides a later provider's tokens;
+  ///   * all results are awaited, then the first result with tokens in
+  ///     **provider order** (not completion order) wins (:127-131);
+  ///   * the service itself has no pre/post cancellation check. Upstream only
+  ///     forwards `token` to the providers (:113); each provider is responsible
+  ///     for honouring it (and the viewport driver drops stale results).
   Future<SemanticTokens?> provideTokensForModel({
     required Document model,
     required String languageId,
@@ -100,20 +116,44 @@ class DocumentRangeSemanticTokensService {
         token ?? (CancellationTokenSource()..token).token;
     final List<DocumentRangeSemanticTokensProvider> providers = registry
         .topPriorityProvidersFor(languageId);
-    for (final DocumentRangeSemanticTokensProvider provider in providers) {
-      if (effectiveToken.isCancelled) return null;
-      try {
-        final SemanticTokens? tokens = await provider
-            .provideDocumentRangeSemanticTokens(
-              model,
-              range,
-              effectiveToken,
-            );
-        if (tokens != null && !effectiveToken.isCancelled) return tokens;
-      } catch (_) {
-        continue;
-      }
+    if (providers.isEmpty) return null;
+    // Get tokens from all providers at the same time.
+    final List<SemanticTokens?> results = await Future.wait(
+      <Future<SemanticTokens?>>[
+        for (final DocumentRangeSemanticTokensProvider provider in providers)
+          _provideOrNull(provider, model, range, effectiveToken),
+      ],
+    );
+    // Try to return the first result with actual tokens.
+    for (final SemanticTokens? tokens in results) {
+      if (tokens != null) return tokens;
     }
+    // Upstream returns `results[0]` (a result with no tokens) when every
+    // provider returned null; the port's `SemanticTokens?` projection is null.
     return null;
+  }
+
+  /// `try { result = await provider.provideDocumentRangeSemanticTokens(...); }
+  /// catch (err) { onUnexpectedExternalError(err); result = null; }`
+  /// (`getSemanticTokens.ts:112-117`). Also mirrors the following
+  /// `!isSemanticTokens(result) => null` discriminant, which the port's typed
+  /// `SemanticTokens?` return already enforces. A failing provider contributes
+  /// null and cannot reject the shared request.
+  Future<SemanticTokens?> _provideOrNull(
+    DocumentRangeSemanticTokensProvider provider,
+    Document model,
+    Range range,
+    CancellationToken token,
+  ) async {
+    try {
+      return await provider.provideDocumentRangeSemanticTokens(
+        model,
+        range,
+        token,
+      );
+    } catch (_) {
+      // `onUnexpectedExternalError(err)`; result = null.
+      return null;
+    }
   }
 }

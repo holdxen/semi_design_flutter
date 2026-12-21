@@ -19,6 +19,7 @@
 //  * An `ICustomEdit` here carries `undo`/`redo` callbacks to be run by the
 //    host's edit applier; the port never runs them itself.
 import 'formatting.dart' show MonacoTextEdit;
+import 'snippet.dart' show SnippetParser;
 import '../textbuffer/document.dart';
 import '../textbuffer/model_types.dart' show ValidAnnotatedEditOperation;
 import '../textbuffer/range.dart';
@@ -71,17 +72,41 @@ class WorkspaceTextEdit extends WorkspaceEditOperation {
     required this.textEdit,
     this.versionId,
     this.metadata,
+    this.insertAsSnippet,
+    this.keepWhitespace,
   });
 
   /// The document the edit targets.
   final String resource;
 
-  /// The edit itself (`textEdit` upstream, with optional `insertAsSnippet` /
-  /// `keepWhitespace` flags that the port's [MonacoTextEdit] does not carry).
+  /// The edit itself (`textEdit` upstream).
   final MonacoTextEdit textEdit;
 
   /// The model version the edit was computed against (upstream `versionId`).
   final int? versionId;
+
+  /// Upstream `IWorkspaceTextEdit.textEdit.insertAsSnippet`
+  /// (`vs/editor/common/languages.ts:2177`): [textEdit]'s text is a snippet
+  /// template, not literal text.
+  ///
+  /// `BulkTextEdits.EditorEditTask.apply` (`bulkTextEdits.ts:148-167`) sends
+  /// every edit of the editor's resource through `SnippetController2.apply`
+  /// when at least one of them has this flag: snippet edits use their text as
+  /// the `ISnippetEdit.template`, all other edits are escaped with
+  /// `SnippetParser.escape` first. `ModelEditTask.apply` (`:110-121`) has no
+  /// snippet mode and instead inserts `SnippetParser.asInsertText(text)`.
+  ///
+  /// (Lives on [WorkspaceTextEdit] rather than on [MonacoTextEdit] because the
+  /// port's document-only text-edit shape is shared with the formatting /
+  /// rename paths and stays two fields.)
+  final bool? insertAsSnippet;
+
+  /// Upstream `IWorkspaceTextEdit.textEdit.keepWhitespace`: when the edit is
+  /// applied through the snippet session, disables
+  /// `SnippetSession.adjustWhitespace`'s indentation adjustment for this edit
+  /// only (`bulkTextEdits.ts:156-157`, `snippetSession.ts:639`:
+  /// `keepWhitespace !== undefined ? !keepWhitespace : adjustWhitespace`).
+  final bool? keepWhitespace;
 
   final WorkspaceEditMetadata? metadata;
 
@@ -89,6 +114,37 @@ class WorkspaceTextEdit extends WorkspaceEditOperation {
   String toString() =>
       'WorkspaceTextEdit($resource, ${textEdit.range}, '
       '"${textEdit.newText}")';
+}
+
+/// Upstream `ISnippetEdit` (`contrib/snippet/browser/snippetSession.ts:419-423`):
+/// one edit applied in snippet mode, the input of `SnippetController2.apply`
+/// (`bulkTextEdits.ts:151-164`).
+///
+/// It is declared here (next to [WorkspaceTextEdit], whose flags it carries)
+/// so [WorkspaceEditApplier]'s snippet callback does not depend on the
+/// snippet session / controller libraries. Re-exported by
+/// `snippet_session.dart`.
+class SnippetEdit {
+  const SnippetEdit({
+    required this.range,
+    required this.template,
+    this.keepWhitespace,
+  });
+
+  /// The document range replaced by this edit.
+  final Range range;
+
+  /// The snippet template (`ISnippetEdit.template`). Non-snippet workspace
+  /// edits are escaped with `SnippetParser.escape` before they become a
+  /// template (`bulkTextEdits.ts:156`).
+  final String template;
+
+  /// Upstream `ISnippetEdit.keepWhitespace`: `true` disables the indentation
+  /// adjustment, `false` forces it on, `null` uses the session default.
+  final bool? keepWhitespace;
+
+  @override
+  String toString() => 'SnippetEdit($range, "$template")';
 }
 
 /// Upstream `IWorkspaceFileEdit`: a resource operation.
@@ -433,6 +489,14 @@ abstract class WorkspaceFileOperationHost {
 ///    `ModelEditTask.validate`), no-op edits (`empty range + empty text`)
 ///    dropped, edits sorted by `Range.compareRangesUsingStarts`, then applied
 ///    as one edit operation set per model;
+///  * an editor-resource text group with at least one `insertAsSnippet` edit
+///    goes through the exported snippet controller path
+///    (`EditorEditTask.apply`, `bulkTextEdits.ts:148-167`):
+///    [applySnippetEditsToEditor] receives one `ISnippetEdit` per edit
+///    (snippet templates verbatim, other edits escaped); every other text
+///    group (`ModelEditTask.apply`, and the editor group when no snippet
+///    callback is given) transforms snippet templates to their insertable text
+///    with `SnippetParser.asInsertText` (`bulkTextEdits.ts:110-121`);
 ///  * file groups go through `BulkFileEdits.apply()`, which classifies each
 ///    edit ([ResourceOperation.tryFromFileEdit]) and performs the operation;
 ///  * the result is `IBulkEditResult { ariaSummary, isApplied }`, where
@@ -469,6 +533,16 @@ class WorkspaceEditApplier {
   /// wrapper) or with `editorResource` targets it. When [applyToEditor] is
   /// given those edits go through it instead of `Document.applyEdits`.
   ///
+  /// [applySnippetEditsToEditor] stands in for upstream's
+  /// `SnippetController2.get(editor)`: when it is given and any editor-document
+  /// text edit carries `insertAsSnippet` (and the editor path is enabled by
+  /// [applyToEditor]), the whole editor text group is applied through it as
+  /// `ISnippetEdit`s instead of [applyToEditor] (`EditorEditTask.apply`,
+  /// `bulkTextEdits.ts:148-167`). Without it (or without any
+  /// `insertAsSnippet` edit) those edits fall back to plain text with snippet
+  /// templates expanded by `SnippetParser.asInsertText`, the same fallback
+  /// upstream uses for models and for editors without a snippet controller.
+  ///
   /// Throws (like upstream's rejected `apply` promise) when a resource cannot
   /// be resolved, a model version changed in the meantime, a file operation is
   /// vetoed or fails, or a file operation is requested without a
@@ -478,6 +552,7 @@ class WorkspaceEditApplier {
     Document? editorModel,
     String editorResource = '',
     void Function(List<MonacoTextEdit> edits)? applyToEditor,
+    void Function(List<SnippetEdit> edits)? applySnippetEditsToEditor,
   }) async {
     if (edit.isEmpty) {
       return const BulkEditResult(
@@ -513,6 +588,7 @@ class WorkspaceEditApplier {
           editorModel: editorModel,
           editorResource: editorResource,
           applyToEditor: applyToEditor,
+          applySnippetEditsToEditor: applySnippetEditsToEditor,
         );
       } else if (first is WorkspaceFileEdit) {
         await _performFileEdits(group.cast<WorkspaceFileEdit>());
@@ -547,22 +623,29 @@ class WorkspaceEditApplier {
     Document? editorModel,
     required String editorResource,
     void Function(List<MonacoTextEdit> edits)? applyToEditor,
+    void Function(List<SnippetEdit> edits)? applySnippetEditsToEditor,
   }) {
     // `BulkTextEdits` constructor: one edit task per resource, in first-seen
     // order (`ResourceMap` insertion order).
-    final Map<String, List<MonacoTextEdit>> perResource =
-        <String, List<MonacoTextEdit>>{};
+    final Map<String, List<_TextEditOperation>> perResource =
+        <String, List<_TextEditOperation>>{};
     for (final WorkspaceTextEdit edit in edits) {
       final MonacoTextEdit textEdit = edit.textEdit;
       // `ModelEditTask.addEdit`: a no-op edit (empty range + empty text) is
       // dropped.
       if (textEdit.range.isEmptyRange() && textEdit.newText.isEmpty) continue;
       perResource
-          .putIfAbsent(edit.resource, () => <MonacoTextEdit>[])
-          .add(textEdit);
+          .putIfAbsent(edit.resource, () => <_TextEditOperation>[])
+          .add(
+            _TextEditOperation(
+              textEdit: textEdit,
+              insertAsSnippet: edit.insertAsSnippet ?? false,
+              keepWhitespace: edit.keepWhitespace,
+            ),
+          );
     }
 
-    for (final MapEntry<String, List<MonacoTextEdit>> entry
+    for (final MapEntry<String, List<_TextEditOperation>> entry
         in perResource.entries) {
       final String resource = entry.key;
       final Document? model = _documentFor(
@@ -573,12 +656,6 @@ class WorkspaceEditApplier {
       if (model == null) {
         throw StateError('no document for workspace edit resource "$resource"');
       }
-      // `ModelEditTask.apply`: sort by range start before applying.
-      final List<MonacoTextEdit> sorted = entry.value
-        ..sort(
-          (MonacoTextEdit a, MonacoTextEdit b) =>
-              Range.compareRangesUsingStarts(a.range, b.range),
-        );
       final bool isEditorResource =
           editorModel != null &&
           identical(model, editorModel) &&
@@ -586,6 +663,49 @@ class WorkspaceEditApplier {
       final void Function(List<MonacoTextEdit>)? editorApply = isEditorResource
           ? applyToEditor
           : null;
+      final void Function(List<SnippetEdit>)? snippetApply = isEditorResource
+          ? applySnippetEditsToEditor
+          : null;
+      final bool hasSnippetEdit = entry.value.any(
+        (_TextEditOperation operation) => operation.insertAsSnippet,
+      );
+      if (editorApply != null && snippetApply != null && hasSnippetEdit) {
+        // `EditorEditTask.apply` (`bulkTextEdits.ts:148-164`): some edit is a
+        // snippet edit -> the editor's snippet controller applies every edit
+        // of this resource as `ISnippetEdit`s. Snippet templates are passed
+        // verbatim; non-snippet edits are escaped so `$`, `}` and `\` stay
+        // literal in snippet syntax. Order is the group's edit order, like
+        // upstream (`createEditsAndSnippetsFromEdits` sorts by range).
+        snippetApply(<SnippetEdit>[
+          for (final _TextEditOperation operation in entry.value)
+            SnippetEdit(
+              range: operation.textEdit.range,
+              template: operation.insertAsSnippet
+                  ? operation.textEdit.newText
+                  : SnippetParser.escape(operation.textEdit.newText),
+              keepWhitespace: operation.keepWhitespace,
+            ),
+        ]);
+        continue;
+      }
+      // `ModelEditTask.apply` (`bulkTextEdits.ts:110-121`) and the non-snippet
+      // `EditorEditTask.apply` branch: a snippet template is replaced by its
+      // insertable text first, then the edits are sorted by range start.
+      final List<MonacoTextEdit> sorted =
+          <MonacoTextEdit>[
+            for (final _TextEditOperation operation in entry.value)
+              operation.insertAsSnippet && operation.textEdit.newText.isNotEmpty
+                  ? MonacoTextEdit(
+                      range: operation.textEdit.range,
+                      newText: SnippetParser.asInsertText(
+                        operation.textEdit.newText,
+                      ),
+                    )
+                  : operation.textEdit,
+          ]..sort(
+            (MonacoTextEdit a, MonacoTextEdit b) =>
+                Range.compareRangesUsingStarts(a.range, b.range),
+          );
       if (editorApply != null) {
         // `EditorEditTask.apply` -> `editor.executeEdits`.
         editorApply(sorted);
@@ -708,4 +828,18 @@ class WorkspaceEditApplier {
     }
     return groups;
   }
+}
+
+/// One editor/model text edit with the upstream `TextEdit` snippet flags
+/// (`ISingleSnippetEditOperation` in `bulkTextEdits.ts:29`).
+class _TextEditOperation {
+  const _TextEditOperation({
+    required this.textEdit,
+    required this.insertAsSnippet,
+    required this.keepWhitespace,
+  });
+
+  final MonacoTextEdit textEdit;
+  final bool insertAsSnippet;
+  final bool? keepWhitespace;
 }

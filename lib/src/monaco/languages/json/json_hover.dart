@@ -17,7 +17,11 @@
 //   * remarks about `$schema`/`fileMatch` resolution match the completion
 //     slice (see `json_schema.dart`): a `$schema` that cannot be loaded is
 //     treated as a resolved-but-empty schema, so no AST-only fallback fires;
-//     `anyOf`/`oneOf` are treated as unions; schema `$ref`s (local pointers,
+//     schema matching follows upstream `getMatchingSchemas` through the shared
+//     validation traversal (`json_schema.dart` / `json_schema_validation.dart`:
+//     `not` inversion, `if`/`then`/`else`, `dependentSchemas`,
+//     `anyOf`/`oneOf` best-branch selection and draft-dependent array items);
+//     schema `$ref`s (local pointers,
 //     anchors, external absolute/relative references to locally registered
 //     schemas) are resolved by `JsonSchemaResolver.resolve` before matching
 //     (`json_schema_refs.dart`), while remote schema loading is not supported.

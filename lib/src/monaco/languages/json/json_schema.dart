@@ -17,11 +17,25 @@
 //     with no locally registered content resolves to no schemas and the
 //     upstream "Unable to load schema ... No schema request service
 //     available" error (validation reports it as `SchemaResolveError`);
-//   * a focused `getMatchingSchemas` traversal supporting `properties`,
-//     `patternProperties`, `additionalProperties`, `items`, `prefixItems`,
-//     array-form `items`, `allOf`, `anyOf`, `oneOf`, `enum`/`const` and
-//     `required` (required is exposed for hover/completion hints; upstream does
-//     not use matching for validation).
+//   * upstream `JSONDocument.getMatchingSchemas` matching for completion/hover:
+//     the validation traversal in `json_schema_validation.dart` run with a
+//     schema collector (`JsonSchemaValidator.matchingSchemas`, called by
+//     `JsonSchemaMatcher`). `not` submatches are inverted (completion/hover
+//     filter them like upstream's `!s.inverted` checks); `if` always
+//     contributes while only the selected `then`/`else` branch contributes;
+//     `dependentSchemas`/`dependencies` contribute only when their trigger
+//     property is present; `anyOf`/`oneOf` select the best branch through
+//     `ValidationResult` metrics (merging equally valid or equally invalid
+//     branches); `allOf`/`properties`/`patternProperties`/
+//     `additionalProperties`/`propertyNames`/array keywords contribute the
+//     same matches upstream produces. A single schema's root draft selects
+//     2020-12 `prefixItems`/`items` vs draft-07 array-form `items`;
+//     `matchingSchemasForAll`/`matchingSchemasForNode` match several resolved
+//     schemas through upstream's combined `{allOf: [...]}` wrapper (2020-12
+//     default), while completion/hover call `matchingSchemas` for each
+//     resolved schema root in turn. `required` is exposed for hover/completion
+//     hints; upstream does not use matching for validation. Document colors
+//     use a separate focused traversal (`json_colors.dart`), not this matcher.
 //
 // Schema validation diagnostics are a separate focused subset in
 // `json_schema_validation.dart` (wired in by `JsonLanguageService.validate`);
@@ -29,19 +43,17 @@
 //
 // Known limitations (documented in `json_completion.dart` / `json_hover.dart`):
 //   * no remote schema loading (an external `$ref` must point at a schema
-//     registered in the same association list); no `not`, `if`/`then`/`else`,
-//     `dependentSchemas` or `unevaluatedProperties` *matching* (completion,
-//     hover and colors); validation supports `not`/`if`/`then`/`else`,
-//     `dependentRequired`/`dependentSchemas`/`dependencies` but not
-//     `unevaluatedProperties`/`unevaluatedItems` (see its header);
-//   * `anyOf`/`oneOf` are traversed as a union instead of upstream's
-//     "best matching branch" selection (validation does the upstream
-//     best-branch selection);
+//     registered in the same association list) and no relative `$schema`
+//     resolution;
+//   * `unevaluatedProperties`/`unevaluatedItems`, `contains`/`minContains`/
+//     `maxContains`, string `format` validation and `$ref`/`$dynamicRef`
+//     unsupported-feature warnings (code 769) are not validated, so they also
+//     cannot contribute matches (see `json_schema_validation.dart`); document
+//     colors has its own focused traversal and lacks `not`/`if`/`then`/`else`/
+//     `dependentSchemas`/`anyOf`/`oneOf` matching (`json_colors.dart`);
 //   * `patternProperties` regular expressions use Dart's `RegExp`;
 //     `tryJsonSchemaRegex` mirrors upstream `extendedRegExp`'s `(?i)` prefix
 //     and Unicode-first fallback, but JS/Dart regex flavor differences remain;
-//   * array-form `items` is matched by index (upstream's default 2020-12 draft
-//     ignores it; completion still supports it, hover matching does not).
 //   * relative `$schema` ids are not resolved against the document URI (the
 //     worker's `workspaceContext.resolveRelativePath`); only ids that match a
 //     configured association URI (after stripping a trailing `#`) resolve. An
@@ -53,6 +65,7 @@
 
 import 'json_parser.dart';
 import 'json_schema_refs.dart';
+import 'json_schema_validation.dart';
 
 /// Converts a JSON-decoded schema node to a string-keyed map, or `null` when it
 /// is not an object (boolean schemas, arrays, scalars).
@@ -427,12 +440,21 @@ class JsonSchemaMatch {
   final JsonNode node;
   final Map<String, Object?> schema;
 
-  /// Mirrors upstream's `inverted` flag (only set by `not`); this slice never
-  /// inverts matches, so it is always `false`.
+  /// Mirrors upstream's `inverted` flag, set by `not` (toggled for every
+  /// submatch of the negated schema). Completion/hover ignore inverted
+  /// matches, matching upstream's `!s.inverted` checks.
   final bool inverted;
 }
 
-/// Focused port of upstream `JSONDocument.getMatchingSchemas`.
+/// Port of upstream `JSONDocument.getMatchingSchemas`.
+///
+/// Matching runs the shared `validate` traversal in
+/// `json_schema_validation.dart` with a schema collector, exactly like
+/// upstream (`jsonParser.js` passes a `SchemaCollector` where validation
+/// passes `NoOpSchemaCollector`). That makes completion/hover matching honor
+/// `not` (inverted matches), `if`/`then`/`else`, `dependentSchemas` /
+/// `dependencies`, `anyOf`/`oneOf` best-branch selection and every other
+/// keyword that contributes validation problems or matches.
 class JsonSchemaMatcher {
   const JsonSchemaMatcher._();
 
@@ -450,24 +472,28 @@ class JsonSchemaMatcher {
     int focusOffset = -1,
     JsonNode? exclude,
   }) {
-    final List<JsonSchemaMatch> matches = <JsonSchemaMatch>[];
-    _validate(root, schemaRef, matches, focusOffset, exclude, 0);
-    return matches;
+    return JsonSchemaValidator.matchingSchemas(
+      root,
+      schemaRef,
+      focusOffset: focusOffset,
+      exclude: exclude,
+    );
   }
 
-  /// [matchingSchemas] across several resolved schemas (upstream's combined
-  /// schema behaves as a union for completion/hover purposes).
+  /// [matchingSchemas] across several resolved schemas, via upstream's
+  /// combined `{allOf: [...]}` schema (a single schema keeps its own draft).
   static List<JsonSchemaMatch> matchingSchemasForAll(
     JsonNode root,
     List<Map<String, Object?>> schemas, {
     int focusOffset = -1,
     JsonNode? exclude,
   }) {
-    final List<JsonSchemaMatch> matches = <JsonSchemaMatch>[];
-    for (final Map<String, Object?> schema in schemas) {
-      _validate(root, schema, matches, focusOffset, exclude, 0);
-    }
-    return matches;
+    return JsonSchemaValidator.matchingSchemasForAll(
+      root,
+      schemas,
+      focusOffset: focusOffset,
+      exclude: exclude,
+    );
   }
 
   /// Matches for one target [node], in schema traversal order (root first).
@@ -477,224 +503,14 @@ class JsonSchemaMatcher {
     JsonNode node, {
     int? focusOffset,
   }) {
-    final List<JsonSchemaMatch> matches = <JsonSchemaMatch>[];
-    for (final Map<String, Object?> schema in schemas) {
-      for (final JsonSchemaMatch match in matchingSchemas(
+    return <JsonSchemaMatch>[
+      for (final JsonSchemaMatch match in matchingSchemasForAll(
         root,
-        schema,
+        schemas,
         focusOffset: focusOffset ?? node.offset,
-      )) {
-        if (match.node == node && !match.inverted) matches.add(match);
-      }
-    }
-    return matches;
-  }
-
-  static bool _includeNode(JsonNode node, int focusOffset, JsonNode? exclude) {
-    if (node == exclude) return false;
-    if (focusOffset < 0) return true;
-    return focusOffset >= node.offset &&
-        focusOffset < node.offset + node.length;
-  }
-
-  static void _validate(
-    JsonNode? node,
-    Object? schemaRef,
-    List<JsonSchemaMatch> out,
-    int focusOffset,
-    JsonNode? exclude,
-    int depth,
-  ) {
-    if (node == null || depth > 64) return;
-    if (!_includeNode(node, focusOffset, exclude)) return;
-
-    if (node.type == JsonNodeType.property) {
-      _validate(
-        node.valueNode,
-        schemaRef,
-        out,
-        focusOffset,
-        exclude,
-        depth + 1,
-      );
-      return;
-    }
-
-    if (schemaRef is bool) {
-      if (!schemaRef) return;
-      schemaRef = const <String, Object?>{};
-    }
-    final Map<String, Object?>? schema = mapOfJsonSchema(schemaRef);
-    if (schema == null) return;
-
-    // Composition keywords are traversed as unions (see file header).
-    for (final String keyword in const <String>['allOf', 'anyOf', 'oneOf']) {
-      final Object? alternatives = schema[keyword];
-      if (alternatives is List) {
-        for (final Object? alternative in alternatives) {
-          final List<JsonSchemaMatch> sub = <JsonSchemaMatch>[];
-          _validate(node, alternative, sub, -1, exclude, depth + 1);
-          out.addAll(sub);
-        }
-      }
-    }
-
-    switch (node.type) {
-      case JsonNodeType.object:
-        _validateObjectChildren(node, schema, out, focusOffset, exclude, depth);
-      case JsonNodeType.array:
-        _validateArrayChildren(node, schema, out, focusOffset, exclude, depth);
-      case JsonNodeType.string:
-      case JsonNodeType.number:
-      case JsonNodeType.boolean:
-      case JsonNodeType.nullValue:
-      case JsonNodeType.property:
-        break;
-    }
-    out.add(JsonSchemaMatch(node: node, schema: schema));
-  }
-
-  static void _validateObjectChildren(
-    JsonNode node,
-    Map<String, Object?> schema,
-    List<JsonSchemaMatch> out,
-    int focusOffset,
-    JsonNode? exclude,
-    int depth,
-  ) {
-    final Map<String, JsonNode?> seenKeys = <String, JsonNode?>{};
-    final Set<String> unprocessed = <String>{};
-    for (final JsonNode property in node.properties) {
-      final Object? key = property.keyNode?.value;
-      if (key is! String) continue;
-      seenKeys[key] = property.valueNode;
-      unprocessed.add(key);
-    }
-
-    final Map<String, Object?>? properties = mapOfJsonSchema(
-      schema['properties'],
-    );
-    if (properties != null) {
-      for (final MapEntry<String, Object?> entry in properties.entries) {
-        unprocessed.remove(entry.key);
-        final JsonNode? child = seenKeys[entry.key];
-        // Boolean child schemas are not validated for matching upstream
-        // (`_validateObjectNode` only counts them); skip them here.
-        if (child != null && entry.value is Map) {
-          _validate(child, entry.value, out, focusOffset, exclude, depth + 1);
-        }
-      }
-    }
-
-    final Map<String, Object?>? patternProperties = mapOfJsonSchema(
-      schema['patternProperties'],
-    );
-    if (patternProperties != null) {
-      for (final MapEntry<String, Object?> entry in patternProperties.entries) {
-        final RegExp? regex = tryJsonSchemaRegex(entry.key);
-        if (regex == null) continue;
-        final List<String> processed = <String>[];
-        for (final String propertyName in unprocessed) {
-          if (regex.hasMatch(propertyName)) {
-            processed.add(propertyName);
-            final JsonNode? child = seenKeys[propertyName];
-            if (child != null && entry.value is Map) {
-              _validate(
-                child,
-                entry.value,
-                out,
-                focusOffset,
-                exclude,
-                depth + 1,
-              );
-            }
-          }
-        }
-        unprocessed.removeAll(processed);
-      }
-    }
-
-    if (schema.containsKey('additionalProperties')) {
-      final Object? additionalProperties = schema['additionalProperties'];
-      if (additionalProperties is Map) {
-        for (final String propertyName in unprocessed.toList()) {
-          final JsonNode? child = seenKeys[propertyName];
-          if (child != null) {
-            _validate(
-              child,
-              additionalProperties,
-              out,
-              focusOffset,
-              exclude,
-              depth + 1,
-            );
-          }
-        }
-      }
-      unprocessed.clear();
-    }
-  }
-
-  static void _validateArrayChildren(
-    JsonNode node,
-    Map<String, Object?> schema,
-    List<JsonSchemaMatch> out,
-    int focusOffset,
-    JsonNode? exclude,
-    int depth,
-  ) {
-    int index = 0;
-    final Object? prefixItems = schema['prefixItems'];
-    final Object? items = schema['items'];
-    if (prefixItems is List) {
-      final int max = prefixItems.length < node.items.length
-          ? prefixItems.length
-          : node.items.length;
-      for (; index < max; index++) {
-        final Object? subSchema = prefixItems[index];
-        if (subSchema is Map) {
-          _validate(
-            node.items[index],
-            subSchema,
-            out,
-            focusOffset,
-            exclude,
-            depth + 1,
-          );
-        }
-      }
-    } else if (items is List) {
-      // Array-form `items` (draft-07) is matched by position; upstream's
-      // default 2020-12 draft ignores it (documented deviation).
-      final int max = items.length < node.items.length
-          ? items.length
-          : node.items.length;
-      for (; index < max; index++) {
-        final Object? subSchema = items[index];
-        if (subSchema is Map) {
-          _validate(
-            node.items[index],
-            subSchema,
-            out,
-            focusOffset,
-            exclude,
-            depth + 1,
-          );
-        }
-      }
-    }
-    if (items is Map && index < node.items.length) {
-      for (; index < node.items.length; index++) {
-        _validate(
-          node.items[index],
-          items,
-          out,
-          focusOffset,
-          exclude,
-          depth + 1,
-        );
-      }
-    }
+      ))
+        if (match.node == node && !match.inverted) match,
+    ];
   }
 }
 

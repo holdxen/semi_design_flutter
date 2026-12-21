@@ -3,12 +3,19 @@
 // Port of the snippet-session behavior of VS Code
 // `src/vs/editor/contrib/snippet/browser/snippetSession.ts` (`OneSnippet` +
 // `SnippetSession`, checkout `bfbf12b35b9`, 1.148.0), narrowed to this editor's
-// single-cursor controller contract:
+// controller contract:
 //
 //  * `start` inserts the expanded snippet text, appends a final tab stop when
 //    the snippet uses placeholders but has none (upstream insertion parses with
 //    `insertFinalTabstop: true`), registers one tracked range per placeholder
 //    occurrence and selects the first tab-stop group.
+//  * `applyEdits` ports `SnippetSession.createEditsAndSnippetsFromEdits`
+//    (`snippetSession.ts:605-680`) for `ISnippetEdit[]` (the template
+//    `SnippetController2.apply` uses, e.g. for drop/paste combined edits): it
+//    replaces every edit's range in one batch, keeps the gaps between ranges
+//    in the merged snippet, shares placeholder indices across ranges, honours
+//    per-edit `keepWhitespace` and selects the first group (or the end of each
+//    inserted text when there is no placeholder).
 //  * Repeated indices (`$1 … $1`) are one group. Selecting it selects every
 //    occurrence, so typing into the group keeps the mirrors in sync (upstream
 //    "snippets, repeated tabstops").
@@ -35,6 +42,14 @@
 //    session, which is what this controller's Tab handler expects.
 //  * The choice suggest widget (`snippetController2`), nested snippet `merge`
 //    and overtyping capture are not ported.
+//  * Variable resolution uses the explicit `variables` map only (upstream
+//    `createEditsAndSnippetsFromEdits` uses per-edit composite variable
+//    resolvers for model/clipboard/selection/comment/time/workspace/random
+//    variables); `applyEdits` passes none, like `fromSource` without a map.
+//  * The session is not wired to the editor's Tab/Escape key handling: upstream
+//    `SnippetController2` is an editor contributor shared by all snippet
+//    insertions, while here the session returned by `applyEdits` is driven by
+//    the caller (the drop/paste controller exposes it on the result).
 //
 // Ported here: `SnippetSession.adjustWhitespace` (multi-line indentation
 // normalization, upstream `snippetSession.ts:427-478`) through the static
@@ -48,7 +63,11 @@ import '../textbuffer/model_types.dart' show getLeadingWhitespace;
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
 import '../textbuffer/selection.dart';
+import 'formatting.dart' show MonacoTextEdit;
 import 'snippet.dart';
+import 'workspace_edit.dart' show SnippetEdit;
+
+export 'workspace_edit.dart' show SnippetEdit;
 
 class SnippetSession {
   // Public parameter name follows upstream `ISnippetSessionInsertOptions`;
@@ -74,6 +93,227 @@ class SnippetSession {
       snippet: SnippetParser.parse(source, variables: variables),
       adjustWhitespace: adjustWhitespace,
     );
+  }
+
+  /// Applies [edits] as one snippet session, like upstream
+  /// `SnippetController2.apply(ISnippetEdit[])` (`snippetController2.ts:100-118`
+  /// -> `SnippetSession.createEditsAndSnippetsFromEdits`,
+  /// `snippetSession.ts:605-680`, and `SnippetSession.insert`
+  /// `snippetSession.ts:700-748`).
+  ///
+  /// Each edit's [SnippetEdit.range] is replaced by its snippet's insertable
+  /// text; text between the ranges is kept and joins the merged snippet the
+  /// way upstream appends it as `Text` nodes, so placeholder offsets and
+  /// groups work across all edited ranges. Repeated placeholder indices in
+  /// different edits form one tab-stop group (`$1 … $1`), and a final tab stop
+  /// is appended when the merged snippet uses placeholders but has none
+  /// (`ensureFinalTabstop(snippet, false, true)`). The first placeholder group
+  /// is selected afterwards; a snippet without any placeholder leaves one
+  /// collapsed selection at the end of each inserted text (upstream
+  /// `SnippetSession.insert`).
+  ///
+  /// [adjustWhitespace] is upstream's `ISnippetSessionInsertOptions` default
+  /// (true); per edit, [SnippetEdit.keepWhitespace] overrides it:
+  /// `adjustIndentation = keepWhitespace !== undefined ? !keepWhitespace :
+  /// adjustWhitespace` (`snippetSession.ts:639`). The indentation reference is
+  /// each range's start line, like upstream `adjustWhitespace(model,
+  /// range.getStartPosition(), ...)`.
+  ///
+  /// Returns null when [edits] is empty. Throws a [StateError] when the
+  /// editor's text did not end up as the snippet edits describe (for example a
+  /// read-only editor or a range the command rejected).
+  static SnippetSession? applyEdits(
+    MonacoEditorController controller,
+    List<SnippetEdit> edits, {
+    bool adjustWhitespace = true,
+  }) {
+    if (edits.isEmpty) return null;
+    final Document document = controller.model;
+    final String oldValue = controller.value;
+    final String eol = document.getEOL();
+
+    // Upstream `createEditsAndSnippetsFromEdits` sorts the edits by range
+    // start but keeps their input index for the clipboard/selection variable
+    // resolvers (unused here; the tie-break keeps the input order stable).
+    final List<({SnippetEdit edit, int order})> ordered =
+        <({SnippetEdit edit, int order})>[
+          for (int i = 0; i < edits.length; i++) (edit: edits[i], order: i),
+        ]..sort((
+          ({SnippetEdit edit, int order}) a,
+          ({SnippetEdit edit, int order}) b,
+        ) {
+          final int byRange = Range.compareRangesUsingStarts(
+            a.edit.range,
+            b.edit.range,
+          );
+          return byRange != 0 ? byRange : a.order.compareTo(b.order);
+        });
+
+    final List<int> starts = <int>[];
+    final List<int> ends = <int>[];
+    for (final ({SnippetEdit edit, int order}) entry in ordered) {
+      final Range range = entry.edit.range;
+      starts.add(
+        document.getOffsetAt(range.startLineNumber, range.startColumn),
+      );
+      ends.add(document.getOffsetAt(range.endLineNumber, range.endColumn));
+    }
+
+    // Per-edit template: parse the fragment, adjust its whitespace for the
+    // range's start line (`SnippetSession.adjustWhitespace(model,
+    // range.getStartPosition(), ...)`, `snippetSession.ts:636-639`), then
+    // serialize the adjusted tree back to snippet syntax so all fragments can
+    // be parsed as one merged template below.
+    final List<String> templates = <String>[];
+    for (int i = 0; i < ordered.length; i++) {
+      final SnippetEdit edit = ordered[i].edit;
+      final Position startPosition = document.getPositionAt(starts[i]);
+      final String line = document.getLineContent(startPosition.lineNumber);
+      final String lineLeadingWhitespace = getLeadingWhitespace(
+        line,
+        0,
+        startPosition.column - 1,
+      );
+      final Snippet parsed = SnippetParser.parse(edit.template);
+      final bool adjustIndentation = edit.keepWhitespace != null
+          ? !edit.keepWhitespace!
+          : adjustWhitespace;
+      final Snippet adjusted = adjustSnippetWhitespace(
+        parsed,
+        lineLeadingWhitespace: lineLeadingWhitespace,
+        tabSize: controller.tabSize,
+        insertSpaces: controller.insertSpaces,
+        eol: eol,
+        adjustIndentation: adjustIndentation,
+      );
+      templates.add(adjusted.toTextmateString());
+    }
+
+    // Merge the fragments in range order like
+    // `createEditsAndSnippetsFromEdits`: gaps between edits become escaped
+    // text in the merged template, and the fragment's insertable text is the
+    // suffix the parsed prefix gained since the previous iteration (`offset`
+    // in upstream). Re-parsing the running template reproduces upstream's
+    // placeholder default-value backfill across fragments (e.g. `${1:x}` in
+    // one edit and `$1` in another, `snippetParser.ts:676-730`).
+    final StringBuffer combined = StringBuffer();
+    final List<String> fragmentTexts = <String>[];
+    Snippet? merged;
+    int offset = 0;
+    for (int i = 0; i < ordered.length; i++) {
+      if (i > 0) {
+        final String gap = starts[i] > ends[i - 1]
+            ? oldValue.substring(ends[i - 1], starts[i])
+            : '';
+        combined.write(SnippetParser.escape(gap));
+        offset += gap.length;
+      }
+      combined.write(templates[i]);
+      final bool isLast = i == ordered.length - 1;
+      final Snippet parsed = SnippetParser.parse(
+        combined.toString(),
+        insertFinalTabstop: isLast,
+      );
+      if (isLast) merged = parsed;
+      final int fragmentStart = offset < 0
+          ? 0
+          : (offset > parsed.text.length ? parsed.text.length : offset);
+      fragmentTexts.add(parsed.text.substring(fragmentStart));
+      offset = parsed.text.length;
+    }
+    final Snippet snippet = merged!;
+
+    // The new document text from the first edited range on is the fragments
+    // joined by the untouched gap text: exactly the merged snippet's text.
+    // (Upstream `OneSnippet.initialize(undoEdits[0].textChange)` anchors the
+    // placeholder offsets at the first edit's new position, which is the old
+    // start of the first sorted range.)
+    final StringBuffer expected = StringBuffer();
+    int cursor = 0;
+    for (int i = 0; i < ordered.length; i++) {
+      final int start = starts[i] < cursor ? cursor : starts[i];
+      expected.write(oldValue.substring(cursor, start));
+      expected.write(fragmentTexts[i]);
+      cursor = ends[i] > cursor ? ends[i] : cursor;
+    }
+    expected.write(
+      oldValue.substring(cursor < oldValue.length ? cursor : oldValue.length),
+    );
+    final String expectedValue = expected.toString();
+
+    // One batch, like upstream `editor.executeEdits(editReason, edits, ...)`:
+    // the public bulk-edit command applies all fragment edits as one undo step.
+    final List<MonacoTextEdit> textEdits = <MonacoTextEdit>[
+      for (int i = 0; i < ordered.length; i++)
+        MonacoTextEdit(
+          range: Range(
+            document.getPositionAt(starts[i]).lineNumber,
+            document.getPositionAt(starts[i]).column,
+            document.getPositionAt(ends[i]).lineNumber,
+            document.getPositionAt(ends[i]).column,
+          ),
+          newText: fragmentTexts[i],
+        ),
+    ];
+    controller.executeCommand('editor.action.applyTextEdits', textEdits);
+    if (controller.value != expectedValue) {
+      throw StateError('snippet edits were not applied by the editor');
+    }
+
+    final int base = starts[0];
+    final SnippetSession session = SnippetSession(
+      controller: controller,
+      snippet: snippet,
+      adjustWhitespace: adjustWhitespace,
+    );
+    session._started = true;
+    // Upstream `createEditsAndSnippetsFromEdits` builds the `OneSnippet` with
+    // an empty line-leading-whitespace string, unlike the selection insertion
+    // path (`snippetSession.ts:677-679`).
+    session._snippetLineLeadingWhitespace = '';
+    for (final SnippetTabStop stop in snippet.tabStops) {
+      session._groups
+          .putIfAbsent(stop.index, () => <_SnippetOccurrence>[])
+          .add(
+            _SnippetOccurrence(
+              range: _SnippetRange(
+                start: base + stop.start,
+                end: base + stop.end,
+              ),
+              transform: stop.transform,
+              choices: stop.choices,
+            ),
+          );
+    }
+    final Set<int> indices = session._groups.keys.toSet();
+    session._orderedStops
+      ..clear()
+      ..addAll(indices.where((int index) => index > 0).toList()..sort())
+      ..addAll(indices.contains(0) ? <int>[0] : const <int>[]);
+    if (session._orderedStops.isEmpty) {
+      // Upstream `SnippetSession.insert`: without placeholders the selections
+      // go to `undoEdits.map(edit => Selection.fromPositions(
+      // edit.range.getEndPosition()))`.
+      final int newLength = controller.value.length;
+      final List<Selection> selections = <Selection>[];
+      int delta = 0;
+      for (int i = 0; i < ordered.length; i++) {
+        final int end = starts[i] + delta + fragmentTexts[i].length;
+        selections.add(
+          Selection.collapsed(document.getPositionAt(end.clamp(0, newLength))),
+        );
+        delta += fragmentTexts[i].length - (ends[i] - starts[i]);
+      }
+      controller.setSelections(selections);
+      session._finished = true;
+      return session;
+    }
+    session._contentListener = session._handleContentChanged;
+    controller.model.addContentListener(session._contentListener!);
+    session._active = 0;
+    session._refreshStickiness();
+    session._selectCurrent();
+    return session;
   }
 
   final MonacoEditorController controller;
