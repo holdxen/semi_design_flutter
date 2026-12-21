@@ -174,6 +174,155 @@ import 'view_zones.dart';
 
 export 'color_picker.dart';
 
+// ---------------------------------------------------------------------------
+// Suggest widget width measurement (MON-F-56).
+//
+// `SuggestWidget._measureContentWidth` (`suggestWidget.ts:947-988`) measures
+// the widest `label + inline detail` string with the canvas 2D context and adds
+// the chrome `2 * itemHeight + 2 * horizontalPadding + 20`; its `_layout`
+// (`:856-869`) expands the default width to that measurement when
+// `editor.suggest.fitWidthToDetails` is on (`editorOptions.ts:5278`, default
+// false), capped at `min(maxWidth, editorLayoutInfo.width)`.
+//
+// Flutter has no canvas `measureText`; the port measures through a one-line
+// `TextPainter` with the same style the suggestion row renders with (editor
+// font family/fallback + `suggestFontSize || fontInfo.fontSize` + letter
+// spacing). When the painter cannot run, the helper falls back to a char-count
+// estimate scaled by the measured `fontInfo.typicalHalfwidthCharacterWidth`
+// (`_metrics.charWidth`), i.e. upstream's own canvas-unavailable branch
+// (`suggestWidget.ts:975-977`).
+// ---------------------------------------------------------------------------
+
+/// `SuggestWidget.getLayoutInfo()` (`suggestWidget.ts:992-1003`) constants that
+/// shape the measured content: `horizontalPadding = 14` and
+/// `minSize.width = 220`; the details border is 1px
+/// (`suggestWidgetDetails.ts:112`).
+const double _kSuggestHorizontalPadding = 14.0;
+const double _kSuggestMinWidth = 220.0;
+const double _kSuggestDetailsBorderWidth = 1.0;
+
+/// Measures one line of suggestion text with a [TextPainter] — the Flutter
+/// equivalent of the canvas `measureText` call in
+/// `SuggestWidget._measureContentWidth` (`suggestWidget.ts:961-973`).
+///
+/// [measure] is an injectable seam for tests; when omitted, a real one-line
+/// [TextPainter] lays the text out with [style]. If measurement is unavailable
+/// or fails (no layout/engine context), the result falls back to
+/// `text.length * fallbackAdvance` — upstream's canvas-unavailable branch
+/// (`suggestWidget.ts:975-977`) uses `pLabelLen * typicalHalfwidthCharacterWidth`.
+double measureSuggestTextWidth({
+  required String text,
+  required TextStyle style,
+  required double fallbackAdvance,
+  double Function(String text, TextStyle style)? measure,
+}) {
+  if (text.isEmpty) return 0.0;
+  try {
+    final double width = measure != null
+        ? measure(text, style)
+        : _layoutSuggestText(text, style);
+    if (width.isFinite && width > 0) return width;
+  } catch (_) {
+    // Fall through to the character-count estimate below.
+  }
+  return text.length * fallbackAdvance;
+}
+
+double _layoutSuggestText(String text, TextStyle style) {
+  final TextPainter painter = TextPainter(
+    text: TextSpan(text: text, style: style),
+    textDirection: TextDirection.ltr,
+    maxLines: 1,
+  )..layout();
+  final double width = painter.width;
+  painter.dispose();
+  return width;
+}
+
+/// The widest label and the widest `label + inline detail` text (logical
+/// pixels, without chrome) of [items], measured with the suggestion row [style].
+///
+/// Upstream `_measureContentWidth` (`suggestWidget.ts:966-973`) concatenates
+/// `item.textLabel` with the string label's `completion.detail` (or the
+/// `CompletionItemLabel` object's `detail + description`); the port's
+/// `CompletionItem.label` is always the string form and has no `description`
+/// field, so the text is `label + (detail ?? '')`.
+({double label, double detail}) measureSuggestContentText({
+  required List<CompletionItem> items,
+  required TextStyle style,
+  required double fallbackAdvance,
+  double Function(String text, TextStyle style)? measure,
+}) {
+  double maxLabel = 0.0;
+  double maxDetail = 0.0;
+  for (final CompletionItem item in items) {
+    final double labelWidth = measureSuggestTextWidth(
+      text: item.label,
+      style: style,
+      fallbackAdvance: fallbackAdvance,
+      measure: measure,
+    );
+    final double detailWidth = measureSuggestTextWidth(
+      text: item.label + (item.detail ?? ''),
+      style: style,
+      fallbackAdvance: fallbackAdvance,
+      measure: measure,
+    );
+    if (labelWidth > maxLabel) maxLabel = labelWidth;
+    if (detailWidth > maxDetail) maxDetail = detailWidth;
+  }
+  return (label: maxLabel, detail: maxDetail);
+}
+
+/// The main-panel width (logical pixels) of the suggest widget.
+///
+/// Mirrors `SuggestWidget._layout`'s width arithmetic (`suggestWidget.ts:856-869`)
+/// fed by `_measureContentWidth` (`:947-988`):
+///
+///  * the chrome around the widest text is
+///    `2 * itemHeight + 2 * horizontalPadding + 20` (`:985`);
+///  * the base width is the measured widest label + chrome. Upstream's
+///    `preferredWidth` uses `pLabelLen * typicalHalfwidthCharacterWidth`
+///    (`:862`), and `pLabelLen` is the `quickSelect(n - .85)` of the label
+///    lengths (`completionModel.ts:238`), i.e. effectively the maximum label
+///    length; measuring each label with the row font is the closer Flutter
+///    equivalent and also follows `editor.suggestFontSize`;
+///  * when [fitWidthToDetails] is on, the width expands to
+///    `min(maxWidth, widest(label + detail) + chrome)` (`:864-869`); when off,
+///    inline details never widen the panel;
+///  * `maxWidth = viewportWidth - borderHeight - 2 * horizontalPadding`
+///    (`:856`, `borderHeight = 2 * borderWidth` `:944`) caps the result and a
+///    220px minimum matches `_layout`'s `minSize` (`:908`).
+///
+/// The port has no persisted sash size, so unlike upstream there is no
+/// `restore()` bypass for [fitWidthToDetails]. When the widget has not been laid
+/// out yet ([viewportWidth] <= 0) there is no cap; the measured width is
+/// returned unclamped (with the minimum applied) so the next layout pass can
+/// clamp it.
+double suggestPanelMainWidth({
+  required ({double label, double detail}) measured,
+  required double itemHeight,
+  required double viewportWidth,
+  required bool fitWidthToDetails,
+  double borderWidth = _kSuggestDetailsBorderWidth,
+  double horizontalPadding = _kSuggestHorizontalPadding,
+  double minWidth = _kSuggestMinWidth,
+}) {
+  final double chrome = 2 * itemHeight + 2 * horizontalPadding + 20;
+  double width = measured.label + chrome;
+  if (fitWidthToDetails && measured.detail + chrome > width) {
+    width = measured.detail + chrome;
+  }
+  final double available =
+      viewportWidth - 2 * borderWidth - 2 * horizontalPadding;
+  if (available <= 0) {
+    return math.max(width, minWidth);
+  }
+  final double cap = math.min(available, viewportWidth);
+  final double lower = math.min(minWidth, cap);
+  return width.clamp(lower, cap).toDouble();
+}
+
 enum _QuickAccessMode { command, help }
 
 /// Vertical reveal modes for the imperative view handle.
@@ -16703,11 +16852,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final List<int> matches = index < _suggestMatches.length
         ? _suggestMatches[index]
         : const <int>[];
+    // Same row style the width measurement uses (`suggestWidgetRenderer.ts`
+    // `configureFont`: editor font family/fallback + suggestion font size +
+    // letter spacing, `:116-139`).
+    final TextStyle baseStyle = _suggestRowTextStyle(fontSize)
+        .copyWith(color: baseColor);
     if (matches.isEmpty) {
       return Text(
         item.label,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: baseColor, fontSize: fontSize),
+        style: baseStyle,
       );
     }
     final Color highlightColor = selected
@@ -16744,7 +16898,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     return Text.rich(
       TextSpan(children: spans),
       overflow: TextOverflow.ellipsis,
-      style: TextStyle(color: baseColor, fontSize: fontSize),
+      style: baseStyle,
     );
   }
 
@@ -16830,6 +16984,84 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     return (fontSize: fontSize, lineHeight: lineHeight);
   }
 
+  /// Cached suggestion text measurement, keyed by the completion model
+  /// (`_suggestList.items` identity) and the row font
+  /// (`SuggestWidget._fitContentWidth`, keyed by `_completionModel`,
+  /// `suggestWidget.ts:953-955`). Keying the font as well means a
+  /// `suggestFontSize`/family/letterSpacing change re-measures the open list.
+  List<CompletionItem>? _suggestWidthItems;
+  String? _suggestWidthFontKey;
+  ({double label, double detail}) _suggestWidthText = (label: 0.0, detail: 0.0);
+
+  /// Per-item natural label widths for the same measurement pass, used to cap
+  /// the inline detail so the label keeps its full width when
+  /// `editor.suggest.fitWidthToDetails` is on.
+  final Map<CompletionItem, double> _suggestLabelWidthCache =
+      Map<CompletionItem, double>.identity();
+
+  /// The suggestion row font style (`suggestWidgetRenderer.ts:116-139`
+  /// `configureFont`): editor font family/fallback, `editor.suggestFontSize ||
+  /// fontInfo.fontSize`, and the editor letter spacing. Both the row `Text`s and
+  /// the width measurement use this style so the measured advance matches the
+  /// glyphs actually drawn.
+  TextStyle _suggestRowTextStyle(double fontSize) => TextStyle(
+    fontFamily: _textStyle.fontFamily,
+    fontFamilyFallback: _textStyle.fontFamilyFallback,
+    fontSize: fontSize,
+    letterSpacing: _textStyle.letterSpacing,
+  );
+
+  /// Upstream's canvas-unavailable fallback (`suggestWidget.ts:975-977`) uses
+  /// `typicalHalfwidthCharacterWidth`; the port scales its measured
+  /// `_metrics.charWidth` (measured for `fontInfo.fontSize`, including zoom) to
+  /// the suggestion row font size.
+  double _suggestFallbackAdvance(double fontSize) {
+    final double editorFontSize = _metrics.fontSize;
+    return editorFontSize > 0
+        ? _metrics.charWidth * (fontSize / editorFontSize)
+        : _metrics.charWidth;
+  }
+
+  ({double label, double detail}) _measureSuggestContent({
+    required List<CompletionItem> items,
+    required TextStyle style,
+    required double fontSize,
+  }) {
+    final String fontKey =
+        '${style.fontFamily}|${style.fontFamilyFallback?.join(',') ?? ''}|'
+        '${style.fontSize}|${style.letterSpacing}';
+    if (identical(_suggestWidthItems, items) &&
+        _suggestWidthFontKey == fontKey) {
+      return _suggestWidthText;
+    }
+    final ({double label, double detail}) measured = measureSuggestContentText(
+      items: items,
+      style: style,
+      fallbackAdvance: _suggestFallbackAdvance(fontSize),
+    );
+    _suggestWidthItems = items;
+    _suggestWidthFontKey = fontKey;
+    _suggestWidthText = measured;
+    _suggestLabelWidthCache.clear();
+    return measured;
+  }
+
+  double _suggestLabelWidth(
+    CompletionItem item, {
+    required TextStyle style,
+    required double fontSize,
+  }) {
+    final double? cached = _suggestLabelWidthCache[item];
+    if (cached != null) return cached;
+    final double width = measureSuggestTextWidth(
+      text: item.label,
+      style: style,
+      fallbackAdvance: _suggestFallbackAdvance(fontSize),
+    );
+    _suggestLabelWidthCache[item] = width;
+    return width;
+  }
+
   Widget _buildSuggestOverlay() {
     final CompletionList? list = _suggestList;
     // `SuggestWidget` `State.Loading` (`suggestWidget.ts:488`): before any
@@ -16878,13 +17110,24 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         belowTop + panelHeight > viewportHeight &&
         rowTop - panelHeight - 2 >= 0;
     final double top = placeAbove ? rowTop - panelHeight - 2 : belowTop;
-    double contentWidth = 0;
-    for (final CompletionItem item in items) {
-      final double width =
-          (item.label.length + (item.detail?.length ?? 0) + 6) * 7.0 + 46;
-      if (width > contentWidth) contentWidth = width;
-    }
-    final double mainWidth = contentWidth.clamp(240.0, 420.0);
+    // `SuggestWidget._measureContentWidth` (`suggestWidget.ts:947-988`) with a
+    // real `TextPainter`: the row font is `editor.suggestFontSize || fontSize`
+    // and the measured label / label+detail widths feed `suggestPanelMainWidth`
+    // (the `_layout` width math at `:856-869`), including
+    // `editor.suggest.fitWidthToDetails`.
+    final TextStyle suggestTextStyle = _suggestRowTextStyle(fontSize);
+    final ({double label, double detail}) suggestTextWidths =
+        _measureSuggestContent(
+          items: items,
+          style: suggestTextStyle,
+          fontSize: fontSize,
+        );
+    final double mainWidth = suggestPanelMainWidth(
+      measured: suggestTextWidths,
+      itemHeight: itemExtent,
+      viewportWidth: viewportWidth,
+      fitWidthToDetails: _options.suggest.fitWidthToDetails,
+    );
     // `SuggestWidget._isDetailsVisible()` gates the panel; the payload check is
     // the render guard (`canExpandCompletionItem`, i.e.
     // `SuggestDetailsWidget.renderItem` only draws a non-empty item).
@@ -16933,6 +17176,28 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                       itemCount: items.length,
                       itemBuilder: (BuildContext context, int i) {
                         final CompletionItem item = items[i];
+                        // Upstream `.contents > .main > .right`:
+                        // `max-width: 70%` by default (`suggest.css:271-274`);
+                        // with `fit-width-to-details` the right side has no
+                        // max-width and the left keeps its natural width
+                        // (`suggest.css:276-284`). `availableRowText` subtracts
+                        // the row padding and the icon cell; the label is a flex
+                        // child, so its measured width leaves room for the
+                        // detail when the widget fits its content.
+                        final bool rowIcons = _options.suggest.showIcons;
+                        final double availableRowText = math.max(
+                          0.0,
+                          mainWidth - 16.0 - (rowIcons ? 20.0 : 0.0),
+                        );
+                        final double labelNatural = _suggestLabelWidth(
+                          item,
+                          style: suggestTextStyle,
+                          fontSize: fontSize,
+                        );
+                        final double detailMaxWidth =
+                            _options.suggest.fitWidthToDetails
+                            ? math.max(0.0, availableRowText - labelNatural)
+                            : availableRowText * 0.7;
                         return Semantics(
                           button: true,
                           excludeSemantics: true,
@@ -16987,13 +17252,22 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                     ),
                                   ),
                                   if (items[i].detail != null &&
-                                      _options.suggest.showInlineDetails)
-                                    Text(
-                                      items[i].detail!,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        color: fg.withValues(alpha: 0.55),
-                                        fontSize: fontSize * 0.85,
+                                      _options.suggest.showInlineDetails &&
+                                      detailMaxWidth > 0)
+                                    ConstrainedBox(
+                                      constraints: BoxConstraints(
+                                        maxWidth: detailMaxWidth,
+                                      ),
+                                      child: Text(
+                                        items[i].detail!,
+                                        overflow: TextOverflow.ellipsis,
+                                        maxLines: 1,
+                                        style:
+                                            _suggestRowTextStyle(
+                                              fontSize * 0.85,
+                                            ).copyWith(
+                                              color: fg.withValues(alpha: 0.55),
+                                            ),
                                       ),
                                     ),
                                 ],

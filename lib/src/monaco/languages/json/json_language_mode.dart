@@ -29,10 +29,12 @@
 //
 // Not implemented here (see the WP8-D report / design doc): a real isolate or
 // worker transport (`json_executor.dart` provides the injectable seam and says
-// what is missing), completion resolve, schema validation diagnostics,
-// remote schema loading (schema `$ref`s resolve against locally registered
-// associations; see `json_schema_refs.dart`), on-type formatting, controller
-// wiring and UI.
+// what is missing), remote schema loading (schema `$ref`s resolve against
+// locally registered associations; see `json_schema_refs.dart`), on-type
+// formatting, controller wiring and UI. Schema validation diagnostics are a
+// focused subset in `json_schema_validation.dart`; this mode resolves the
+// document URI for `fileMatch` associations like it does for completion/hover/
+// colors.
 // `Document` has no URI or language id, so URI and current-language information
 // come from the caller (`config.uri`/`uriResolver`, `languageIdResolver`).
 
@@ -115,9 +117,10 @@ class JsonLanguageModeConfig {
   /// Per-request formatting options; `null` uses the service's defaults.
   final JsonFormattingOptions? formattingOptions;
 
-  /// Schema associations used for document colors. Applied when the mode
-  /// constructs its own [JsonLanguageService]; with an injected service the
-  /// service's schemas are used instead (providing both is an error).
+  /// Schema associations used for document colors, completion, hover and
+  /// validation. Applied when the mode constructs its own
+  /// [JsonLanguageService]; with an injected service the service's schemas are
+  /// used instead (providing both is an error).
   final List<JsonSchemaAssociation> schemas;
 
   /// MarkerService owner; defaults to `builtin:<languageId>`.
@@ -142,10 +145,8 @@ class JsonLanguageModeConfig {
   /// flag off (see `json_completion.dart`).
   final bool supportsCommitCharacters;
 
-  /// Fixed document URI for colors (`fileMatch` schema resolution); `$schema`
-  /// works without one.
-  ///
-  /// Also used for completion/hover `fileMatch` schema resolution.
+  /// Fixed document URI for `fileMatch` schema resolution (colors, completion,
+  /// hover and validation); `$schema` works without one.
   final String? uri;
 
   /// Computes the document URI from the model when a fixed [uri] is not enough.
@@ -577,15 +578,22 @@ class JsonLanguageMode {
 
   /// Validates [model]'s current text; throws [JsonRequestStaleException] if
   /// the document changed before an async result arrived.
+  ///
+  /// [uri] selects `fileMatch` schema associations and defaults to
+  /// `config.uriResolver(model) ?? config.uri`.
   Future<List<JsonDiagnostic>> validate(
     Document model, {
     CancellationToken? token,
     JsonDiagnosticsOptions? options,
+    String? uri,
   }) {
+    final String? resolvedUri =
+        uri ?? config.uriResolver?.call(model) ?? config.uri;
     final JsonValidateRequest request = JsonValidateRequest.fromDocument(
       model,
       languageId: languageId,
       options: options ?? diagnosticsOptions,
+      uri: resolvedUri,
     );
     return _runDocument(request, model, token: token);
   }
@@ -784,6 +792,7 @@ class JsonLanguageMode {
     Document model, {
     CancellationToken? token,
     JsonDiagnosticsOptions? options,
+    String? uri,
   }) async {
     final int version = model.getVersionId();
     if (_disposed) {
@@ -801,10 +810,13 @@ class JsonLanguageMode {
       );
     }
     final int sequence = _nextDiagnosticsSequence(model);
+    final String? resolvedUri =
+        uri ?? config.uriResolver?.call(model) ?? config.uri;
     final JsonValidateRequest request = JsonValidateRequest.fromDocument(
       model,
       languageId: languageId,
       options: options ?? diagnosticsOptions,
+      uri: resolvedUri,
     );
     try {
       final List<JsonDiagnostic> diagnostics = await _runner.run(

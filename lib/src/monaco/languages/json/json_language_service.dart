@@ -17,9 +17,11 @@
 //   hover             -> `hover`
 //
 // Not in this slice (see the file header of each module and the WP8 design):
-// schema validation diagnostics, remote schema loading (schema `$ref`s are
-// resolved against locally registered associations; see
-// `json_schema_refs.dart`), and worker/isolate transport. Tokenization already lives in
+// remote schema loading (schema `$ref`s are resolved against locally
+// registered associations; see `json_schema_refs.dart`), and worker/isolate
+// transport. Schema validation diagnostics are a focused subset
+// (`json_schema_validation.dart`); its remaining gaps are listed there.
+// Tokenization already lives in
 // `lib/src/monaco/languages/json_tokenizer.dart`. Completion resolve
 // (`doResolve`) is the identity unless a resolve contribution is supplied,
 // matching what upstream does when no contributions are registered (Monaco's
@@ -34,8 +36,8 @@
 //
 // Deviations from upstream (all intentional, documented in tests):
 //   * Documented schema support for `documentColors` is a color-matching
-//     subset (no schema diagnostics, no `anyOf`/`oneOf`/`if` matching); schema
-//     `$ref`s are resolved by the shared `JsonSchemaResolver`.
+//     subset (no `anyOf`/`oneOf`/`if` matching); schema `$ref`s are resolved
+//     by the shared `JsonSchemaResolver`.
 //   * `findDocumentSymbols2`'s `keybindings.json` special case is not ported.
 //   * `resultLimit` callbacks (`onResultLimitExceeded`) and folding
 //     `onRangeLimitExceeded` callbacks are not modelled.
@@ -56,7 +58,13 @@
 //     schema `$ref`s (local JSON pointers, `$defs`, anchors, chained/recursive
 //     refs, sibling merge, external absolute/relative refs to registered
 //     schemas) are resolved (`json_schema_refs.dart`); `anyOf`/`oneOf` are
-//     unioned (see `json_schema.dart`).
+//     unioned for matching (see `json_schema.dart`).
+//   * `validate` runs the focused schema validation subset from
+//     `json_schema_validation.dart` (type/enum/required/structural/composition
+//     keywords; see that file for supported keywords and remaining gaps). A
+//     document `$schema` with no locally registered schema content reports the
+//     upstream no-request-service load error. `uri` selects `fileMatch`
+//     associations; without it only a root `$schema` selects a schema.
 
 import '../../language/marker_service.dart';
 import '../../textbuffer/position.dart';
@@ -70,6 +78,8 @@ import 'json_formatter.dart';
 import 'json_hover.dart';
 import 'json_language_metadata.dart';
 import 'json_parser.dart';
+import 'json_schema.dart';
+import 'json_schema_validation.dart';
 import 'json_selection_ranges.dart';
 import 'json_text_document.dart';
 
@@ -121,14 +131,21 @@ class JsonLanguageService {
 
   /// Validates [text], mirroring upstream `JSONWorker.doValidation`.
   ///
-  /// Only syntax/policy diagnostics are produced: parser errors (with
-  /// duplicate-key warnings and configurable trailing-comma severity) followed
-  /// by comment errors when comments are not ignored. Schema validation
-  /// diagnostics (including `$ref` resolve errors exposed on
-  /// `JsonSchemaResolution.resolveErrors`) are out of scope for this slice.
+  /// When a schema resolves, schema diagnostics come first: the first `$ref` /
+  /// schema load error (`SchemaResolveError`, code 768) at the `$schema` value
+  /// or root start, or otherwise the semantic validation problems from
+  /// [JsonSchemaValidator] (default severity warning). These are followed by
+  /// parser errors (with duplicate-key warnings and configurable
+  /// trailing-comma severity) and comment errors when comments are not
+  /// ignored. A schema's `allowComments` / `allowTrailingCommas` (or the
+  /// deprecated `allowsTrailingCommas`) suppresses the respective diagnostics.
+  ///
+  /// [uri] selects `fileMatch` schema associations; a root `$schema` works
+  /// without it. Schema semantics are documented on [JsonSchemaValidator].
   List<JsonDiagnostic> validate(
     String text, {
     JsonDiagnosticsOptions? options,
+    String? uri,
   }) {
     final JsonDiagnosticsOptions effective = options ?? diagnosticsOptions;
     if (!effective.validate) return <JsonDiagnostic>[];
@@ -143,11 +160,10 @@ class JsonLanguageService {
     // Upstream: an explicit setting maps through `toDiagnosticSeverity`
     // (where `ignore` yields `undefined`); when unset, trailing commas are
     // errors.
-    final MarkerSeverity? trailingCommaSeverity =
-        effective.trailingCommas != null
+    MarkerSeverity? trailingCommaSeverity = effective.trailingCommas != null
         ? _severityOrNull(effective.trailingCommas)
         : MarkerSeverity.error;
-    final MarkerSeverity? commentSeverity = effective.comments != null
+    MarkerSeverity? commentSeverity = effective.comments != null
         ? _severityOrNull(effective.comments)
         : (effective.allowComments ? null : MarkerSeverity.error);
 
@@ -158,6 +174,89 @@ class JsonLanguageService {
           '${problem.range.startLineNumber} ${problem.range.startColumn} '
           '${problem.message}';
       if (added.add(signature)) diagnostics.add(problem);
+    }
+
+    void addSchemaProblem(String message, int code, MarkerSeverity severity) {
+      final JsonNode? astRoot = jsonDocument.root;
+      if (astRoot == null) return;
+      final JsonNode? firstProperty =
+          astRoot.type == JsonNodeType.object && astRoot.properties.isNotEmpty
+          ? astRoot.properties.first
+          : null;
+      final JsonNode node =
+          firstProperty != null && firstProperty.keyNode?.value == r'$schema'
+          ? (firstProperty.valueNode ?? firstProperty)
+          : astRoot;
+      final int length = node == astRoot ? 1 : node.length;
+      final start = document.positionAt(node.offset);
+      final end = document.positionAt(node.offset + length);
+      addProblem(
+        JsonDiagnostic(
+          range: Range(
+            start.lineNumber,
+            start.column,
+            end.lineNumber,
+            end.column,
+          ),
+          severity: severity,
+          message: message,
+          code: code,
+          // Upstream `JSONValidation` creates schema diagnostics without a
+          // source.
+          source: null,
+        ),
+      );
+    }
+
+    final JsonSchemaResolution resolution = JsonSchemaResolver.resolve(
+      document: jsonDocument,
+      uri: uri,
+      schemas: schemas,
+    );
+    if (resolution.isPresent) {
+      final MarkerSeverity? schemaRequestSeverity =
+          effective.schemaRequest != null
+          ? _severityOrNull(effective.schemaRequest)
+          : MarkerSeverity.warning;
+      final MarkerSeverity? schemaValidationSeverity =
+          effective.schemaValidation != null
+          ? _severityOrNull(effective.schemaValidation)
+          : MarkerSeverity.warning;
+      if (resolution.resolveErrors.isNotEmpty) {
+        // Upstream: `if (schema.errors.length) addSchemaProblem(errors[0])`
+        // and semantic validation is skipped entirely.
+        if (schemaRequestSeverity != null) {
+          addSchemaProblem(
+            resolution.resolveErrors.first,
+            JsonErrorCode.schemaResolveError,
+            schemaRequestSeverity,
+          );
+        }
+      } else if (schemaValidationSeverity != null &&
+          resolution.schemas.isNotEmpty) {
+        for (final JsonDiagnostic problem in JsonSchemaValidator.validate(
+          document: document,
+          jsonDocument: jsonDocument,
+          schemas: resolution.schemas,
+          severity: schemaValidationSeverity,
+        )) {
+          addProblem(problem);
+        }
+      }
+      // Schema-level allowances are checked even when schema validation
+      // itself is ignored, like upstream getDiagnostics.
+      bool? allowsComments;
+      bool? allowsTrailingCommas;
+      for (final Map<String, Object?> schema in resolution.schemas) {
+        // Upstream stops at the first `allOf` schema that declares a boolean:
+        // `schemaAllowsComments` returns it. Mirror that across combined
+        // fileMatch schemas by only considering the first non-null answer.
+        allowsComments ??= jsonSchemaAllowsComments(schema);
+        allowsTrailingCommas ??= jsonSchemaAllowsTrailingCommas(schema);
+        if (allowsComments != null && allowsTrailingCommas != null) break;
+      }
+      if (allowsComments == true) commentSeverity = null;
+      if (allowsTrailingCommas == true) trailingCommaSeverity = null;
     }
 
     for (JsonDiagnostic problem in jsonDocument.syntaxErrors) {
@@ -190,9 +289,14 @@ class JsonLanguageService {
   List<MarkerData> validateMarkers(
     String text, {
     JsonDiagnosticsOptions? options,
+    String? uri,
   }) {
     return <MarkerData>[
-      for (final JsonDiagnostic diagnostic in validate(text, options: options))
+      for (final JsonDiagnostic diagnostic in validate(
+        text,
+        options: options,
+        uri: uri,
+      ))
         diagnostic.toMarkerData(),
     ];
   }

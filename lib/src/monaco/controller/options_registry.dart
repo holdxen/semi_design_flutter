@@ -240,6 +240,14 @@ const List<MonacoOptionSpec> monacoModelOptionSpecs = <MonacoOptionSpec>[
 /// `editorOptions.ts` option; it is therefore absent from the captured 180-key
 /// reference and from `options.json`. Hand-maintained here: the generator
 /// `tool/monaco_parity/build_options_reference.py` does not emit this list yet.
+///
+/// `suggest.fitWidthToDetails` is a nested `editor.suggest` sub-option added in
+/// VS Code 1.148 (`editorOptions.ts:5139-5145`, default `false` at `:5278`,
+/// marked `@internal`). The captured Monaco 0.57 `suggest` default in
+/// `options.json` predates it, so adding it to the 180-key
+/// `MonacoOptionSpec(key: "suggest", ...)` default map would break the
+/// byte-for-byte default parity check. It therefore lives here as a standalone
+/// spec, exactly like `maxTokenizationLineLength` did in wave110.
 const List<MonacoOptionSpec> monacoStandaloneOptionSpecs = <MonacoOptionSpec>[
   MonacoOptionSpec(
     key: "maxTokenizationLineLength",
@@ -247,6 +255,13 @@ const List<MonacoOptionSpec> monacoStandaloneOptionSpecs = <MonacoOptionSpec>[
     defaultValue: 20000,
     status: MonacoOptionStatus.partial,
     note: "`editor.maxTokenizationLineLength`（`editorConfigurationSchema.ts:94`，默认 20000；standalone 构造选项 `standaloneCodeEditor.ts:151`，非 180 个 EditorOption 之一）。阈值 `line.length >= max` 已在 LanguageTokenizationRegistry（注册 tokenizer 路径）、TextModelTokenization（绑定 registry 时）与 SyntaxHighlighter（TextMate/nullTokenizeEncoded 路径）落地；`MonacoEditorOptions.maxTokenizationLineLength` 经 Monaco.createEditor/attachEditor 同步到其 tokenizer registry。缺口：SyntaxHighlighter 为调用方所有，把编辑器选项同步到 highlighter.maxTokenizationLineLength 的接线仍待 SemiCodeEditor/宿主；不支持按语言 override（`overrideIdentifier`）；直接持有 raw TokenizationSupport 的消费者（inspectTokens 等）绕过 registry 阈值。偏差：注册在 registry 中的非 Monarch tokenizer（JSON/JSONC，上游是 TokensProvider adapter、不受此限）也套用同一阈值。",
+  ),
+  MonacoOptionSpec(
+    key: "suggest.fitWidthToDetails",
+    type: "boolean",
+    defaultValue: false,
+    status: MonacoOptionStatus.implemented,
+    note: "VS Code 1.148-only nested `editor.suggest` 子选项（`editorOptions.ts:5139-5145` `@internal`，默认 `false` `:5278`；被 180-key 捕获的 Monaco 0.57 `suggest` 默认值不含它，故独立登记，不塞进 180 个 EditorOption key 表）。接入 `SuggestWidget._layout` 的宽度扩展（`suggestWidget.ts:864-869`：fitWidth = min(cap, _measureContentWidth(info))）与 `_measureContentWidth`（`:947-988`：`suggestFontSize || fontInfo.fontSize` 行字体、TextPainter 测量最宽 label+inline detail、chrome = `2 * itemHeight + 2 * horizontalPadding + 20`）；typed 字段 `MonacoSuggestOptions.fitWidthToDetails`，`optionValue('suggest')` 仅非默认值时携带以保持 180-key 默认快照；`optionValue('suggest.fitWidthToDetails')` 可往返。测试：`test/monaco/editor_view/suggest_width_metrics_test.dart`。偏差：端口无持久化 sash 尺寸，基础宽度由测量后的 label 宽度驱动，而非上游固定 `defaultSize.width = 430`。",
   ),
 ];
 

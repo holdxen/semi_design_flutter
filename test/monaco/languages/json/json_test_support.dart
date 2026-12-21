@@ -66,6 +66,12 @@ JsonDiagnosticsOptions diagnosticsOptionsFromJson(Map<String, dynamic> json) {
     trailingCommas: json['trailingCommas'] == null
         ? null
         : JsonSeverity.values.byName(json['trailingCommas'] as String),
+    schemaValidation: json['schemaValidation'] == null
+        ? null
+        : JsonSeverity.values.byName(json['schemaValidation'] as String),
+    schemaRequest: json['schemaRequest'] == null
+        ? null
+        : JsonSeverity.values.byName(json['schemaRequest'] as String),
   );
 }
 

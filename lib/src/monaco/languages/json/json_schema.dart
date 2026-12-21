@@ -1,4 +1,5 @@
-// JSON Schema subset shared by completion, hover and document colors.
+// JSON Schema resolution + matching subset shared by completion, hover,
+// document colors and validation.
 //
 // Upstream `vscode-json-languageservice` resolves the schema for a document in
 // `JSONSchemaService.getSchemaForResource` (an explicit root `$schema` takes
@@ -11,25 +12,33 @@
 //     (`$schema` id + `fileMatch` globs, no remote loading); the matched schema
 //     roots are returned with all `$ref`s resolved (local JSON pointers,
 //     `$defs`, anchors, chained references, external absolute/relative
-//     references to locally registered schemas; see `json_schema_refs.dart`);
+//     references to locally registered schemas; see `json_schema_refs.dart`)
+//     and `$ref`/load errors collected in `resolveErrors`. A root `$schema`
+//     with no locally registered content resolves to no schemas and the
+//     upstream "Unable to load schema ... No schema request service
+//     available" error (validation reports it as `SchemaResolveError`);
 //   * a focused `getMatchingSchemas` traversal supporting `properties`,
 //     `patternProperties`, `additionalProperties`, `items`, `prefixItems`,
 //     array-form `items`, `allOf`, `anyOf`, `oneOf`, `enum`/`const` and
 //     `required` (required is exposed for hover/completion hints; upstream does
-//     not validate here).
+//     not use matching for validation).
+//
+// Schema validation diagnostics are a separate focused subset in
+// `json_schema_validation.dart` (wired in by `JsonLanguageService.validate`);
+// it reuses the resolved schemas from this file.
 //
 // Known limitations (documented in `json_completion.dart` / `json_hover.dart`):
 //   * no remote schema loading (an external `$ref` must point at a schema
-//     registered in the same association list); no schema validation
-//     diagnostics, `not`, `if`/`then`/`else`, `dependentSchemas` or
-//     `unevaluatedProperties` matching;
-//   * `$ref` resolve errors (`JsonSchemaResolution.resolveErrors`) are
-//     collected in upstream's message shape but are not turned into
-//     diagnostics yet;
+//     registered in the same association list); no `not`, `if`/`then`/`else`,
+//     `dependentSchemas` or `unevaluatedProperties` *matching* (completion,
+//     hover and colors); validation supports `not`/`if`/`then`/`else` but not
+//     `dependentSchemas`/`unevaluatedProperties` (see its header);
 //   * `anyOf`/`oneOf` are traversed as a union instead of upstream's
-//     "best matching branch" selection;
-//   * `patternProperties` regular expressions use Dart's `RegExp` (upstream
-//     uses its `extendedRegExp` helper);
+//     "best matching branch" selection (validation does the upstream
+//     best-branch selection);
+//   * `patternProperties` regular expressions use Dart's `RegExp`;
+//     `tryJsonSchemaRegex` mirrors upstream `extendedRegExp`'s `(?i)` prefix
+//     and Unicode-first fallback, but JS/Dart regex flavor differences remain;
 //   * array-form `items` is matched by index (upstream's default 2020-12 draft
 //     ignores it; completion still supports it, hover matching does not).
 //   * relative `$schema` ids are not resolved against the document URI (the
@@ -67,11 +76,26 @@ bool isJsonSchemaTruthy(Object? value) {
 
 /// Compiles a schema regular expression, returning `null` for invalid patterns
 /// (upstream `extendedRegExp` fallback behavior).
+///
+/// Mirrors upstream `extendedRegExp`: a leading `(?i)` switches to
+/// case-insensitive matching, the `u` (Unicode) flag is tried first and an
+/// invalid pattern returns `null` (validation treats that as a pattern
+/// mismatch; matching skips the entry).
 RegExp? tryJsonSchemaRegex(String pattern) {
+  bool caseInsensitive = false;
+  String source = pattern;
+  if (source.startsWith('(?i)')) {
+    source = source.substring(4);
+    caseInsensitive = true;
+  }
   try {
-    return RegExp(pattern);
+    return RegExp(source, unicode: true, caseSensitive: !caseInsensitive);
   } catch (_) {
-    return null;
+    try {
+      return RegExp(source, caseSensitive: !caseInsensitive);
+    } catch (_) {
+      return null;
+    }
   }
 }
 
@@ -82,6 +106,18 @@ String normalizeJsonSchemaId(String id) {
     value = value.substring(0, value.length - 1);
   }
   return value;
+}
+
+/// Upstream `toDisplayString`: `file:` URIs are shown as a filesystem path,
+/// other URIs stay as-is. Used in schema load error messages.
+String jsonSchemaDisplayUri(String uri) {
+  try {
+    final Uri parsed = Uri.parse(uri);
+    if (parsed.scheme == 'file') return parsed.toFilePath();
+  } catch (_) {
+    // Fall through to the raw URI.
+  }
+  return uri;
 }
 
 /// A schema association, mirroring the `json.schemas` entries registered via
@@ -132,8 +168,10 @@ class JsonSchemaResolution {
 
   /// Upstream-shaped `$ref` resolution error messages collected while
   /// resolving the matched schemas (unresolved pointers/anchors, missing
-  /// external schemas, duplicate anchors). Schema diagnostics are not
-  /// implemented yet, so these are not turned into validation markers.
+  /// external schemas, duplicate anchors), plus the "Unable to load schema"
+  /// error for a root `$schema` that has no locally available schema content.
+  /// [JsonLanguageService.validate] reports the first error as a
+  /// `SchemaResolveError` diagnostic (code 768).
   final List<String> resolveErrors;
 
   /// Whether upstream would see a truthy `schema` for this document.
@@ -149,8 +187,12 @@ class JsonSchemaResolver {
   /// A root `$schema` string takes precedence: the association with the same
   /// normalized id is used (with its local `schema` when present); when it is
   /// missing locally no `fileMatch` associations are consulted, mirroring
-  /// upstream loading behavior. Without `$schema`, `fileMatch` patterns are
-  /// matched against [uri] (when given).
+  /// upstream loading behavior. In that case [JsonSchemaResolution.schemas] is
+  /// empty, [JsonSchemaResolution.hasDollarSchema] is true (upstream sees a
+  /// truthy resolved-but-empty schema) and [JsonSchemaResolution.resolveErrors]
+  /// carries the upstream "Unable to load schema ... No schema request service
+  /// available" error. Without `$schema`, `fileMatch` patterns are matched
+  /// against [uri] (when given).
   ///
   /// The returned [JsonSchemaResolution.schemas] are resolved copies with
   /// `$ref`s dereferenced through [JsonSchemaRefResolver] (local JSON
@@ -180,14 +222,28 @@ class JsonSchemaResolver {
     // ignored and falls back to `fileMatch` associations.
     if (schemaId != null && schemaId.isNotEmpty) {
       final String normalizedId = normalizeJsonSchemaId(schemaId);
-      final List<JsonSchemaAssociation> matched = <JsonSchemaAssociation>[];
+      final List<JsonSchemaAssociation> withContent = <JsonSchemaAssociation>[];
       for (final JsonSchemaAssociation association in schemas) {
         if (association.schema != null &&
             normalizeJsonSchemaId(association.uri) == normalizedId) {
-          matched.add(association);
+          withContent.add(association);
         }
       }
-      return _resolveMatched(matched, schemas, hasDollarSchema: true);
+      if (withContent.isEmpty) {
+        // Upstream has no schema request service in the worker/server slice:
+        // `getOrAddSchemaHandle(id).getResolvedSchema()` resolves to an empty
+        // schema with `loadSchema`'s error, which JSONValidation reports at
+        // the `$schema` value (or root start) as SchemaResolveError.
+        return JsonSchemaResolution(
+          schemas: const <Map<String, Object?>>[],
+          hasDollarSchema: true,
+          resolveErrors: <String>[
+            "Unable to load schema from '${jsonSchemaDisplayUri(normalizedId)}'. "
+                'No schema request service available',
+          ],
+        );
+      }
+      return _resolveMatched(withContent, schemas, hasDollarSchema: true);
     }
 
     if (uri == null) {

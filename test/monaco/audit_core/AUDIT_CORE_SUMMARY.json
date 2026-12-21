@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-17T09:26:25.187154+00:00",
+  "generated_at": "2026-12-21T10:54:27.993653+00:00",
   "scope": "WP0-K：MON-CORE-19 / MON-CORE-21 审计证据（只读 lib/，写范围仅 test/monaco/audit_core/）",
   "baselines": {
     "vscode": {
@@ -632,11 +632,25 @@
       }
     ],
     "remaining_gaps": [
-      "72 个可直译的 common 测试尚无逐文件 Dart 对照测试（现有多数 Dart 测试是手写行为测试，非上游用例复制）",
-      "25 个 browser 测试需要 Flutter widget/AX harness 才能移植（目标平台可做，但需要先建 harness）",
-      "9 个 GPU/快照类文件确认为 N_A 需要 lead/用户确认（本审计不自行使用 NOT_APPLICABLE）",
-      "239 个差分语料虽已镜像，manifest 未链接到 MON-CORE-10，归属仍显示未映射"
-    ]
+      "35 个 common DIRECT 测试文件尚无逐文件 Dart 对照（test/monaco/common/UPSTREAM_MAPPING.json 已映射 37 个 common DIRECT 文件：files=37 ported=3586 skipped=103 outOfScope=72 dartTests=3695 dartSkips=107；test/monaco/common/README.md common-totals 机器校验）",
+      "browser/DOM 的 33 个 NEEDS_HARNESS 测试 + node/diffing/fixtures.test.ts（1 个）需要 Flutter widget/fs/worker harness 才能移植",
+      "142 个 N_A 文件（114 snapshots + 22 helpers + 5 browser/gpu tests + 1 README）需要 lead/用户确认处理方式",
+      "F3：235 个 diff fixtures 已被 test/monaco/diff 镜像并执行，但 manifest 未链接到 MON-CORE-10；F5：manifest source.file_count=485 与 file_index.files=267 的计数冲突仍存在（本次 metadata 刷新不改动 manifest 结构）",
+      "stats 为初始审计快照（与 AUDIT_CORE_SUMMARY.json 的 core21.stats 逐字段镜像相等，受 audit_core_summary_test 校验）；最新 UPSTREAM_MAPPING/README 口径见 mapping_snapshot"
+    ],
+    "mapping_snapshot": {
+      "source": "test/monaco/common/UPSTREAM_MAPPING.json + test/monaco/common/README.md (common-totals)",
+      "files": 37,
+      "ported": 3586,
+      "skipped": 103,
+      "outOfScope": 72,
+      "dartTests": 3695,
+      "dartSkips": 107,
+      "commonDirectTotal": 72,
+      "commonDirectRemaining": 35,
+      "note": "映射快照为 2026-12-21 刷新；audit_core stats/files 未重算（AUDIT_CORE_SUMMARY 镜像约束）"
+    },
+    "snapshot_note": "stats/files 为 2026-12-17 初始审计快照（与 CORE21_TEST_CORPUS.stats 逐字段镜像，受防漂移测试约束）；2026-12-21 刷新的 common 映射口径见 mapping_snapshot（37/72 已映射，remaining 35），remaining_gaps 已同步为刷新后的缺口文本。"
   },
   "manifest_inconsistencies": [
     {
@@ -710,5 +724,6 @@
     "flutter test test/monaco/audit_core",
     "dart analyze test/monaco/audit_core",
     "python3 tool/…（本审计生成脚本未入库；数据由审计时一次性脚本产出，防漂移靠本目录测试 + 上游 checkout 校验）"
-  ]
+  ],
+  "status_snapshot_note": "2026-12-21: 当前 manifest 中 MON-CORE-19 与 MON-CORE-21 均为 PARTIAL；下方 recommended_manifest_text 是 2026-12-17 初始审计建议（保留作历史快照），其中 MON-CORE-21 的 UNVERIFIED 建议不代表当前 manifest 状态。core21.remaining_gaps/generated_at 已与 CORE21_TEST_CORPUS.json 刷新值同步。"
 }

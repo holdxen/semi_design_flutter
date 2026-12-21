@@ -3519,7 +3519,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
                               if (!sideBySide && _movedTextToCompare != null) {
                                 _scheduleExitCompareMoveForInlineLayout();
                               }
-                              return sideBySide
+                               final Widget viewport = sideBySide
                                   ? _buildSideBySide(diffTheme, rulerWidth)
                                   : widget.useTrueInlineView
                                   // `experimental.useTrueInlineView` needs
@@ -3528,6 +3528,9 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
                                   // [_buildUnified]).
                                   ? _buildUnified(diffTheme, rulerWidth)
                                   : _buildInline(diffTheme, rulerWidth);
+                               // A partially scrolled gutter row can paint above
+                               // its layout bounds. Keep it out of the navigation bar.
+                               return ClipRect(child: viewport);
                             },
                           ),
                         ),

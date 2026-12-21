@@ -44,8 +44,10 @@
 // these), and relative `$schema` values on the document (this file only
 // resolves references *inside* schemas; `JsonSchemaResolver` still matches the
 // document's `$schema` as a literal id). Resolution errors are collected in
-// [JsonSchemaRefResolution.errors] but are not yet surfaced as JSON validation
-// diagnostics (schema diagnostics are not implemented in this slice).
+// [JsonSchemaRefResolution.errors]; `JsonSchemaResolver` exposes them on
+// `JsonSchemaResolution.resolveErrors` and `JsonLanguageService.validate`
+// reports the first one as a `SchemaResolveError` diagnostic (code 768, see
+// `json_schema_validation.dart` and `json_language_service.dart`).
 //
 // Pure Dart: no Flutter, no controller, no `Document`.
 
@@ -69,8 +71,9 @@ class JsonSchemaRefResolution {
   final Map<String, Object?> schema;
 
   /// Upstream-shaped resolve error messages (unresolved `$ref`s, duplicate
-  /// anchors, external schemas without local content). Not yet turned into
-  /// validation diagnostics.
+  /// anchors, external schemas without local content). Exposed on
+  /// `JsonSchemaResolution.resolveErrors`; the first one becomes a
+  /// `SchemaResolveError` diagnostic in `JsonLanguageService.validate`.
   final List<String> errors;
 }
 

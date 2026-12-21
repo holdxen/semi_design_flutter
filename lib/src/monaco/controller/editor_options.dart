@@ -616,6 +616,7 @@ class MonacoSuggestOptions {
   const MonacoSuggestOptions({
     this.showIcons = true,
     this.showInlineDetails = true,
+    this.fitWidthToDetails = false,
     this.showStatusBar = false,
     this.preview = false,
     this.insertMode = MonacoSuggestInsertMode.insert,
@@ -657,6 +658,17 @@ class MonacoSuggestOptions {
 
   final bool showIcons;
   final bool showInlineDetails;
+
+  /// `editor.suggest.fitWidthToDetails` (upstream default `false`,
+  /// `editorOptions.ts:5278`; marked `@internal` at `:5139-5145`): when true the
+  /// suggest widget grows its preferred width to fit the widest inline
+  /// `label + detail` text (`suggestWidget.ts:864-869`, `_measureContentWidth`
+  /// `:947-988`), capped at the editor width. It is a VS Code 1.148-only
+  /// sub-option that the captured Monaco 0.57 defaults do not contain, so it is
+  /// registered in `monacoStandaloneOptionSpecs` rather than inside the
+  /// 180-key `suggest` snapshot; `optionValue('suggest')` adds it only when set.
+  final bool fitWidthToDetails;
+
   /// `editor.suggest.showStatusBar`: the widget reserves one item height for
   /// the status bar row when it is on (`suggestWidget.ts` `getLayoutInfo`
   /// `statusBarHeight`, `suggestWidgetStatus.ts`).
@@ -740,6 +752,7 @@ class MonacoSuggestOptions {
   MonacoSuggestOptions copyWith({
     bool? showIcons,
     bool? showInlineDetails,
+    bool? fitWidthToDetails,
     bool? showStatusBar,
     bool? preview,
     MonacoSuggestInsertMode? insertMode,
@@ -780,6 +793,7 @@ class MonacoSuggestOptions {
   }) => MonacoSuggestOptions(
     showIcons: showIcons ?? this.showIcons,
     showInlineDetails: showInlineDetails ?? this.showInlineDetails,
+    fitWidthToDetails: fitWidthToDetails ?? this.fitWidthToDetails,
     showStatusBar: showStatusBar ?? this.showStatusBar,
     preview: preview ?? this.preview,
     insertMode: insertMode ?? this.insertMode,
@@ -827,6 +841,7 @@ class MonacoSuggestOptions {
   List<Object?> get _values => <Object?>[
     showIcons,
     showInlineDetails,
+    fitWidthToDetails,
     showStatusBar,
     preview,
     insertMode,
@@ -1924,6 +1939,12 @@ class MonacoEditorOptions {
           ...sub('suggest'),
           'showIcons': suggest.showIcons,
           'showInlineDetails': suggest.showInlineDetails,
+          // VS Code 1.148-only `@internal` sub-option: it is absent from the
+          // captured Monaco 0.57 `suggest` default (`options.json`), which the
+          // 180-key parity check compares byte-for-byte. Include it only when
+          // set so the default snapshot stays identical while a user value
+          // still round-trips through `optionValue('suggest')`.
+          if (suggest.fitWidthToDetails) 'fitWidthToDetails': true,
           'showStatusBar': suggest.showStatusBar,
           'preview': suggest.preview,
           'insertMode': suggest.insertMode.name,
@@ -1963,6 +1984,10 @@ class MonacoEditorOptions {
           'shareSuggestSelections': suggest.shareSuggestSelections,
           'matchOnWordStartOnly': suggest.matchOnWordStartOnly,
         };
+      case 'suggest.fitWidthToDetails':
+        // VS Code 1.148-only nested `suggest` sub-option; kept outside the
+        // 180-key reference and registered in `monacoStandaloneOptionSpecs`.
+        return suggest.fitWidthToDetails;
       case 'codeLens':
         return codeLens;
       case 'colorDecorators':

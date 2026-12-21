@@ -56,6 +56,7 @@ void main() {
           'json_hover.dart',
           'json_schema.dart',
           'json_schema_refs.dart',
+          'json_schema_validation.dart',
           'json_utils.dart',
           'json_language_service.dart',
           'json_language_metadata.dart',

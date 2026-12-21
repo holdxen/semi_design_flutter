@@ -40,6 +40,11 @@ import '../lsp/support/lsp_test_utils.dart'
     show applyLspContentChanges, pumpLsp, waitFor;
 import 'runtime_test_support.dart';
 
+// `demoJsonSchemas()` requires `name` and `age`; this document satisfies the
+// demo schema so the builtin JSON diagnostics asserted below are the trailing
+// comma policy marker, not the two schema warnings.
+const String _validJsonTrailingComma = '{"name": "demo", "age": 30, "a": 1,}';
+
 /// Runtime + fake LSP server fixture.
 class _LspFixture {
   _LspFixture({
@@ -528,7 +533,7 @@ void main() {
         documentName: 'one.dart',
       );
       final MonacoEditorController jsonController = it.create(
-        text: '{"a": 1,}',
+        text: _validJsonTrailingComma,
         languageId: 'json',
         documentName: 'settings.json',
       );
@@ -619,7 +624,7 @@ void main() {
         'uri': 'file:///workspace/project/settings.json',
         'languageId': 'dart',
         'version': jsonController.model.getVersionId(),
-        'text': '{"a": 1,}',
+        'text': _validJsonTrailingComma,
       });
       // Its builtin JSON diagnostics were cleared when it left json.
       expect(

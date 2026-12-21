@@ -26,7 +26,14 @@ const String twoDartUri = 'file:///workspace/project/two.dart';
 const String dartSource = 'void main() {\n  print("hi");\n}';
 const String dartSourceTwo = 'void main() {\n  print("two");\n}';
 
-/// JSON schema association (`*.json`) exercising hover, completion and colors.
+/// JSON schema association (`*.json`) exercising hover, completion, colors and
+/// schema validation.
+///
+/// It requires `name` (string) and `age` (integer), so documents that omit
+/// them now get two schema validation warnings on top of any syntax/policy
+/// marker. Marker-plumbing tests should use documents that satisfy the schema
+/// when they assert exact marker counts; schema warnings themselves are
+/// asserted explicitly in the runtime JSON tests.
 List<JsonSchemaAssociation> demoJsonSchemas() => <JsonSchemaAssociation>[
   JsonSchemaAssociation(
     uri: 'http://example.com/schema.json',

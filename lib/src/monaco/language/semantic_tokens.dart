@@ -172,6 +172,11 @@ class SemanticTokensService {
       }
       if (result == null) continue;
       if (result is SemanticTokens) {
+        // 1:1: `_setDocumentSemanticTokens` disposes the response it replaces
+        // (`documentSemanticTokens.ts:312-315`) before installing the new one,
+        // so the provider's previous result is released as soon as a new
+        // response wins.
+        _disposeLastResult();
         _lastProvider = provider;
         _lastResultId = result.resultId;
         _lastRawData = result.rawData;
@@ -187,37 +192,53 @@ class SemanticTokensService {
           result,
         );
         if (merged == null) {
-          // `rejectInvalidEdits(true)`: drop the response and ask again.
-          _lastProvider = null;
-          _lastResultId = null;
-          _lastRawData = const <int>[];
+          // `rejectInvalidEdits(true)` (`documentSemanticTokens.ts:331-343`):
+          // dispose the previous response and release the invalid edit's own
+          // resultId, then drop the response and ask for full tokens again.
+          _disposeLastResult();
+          _releaseResult(provider, result.resultId);
           continue;
         }
+        final List<int> mergedData = merged;
+        // The response this delta replaces is disposed when the merged
+        // response is installed (`documentSemanticTokens.ts:312-315`).
+        _disposeLastResult();
         _lastProvider = provider;
         _lastResultId = result.resultId;
-        _lastRawData = merged;
+        _lastRawData = mergedData;
         return SemanticTokens(
-          data: decodeSemanticTokens(merged, provider.legend),
+          data: decodeSemanticTokens(mergedData, provider.legend),
           resultId: result.resultId,
-          rawData: merged,
+          rawData: mergedData,
         );
       }
     }
     return null;
   }
 
-  /// Releases the last response's `resultId` (`releaseDocumentSemanticTokens`).
-  void releaseLastResult() {
-    final SemanticTokensProvider? provider = _lastProvider;
-    final String? resultId = _lastResultId;
+  /// 1:1: `SemanticTokensResponse.dispose()` ->
+  /// `provider.releaseDocumentSemanticTokens(resultId)`.
+  void _releaseResult(SemanticTokensProvider provider, String? resultId) {
     if (provider is SemanticTokensDeltaProvider) {
       (provider as SemanticTokensDeltaProvider)
           .releaseDocumentSemanticTokens(resultId);
     }
+  }
+
+  /// 1:1: `if (this._currentDocumentResponse) dispose()`
+  /// (`documentSemanticTokens.ts:312-315`): releases the response the service
+  /// currently holds and forgets the delta handshake. A no-op when none is
+  /// held.
+  void _disposeLastResult() {
+    final SemanticTokensProvider? provider = _lastProvider;
+    if (provider != null) _releaseResult(provider, _lastResultId);
     _lastProvider = null;
     _lastResultId = null;
     _lastRawData = const <int>[];
   }
+
+  /// Releases the last response's `resultId` (`releaseDocumentSemanticTokens`).
+  void releaseLastResult() => _disposeLastResult();
 
   Future<Object?> _provideOrNull(
     SemanticTokensProvider provider,

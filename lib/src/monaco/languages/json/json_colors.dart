@@ -13,8 +13,9 @@
 // (including `$ref` dereferencing and `$schema`/`fileMatch` association
 // selection) is shared with completion/hover through `JsonSchemaResolver`
 // (`json_schema.dart` + `json_schema_refs.dart`).
-// Schema validation diagnostics, `anyOf`/`oneOf`/`if` matching, and remote
-// schema loading are out of scope for this slice and are not claimed;
+// Schema validation diagnostics live in `json_schema_validation.dart`;
+// `anyOf`/`oneOf`/`if` matching for colors (and remote schema loading) are out
+// of scope for this slice and are not claimed;
 // array-form `items` is ignored like upstream's default 2020-12 draft (use
 // `prefixItems`). `fileMatch` globs are simplified: a pattern without `/`
 // matches the basename, a pattern with `/` is matched as a `**/`-prefixed glob

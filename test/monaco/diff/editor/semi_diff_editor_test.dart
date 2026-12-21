@@ -71,6 +71,63 @@ void main() {
 
   for (final bool split in <bool>[true, false]) {
     testWidgets(
+      'clips the ${split ? 'split' : 'inline'} viewport below the diff counter',
+      (WidgetTester tester) async {
+        final List<String> original = List<String>.generate(
+          100,
+          (int i) => 'line $i',
+        );
+        final List<String> modified = List<String>.of(original)
+          ..[50] = 'changed';
+        final EditorScrollState scroll = EditorScrollState();
+        addTearDown(scroll.dispose);
+        await tester.pumpWidget(
+          _host(
+            SemiDiffEditor(
+              originalText: _text(original),
+              modifiedText: _text(modified),
+              renderSideBySide: split,
+              useInlineViewWhenSpaceIsLimited: false,
+              scrollState: scroll,
+            ),
+          ),
+        );
+        await tester.pump();
+        final Finder nav = find.byKey(
+          const ValueKey<String>('diff-navigation-bar'),
+        );
+        expect(find.text('差异 0/1'), findsOneWidget);
+        final double navBottom = tester.getRect(nav).bottom;
+        final Finder gutter = find.byKey(
+          ValueKey<String>('diff-gutter-${split ? 'modified' : 'unified'}'),
+        );
+        DiffEditorGutterPainter gutterPainter() =>
+            tester.widget<CustomPaint>(gutter).painter!
+                as DiffEditorGutterPainter;
+        scroll.scrollBy(dy: gutterPainter().metrics.lineHeight - 1);
+        await tester.pump();
+        expect(
+          gutterPainter().lastPaintedTexts.any((text) => text.offset.dy < 0),
+          isTrue,
+        );
+
+        final Finder viewportClips = find.ancestor(
+          of: gutter,
+          matching: find.byType(ClipRect),
+        );
+        expect(
+          tester.elementList(viewportClips).any((Element element) {
+            final ClipRect clip = element.widget as ClipRect;
+            final RenderBox box = element.renderObject! as RenderBox;
+            return clip.clipBehavior != Clip.none &&
+                box.localToGlobal(Offset.zero).dy == navBottom;
+          }),
+          isTrue,
+        );
+      },
+    );
+
+    testWidgets(
       'overview slider scrolls the ${split ? 'split' : 'inline'} diff',
       (WidgetTester tester) async {
         final List<String> original = List<String>.generate(

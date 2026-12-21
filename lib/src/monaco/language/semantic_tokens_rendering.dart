@@ -240,6 +240,12 @@ class SemanticTokenRendering {
   /// The response the last successful request produced (tests/diagnostics).
   SemanticTokens? get currentResponse => _currentResponse;
 
+  /// Whether a clear must dispose a response: the one currently applied or one
+  /// the service accepted for a result this driver dropped (the service keeps
+  /// the latest delta handshake even when the tokens are not applied).
+  bool get _hasDisposableResponse =>
+      _currentResponse != null || service.lastProvider != null;
+
   /// Diagnostics collected while turning raw data into line tokens.
   SemanticTokenDiagnostics get diagnostics => _diagnostics;
   final SemanticTokenDiagnostics _diagnostics = SemanticTokenDiagnostics();
@@ -359,12 +365,14 @@ class SemanticTokenRendering {
     }
     if (!isEnabled) {
       // `_tokenizeViewportNow`: disabled -> clear whatever is there.
-      if (_currentResponse != null) _setDocumentSemanticTokens(null, complete: false);
+      if (_hasDisposableResponse) {
+        _setDocumentSemanticTokens(null, complete: false);
+      }
       return;
     }
     if (!service.registry.hasProvidersFor(languageId)) {
       // "there is no provider" -> clear the tokens.
-      if (_currentResponse != null) {
+      if (_hasDisposableResponse) {
         _setDocumentSemanticTokens(null, complete: false);
       }
       return;
@@ -435,7 +443,12 @@ class SemanticTokenRendering {
   }
 
   /// 1:1: `_setDocumentSemanticTokens(provider, tokens, styling, pendingChanges)`
-  /// for the "tokens applied" and "tokens cleared" branches.
+  /// for the "tokens applied" branch.
+  ///
+  /// 1:1: `_setDocumentSemanticTokens` disposes the response it replaces first
+  /// (`documentSemanticTokens.ts:312-315`). The service did that when it
+  /// accepted [tokens] (`SemanticTokensService._firstResult`), so this method
+  /// only installs the new state and emits the change.
   void _applyResponse(SemanticTokens tokens) {
     _currentResponse = tokens;
     _isComplete = true;
@@ -456,10 +469,19 @@ class SemanticTokenRendering {
   }
 
   /// 1:1: `setSemanticTokens(null, isComplete)`.
+  ///
+  /// 1:1: the response being replaced/cleared is disposed before the token
+  /// store changes (`documentSemanticTokens.ts:312-315`). A replacement goes
+  /// through [_applyResponse], where the service has already disposed the
+  /// response the new one replaces; clearing releases the current response
+  /// here.
   void _setDocumentSemanticTokens(
     SemanticTokens? tokens, {
     required bool complete,
   }) {
+    if (tokens == null) {
+      service.releaseLastResult();
+    }
     _currentResponse = tokens;
     _isComplete = complete;
     _lineTokens.clear();
@@ -467,7 +489,13 @@ class SemanticTokenRendering {
   }
 
   /// Releases the last response's `resultId`
-  /// (`SemanticTokenResponse.dispose` -> `releaseDocumentSemanticTokens`).
+  /// (`SemanticTokensResponse.dispose` -> `releaseDocumentSemanticTokens`).
+  ///
+  /// 1:1: `ModelSemanticColoring.dispose` disposes `_currentDocumentResponse`
+  /// (`documentSemanticTokens.ts:216-222`). The service holds the resultId
+  /// handshake, so release it unconditionally: the last accepted response can
+  /// be newer than the applied `_currentResponse` (or exist with none when the
+  /// version guard dropped it).
   void dispose() {
     _scheduler.cancel();
     _requestTokenSource?.cancel();
@@ -477,10 +505,8 @@ class SemanticTokenRendering {
     _registrySubscription = null;
     _disposeProviderChangeListeners();
     _relevantProviders.clear();
-    if (_currentResponse != null) {
-      service.releaseLastResult();
-      _currentResponse = null;
-    }
+    service.releaseLastResult();
+    _currentResponse = null;
     _isComplete = false;
     _lineTokens.clear();
   }

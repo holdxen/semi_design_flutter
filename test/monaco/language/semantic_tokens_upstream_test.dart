@@ -286,6 +286,11 @@ void main() {
       // ... and the decoded token reflects it.
       expect(second.data.first.length, 5);
       expect(second.data, hasLength(2));
+      // Installing the merged response disposes the response it replaces
+      // (`documentSemanticTokens.ts:312-315`): r1 is released once.
+      expect(provider.released, <String?>['r1']);
+      service.releaseLastResult();
+      expect(provider.released, <String?>['r1', 'r2']);
     });
 
     test('an invalid delta drops the response and re-requests', () async {
@@ -312,7 +317,45 @@ void main() {
       await service.provideTokens(controller: controller);
       expect(await service.provideTokens(controller: controller), isNull);
       // `rejectInvalidEdits(true)` clears the response so the next request asks
-      // for full tokens again.
+      // for full tokens again; it disposes the previous response and releases
+      // the invalid edit's own resultId (`documentSemanticTokens.ts:331-343`).
+      expect(service.lastResultId, isNull);
+      expect(provider.released, <String?>['r1', 'r2']);
+    });
+
+    test('a full replacement response disposes the previous response', () async {
+      final _Full provider = _Full(<Object?>[
+        const SemanticTokens(
+          resultId: 'r1',
+          rawData: <int>[0, 0, 1, 2, 0],
+          data: <SemanticToken>[],
+        ),
+        const SemanticTokens(
+          resultId: 'r2',
+          rawData: <int>[0, 0, 5, 2, 0],
+          data: <SemanticToken>[],
+        ),
+      ]);
+      final SemanticTokensService service = SemanticTokensService();
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: provider,
+      );
+      final MonacoEditorController controller = _controller();
+      addTearDown(controller.dispose);
+      final SemanticTokens? first =
+          await service.provideTokens(controller: controller);
+      expect(first!.resultId, 'r1');
+      expect(provider.released, isEmpty);
+
+      final SemanticTokens? second =
+          await service.provideTokens(controller: controller);
+      expect(second!.resultId, 'r2');
+      // `SemanticTokensResponse.dispose()` -> `releaseDocumentSemanticTokens`
+      // (`documentSemanticTokens.ts:312-315,441-443`).
+      expect(provider.released, <String?>['r1']);
+      service.releaseLastResult();
+      expect(provider.released, <String?>['r1', 'r2']);
       expect(service.lastResultId, isNull);
     });
 

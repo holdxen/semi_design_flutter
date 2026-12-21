@@ -2,8 +2,9 @@
 //
 // Mirrors the relevant parts of `vscode-json-languageservice`:
 //   * `DiagnosticsOptions` (`allowComments`, `comments`, `trailingCommas`,
-//     `validate`) — see `jsonLanguageTypes.d.ts` in the upstream package and
-//     `jsonValidation.js`.
+//     `validate`) and the document-level `LanguageSettings`
+//     (`schemaValidation`, `schemaRequest`) — see `jsonLanguageTypes.d.ts` in
+//     the upstream package and `jsonValidation.js`.
 //   * `ErrorCode` numeric values (`jsonLanguageTypes.js`), which the Monaco
 //     diagnostics adapter turns into string marker codes.
 //   * Diagnostic ranges are 1-based (Monaco/Flutter coordinates); upstream LSP
@@ -16,6 +17,9 @@
 //   * `JsonDiagnosticsOptions.jsonc` = VS Code json-language-features server
 //     defaults for `jsonc`: comments ignored, trailing commas warnings (see
 //     `extensions/json-language-features/server/src/jsonServer.ts`).
+//   * `schemaValidation` / `schemaRequest` are `null` by default, which the
+//     validation path treats as upstream's warning severity for schema
+//     validation and schema load/resolve problems.
 //
 // Pure Dart: only depends on `Range` and the pure marker types.
 
@@ -35,6 +39,8 @@ class JsonDiagnosticsOptions {
     this.allowComments = true,
     this.comments,
     this.trailingCommas,
+    this.schemaValidation,
+    this.schemaRequest,
   });
 
   /// Whether validation runs at all.
@@ -48,6 +54,18 @@ class JsonDiagnosticsOptions {
 
   /// Severity reported for trailing commas; `null` means error.
   final JsonSeverity? trailingCommas;
+
+  /// Severity reported for schema validation problems (upstream
+  /// `LanguageSettings.schemaValidation`); `null` means warning. `ignore`
+  /// skips semantic schema validation entirely (syntax/policy diagnostics still
+  /// run).
+  final JsonSeverity? schemaValidation;
+
+  /// Severity reported for problems loading/resolving the document schema
+  /// (upstream `LanguageSettings.schemaRequest`); `null` means warning.
+  /// `ignore` suppresses schema resolve diagnostics (schema validation is then
+  /// skipped, like upstream `schema.errors.length` taking precedence).
+  final JsonSeverity? schemaRequest;
 
   /// Monaco `jsonDefaults` (allowComments=true, comments=error,
   /// trailingCommas=error).
@@ -73,6 +91,8 @@ class JsonDiagnosticsOptions {
     bool? allowComments,
     Object? comments = _unset,
     Object? trailingCommas = _unset,
+    Object? schemaValidation = _unset,
+    Object? schemaRequest = _unset,
   }) {
     return JsonDiagnosticsOptions(
       validate: validate ?? this.validate,
@@ -83,6 +103,12 @@ class JsonDiagnosticsOptions {
       trailingCommas: identical(trailingCommas, _unset)
           ? this.trailingCommas
           : trailingCommas as JsonSeverity?,
+      schemaValidation: identical(schemaValidation, _unset)
+          ? this.schemaValidation
+          : schemaValidation as JsonSeverity?,
+      schemaRequest: identical(schemaRequest, _unset)
+          ? this.schemaRequest
+          : schemaRequest as JsonSeverity?,
     );
   }
 }
@@ -90,6 +116,10 @@ class JsonDiagnosticsOptions {
 /// Upstream `ErrorCode` numeric values used by the JSON service.
 abstract final class JsonErrorCode {
   static const int undefined = 0;
+
+  // Schema validation errors (upstream `ErrorCode`).
+  static const int enumValueMismatch = 1;
+  static const int deprecated = 2;
 
   // Scanner errors.
   static const int unexpectedEndOfComment = 257;
@@ -110,6 +140,10 @@ abstract final class JsonErrorCode {
   static const int duplicateKey = 520;
   static const int commentNotPermitted = 521;
   static const int propertyKeysMustBeDoublequoted = 528;
+
+  // Schema load/resolve and unsupported-feature errors.
+  static const int schemaResolveError = 768;
+  static const int schemaUnsupportedFeature = 769;
 }
 
 /// One validation problem, mirroring upstream `jsonService.Diagnostic` with the

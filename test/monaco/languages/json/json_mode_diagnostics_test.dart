@@ -67,7 +67,11 @@ Object? _computeResult(
   JsonLanguageService reference,
 ) {
   return switch (request) {
-    JsonValidateRequest r => reference.validate(r.text, options: r.options),
+    JsonValidateRequest r => reference.validate(
+      r.text,
+      options: r.options,
+      uri: r.uri,
+    ),
     JsonFormattingRequest r => reference.format(r.text, options: r.options),
     JsonFormatRangeRequest r => reference.formatRange(
       r.text,

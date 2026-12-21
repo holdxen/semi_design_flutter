@@ -5,10 +5,12 @@
 
 ## 结论速览
 
-| 条目 | 当前 manifest 状态 | 本审计结论 | 能否转 VERIFIED |
+| 条目 | 初始审计时 manifest 状态（2026-12-17） | 本审计结论 | 能否转 VERIFIED |
 |---|---|---|---|
 | MON-CORE-19 Additional VS Code editor contributions | UNVERIFIED | 建议 **PARTIAL**（7 个额外贡献：1 IMPLEMENTED / 4 PARTIAL / 1 MISSING / 1 SUBSTITUTE） | 否（structuralDiff 缺失 + 无上游行为验收测试） |
 | MON-CORE-21 Upstream editor test corpus not mapped to a feature | UNVERIFIED | 建议**保持 UNVERIFIED**；分类完成但未写逐项对照测试 | 否（无上游派生测试） |
+
+> **2026-12-21 刷新**：上表状态是初始审计（2026-12-17）时的值；当前 manifest 已将 MON-CORE-19 与 MON-CORE-21 都记为 **PARTIAL**。`CORE21_TEST_CORPUS.json.mapping_snapshot` 记录最新 `common` 映射口径：72 个 common DIRECT 中 **37** 个已映射（files=37 / ported=3586 / skipped=103 / outOfScope=72 / dartTests=3695 / dartSkips=107），**剩余 35**。本目录的 `stats`/`files` 仍为初始审计快照（`AUDIT_CORE_SUMMARY.json.core21.stats` 与之逐字段镜像，受防漂移测试约束）；`core21.remaining_gaps` 与 `generated_at` 已同步为 2026-12-21 刷新值。
 
 ## 方法（为什么这些数字可信）
 
@@ -53,7 +55,7 @@
 - `quickAccess`：goto-line 解析 + 零基开关、quick command/help/outline 均已实现（`goto_line.dart`、`semi_code_editor.dart:5530/5564/5599`），且已有上游派生测试；缺口是无通用 QuickAccessProvider 基座（history/prefix/next-prev）。
 - `structuralDiff`：**全仓无实现**（无 `structuralDiffProvider` 注册表、无 `StructuralDiffs.compute`、无 `_executeStructuralDiffProvider`）。
 
-## MON-CORE-21 统计
+## MON-CORE-21 统计（2026-12-17 初始审计快照）
 
 485 文件 = 113 `.test.ts` + 22 helper/工具 `.ts` + 114 `__snapshots__`（58 html + 56 snap）+ 235 `node/diffing/fixtures` 语料 + 1 `node/diffing/README.md`。
 
@@ -110,7 +112,7 @@
 4. **zoneWidget 无复用基类**——浮层定位/箭头/标题栏各自手写，已出现样式漂移。
 5. **message 不支持 markdown/链接**。
 6. **quickAccess 无通用 provider 基座**（history/prefix/next-prev/persist storage）。
-7. **CORE-21 未写逐项对照测试**：72 个可直译 common 测试、33 个 browser 测试（需 harness）、N_A 项需确认。
+7. **CORE-21 未写逐项对照测试**：72 个可直译 common 测试、33 个 browser 测试（需 harness）、N_A 项需确认。（2026-12-21 刷新：common 已映射 37/72、剩余 35；browser 33 个 NEEDS_HARNESS + 1 fixtures harness；完整口径见 `mapping_snapshot` / `remaining_gaps`。）
 8. **manifest 计数不一致**：MON-CORE-21 `source.file_count=485` vs `file_index.files=267`；建议 lead 修正。
 
 ## 建议 manifest 文案（供 lead 更新，本审计未改 manifest）

@@ -44,8 +44,11 @@
 //   * `insertText` is plain text only (no snippet syntax, no `additionalEdit`
 //     workspace edits). Upstream's `resolveDocumentDropEdit` is declared on
 //     the provider interface but never invoked by `dropIntoEditorController.ts`
-//     (which resolves with `async edit => edit`); `resolveDocumentPasteEdit`'s
-//     lazy resolution on the automatic paste path is not ported.
+//     (which resolves with `async edit => edit`); `resolveDocumentPasteEdit`
+//     lazy resolution is ported for the automatic paste path only
+//     (`copyPasteController.ts:373-389`), where the resolved `insertText`
+//     replaces the proposed one. Resolved `additionalEdit` is still out of
+//     scope.
 //   * `pasteAs` / `pasteInto(preference: …)` show upstream's inline
 //     "No paste edits for '<kind>' found" message through
 //     [MonacoMessageController] when an explicit paste-as preference matches
@@ -64,6 +67,7 @@
 import 'dart:async';
 import 'dart:collection';
 
+import '../controller/inline_progress.dart';
 import '../controller/monaco_editor_controller.dart';
 import '../language/formatting.dart' show MonacoTextEdit;
 import '../language/language_features.dart'
@@ -374,7 +378,32 @@ class DocumentPasteEdit extends DocumentDropEdit {
     super.handledMimeType,
     super.yieldTo,
     super.providerId,
+    this.provider,
   });
+
+  /// The provider that proposed this edit, when it came from a provider
+  /// session.
+  ///
+  /// Upstream `getPasteEdits` attaches the provider to every edit it collects
+  /// (`{ ...edit, provider }`, `copyPasteController.ts:607`); the automatic
+  /// paste path needs it to call the provider's optional
+  /// `resolveDocumentPasteEdit` hook (`copyPasteController.ts:373-389`).
+  final DocumentPasteEditProvider? provider;
+
+  /// Returns a copy with [provider] attached (upstream's `{ ...edit, provider }`).
+  ///
+  /// [providerId] is kept when the edit already carries one; otherwise it is
+  /// filled from `provider.id`, mirroring [withProviderId].
+  DocumentPasteEdit withProvider(DocumentPasteEditProvider provider) =>
+      DocumentPasteEdit(
+        insertText: insertText,
+        title: title,
+        kind: kind,
+        handledMimeType: handledMimeType,
+        yieldTo: yieldTo,
+        providerId: providerId ?? provider.id,
+        provider: provider,
+      );
 
   @override
   DocumentPasteEdit withProviderId(String? id) => DocumentPasteEdit(
@@ -384,6 +413,7 @@ class DocumentPasteEdit extends DocumentDropEdit {
     handledMimeType: handledMimeType,
     yieldTo: yieldTo,
     providerId: providerId ?? id,
+    provider: provider,
   );
 }
 
@@ -497,8 +527,13 @@ abstract interface class DocumentDropEditProvider {
   );
 }
 
-/// Upstream `DocumentPasteEditProvider` (without the copy/resolve hooks that
-/// this slice does not implement yet).
+/// Upstream `DocumentPasteEditProvider` (without the copy hooks that this slice
+/// does not implement yet).
+///
+/// The optional `resolveDocumentPasteEdit?` hook
+/// (`vs/editor/common/languages.ts:1256`) cannot be an optional method on a
+/// Dart interface, so providers opt into it by also implementing
+/// [DocumentPasteEditResolver].
 abstract interface class DocumentPasteEditProvider {
   String? get id;
 
@@ -513,6 +548,33 @@ abstract interface class DocumentPasteEditProvider {
     List<Range> ranges,
     EditorDataTransfer dataTransfer,
     DocumentPasteContext context,
+    CancellationToken token,
+  );
+}
+
+/// The optional lazy-resolution half of upstream `DocumentPasteEditProvider`:
+///
+/// ```ts
+/// resolveDocumentPasteEdit?(edit: DocumentPasteEdit, token: CancellationToken): Promise<DocumentPasteEdit>;
+/// ```
+///
+/// (`vs/editor/common/languages.ts:1256`). A provider implements this
+/// companion interface in addition to [DocumentPasteEditProvider]; the
+/// controller calls it only on the automatic paste path, after the edit was
+/// chosen and before it is applied (upstream `doPasteInline` →
+/// `PostEditWidgetManager.applyEditAndShowIfNeeded`'s resolve callback,
+/// `copyPasteController.ts:373-389`). Explicit paste-as / picker paths never
+/// call it.
+abstract interface class DocumentPasteEditResolver {
+  /// Resolves [edit] lazily. Only the returned edit's `insertText` replaces
+  /// the proposed value; the proposed edit's title, kind, handled MIME type,
+  /// yield-to list, provider id and provider are preserved (upstream mutates
+  /// only `insertText` and `additionalEdit`, `copyPasteController.ts:384-387`).
+  ///
+  /// [token] is cancelled when the paste is cancelled or the editor state
+  /// changes while the resolver is pending.
+  Future<DocumentPasteEdit> resolveDocumentPasteEdit(
+    DocumentPasteEdit edit,
     CancellationToken token,
   );
 }
@@ -1080,7 +1142,7 @@ class DropOrPasteEditResult {
 
   /// Machine-readable reason when [applied] is false: `disabled`, `read-only`,
   /// `cancelled`, `stale`, `no-edit`, `empty-edit`, `invalid-edit-index`,
-  /// `selector`, `not-applied` or `disposed`.
+  /// `selector`, `resolve-error`, `not-applied` or `disposed`.
   final String? reason;
 
   /// Whether this operation opened the post-edit selector (see
@@ -1204,6 +1266,7 @@ class _SelectorSession {
     required this.activeEditIndex,
     required this.documentVersion,
     required this.applied,
+    this.resolveOnSelect = false,
   });
 
   final DropPasteSelectorMode mode;
@@ -1217,6 +1280,12 @@ class _SelectorSession {
   /// selector always has the active edit applied; the `pasteAs` pre-apply
   /// picker does not until the user picks one.
   bool applied;
+
+  /// Whether selecting an edit should lazily resolve it through its provider's
+  /// `resolveDocumentPasteEdit` hook first. True only for the selector of the
+  /// automatic paste path (`copyPasteController.ts:373-389`); the explicit
+  /// `pasteAs` picker and drop selectors never resolve.
+  final bool resolveOnSelect;
 }
 
 class _Operation {
@@ -1259,6 +1328,7 @@ class DropIntoEditorController {
     this.showDropSelector = DropPasteSelectorTiming.afterApply,
     this.showPasteSelector = DropPasteSelectorTiming.afterApply,
     this.enabled = true,
+    this.pasteProgressManager,
   }) {
     if (includeDefaultProviders) {
       final DefaultTextPasteOrDropEditProvider textProvider =
@@ -1298,6 +1368,18 @@ class DropIntoEditorController {
   /// `'afterPaste'`): whether a paste whose providers returned more than one
   /// edit opens the post-paste "Paste as…" selector.
   DropPasteSelectorTiming showPasteSelector;
+
+  /// Optional inline progress manager used while an edit of the automatic
+  /// paste path is being lazily resolved.
+  ///
+  /// Upstream's `CopyPasteController` owns `_pasteProgressManager` and wraps
+  /// `resolveDocumentPasteEdit` in
+  /// `showWhile(..., "Resolving paste edit for '{0}'. Click to cancel", ..., 0)`
+  /// (`copyPasteController.ts:378-382`). In this port the editor widget owns
+  /// the manager; a host that renders progress passes the same manager here.
+  /// When null, resolution still runs, just without a progress indicator. The
+  /// controller does not dispose it.
+  InlineProgressManager? pasteProgressManager;
 
   final DropEditProviderRegistry<DocumentDropEditProvider> _dropProviders =
       DropEditProviderRegistry<DocumentDropEditProvider>();
@@ -1687,7 +1769,7 @@ class DropIntoEditorController {
       if (token.isCancelled) return null;
       return <DocumentPasteEdit>[
         for (final DocumentPasteEdit edit in session.edits)
-          edit.providerId == null ? edit.withProviderId(provider.id) : edit,
+          edit.provider == null ? edit.withProvider(provider) : edit,
       ];
     } finally {
       session.dispose();
@@ -1765,6 +1847,12 @@ class DropIntoEditorController {
   /// inline in the editor (`controller.messageController`), anchored at the
   /// first target range's start; the automatic path (no preference) stays
   /// silent, exactly like upstream's `doPasteInline` fallback.
+  ///
+  /// On the automatic path (no [preference] and [triggerKind] not
+  /// [DocumentPasteTriggerKind.pasteAs]) the chosen edit is lazily resolved
+  /// through its provider's `resolveDocumentPasteEdit` hook before it is
+  /// applied (upstream `copyPasteController.ts:373-389`). Explicit paste-as
+  /// calls never invoke that hook.
   Future<DropOrPasteEditResult> pasteInto({
     required MonacoEditorController controller,
     required EditorDataTransfer dataTransfer,
@@ -1787,6 +1875,14 @@ class DropIntoEditorController {
     final List<Range> targetRanges = ranges != null
         ? List<Range>.of(ranges)
         : _selectionRanges(controller);
+    final DocumentPasteTriggerKind effectiveTriggerKind =
+        triggerKind ??
+        (preference != null
+            ? DocumentPasteTriggerKind.pasteAs
+            : DocumentPasteTriggerKind.automatic);
+    final bool automaticPaste =
+        preference == null &&
+        effectiveTriggerKind == DocumentPasteTriggerKind.automatic;
     return _runOperation(
       op: op,
       controller: controller,
@@ -1794,6 +1890,7 @@ class DropIntoEditorController {
       editIndex: editIndex,
       selectorMode: DropPasteSelectorMode.paste,
       pastePreference: preference,
+      resolveAutomaticPasteEdit: automaticPaste,
       showSelectorOption:
           showSelector ??
           (showPasteSelector == DropPasteSelectorTiming.afterApply),
@@ -1988,7 +2085,7 @@ class DropIntoEditorController {
     final _SelectorSession? session = _selectorSession;
     if (session == null || _selector == null || _disposed) return false;
     if (index < 0 || index >= session.edits.length) return false;
-    final DocumentDropEdit edit = session.edits[index];
+    DocumentDropEdit edit = session.edits[index];
     final Document document = session.controller.model;
     if (document.getVersionId() != session.documentVersion) {
       // The document moved on since the selector opened; applying the stored
@@ -2005,7 +2102,7 @@ class DropIntoEditorController {
     }
     if ( // Upstream skips the per-range insert for empty text and only applies
     // `additionalEdit`, which this slice does not support.
-    edit.insertText.isEmpty) {
+    !session.resolveOnSelect && edit.insertText.isEmpty) {
       _dismissSelector();
       return false;
     }
@@ -2021,6 +2118,81 @@ class DropIntoEditorController {
         _dismissSelector();
         return false;
       }
+      // The undo moved the document on; keep the session's version current for
+      // the staleness check below and for a possible later pick.
+      session
+        ..applied = false
+        ..documentVersion = document.getVersionId();
+    }
+    if (session.resolveOnSelect && edit is DocumentPasteEdit) {
+      // Upstream passes the same resolve callback to the post-edit widget
+      // manager (`copyPasteController.ts:373-389`), so re-picking another edit
+      // from the "Paste as…" selector resolves that edit lazily as well.
+      final _Operation op = _Operation(
+        ++_nextOperationId,
+        CancellationTokenSource(),
+      );
+      _active = op;
+      void onChanged(MonacoEditorChange change) {
+        if (change.content || change.selection) op.cancel();
+      }
+
+      final int version = document.getVersionId();
+      session.controller.addListener(onChanged);
+      try {
+        final DocumentPasteEdit? resolved = await _resolvePasteEdit(
+          edit,
+          op,
+          progressAnchor: session.ranges.isNotEmpty
+              ? session.ranges.first.getEndPosition()
+              : session.controller.primarySelection.getEndPosition(),
+        );
+        if (resolved == null ||
+            op.isCancelled ||
+            op.tokenSource.token.isCancelled) {
+          if (identical(_selectorSession, session)) _dismissSelector();
+          return false;
+        }
+        if (document.getVersionId() != version ||
+            !identical(_selectorSession, session) ||
+            _selector == null) {
+          if (identical(_selectorSession, session)) _dismissSelector();
+          return false;
+        }
+        edit = resolved;
+        session.edits[index] = resolved;
+      } catch (_) {
+        if (op.isCancelled || op.tokenSource.token.isCancelled) {
+          // Upstream `handleError` treats a cancellation error as a silent
+          // abort (`isCancellationError(e)`), not a resolver failure.
+          if (identical(_selectorSession, session)) _dismissSelector();
+          return false;
+        }
+        // Upstream `PostEditWidgetManager.handleError`: a resolver error never
+        // applies the edit; the widget stays available when the editor state
+        // did not change (any previously applied edit was undone above).
+        if (!identical(_selectorSession, session) || _selector == null) {
+          return false;
+        }
+        if (document.getVersionId() != version) {
+          _dismissSelector();
+          return false;
+        }
+        session
+          ..activeEditIndex = index
+          ..applied = false
+          ..documentVersion = document.getVersionId();
+        _selector = _requestFor(session);
+        _notifySelectorListeners();
+        return false;
+      } finally {
+        session.controller.removeListener(onChanged);
+        _finishOperation(op);
+      }
+    }
+    if (edit.insertText.isEmpty) {
+      _dismissSelector();
+      return false;
     }
     final bool applied = _applyEdit(
       session.controller,
@@ -2118,6 +2290,11 @@ class DropIntoEditorController {
     // `pasteInto(preference: …)`): an empty edit list then shows upstream's
     // "No paste edits for '<kind>' found" inline message.
     PastePreference? pastePreference,
+    // Automatic paste path only (`copyPasteController.ts:373-389`): resolve
+    // the chosen edit through its provider's `resolveDocumentPasteEdit` hook
+    // before applying it. Drop and explicit paste-as / picker paths never
+    // resolve.
+    bool resolveAutomaticPasteEdit = false,
     required Future<DropEditResolution<DocumentDropEdit>> Function(
       CancellationToken token,
     )
@@ -2138,6 +2315,7 @@ class DropIntoEditorController {
       final DropEditResolution<DocumentDropEdit> resolution = await resolve(
         op.tokenSource.token,
       );
+      final List<Object> errors = List<Object>.of(resolution.errors);
       if (op.isCancelled || op.tokenSource.token.isCancelled) {
         return DropOrPasteEditResult(
           applied: false,
@@ -2145,7 +2323,7 @@ class DropIntoEditorController {
           edits: resolution.edits,
           activeEditIndex: resolution.activeEditIndex,
           ranges: ranges,
-          errors: resolution.errors,
+          errors: errors,
           reason: 'cancelled',
         );
       }
@@ -2158,7 +2336,7 @@ class DropIntoEditorController {
           edits: resolution.edits,
           activeEditIndex: resolution.activeEditIndex,
           ranges: ranges,
-          errors: resolution.errors,
+          errors: errors,
           reason: 'stale',
         );
       }
@@ -2172,7 +2350,7 @@ class DropIntoEditorController {
           edits: edits,
           activeEditIndex: resolution.activeEditIndex,
           ranges: ranges,
-          errors: resolution.errors,
+          errors: errors,
           reason: 'no-edit',
         );
       }
@@ -2183,11 +2361,81 @@ class DropIntoEditorController {
           edits: edits,
           activeEditIndex: resolution.activeEditIndex,
           ranges: ranges,
-          errors: resolution.errors,
+          errors: errors,
           reason: 'invalid-edit-index',
         );
       }
-      final DocumentDropEdit edit = edits[index];
+      DocumentDropEdit edit = edits[index];
+      if (resolveAutomaticPasteEdit && edit is DocumentPasteEdit) {
+        try {
+          final DocumentPasteEdit? resolved = await _resolvePasteEdit(
+            edit,
+            op,
+            // Upstream anchors the progress widget at
+            // `selections[0].getEndPosition()` (`copyPasteController.ts:380`).
+            progressAnchor: ranges.first.getEndPosition(),
+          );
+          if (resolved == null ||
+              op.isCancelled ||
+              op.tokenSource.token.isCancelled) {
+            return DropOrPasteEditResult(
+              applied: false,
+              cancelled: true,
+              edits: edits,
+              activeEditIndex: index,
+              ranges: ranges,
+              errors: errors,
+              reason: 'cancelled',
+            );
+          }
+          edit = resolved;
+          // Upstream mutates the active edit in place; replacing the entry
+          // keeps the result and the selector showing the resolved edit.
+          edits[index] = resolved;
+        } catch (error) {
+          if (op.isCancelled || op.tokenSource.token.isCancelled) {
+            // Upstream `handleError` treats a cancellation error as a silent
+            // abort (`isCancellationError(e)`), not a resolver failure.
+            return DropOrPasteEditResult(
+              applied: false,
+              cancelled: true,
+              edits: edits,
+              activeEditIndex: index,
+              ranges: ranges,
+              errors: errors,
+              reason: 'cancelled',
+            );
+          }
+          errors.add(error);
+          // Upstream `PostEditWidgetManager.handleError`
+          // (`postEditWidget.ts:204-212`): a resolver error never applies the
+          // edit; when the selector may be shown, it opens so another edit can
+          // be picked.
+          if (showSelectorOption) {
+            _openSelector(
+              _SelectorSession(
+                mode: selectorMode,
+                controller: controller,
+                ranges: List<Range>.of(ranges),
+                edits: List<DocumentDropEdit>.of(edits),
+                activeEditIndex: index,
+                documentVersion: document.getVersionId(),
+                applied: false,
+                resolveOnSelect: true,
+              ),
+            );
+          }
+          return DropOrPasteEditResult(
+            applied: false,
+            edits: edits,
+            activeEditIndex: index,
+            ranges: ranges,
+            errors: errors,
+            reason: 'resolve-error',
+            selectorShown: showSelectorOption,
+          );
+        }
+      }
       if (edit.insertText.isEmpty) {
         // Upstream skips per-range inserts for empty text and only applies
         // `additionalEdit`, which this slice does not support.
@@ -2196,7 +2444,7 @@ class DropIntoEditorController {
           edits: edits,
           activeEditIndex: index,
           ranges: ranges,
-          errors: resolution.errors,
+          errors: errors,
           reason: 'empty-edit',
         );
       }
@@ -2219,6 +2467,7 @@ class DropIntoEditorController {
             activeEditIndex: index,
             documentVersion: document.getVersionId(),
             applied: true,
+            resolveOnSelect: resolveAutomaticPasteEdit,
           ),
         );
       }
@@ -2228,7 +2477,7 @@ class DropIntoEditorController {
         edits: edits,
         activeEditIndex: index,
         ranges: ranges,
-        errors: resolution.errors,
+        errors: errors,
         reason: applied ? null : 'not-applied',
         selectorShown: showsSelector,
       );
@@ -2237,6 +2486,67 @@ class DropIntoEditorController {
       _finishOperation(op);
     }
   }
+
+  /// Upstream `copyPasteController.ts:373-389` resolve callback, invoked only
+  /// by the automatic paste path for the edit about to be applied (and again
+  /// for an edit re-picked in the post-edit selector, like upstream's
+  /// `onDidSelectEdit` -> `applyEditAndShowIfNeeded`).
+  ///
+  /// Returns [edit] unchanged when its provider has no
+  /// `resolveDocumentPasteEdit` hook; returns null when [op] is cancelled while
+  /// the resolver is pending. Errors propagate to the caller.
+  Future<DocumentPasteEdit?> _resolvePasteEdit(
+    DocumentPasteEdit edit,
+    _Operation op, {
+    required Position progressAnchor,
+  }) async {
+    final DocumentPasteEditProvider? provider = edit.provider;
+    if (provider is! DocumentPasteEditResolver) return edit;
+    final DocumentPasteEditResolver resolver =
+        provider as DocumentPasteEditResolver;
+    final Future<DocumentPasteEdit> resolveFuture = resolver
+        .resolveDocumentPasteEdit(edit, op.tokenSource.token);
+    final Future<DocumentPasteEdit?> raced =
+        _raceCancellable<DocumentPasteEdit>(
+          resolveFuture,
+          op.cancelSignal.future,
+        );
+    final InlineProgressManager? progress = pasteProgressManager;
+    final DocumentPasteEdit? resolved;
+    if (progress == null) {
+      resolved = await raced;
+    } else {
+      // Upstream `showWhile(..., "Resolving paste edit for '{0}'. Click to
+      // cancel", ..., { cancel: () => ... }, 0)` (`copyPasteController.ts:380-382`):
+      // a zero delay override and a cancel callback that settles the race.
+      resolved = await progress.showWhile<DocumentPasteEdit?>(
+        position: progressAnchor,
+        title: BuiltInInlineProgress.resolvePasteEditTitle(edit.title),
+        future: raced,
+        onCancel: op.cancel,
+        delayOverride: Duration.zero,
+      );
+    }
+    if (resolved == null || op.isCancelled) return null;
+    return _mergeResolvedPasteEdit(edit, resolved);
+  }
+
+  /// Applies a resolved edit the way upstream mutates the pending edit
+  /// (`copyPasteController.ts:384-387`): `insertText` comes from [resolved];
+  /// everything else stays from the proposed [edit]. A resolved
+  /// `additionalEdit` is not supported by this slice.
+  static DocumentPasteEdit _mergeResolvedPasteEdit(
+    DocumentPasteEdit edit,
+    DocumentPasteEdit resolved,
+  ) => DocumentPasteEdit(
+    insertText: resolved.insertText,
+    title: edit.title,
+    kind: edit.kind,
+    handledMimeType: edit.handledMimeType,
+    yieldTo: edit.yieldTo,
+    providerId: edit.providerId,
+    provider: edit.provider,
+  );
 
   /// Applies [edit] at every range in [ranges] as one undoable edit, then
   /// collapses the selection to the end of each inserted text.

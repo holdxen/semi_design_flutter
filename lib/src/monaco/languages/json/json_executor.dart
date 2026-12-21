@@ -92,8 +92,8 @@ sealed class JsonLanguageRequest<T> {
   String get label => '${method.name}@$languageId#v$documentVersion';
 }
 
-/// Validates [text] (`JSONWorker.doValidation`), returning syntax/policy
-/// diagnostics (schema validation diagnostics are not in this slice).
+/// Validates [text] (`JSONWorker.doValidation`), returning schema and
+/// syntax/policy diagnostics.
 final class JsonValidateRequest
     extends JsonLanguageRequest<List<JsonDiagnostic>> {
   const JsonValidateRequest({
@@ -101,6 +101,7 @@ final class JsonValidateRequest
     required super.text,
     required super.documentVersion,
     this.options,
+    this.uri,
   }) : super(method: JsonLanguageMethod.validate);
 
   /// Captures [model]'s current text and version.
@@ -108,18 +109,24 @@ final class JsonValidateRequest
     Document model, {
     required String languageId,
     JsonDiagnosticsOptions? options,
+    String? uri,
   }) {
     return JsonValidateRequest(
       languageId: languageId,
       text: model.getValue(),
       documentVersion: model.getVersionId(),
       options: options,
+      uri: uri,
     );
   }
 
   /// Per-request diagnostics options; `null` falls back to the language
   /// service's defaults when executed in-process.
   final JsonDiagnosticsOptions? options;
+
+  /// Document URI used to select `fileMatch` schema associations; `null`
+  /// leaves only a root `$schema` able to select a schema.
+  final String? uri;
 }
 
 /// Formats the whole document (`JSONWorker.format(uri, null, options)`).
@@ -418,7 +425,11 @@ class SynchronousJsonLanguageExecutor implements JsonLanguageExecutor {
       );
     }
     final Object? result = switch (request) {
-      JsonValidateRequest r => service.validate(r.text, options: r.options),
+      JsonValidateRequest r => service.validate(
+        r.text,
+        options: r.options,
+        uri: r.uri,
+      ),
       JsonFormattingRequest r => service.format(r.text, options: r.options),
       JsonFormatRangeRequest r => service.formatRange(
         r.text,

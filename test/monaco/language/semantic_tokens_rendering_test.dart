@@ -61,7 +61,7 @@ class _DeltaProvider
   @override
   SemanticTokensLegend get legend => _legend;
   final SemanticTokens first;
-  final SemanticTokensEdits second;
+  final Object? second;
   int calls = 0;
   final List<String?> lastResultIds = <String?>[];
   final List<String?> released = <String?>[];
@@ -81,6 +81,48 @@ class _DeltaProvider
     lastResultIds.add(lastResultId);
     calls++;
     return calls == 1 ? first : second;
+  }
+
+  @override
+  void releaseDocumentSemanticTokens(String? resultId) =>
+      released.add(resultId);
+
+  @override
+  MonacoDisposable Function(void Function() listener)? get onDidChange => null;
+}
+
+/// A delta-capable provider whose responses can be gated to simulate a slow
+/// provider while the model changes.
+class _GatedDeltaProvider
+    implements SemanticTokensProvider, SemanticTokensDeltaProvider {
+  _GatedDeltaProvider(this.responses);
+
+  final List<Object?> responses;
+  int calls = 0;
+  Completer<Object?>? gate;
+  final List<String?> lastResultIds = <String?>[];
+  final List<String?> released = <String?>[];
+
+  @override
+  SemanticTokensLegend get legend => _legend;
+
+  @override
+  Future<SemanticTokens?> provideDocumentSemanticTokens(
+    Document model,
+    CancellationToken token,
+  ) async => null;
+
+  @override
+  Future<Object?> provideDocumentSemanticTokensWithResultId(
+    Document model,
+    String? lastResultId,
+    CancellationToken token,
+  ) {
+    lastResultIds.add(lastResultId);
+    final int index = calls++;
+    final Completer<Object?>? pendingGate = gate;
+    if (index == 1 && pendingGate != null) return pendingGate.future;
+    return Future<Object?>.value(responses[index]);
   }
 
   @override
@@ -389,6 +431,77 @@ void main() {
       expect(driver.hasCompleteSemanticTokens, isTrue);
     });
 
+    test('a dropped stale response still releases the superseded resultId',
+        () async {
+      final _GatedDeltaProvider provider = _GatedDeltaProvider(<Object?>[
+        _tokens(
+          data: <SemanticToken>[
+            const SemanticToken(line: 0, character: 0, length: 5, tokenType: 'class'),
+          ],
+          rawData: <int>[0, 0, 5, 0, 0],
+          resultId: 'r1',
+        ),
+        _tokens(
+          data: <SemanticToken>[
+            const SemanticToken(line: 0, character: 0, length: 5, tokenType: 'class'),
+          ],
+          rawData: <int>[0, 0, 5, 0, 0],
+          resultId: 'r2',
+        ),
+        _tokens(
+          data: <SemanticToken>[
+            const SemanticToken(line: 0, character: 0, length: 5, tokenType: 'class'),
+          ],
+          rawData: <int>[0, 0, 5, 0, 0],
+          resultId: 'r3',
+        ),
+      ]);
+      late _FakeScheduler fake;
+      final SemanticTokenRendering driver = build(
+        schedulerFactory: (void Function() callback) =>
+            fake = _FakeScheduler(callback),
+      );
+      register(provider);
+      await driver.requestTokens();
+      expect(driver.currentResponse?.resultId, 'r1');
+      expect(provider.released, isEmpty);
+
+      provider.gate = Completer<Object?>();
+      fake.cancel();
+      final Future<void> request = driver.requestTokens();
+      // The model moves on while the request for r2 is in flight; the port
+      // drops r2 instead of applying it over pending changes.
+      model.applyEdits(<ValidAnnotatedEditOperation>[
+        ValidAnnotatedEditOperation(
+          null,
+          Range(1, 1, 1, 1),
+          'x',
+          false,
+          false,
+          false,
+        ),
+      ]);
+      provider.gate!.complete(provider.responses[1]);
+      await request;
+      // Accepting r2 disposed r1 (`documentSemanticTokens.ts:312-315`) even
+      // though the driver kept the older applied tokens and rescheduled.
+      expect(driver.currentResponse?.resultId, 'r1');
+      expect(driver.hasSomeSemanticTokens, isTrue);
+      expect(provider.released, <String?>['r1']);
+      expect(driver.isScheduled, isTrue);
+
+      fake.flush();
+      await Future<void>.delayed(Duration.zero);
+      // The refetch asks delta against the retained r2 response, then disposes
+      // it when r3 is installed.
+      expect(provider.lastResultIds, <String?>[null, 'r1', 'r2']);
+      expect(driver.currentResponse?.resultId, 'r3');
+      expect(provider.released, <String?>['r1', 'r2']);
+
+      driver.dispose();
+      expect(provider.released, <String?>['r1', 'r2', 'r3']);
+    });
+
     test('a provider error keeps the previous tokens', () async {
       int calls = 0;
       final _Provider provider = _Provider(
@@ -493,6 +606,95 @@ void main() {
       expect(provider.released, <String?>['r1']);
       expect(driver.hasCompleteSemanticTokens, isFalse);
       expect(driver.lineTokens, isEmpty);
+    });
+
+    test('a replacement response releases the previous resultId', () async {
+      final _DeltaProvider provider = _DeltaProvider(
+        first: _tokens(
+          data: <SemanticToken>[
+            const SemanticToken(line: 0, character: 0, length: 5, tokenType: 'class'),
+          ],
+          rawData: <int>[0, 0, 5, 0, 0],
+          resultId: 'r1',
+        ),
+        second: const SemanticTokensEdits(
+          resultId: 'r2',
+          edits: <SemanticTokensEdit>[
+            SemanticTokensEdit(start: 2, deleteCount: 1, data: <int>[1]),
+          ],
+        ),
+      );
+      final SemanticTokenRendering driver = build();
+      register(provider);
+      await driver.requestTokens();
+      expect(driver.currentResponse?.resultId, 'r1');
+      expect(provider.released, isEmpty);
+
+      await driver.requestTokens();
+      // `if (this._currentDocumentResponse) { dispose(); ... }`
+      // (`documentSemanticTokens.ts:312-315`): the response being replaced is
+      // disposed before the new one is installed.
+      expect(driver.currentResponse?.resultId, 'r2');
+      expect(provider.released, <String?>['r1']);
+
+      driver.dispose();
+      // `ModelSemanticColoring.dispose` disposes the response it still holds.
+      expect(provider.released, <String?>['r1', 'r2']);
+    });
+
+    test('a theme change releases the response it clears', () async {
+      final _DeltaProvider provider = _DeltaProvider(
+        first: _tokens(
+          data: <SemanticToken>[
+            const SemanticToken(line: 0, character: 0, length: 5, tokenType: 'class'),
+          ],
+          rawData: <int>[0, 0, 5, 0, 0],
+          resultId: 'r1',
+        ),
+        second: const SemanticTokensEdits(resultId: 'r2', edits: <SemanticTokensEdit>[]),
+      );
+      final SemanticTokenRendering driver = build();
+      register(provider);
+      await driver.requestTokens();
+      expect(provider.released, isEmpty);
+
+      driver.handleThemeChange();
+      // `_setDocumentSemanticTokens(null, ...)` disposes the current response
+      // before clearing the token store (`documentSemanticTokens.ts:312-315`).
+      expect(provider.released, <String?>['r1']);
+      expect(driver.currentResponse, isNull);
+      expect(driver.hasSomeSemanticTokens, isFalse);
+
+      driver.dispose();
+      // A cleared response is not released a second time on dispose.
+      expect(provider.released, <String?>['r1']);
+    });
+
+    test('a null response clears and releases the previous resultId', () async {
+      final _DeltaProvider provider = _DeltaProvider(
+        first: _tokens(
+          data: <SemanticToken>[
+            const SemanticToken(line: 0, character: 0, length: 5, tokenType: 'class'),
+          ],
+          rawData: <int>[0, 0, 5, 0, 0],
+          resultId: 'r1',
+        ),
+        second: null,
+      );
+      final SemanticTokenRendering driver = build();
+      register(provider);
+      await driver.requestTokens();
+      expect(driver.hasCompleteSemanticTokens, isTrue);
+      expect(provider.released, isEmpty);
+
+      await driver.requestTokens();
+      // `!tokens` -> `_setDocumentSemanticTokens(null, true)`, which disposes
+      // the old response (`documentSemanticTokens.ts:312-315,326-330`).
+      expect(provider.lastResultIds, <String?>[null, 'r1']);
+      expect(provider.released, <String?>['r1']);
+      expect(driver.currentResponse, isNull);
+      expect(driver.hasCompleteSemanticTokens, isTrue);
+      expect(driver.hasSomeSemanticTokens, isFalse);
     });
   });
 

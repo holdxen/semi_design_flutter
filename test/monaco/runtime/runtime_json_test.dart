@@ -9,8 +9,9 @@
 //     hover/completion/colors;
 //   * editor.action.formatDocument / editor.action.formatSelection through
 //     runtime.createController and injected services;
-//   * JSON diagnostics (initial, debounced, explicit) entering MarkerService
-//     under builtin:json / builtin:jsonc, marker navigation, language switch
+//   * JSON diagnostics (schema + syntax/policy; initial, debounced, explicit)
+//     entering MarkerService under builtin:json / builtin:jsonc, marker
+//     navigation, language switch
 //     clearing/rebinding, multi-controller isolation and detach/dispose;
 //   * enableJson/enableJsonc/bindJsonDiagnostics options, schema/workspace/URI
 //     configuration, the top-level `attachTo` one-liner and attach guards.
@@ -77,6 +78,20 @@ MonacoLanguageRuntime _runtime({
   );
 }
 
+// `demoJsonSchemas()` declares `required: ['name', 'age']`; the defaults now
+// report schema violations as warnings. Documents used by the marker-plumbing
+// tests below satisfy the demo schema, so the counts/messages they assert are
+// the syntax/policy diagnostics they are about. Schema warnings themselves are
+// asserted in 'demo schema diagnostics reach MarkerService ...' below.
+const String _validA = '{"name": "demo", "age": 30, "a": 1}';
+const String _validATrailingComma = '{"name": "demo", "age": 30, "a": 1,}';
+const String _validAValueMissing = '{"name": "demo", "age": 30, "a": }';
+const String _validB = '{"name": "demo", "age": 30, "b": 2}';
+const String _validBTrailingComma = '{"name": "demo", "age": 30, "b": 2,}';
+const String _validNested = '{"name": "demo", "age": 30, "a": {"b": 1}}';
+const String _validMixed = '{"name": "demo", "age": 30, "a":1,"b":[2,3]}';
+const String _validComment = '// note\n{"name": "demo", "age": 30, "a": 1}';
+
 bool _hasJsonProviders(MonacoLanguageServiceSet services, String languageId) {
   return services.completion.registry.hasProvidersFor(languageId) &&
       services.hover.registry.hasProvidersFor(languageId) &&
@@ -95,7 +110,7 @@ void main() {
       () async {
         final MonacoLanguageRuntime runtime = _runtime();
         final MonacoEditorController controller = runtime.createController(
-          text: '{"a": {"b": 1}}',
+          text: _validNested,
           languageId: 'json',
           documentName: 'settings.json',
         );
@@ -170,7 +185,7 @@ void main() {
           expect(_hasJsonProviders(runtime.services, languageId), isFalse);
         }
         // The runtime never disposes attached controllers.
-        expect(controller.value, '{"a": {"b": 1}}');
+        expect(controller.value, _validNested);
         // Idempotent.
         await runtime.dispose();
       },
@@ -370,7 +385,7 @@ void main() {
       () async {
         final MonacoLanguageRuntime runtime = _runtime();
         final MonacoEditorController controller = runtime.createController(
-          text: '{"a": 1,}',
+          text: _validATrailingComma,
           languageId: 'json',
           documentName: 'settings.json',
         );
@@ -395,7 +410,7 @@ void main() {
         expect(markers.single.code, '519');
         expect(markers.single.source, 'json');
         expect(markers.single.severity, MarkerSeverity.error);
-        expect(markers.single.range, Range(1, 8, 1, 9));
+        expect(markers.single.range, Range(1, 35, 1, 36));
         expect(controller.markerService, same(runtime.markerService));
 
         // The controller's marker navigation reads the same MarkerService.
@@ -404,10 +419,13 @@ void main() {
         );
         expect(coordinate, isNotNull);
         expect(coordinate!.marker.message, 'Trailing comma');
-        expect(controller.primarySelection.getPosition(), const Position(1, 8));
+        expect(
+          controller.primarySelection.getPosition(),
+          const Position(1, 35),
+        );
 
         // Immediate revalidation: fixing the text clears the owner's markers.
-        controller.value = '{"a": 1}';
+        controller.value = _validA;
         final JsonDiagnosticsPublishResult fixed = await binding
             .validateJsonNow();
         expect(fixed.status, JsonDiagnosticsPublishStatus.published);
@@ -421,7 +439,7 @@ void main() {
         );
 
         // Content changes trigger the debounced validation automatically.
-        controller.value = '{"a": }';
+        controller.value = _validAValueMissing;
         await waitFor(
           () => runtime.markerService
               .markersFor(controller.model, owner: 'builtin:json')
@@ -435,7 +453,7 @@ void main() {
         expect(markers.single.code, '516');
         expect(markers.single.severity, MarkerSeverity.error);
 
-        controller.value = '{"a": 1}';
+        controller.value = _validA;
         await waitFor(
           () => runtime.markerService
               .markersFor(controller.model, owner: 'builtin:json')
@@ -445,10 +463,56 @@ void main() {
       },
     );
 
+    test(
+      'demo schema diagnostics reach MarkerService with default settings',
+      () async {
+        final MonacoLanguageRuntime runtime = _runtime();
+        final MonacoEditorController controller = runtime.createController(
+          text: '{"a": 1}',
+          languageId: 'json',
+          documentName: 'settings.json',
+        );
+        addTearDown(() async {
+          await runtime.dispose();
+          controller.dispose();
+        });
+        final JsonDiagnosticsPublishResult initial = await runtime
+            .bindingFor(controller)!
+            .initialJsonValidation!;
+        expect(initial.status, JsonDiagnosticsPublishStatus.published);
+        expect(initial.markers, hasLength(2));
+
+        final List<MarkerData> markers = runtime.markerService.markersFor(
+          controller.model,
+          owner: 'builtin:json',
+        );
+        expect(markers, hasLength(2));
+        expect(
+          markers.map((MarkerData marker) => marker.message).toList(),
+          <String>['Missing property "name".', 'Missing property "age".'],
+        );
+        for (final MarkerData marker in markers) {
+          expect(marker.severity, MarkerSeverity.warning);
+          expect(marker.code, '0');
+          expect(marker.source, isNull);
+          expect(marker.range, Range(1, 1, 1, 2));
+        }
+
+        // Supplying the required properties clears the schema warnings.
+        controller.value = _validA;
+        final JsonDiagnosticsPublishResult fixed = await runtime
+            .bindingFor(controller)!
+            .validateJsonNow();
+        expect(fixed.status, JsonDiagnosticsPublishStatus.published);
+        expect(fixed.markers, isEmpty);
+        expect(runtime.markerService.markersFor(controller.model), isEmpty);
+      },
+    );
+
     test('language switch rebinds JSON diagnostics and clears old markers', () async {
       final MonacoLanguageRuntime runtime = _runtime();
       final MonacoEditorController controller = runtime.createController(
-        text: '{"a": 1,}',
+        text: _validATrailingComma,
         languageId: 'json',
         documentName: 'settings.json',
       );
@@ -502,7 +566,7 @@ void main() {
       );
 
       // JSONC ignores comments; JSON reports them as errors.
-      controller.value = '// note\n{"a": 1}';
+      controller.value = _validComment;
       final JsonDiagnosticsPublishResult jsoncResult = await binding
           .validateJsonNow();
       expect(jsoncResult.published, isTrue);
@@ -596,7 +660,7 @@ void main() {
         Object? openedModel;
         MarkerData? openedMarker;
         final MonacoEditorController a = runtime.createController(
-          text: '{"a": 1,}',
+          text: _validATrailingComma,
           languageId: 'json',
           documentName: 'a.json',
           onOpenMarkerDocument: (Object model, MarkerData marker) {
@@ -605,7 +669,7 @@ void main() {
           },
         );
         final MonacoEditorController b = runtime.createController(
-          text: '{"b": 2}',
+          text: _validB,
           languageId: 'json',
           documentName: 'b.json',
           onOpenMarkerDocument: (Object model, MarkerData marker) {
@@ -679,7 +743,7 @@ void main() {
         );
 
         // b becoming invalid publishes only b's markers.
-        b.value = '{"b": 2,}';
+        b.value = _validBTrailingComma;
         await waitFor(
           () => runtime.markerService
               .markersFor(b.model, owner: 'builtin:json')
@@ -1016,7 +1080,7 @@ void main() {
           services: services,
         );
         final MonacoEditorController controller = MonacoEditorController(
-          text: '{"a":1,"b":[2,3]}',
+          text: _validMixed,
           languageId: 'json',
           documentName: 'settings.json',
           formattingService: services.formatting,
@@ -1043,18 +1107,21 @@ void main() {
         await waitFor(
           () =>
               controller.value ==
-              '{\n  "a": 1,\n  "b": [\n    2,\n    3\n  ]\n}',
+              '{\n  "name": "demo",\n  "age": 30,\n  "a": 1,\n'
+                  '  "b": [\n    2,\n    3\n  ]\n}',
           description: 'injected formatting service feeds formatDocument',
         );
         final List<DocumentSymbol> symbols = await services.documentSymbols
             .provideSymbols(controller: controller);
         expect(symbols.map((DocumentSymbol symbol) => symbol.name), <String>[
+          'name',
+          'age',
           'a',
           'b',
         ]);
 
         // JSON diagnostics go to the service set's marker service.
-        controller.value = '{"a": 1,}';
+        controller.value = _validATrailingComma;
         await waitFor(
           () => services.markerService
               .markersFor(controller.model, owner: 'builtin:json')
@@ -1103,7 +1170,7 @@ void main() {
         // restores null on detach. The URI is derived from the controller's
         // document name + workspace root.
         final MonacoEditorController withoutMarkers = MonacoEditorController(
-          text: '{"a": 1,}',
+          text: _validATrailingComma,
           languageId: 'json',
           documentName: 'settings.json',
         );

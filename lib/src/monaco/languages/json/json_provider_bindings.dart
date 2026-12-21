@@ -25,10 +25,13 @@
 //     continue with the next provider.
 //
 // Known integration gaps (not in this slice):
-//   * `Document` has no URI, so `JsonDocumentColorProvider` needs a fixed
-//     `uri` or a `uriResolver` (the future runtime should pass the model URI)
-//     for `fileMatch` schema associations to resolve; `$schema` works without
-//     a URI.
+//   * `Document` has no URI, so `JsonDocumentColorProvider` (and the
+//     completion/hover providers) need a fixed `uri` or a `uriResolver` (the
+//     future runtime should pass the model URI) for `fileMatch` schema
+//     associations to resolve; `$schema` works without a URI.
+//     `JsonDiagnosticsPublisher` takes an optional fixed `uri` for the same
+//     purpose; `JsonLanguageMode` resolves it from
+//     `config.uriResolver(model) ?? config.uri`.
 //   * `JsonDiagnosticsPublisher` is the synchronous publish step;
 //     `JsonLanguageMode` adds version-guarded/async publication and the
 //     debounced content-listener binding (upstream `DiagnosticsAdapter`'s
@@ -733,6 +736,7 @@ class JsonDiagnosticsPublisher {
     required this.markers,
     String? owner,
     this.options,
+    this.uri,
   }) : owner = owner ?? 'builtin:${service.languageId}';
 
   final JsonLanguageService service;
@@ -740,10 +744,14 @@ class JsonDiagnosticsPublisher {
   final String owner;
   final JsonDiagnosticsOptions? options;
 
+  /// Document URI used to select `fileMatch` schema associations; `null`
+  /// leaves only a root `$schema` able to select a schema for validation.
+  final String? uri;
+
   /// Validates [model]'s current text and replaces this owner's markers.
   List<MarkerData> validate(Document model) {
     final List<MarkerData> data = jsonDiagnosticsToMarkers(
-      service.validate(model.getValue(), options: options),
+      service.validate(model.getValue(), options: options, uri: uri),
     );
     markers.setMarkers(model, owner, data);
     return data;
