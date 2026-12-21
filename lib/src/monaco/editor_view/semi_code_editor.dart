@@ -3267,6 +3267,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   SemiCodeTheme get _theme =>
       widget.theme ?? MonacoThemes.currentTheme.semiTheme;
 
+  /// `editorGutter.foldingControlForeground` (`foldingDecorations.ts`),
+  /// which defaults to `iconForeground` (`icon.foreground`). Palettes that
+  /// omit both keys fall back to the editor foreground.
+  Color get _foldingControlColor =>
+      _theme.colorOrNull('editorGutter.foldingControlForeground') ??
+      _theme.colorOrNull('icon.foreground') ??
+      _theme.colors.foreground;
+
   Color get _widgetBackground => _theme.color(
     'editorWidget.background',
     fallback: _theme.colors.background,
@@ -4795,6 +4803,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         builder: (BuildContext context, Widget? child) {
           final ViewLayout layout = _viewLayout();
           final int viewCount = layout.viewLineCount;
+          // `Tooltip` needs an `Overlay` (RawTooltip asserts on it). Hosts
+          // that mount the editor bare still get the same semantics label;
+          // the hover tooltip is added whenever an overlay exists.
+          final bool hasOverlay = Overlay.maybeOf(context) != null;
           return Stack(
             clipBehavior: Clip.hardEdge,
             children: <Widget>[
@@ -4822,6 +4834,39 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                       showControls == MonacoShowFoldingControls.always ||
                       fold.isCollapsed ||
                       _foldControlsHovered;
+                  // `foldingDecorations.ts` `linesDecorationsTooltip`:
+                  // `localize('linesCollapsed', "Click to expand the range.")`
+                  // for a collapsed range, `linesExpanded` ("Click to collapse
+                  // the range.") for an expanded one.
+                  final String tooltip = fold.isCollapsed
+                      ? 'Click to expand the range.'
+                      : 'Click to collapse the range.';
+                  final Widget control = GestureDetector(
+                    key: ValueKey<String>(
+                      'monaco-fold-toggle-${fold.startLine}',
+                    ),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _toggleFold(
+                      fold,
+                      recursive: _isStickyShiftHeld,
+                    ),
+                    child: Semantics(
+                      container: true,
+                      button: true,
+                      label: tooltip,
+                      child: Center(
+                        // `foldingDecorations.ts`: the gutter control is
+                        // `ThemeIcon.asClassName(foldingCollapsedIcon)`
+                        // (`Codicon.chevronRight`) or
+                        // `foldingExpandedIcon` (`Codicon.chevronDown`),
+                        // coloured with `editorGutter.foldingControlForeground`.
+                        child: CodiconIcon.byName(
+                          fold.isCollapsed ? 'chevron-right' : 'chevron-down',
+                          color: _foldingControlColor,
+                        ),
+                      ),
+                    ),
+                  );
                   return Positioned(
                     left: glyphWidth + gutterWidth - 16,
                     top: top,
@@ -4832,27 +4877,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                         'monaco-fold-toggle-visible-${fold.startLine}',
                       ),
                       opacity: visible ? 1 : 0,
-                      child: GestureDetector(
-                        key: ValueKey<String>(
-                          'monaco-fold-toggle-${fold.startLine}',
-                        ),
-                        behavior: HitTestBehavior.opaque,
-                        onTap: () => _toggleFold(
-                          fold,
-                          recursive: _isStickyShiftHeld,
-                        ),
-                        child: Center(
-                          child: Text(
-                            fold.isCollapsed ? '▸' : '▾',
-                            style: TextStyle(
-                              color: _theme.colors.foreground.withValues(
-                                alpha: 0.55,
-                              ),
-                              fontSize: 11,
-                            ),
-                          ),
-                        ),
-                      ),
+                      child: hasOverlay
+                          ? Tooltip(
+                              message: tooltip,
+                              excludeFromSemantics: true,
+                              child: control,
+                            )
+                          : control,
                     ),
                   );
                 }(),
