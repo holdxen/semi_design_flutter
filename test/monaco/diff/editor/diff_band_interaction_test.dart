@@ -300,14 +300,10 @@ void main() {
         find.byKey(const ValueKey<String>('diff-unchanged-band-modified')),
         findsOneWidget,
       );
-      // A persistent control has no top/bottom reveal strips.
-      expect(_keyPrefix('diff-reveal-above-'), findsNothing);
-
-      // Tapping the control folds the run again (single tap resolves after the
-      // label's double-tap timeout).
-      await tester.tap(
-        find.byKey(const ValueKey<String>('diff-unchanged-band-original')),
-      );
+      // Upstream keeps both strips on the fully revealed disclosure.
+      // Clicking an edge folds the region again instead of revealing lines.
+      expect(_keyPrefix('diff-reveal-above-'), findsNWidgets(2));
+      await tester.tap(_keyPrefix('diff-reveal-above-original-'));
       await tester.pump(const Duration(milliseconds: 350));
       await tester.pump();
       expect(find.text('32 hidden lines'), findsNWidgets(2));

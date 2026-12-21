@@ -80,6 +80,12 @@ class SemiDiffTheme {
     this.inactiveSelection = const Color(0xFFE5EBF1),
     this.lineNumberForeground = const Color(0xFF858585),
     this.lineNumberActiveForeground = const Color(0xFFC6C6C6),
+    this.codeLensForeground = const Color(0xFF919191),
+    this.disclosureForeground = const Color(0xFF717171),
+    this.disclosureHoverForeground = const Color(0xFF616161),
+    this.disclosureHoverBackground = const Color(0xFFF0F0F0),
+    this.disclosureRule = const Color(0x00000000),
+    this.focusBorder = const Color(0xFF0090F1),
   });
 
   /// `diffEditor.insertedLineBackground`.
@@ -115,8 +121,15 @@ class SemiDiffTheme {
   /// `{ dark: '#000000', light: '#737373BF', hcDark: '#000000',
   /// hcLight: '#737373BF' }`. `style.css` uses it for the inset box-shadows at
   /// the top and bottom of the unchanged-region overlay's centre row
-  /// (`.diff-hidden-lines .center`), which `DiffPane` paints as two gradients.
+  /// (`.diff-hidden-lines .center`).
   final Color unchangedRegionShadow;
+
+  final Color codeLensForeground;
+  final Color disclosureForeground;
+  final Color disclosureHoverForeground;
+  final Color disclosureHoverBackground;
+  final Color disclosureRule;
+  final Color focusBorder;
 
   /// `diffEditorOverview.insertedForeground` (visible fallback).
   final Color overviewInserted;
@@ -241,6 +254,11 @@ class SemiDiffTheme {
     // `editorColorRegistry.ts`: dark `#858585` / `#C6C6C6`.
     lineNumberForeground: Color(0xFF858585),
     lineNumberActiveForeground: Color(0xFFC6C6C6),
+    codeLensForeground: Color(0xFF999999),
+    disclosureForeground: Color(0xB3CCCCCC),
+    disclosureHoverForeground: Color(0xFFCCCCCC),
+    disclosureHoverBackground: Color(0xFF2A2D2E),
+    focusBorder: Color(0xFF007FD4),
   );
 
   /// Resolves the palette from [theme]'s `diffEditor.*` color ids, falling
@@ -333,6 +351,17 @@ class SemiDiffTheme {
         'editorLineNumber.activeForeground',
         base.lineNumberActiveForeground,
       ),
+      codeLensForeground: c('editorCodeLens.foreground', base.codeLensForeground),
+      disclosureForeground: c(
+        'descriptionForeground',
+        identical(base, dark)
+            ? c('foreground', base.disclosureHoverForeground).withValues(alpha: 0.7)
+            : base.disclosureForeground,
+      ),
+      disclosureHoverForeground: c('foreground', base.disclosureHoverForeground),
+      disclosureHoverBackground: c('list.hoverBackground', base.disclosureHoverBackground),
+      disclosureRule: c('widget.border', c('contrastBorder', base.disclosureRule)),
+      focusBorder: c('focusBorder', base.focusBorder),
     );
   }
 

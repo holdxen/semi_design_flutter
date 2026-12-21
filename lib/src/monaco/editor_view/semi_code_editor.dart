@@ -4979,6 +4979,24 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _hideCodeLensPicker();
     } else if (_hadFocus && mounted) {
       unawaited(_controller.refreshWordHighlights());
+      // 1:1: `findWidget.ts:235-243` (`onDidFocusEditorWidget`): while the find
+      // widget is visible and the shared find clipboard is on, a focus return
+      // reads `getGlobalBufferTerm()` into the search input when it differs.
+      if (_findVisible && _options.find.globalFindClipboard) {
+        final String globalBufferTerm = _readFindClipboard();
+        if (globalBufferTerm.isNotEmpty &&
+            globalBufferTerm != _findSearchController.text) {
+          _findSearchController.value = TextEditingValue(
+            text: globalBufferTerm,
+            selection: TextSelection(
+              baseOffset: 0,
+              extentOffset: globalBufferTerm.length,
+            ),
+          );
+          _applyFindOptions(selectFirst: false);
+          _mirrorFindState();
+        }
+      }
     }
     // Upstream `LightBulbWidget.update`: the bulb hides while the editor has no
     // text focus and re-evaluates when focus returns.
@@ -6589,6 +6607,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         if (!candidate.contains('\n')) seed = candidate;
       }
     }
+    // 1:1: `CommonFindController._start` (`findController.ts:347-359`): when
+    // no selection seed was found and the shared find clipboard is enabled
+    // (`editor.find.globalFindClipboard`), the global find term seeds the
+    // search string. `StartFindAction` / `StartFindReplaceAction` pass
+    // `seedSearchStringFromGlobalClipboard: editor.getOption(...)` and
+    // `StartFindAction` writes the resulting state back (`:662`).
+    if (seed.isEmpty && _options.find.globalFindClipboard) {
+      seed = _readFindClipboard();
+    }
     // `CommonFindController._start` auto-escapes a seeded string when the
     // find state is a regex (`issue #6149: Auto-escape highlighted text for
     // search and replace regex mode`).
@@ -6620,11 +6647,37 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _findController?.setSearchScopes(selectionRanges);
     }
     _applyFindOptions(selectFirst: seed.isNotEmpty, forceMoveCursor: true);
+    // 1:1: `StartFindAction` / `StartFindReplaceAction` end with
+    // `controller.setGlobalBufferTerm(controller.getState().searchString)`
+    // (`findController.ts:662,699`).
+    _writeFindClipboard(_findSearchController.text);
     _mirrorFindState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       (focusReplace ? _replaceFocus : _findFocus).requestFocus();
     });
+  }
+
+  /// 1:1: `FindController.getGlobalBufferTerm()` (`findController.ts:441-448`)
+  /// through the controller's host seam (`readFindText`) or the shared default
+  /// buffer when no host is attached.
+  String _readFindClipboard() {
+    if (!_options.find.globalFindClipboard) return '';
+    if (_controller.value.length > 50 * 1024 * 1024) return '';
+    final String Function()? read = _controller.readFindText;
+    return read != null ? read() : findTextClipboard.text;
+  }
+
+  /// 1:1: `FindController.setGlobalBufferTerm(text)` (`findController.ts:451-459`).
+  void _writeFindClipboard(String text) {
+    if (!_options.find.globalFindClipboard) return;
+    if (_controller.value.length > 50 * 1024 * 1024) return;
+    final void Function(String text)? write = _controller.writeFindText;
+    if (write != null) {
+      write(text);
+    } else {
+      findTextClipboard.text = text;
+    }
   }
 
   void _toggleFindInSelection() {
@@ -6773,7 +6826,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       for (final Selection s in _controller.selections)
         if (!s.getRange().isEmptyRange()) s.getRange(),
     ];
-    final String seed = seedOptions == null
+    String seed = seedOptions == null
         ? ''
         : (seedSearchStringForFindStart(
                 _controller,
@@ -6781,6 +6834,18 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                 isRegex: _findRegex,
               ) ??
               '');
+    // 1:1: `matchFindAction`'s `controller.start` passes
+    // `seedSearchStringFromGlobalClipboard: editor.getOption(
+    // EditorOption.find).globalFindClipboard` (`findController.ts:592`): with
+    // no selection seed (or a 'none' seed mode) the shared find clipboard seeds
+    // the search string.
+    if (seed.isEmpty &&
+        _options.find.globalFindClipboard &&
+        seedOptions?.seedSearchStringFromSelection !=
+            FindSeedSearchString.multiple) {
+      seed = _readFindClipboard();
+      if (seed.isNotEmpty && _findRegex) seed = escapeRegExpCharacters(seed);
+    }
     // `FindController._start` (`editor.find.autoFindInSelection`): the option
     // ORs its own scope update into `opts.updateSearchScope`.
     final bool autoScope = autoFindInSelectionUpdatesScope(
@@ -7079,6 +7144,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   }
 
   void _rememberFind() {
+    // 1:1: `findWidget.ts:988-1016` — the find input's history is the
+    // workspace history only while `editor.find.history === 'workspace'`
+    // (`history: findSearchHistoryConfig === 'workspace' ? ... : new Set([])`).
+    if (_options.find.history != MonacoFindHistory.workspace) return;
     final String text = _findSearchController.text;
     if (text.isEmpty) return;
     if (_findHistory.isEmpty || _findHistory.last != text) {
@@ -7089,6 +7158,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   }
 
   void _rememberReplace() {
+    // 1:1: `findWidget.ts:1017` — `replaceHistory === 'workspace'` gates the
+    // replace input's history the same way.
+    if (_options.find.replaceHistory != MonacoFindHistory.workspace) return;
     final String text = _findReplaceController.text;
     if (text.isEmpty) return;
     if (_replaceHistory.isEmpty || _replaceHistory.last != text) {

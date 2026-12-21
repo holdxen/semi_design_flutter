@@ -1,4 +1,4 @@
-// Collapsed unchanged runs shared by the read-only and editable diff editors.
+// Collapsed unchanged runs shared by the diff editor layouts.
 //
 // 1:1 reference: `UnchangedRegion.fromDiffs` in
 // `src/vs/editor/browser/widget/diffEditor/diffEditorViewModel.ts`:
@@ -10,9 +10,8 @@
 //     `minimumLineCount` rows;
 //   * the whole document is never collapsed (identical files keep every line).
 //
-// `SemiDiffEditor` consumes these runs to build its display rows;
-// consumes the same runs to derive paired `FoldingRegion`s per pane, so both
-// widgets hide exactly the same lines for the same inputs.
+// `SemiDiffEditor` uses the same runs to build display rows and paired hidden
+// ranges for its inner panes.
 //
 // The rows are the aligned diff rows (`DiffRow`): every unchanged row pairs one
 // original line with one modified line, which is what makes the hidden window
@@ -23,6 +22,7 @@ import 'diff_view_model.dart' show DiffRow, DiffRowKind;
 /// One collapsed unchanged run, in row coordinates.
 class DiffUnchangedRun {
   const DiffUnchangedRun({
+    required this.id,
     required this.startRow,
     required this.endRowExclusive,
     required this.hiddenStartRow,
@@ -42,8 +42,9 @@ class DiffUnchangedRun {
   /// Row after the last hidden row.
   final int hiddenEndRowExclusive;
 
-  /// Stable identity while the diff is unchanged: the run's first row.
-  int get id => startRow;
+  /// The zero-based modified model line at the start of the unchanged run.
+  /// Unlike a display-row index, this is shared by inline and split layouts.
+  final int id;
 
   /// Number of rows the band hides when nothing is revealed.
   int get hiddenCount => hiddenEndRowExclusive - hiddenStartRow;
@@ -99,6 +100,7 @@ List<DiffUnchangedRun> computeDiffUnchangedRuns(
     if (hiddenEnd - hiddenStart >= minimum) {
       result.add(
         DiffUnchangedRun(
+          id: rows[i].modifiedLine! - 1,
           startRow: i,
           endRowExclusive: j,
           hiddenStartRow: hiddenStart,

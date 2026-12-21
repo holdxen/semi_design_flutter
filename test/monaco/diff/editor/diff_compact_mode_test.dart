@@ -8,7 +8,7 @@
 //   * `diffEditorViewModel.ts` `isSimpleDiff`: every mapping is a pure
 //     insertion or deletion;
 //   * `hideUnchangedRegionsFeature.ts`: `compactMode` skips the first and last
-//     unchanged regions and renders the inner runs with
+//     overlays, but still hides their lines, and renders the inner runs with
 //     `CompactCollapsedCodeOverlayWidget` (a non-interactive "N hidden lines"
 //     overlay, no disclosure toggle / breadcrumbs / strips); the compact
 //     disclosure variant (`variant: 'compact'`, exposed here as
@@ -20,13 +20,15 @@
 //   * `diffEditorEditors.ts` `_updateAriaLabel`: `accessibilityVerbose` appends
 //     the accessibility-help navigation tip.
 
-import 'dart:ui' show Tristate;
+import 'dart:ui' show PointerDeviceKind, Tristate;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart' show SemanticsData;
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
+import 'package:semi_design_flutter/src/monaco/codicon/codicon_data.dart';
+import 'package:semi_design_flutter/src/monaco/codicon/codicon_widget.dart';
 import 'package:semi_design_flutter/src/monaco/diff/editor/diff_editor_pane.dart';
 import 'package:semi_design_flutter/src/monaco/diff/editor/diff_editor_view_zones.dart';
 
@@ -249,7 +251,7 @@ void main() {
     });
 
     testWidgets(
-      'inner unchanged regions collapse compactly; first/last stay visible',
+      'compact mode hides all four runs but draws only the inner overlays',
       (WidgetTester tester) async {
         await tester.pumpWidget(
           _host(
@@ -267,13 +269,21 @@ void main() {
 
         // Simple diff -> forced inline at width 1000.
         expect(_panes(), findsOneWidget);
-        // 63 rows; runs 19 and 14 collapse behind one band each -> 32
-        // projected rows (21 visible model rows + 2 band zones).
-        expect(_projectedRows(tester), 32);
-        // Only the two inner runs are collapsed; the first (6) and last (3)
-        // unchanged runs are not compacted in compact mode.
+        // 63 - (6 + 19 + 14 + 3) = 21 visible rows, plus 2 overlays.
+        expect(_projectedRows(tester), 23);
+        expect(tester.widget<DiffEditorPane>(_panes()).projection.hiddenRanges,
+            hasLength(4));
         expect(find.text('19 hidden lines'), findsOneWidget);
         expect(find.text('14 hidden lines'), findsOneWidget);
+        final Finder label = find.text('19 hidden lines');
+        final Finder compactBand = find.byKey(
+          const ValueKey<String>('diff-unchanged-band-unified'),
+        ).first;
+        expect(tester.getSize(compactBand).height, 11);
+        expect(tester.widget<Text>(label).style!.fontSize, 11);
+        expect(tester.widget<Text>(label).style!.color, const Color(0xFF919191));
+        expect(tester.getRect(label).left - tester.getRect(compactBand).left, 24);
+
         expect(find.text('6 hidden lines'), findsNothing);
         expect(find.text('3 hidden lines'), findsNothing);
         expect(
@@ -283,7 +293,7 @@ void main() {
         // Compact overlays have no controls: no chevron, no reveal strips, no
         // disclosure focus target, no breadcrumbs.
         expect(
-          find.byKey(const ValueKey<String>('diff-unchanged-chevron-unified')),
+          find.byKey(const ValueKey<String>('diff-unchanged-unfold-unified')),
           findsNothing,
         );
         expect(
@@ -307,11 +317,11 @@ void main() {
 
         // Tapping a compact overlay does not expand it (upstream
         // `CompactCollapsedCodeOverlayWidget` has no interaction handlers).
-        await tester.tap(find.text('19 hidden lines'));
+        await tester.tap(find.text('19 hidden lines'), warnIfMissed: false);
         await tester.pump(const Duration(milliseconds: 350));
         await tester.pump();
         expect(find.text('19 hidden lines'), findsOneWidget);
-        expect(_projectedRows(tester), 32);
+        expect(_projectedRows(tester), 23);
         expect(tester.takeException(), isNull);
       },
     );
@@ -348,7 +358,7 @@ void main() {
         findsNWidgets(4),
       );
       expect(
-        find.byKey(const ValueKey<String>('diff-unchanged-chevron-unified')),
+        find.byKey(const ValueKey<String>('diff-unchanged-unfold-unified')),
         findsNWidgets(4),
       );
       expect(tester.takeException(), isNull);
@@ -941,50 +951,44 @@ void main() {
         expect(control.left, greaterThanOrEqualTo(band.left));
         expect(control.right, lessThanOrEqualTo(band.left + 80));
 
-        final CustomPainter collapsedPainter = tester
-            .widget<CustomPaint>(
-              find.byKey(
-                const ValueKey<String>(
-                  'diff-unchanged-line-number-control-original',
-                ),
-              ),
-            )
-            .painter!;
-        // Fully revealed -> the icon flips to the fold chevron (up) while the
-        // persistent collapse control stays in place.
-        await tester.tap(
-          find.text('32 hidden lines').first,
+        IconData? controlIcon() => tester.widget<CodiconIcon>(
+          find.byKey(const ValueKey<String>(
+            'diff-unchanged-line-number-control-original',
+          )),
+        ).icon;
+        expect(controlIcon(), Codicon.unfold);
+        expect(band.height, 24);
+        expect(band.left, 10);
+        final Container center = tester.widget<Container>(
+          find.byKey(const ValueKey<String>('diff-unchanged-band-original')),
         );
+        final BoxDecoration decoration = center.decoration! as BoxDecoration;
+        expect(decoration.color, Colors.transparent);
+        expect(decoration.borderRadius, BorderRadius.circular(6));
+        expect(tester.widget<Text>(find.text('32 hidden lines').first).style!.fontSize, 11);
+
+        final TestGesture mouse = await tester.createGesture(
+          kind: PointerDeviceKind.mouse,
+        );
+        await mouse.addPointer(location: band.center);
+        await tester.pump();
+        final Container hovered = tester.widget<Container>(
+          find.byKey(const ValueKey<String>('diff-unchanged-band-original')),
+        );
+        expect((hovered.decoration! as BoxDecoration).color, const Color(0xFFF0F0F0));
+        await mouse.removePointer();
+        await tester.pump();
+
+        await tester.tap(find.text('32 hidden lines').first);
         await tester.pump(const Duration(milliseconds: 350));
         await tester.pump();
         expect(find.text('Collapse unchanged lines'), findsNWidgets(2));
-        final CustomPainter expandedPainter = tester
-            .widget<CustomPaint>(
-              find.byKey(
-                const ValueKey<String>(
-                  'diff-unchanged-line-number-control-original',
-                ),
-              ),
-            )
-            .painter!;
-        CustomPainter controlPainter(WidgetTester t) => t
-            .widget<CustomPaint>(
-              find.byKey(
-                const ValueKey<String>(
-                  'diff-unchanged-line-number-control-original',
-                ),
-              ),
-            )
-            .painter!;
-        expect(controlPainter(tester), isNot(same(collapsedPainter)));
-        // And toggling back restores the unfolded (down) icon.
-        await tester.tap(
-          find.text('Collapse unchanged lines').first,
-        );
+        expect(controlIcon(), Codicon.fold);
+        await tester.tap(find.text('Collapse unchanged lines').first);
         await tester.pump(const Duration(milliseconds: 350));
         await tester.pump();
         expect(find.text('32 hidden lines'), findsNWidgets(2));
-        expect(controlPainter(tester), isNot(same(expandedPainter)));
+        expect(controlIcon(), Codicon.unfold);
         expect(tester.takeException(), isNull);
 
         // Without the compact-control variant (compactMode overlay) there is

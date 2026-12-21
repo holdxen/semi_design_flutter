@@ -490,7 +490,7 @@ class DiffEditorOptions {
   ///
   /// In compact mode a simple diff (only insertions/deletions) renders inline
   /// regardless of width, original line numbers are hidden in the inline view
-  /// and only the inner unchanged regions collapse, to a compact overlay.
+  /// and only inner collapsed regions display a compact overlay.
   final bool compactMode;
 
   /// `diffEditor.hideOriginalLineNumbers` (default `false`).

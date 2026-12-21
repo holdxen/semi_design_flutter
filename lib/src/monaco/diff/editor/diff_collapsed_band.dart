@@ -18,7 +18,7 @@
 //
 //   * `DiffPane` (the inline/unified renderer) places it as a `Positioned`
 //     overlay of one row in the synthetic display document;
-//   * `DiffEditorPane` (the side-by-side editor renderer) renders it inside the
+//   * `DiffEditorPane` (the model-backed renderer) renders it inside the
 //     collapsed band's **placeholder view zone** (`PlaceholderViewZone` in
 //     upstream), whose height is 24 (band), 40 (compact control) or 12 (compact
 //     overlay).
@@ -33,6 +33,8 @@ import 'package:flutter/services.dart'
     show KeyDownEvent, KeyEvent, LogicalKeyboardKey, SystemMouseCursors;
 import 'package:flutter/widgets.dart';
 
+import '../../codicon/codicon_data.dart';
+import '../../codicon/codicon_widget.dart';
 import '../../editor_view/editor_line_metrics.dart';
 import 'diff_breadcrumb_icons.dart';
 import 'diff_breadcrumbs.dart';
@@ -45,7 +47,6 @@ class DiffCollapsedBandWidget extends StatefulWidget {
     required this.band,
     required this.side,
     required this.metrics,
-    required this.textStyle,
     required this.theme,
     required this.showLineNumbers,
     required this.gutterWidth,
@@ -66,7 +67,6 @@ class DiffCollapsedBandWidget extends StatefulWidget {
   final String side;
 
   final EditorLineMetrics metrics;
-  final TextStyle textStyle;
   final SemiDiffTheme theme;
 
   /// Whether the gutter occupies [gutterWidth] on the left (the label is
@@ -94,13 +94,13 @@ class DiffCollapsedBandWidget extends StatefulWidget {
   onBreadcrumbTap;
 
   @override
-  State<DiffCollapsedBandWidget> createState() => _DiffCollapsedBandWidgetState();
+  State<DiffCollapsedBandWidget> createState() =>
+      _DiffCollapsedBandWidgetState();
 }
 
 class _DiffCollapsedBandWidgetState extends State<DiffCollapsedBandWidget> {
-  /// Height of the invisible top/bottom reveal strips; the centre stays the
-  /// "unfold everything" target.
-  double get _revealStripHeight => math.max(4, widget.metrics.lineHeight / 3);
+  bool _centerHovered = false;
+  bool _centerFocused = false;
 
   /// Fractional vertical drag distance accumulated on a reveal strip.
   double _dragLineAccum = 0;
@@ -135,12 +135,6 @@ class _DiffCollapsedBandWidgetState extends State<DiffCollapsedBandWidget> {
   @override
   Widget build(BuildContext context) {
     final DiffCollapsedBand band = widget.band;
-    final double lineHeight = widget.metrics.lineHeight;
-    final double labelFontSize = math.max(10, widget.metrics.fontSize - 1);
-    final TextStyle labelStyle = widget.textStyle.copyWith(
-      color: widget.theme.unchangedRegionForeground,
-      fontSize: labelFontSize,
-    );
     final bool persistent = band.fullyRevealed;
     final bool compact = band.compact;
     // Upstream compact disclosure variant (`variant: 'compact'`): the band
@@ -148,6 +142,25 @@ class _DiffCollapsedBandWidgetState extends State<DiffCollapsedBandWidget> {
     // items are focusable buttons. The compact overlay (`compactMode`) has no
     // controls at all.
     final bool disclosure = widget.persistentCollapseControl && !compact;
+    final bool centerActive = _centerHovered || _centerFocused;
+    final double labelFontSize = compact || disclosure ? 11 : 13;
+    final TextStyle labelStyle = TextStyle(
+      color: compact
+          ? widget.theme.codeLensForeground
+          : disclosure
+          ? (centerActive
+                ? widget.theme.disclosureHoverForeground
+                : widget.theme.disclosureForeground)
+          : widget.theme.unchangedRegionForeground,
+      fontSize: labelFontSize,
+      height:
+          (compact
+              ? 11
+              : disclosure
+              ? 16
+              : 14) /
+          labelFontSize,
+    );
     final String visibleLabel = persistent
         ? 'Collapse unchanged lines'
         : '${band.hiddenLineCount} hidden lines';
@@ -161,35 +174,31 @@ class _DiffCollapsedBandWidgetState extends State<DiffCollapsedBandWidget> {
         : null;
 
     if (compact) {
-      // 1:1: `CompactCollapsedCodeOverlayWidget` — a compact, non-interactive
-      // "N hidden lines" overlay (12 px in upstream; the zone height keeps that,
-      // clamped to the row height here so it never exceeds the placeholder).
-      final double height = math.min(12, lineHeight);
+      // Compact mode is an 11px CodeLens-style divider in a 12px view zone.
+      final Color rule = widget.theme.codeLensForeground.withValues(alpha: 0.5);
       return Align(
-        alignment: Alignment.center,
-        child: SizedBox(
-          width: double.infinity,
-          height: height,
-          child: IgnorePointer(
-          child: Container(
+        alignment: Alignment.topCenter,
+        child: IgnorePointer(
+          child: SizedBox(
             key: ValueKey<String>('diff-unchanged-band-${widget.side}'),
-            decoration: BoxDecoration(
-              color: widget.theme.unchangedRegionBackground,
-              border: Border.symmetric(
-                horizontal: BorderSide(color: widget.theme.border),
-              ),
+            height: 11,
+            child: Row(
+              children: <Widget>[
+                SizedBox(width: 20, child: _rule(rule)),
+                Flexible(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Text(
+                      visibleLabel,
+                      style: labelStyle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+                Expanded(child: _rule(rule)),
+              ],
             ),
-            padding: EdgeInsets.only(
-              left: widget.showLineNumbers ? widget.gutterWidth : 0,
-            ),
-            alignment: Alignment.center,
-            child: Text(
-              visibleLabel,
-              style: labelStyle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
           ),
         ),
       );
@@ -260,14 +269,7 @@ class _DiffCollapsedBandWidgetState extends State<DiffCollapsedBandWidget> {
           label: semanticLabel,
           excludeSemantics: true,
           onTap: activate,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onDoubleTap: activate,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-              child: labelControl,
-            ),
-          ),
+          child: labelControl,
         ),
       );
     } else {
@@ -284,230 +286,179 @@ class _DiffCollapsedBandWidgetState extends State<DiffCollapsedBandWidget> {
       );
     }
 
-    // Structural note: `/cursor over the band` is asserted through the band
-    // container's ancestor `MouseRegion`, so the pointing-hand region wraps the
-    // keyed container (the previous in-pane overlay had the same nesting).
-    return MouseRegion(
+    final Widget labels = Row(
+      mainAxisSize: MainAxisSize.min,
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: <Widget>[
+        Flexible(child: labelControl),
+        if (breadcrumbs.isNotEmpty) ...<Widget>[
+          Text(disclosure ? ' · ' : '  |  ', style: labelStyle),
+          Flexible(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  for (int index = 0; index < breadcrumbs.length; index++) ...[
+                    _buildBreadcrumbItem(
+                      band,
+                      breadcrumbs[index],
+                      index,
+                      labelStyle,
+                      focusable: disclosure,
+                    ),
+                    if (index != breadcrumbs.length - 1)
+                      buildDiffBreadcrumbSeparator(
+                        size: 16,
+                        color: labelStyle.color!,
+                      ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+    final double gutter = widget.showLineNumbers ? widget.gutterWidth : 0;
+    final Widget foldIcon = CodiconIcon(
+      persistent ? Codicon.fold : Codicon.unfold,
+      key: ValueKey<String>(
+        'diff-unchanged-${disclosure ? 'line-number-control' : 'unfold'}-'
+        '${widget.side}',
+      ),
+      size: 16,
+      color: labelStyle.color,
+    );
+    final Widget content = LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final double inset = gutter.clamp(0.0, constraints.maxWidth);
+        return Row(
+          children: <Widget>[
+            if (inset > 0)
+              SizedBox(
+                width: inset,
+                child: Center(child: foldIcon),
+              )
+            else if (!disclosure)
+              SizedBox(
+                width: math.min(20, constraints.maxWidth),
+                child: foldIcon,
+              ),
+            Expanded(
+              child: disclosure
+                  ? Row(
+                      children: <Widget>[
+                        Expanded(child: _rule(widget.theme.disclosureRule)),
+                        Flexible(
+                          flex: 8,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 6),
+                            child: labels,
+                          ),
+                        ),
+                        Expanded(child: _rule(widget.theme.disclosureRule)),
+                      ],
+                    )
+                  : Center(child: labels),
+            ),
+          ],
+        );
+      },
+    );
+    Widget center = MouseRegion(
       cursor: SystemMouseCursors.click,
+      onEnter: disclosure ? (_) => setState(() => _centerHovered = true) : null,
+      onExit: disclosure ? (_) => setState(() => _centerHovered = false) : null,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        // Single tap unfolds (or collapses the persistent control). The label
-        // separately binds double click (upstream `diff.hiddenLines.expandAll`:
-        // "Double click to unfold"); keeping it on the label means the
-        // top/bottom strips and breadcrumbs stay immediate (no double-tap arena
-        // hold on them).
         onTap: activate,
         child: Container(
           key: ValueKey<String>('diff-unchanged-band-${widget.side}'),
-          // 1:1: `.diff-hidden-lines .center` background + the two inset
-          // shadows.
           decoration: BoxDecoration(
-            color: widget.theme.unchangedRegionBackground,
-            border: Border.symmetric(
-              horizontal: BorderSide(color: widget.theme.border),
-            ),
+            color: disclosure
+                ? (centerActive
+                      ? widget.theme.disclosureHoverBackground
+                      : const Color(0x00000000))
+                : widget.theme.unchangedRegionBackground,
+            borderRadius: disclosure ? BorderRadius.circular(6) : null,
           ),
+          foregroundDecoration: disclosure && _centerFocused
+              ? BoxDecoration(
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: widget.theme.focusBorder),
+                )
+              : null,
+          clipBehavior: Clip.hardEdge,
           child: Stack(
+            fit: StackFit.expand,
             children: <Widget>[
-              // `style.css` `.monaco-editor .diff-hidden-lines .center`:
-              //
-              // ```css
-              // box-shadow: inset 0 -5px 5px -7px var(--vscode-diffEditor-unchangedRegionShadow),
-              //             inset 0 5px 5px -7px var(--vscode-diffEditor-unchangedRegionShadow);
-              // ```
-              //
-              // Flutter decorations have no inset box-shadow, so the two inset
-              // shadows become two short gradients anchored to the band's top
-              // and bottom edges.
-              ..._buildBandShadows(),
-              Positioned.fill(
-                // Monaco centres the label in the editor's *content* area: the
-                // margin column is reserved for the fold control. Without the
-                // left inset the label would drift left by half a gutter.
-                child: Padding(
-                  padding: EdgeInsets.only(
-                    left: widget.showLineNumbers ? widget.gutterWidth : 0,
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: <Widget>[
-                      // Both the label and the trail are flexible so a narrow
-                      // pane never paints outside the band: the label
-                      // ellipsizes only when a breadcrumb trail shares the
-                      // row, and the trail scrolls horizontally when it has
-                      // more items than fit.
-                      Flexible(child: labelControl),
-                      const SizedBox(width: 6),
-                      // A painted chevron in a square the same height as the
-                      // label is geometrically centred; the text glyph "⌄"
-                      // sat on a different baseline and looked a couple of
-                      // pixels high.
-                      SizedBox(
-                        width: labelFontSize,
-                        height: labelFontSize,
-                        child: CustomPaint(
-                          key: ValueKey<String>(
-                            'diff-unchanged-chevron-${widget.side}',
-                          ),
-                          painter: diffChevronPainter(
-                            widget.theme.unchangedRegionForeground,
-                            up: persistent,
-                          ),
-                        ),
-                      ),
-                      if (breadcrumbs.isNotEmpty) ...<Widget>[
-                        const SizedBox(width: 8),
-                        Text('|', style: labelStyle),
-                        const SizedBox(width: 8),
-                        Flexible(
-                          child: SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              crossAxisAlignment: CrossAxisAlignment.center,
-                              children: <Widget>[
-                                for (
-                                  int index = 0;
-                                  index < breadcrumbs.length;
-                                  index++
-                                ) ...<Widget>[
-                                  _buildBreadcrumbItem(
-                                    band,
-                                    breadcrumbs[index],
-                                    index,
-                                    labelStyle,
-                                    focusable: disclosure,
-                                  ),
-                                  if (index != breadcrumbs.length - 1)
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 2,
-                                      ),
-                                      child: buildDiffBreadcrumbSeparator(
-                                        size: labelFontSize + 1,
-                                        color: widget
-                                            .theme
-                                            .unchangedRegionForeground,
-                                      ),
-                                    ),
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
-              // Upstream `hideUnchangedRegionsFeature.ts:319,352-353,388`
-              // (`CollapsedCodeOverlayWidget` compact-control variant): the
-              // fold/unfold icon painted in the line-number column
-              // (`span.line-number-control`, absolutely positioned at
-              // `lineNumbersLeft` / `lineNumbersWidth` inside `.first`, which
-              // spans `layoutInfoContentLeft`). The port's compact-control
-              // band keeps the whole band as the click target, so the icon is
-              // informational (`aria-hidden`) and mirrors `isFullyRevealed`
-              // (fold when fully revealed, unfold otherwise), like upstream's
-              // `$(fold)` / `$(unfold)` label.
-              if (disclosure && widget.showLineNumbers)
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  bottom: 0,
-                  width: widget.gutterWidth,
-                  child: IgnorePointer(
-                    child: ExcludeSemantics(
-                      child: Center(
-                        child: CustomPaint(
-                          key: ValueKey<String>(
-                            'diff-unchanged-line-number-control-'
-                            '${widget.side}',
-                          ),
-                          size: const Size(12, 12),
-                          painter: diffChevronPainter(
-                            widget.theme.unchangedRegionForeground,
-                            up: persistent,
-                          ),
-                        ),
-                      ),
+              if (!disclosure)
+                IgnorePointer(
+                  child: CustomPaint(
+                    painter: _BandInsetShadow(
+                      widget.theme.unchangedRegionShadow,
                     ),
                   ),
                 ),
-              // Upstream's `CollapsedCodeOverlayWidget` puts clickable strips
-              // along the top and bottom of the overlay
-              // (`diff.hiddenLines.top` / `.bottom`): clicking them reveals
-              // only the top/bottom of the run (`showMoreAbove` /
-              // `showMoreBelow`). The centre keeps this port's existing
-              // "unfold the whole run" tap target.
-              if (!persistent && widget.onRevealAbove != null)
-                _buildRevealStrip(above: true, onTap: widget.onRevealAbove!),
-              if (!persistent && widget.onRevealBelow != null)
-                _buildRevealStrip(above: false, onTap: widget.onRevealBelow!),
+              content,
             ],
           ),
         ),
       ),
     );
+    if (disclosure) {
+      center = Focus(
+        canRequestFocus: false,
+        onFocusChange: (bool value) => setState(() => _centerFocused = value),
+        child: center,
+      );
+    }
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        // The disclosure is an 8/24/8 grid. The classic control has a single
+        // 24px background, with reveal handles over its top and bottom edges.
+        final double edge = math.min(
+          disclosure ? 8 : 6,
+          constraints.maxHeight / 3,
+        );
+        return Stack(
+          children: <Widget>[
+            Positioned.fill(
+              left: disclosure ? 10 : 0,
+              right: disclosure ? 10 : 0,
+              top: disclosure ? edge : 0,
+              bottom: disclosure ? edge : 0,
+              child: center,
+            ),
+            if ((!persistent || disclosure) && widget.onRevealAbove != null)
+              _buildRevealStrip(
+                above: true,
+                height: edge,
+                onTap: widget.onRevealAbove!,
+              ),
+            if ((!persistent || disclosure) && widget.onRevealBelow != null)
+              _buildRevealStrip(
+                above: false,
+                height: edge,
+                onTap: widget.onRevealBelow!,
+              ),
+          ],
+        );
+      },
+    );
   }
 
-  /// The two inset shadows of the unchanged-region overlay's centre row.
-  ///
-  /// 1:1 reference: `style.css`
-  ///
-  /// ```css
-  /// .monaco-editor .diff-hidden-lines .center {
-  ///   height: 24px;
-  ///   box-shadow: inset 0 -5px 5px -7px var(--vscode-diffEditor-unchangedRegionShadow),
-  ///               inset 0 5px 5px -7px var(--vscode-diffEditor-unchangedRegionShadow);
-  /// }
-  /// ```
-  ///
-  /// Flutter's `BoxDecoration` only draws *outer* shadows, so the two inset
-  /// shadows become two gradients anchored to the band's top and bottom edges.
-  /// The 5px length is clamped to half the band height and the `-7px` spread —
-  /// which makes upstream's shadow a soft edge wash rather than an opaque bar —
-  /// is emitted as the gradient's fade.
-  List<Widget> _buildBandShadows() {
-    final double bandHeight = widget.band.fullyRevealed
-        ? 40
-        : (widget.band.compact ? 12 : 24);
-    final double shadowLength = math.min(5.0, bandHeight / 2);
-    if (shadowLength <= 0) return const <Widget>[];
-    final Color shadow = widget.theme.unchangedRegionShadow;
-    final Color faded = shadow.withValues(alpha: 0);
-    Widget gradient({required bool above}) => IgnorePointer(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: above ? Alignment.topCenter : Alignment.bottomCenter,
-            end: above ? Alignment.bottomCenter : Alignment.topCenter,
-            colors: <Color>[shadow, faded],
-          ),
-        ),
-      ),
-    );
-    return <Widget>[
-      Positioned(
-        left: 0,
-        right: 0,
-        top: 0,
-        height: shadowLength,
-        child: gradient(above: true),
-      ),
-      Positioned(
-        left: 0,
-        right: 0,
-        bottom: 0,
-        height: shadowLength,
-        child: gradient(above: false),
-      ),
-    ];
-  }
+  Widget _rule(Color color) => Center(
+    child: ColoredBox(
+      color: color,
+      child: const SizedBox(width: double.infinity, height: 1),
+    ),
+  );
 
   Widget _buildRevealStrip({
     required bool above,
+    required double height,
     required void Function(DiffCollapsedBand band) onTap,
   }) {
     final void Function(
@@ -521,7 +472,7 @@ class _DiffCollapsedBandWidgetState extends State<DiffCollapsedBandWidget> {
       right: 0,
       top: above ? 0 : null,
       bottom: above ? null : 0,
-      height: _revealStripHeight,
+      height: height,
       child: Semantics(
         button: true,
         label: above ? 'Show more lines above' : 'Show more lines below',
@@ -530,7 +481,13 @@ class _DiffCollapsedBandWidgetState extends State<DiffCollapsedBandWidget> {
             'diff-reveal-${above ? 'above' : 'below'}-${widget.side}-${widget.band.expandId}',
           ),
           behavior: HitTestBehavior.opaque,
-          onTap: () => onTap(widget.band),
+          onTap: () {
+            if (widget.band.fullyRevealed) {
+              widget.onCollapse?.call(widget.band.expandId);
+            } else {
+              onTap(widget.band);
+            }
+          },
           onVerticalDragStart: (_) => _dragLineAccum = 0,
           onVerticalDragUpdate: (DragUpdateDetails details) {
             if (onRevealByLines == null) return;
@@ -540,11 +497,27 @@ class _DiffCollapsedBandWidgetState extends State<DiffCollapsedBandWidget> {
             final int lines = (_dragLineAccum / lineHeight).truncate();
             if (lines == 0) return;
             _dragLineAccum -= lines * lineHeight;
-            onRevealByLines(widget.band.expandId, above: above, deltaLines: lines);
+            onRevealByLines(
+              widget.band.expandId,
+              above: above,
+              deltaLines: lines,
+            );
           },
           onVerticalDragEnd: (_) => _dragLineAccum = 0,
           onVerticalDragCancel: () => _dragLineAccum = 0,
-          child: const SizedBox.expand(),
+          child: _RevealHandle(
+            cursor: widget.band.fullyRevealed
+                ? SystemMouseCursors.click
+                : (above
+                          ? widget.band.revealedTop
+                          : widget.band.revealedBottom) >
+                      0
+                ? SystemMouseCursors.resizeUpDown
+                : above
+                ? SystemMouseCursors.resizeDown
+                : SystemMouseCursors.resizeUp,
+            color: widget.theme.focusBorder,
+          ),
         ),
       ),
     );
@@ -626,41 +599,67 @@ class _DiffCollapsedBandWidgetState extends State<DiffCollapsedBandWidget> {
   }
 }
 
-/// The band's disclosure chevron, shared with the inline pane's overlay.
-///
-/// A painted chevron in a square the same height as the label is geometrically
-/// centred, unlike the "⌄" glyph. `up` draws the "Collapse unchanged lines"
-/// chevron for the persistent control.
-CustomPainter diffChevronPainter(Color color, {required bool up}) =>
-    _ChevronPainter(color, up: up);
-
-class _ChevronPainter extends CustomPainter {
-  const _ChevronPainter(this.color, {this.up = false});
+/// CSS inset shadow with a 5px offset and -7px spread: the unblurred
+/// edges sit 2px outside the band rather than starting fully opaque inside it.
+class _BandInsetShadow extends CustomPainter {
+  const _BandInsetShadow(this.color);
 
   final Color color;
 
-  /// Persistent collapse controls show an upward ("fold") chevron.
-  final bool up;
-
   @override
   void paint(Canvas canvas, Size size) {
+    final Rect bounds = Offset.zero & size;
     final Paint paint = Paint()
       ..color = color
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.5
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    final double from = up ? 0.62 : 0.38;
-    final double to = up ? 0.38 : 0.62;
-    final Path path = Path()
-      ..moveTo(size.width * 0.2, size.height * from)
-      ..lineTo(size.width * 0.5, size.height * to)
-      ..lineTo(size.width * 0.8, size.height * from);
-    canvas.drawPath(path, paint);
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5);
+    canvas.save();
+    canvas.clipRect(bounds);
+    canvas.drawRect(Rect.fromLTRB(-10, -20, size.width + 10, -2), paint);
+    canvas.drawRect(
+      Rect.fromLTRB(-10, size.height + 2, size.width + 10, size.height + 20),
+      paint,
+    );
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_ChevronPainter oldDelegate) =>
-      oldDelegate.color != color || oldDelegate.up != up;
+  bool shouldRepaint(_BandInsetShadow oldDelegate) =>
+      oldDelegate.color != color;
+}
+
+class _RevealHandle extends StatefulWidget {
+  const _RevealHandle({required this.cursor, required this.color});
+
+  final MouseCursor cursor;
+  final Color color;
+
+  @override
+  State<_RevealHandle> createState() => _RevealHandleState();
+}
+
+class _RevealHandleState extends State<_RevealHandle> {
+  bool _hovered = false;
+  bool _pressed = false;
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    cursor: widget.cursor,
+    onEnter: (_) => setState(() => _hovered = true),
+    onExit: (_) => setState(() => _hovered = false),
+    child: Listener(
+      onPointerDown: (_) => setState(() => _pressed = true),
+      onPointerUp: (_) => setState(() => _pressed = false),
+      onPointerCancel: (_) => setState(() => _pressed = false),
+      child: Center(
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 100),
+          height: 4,
+          width: double.infinity,
+          color: widget.color.withValues(
+            alpha: _hovered || _pressed ? widget.color.a : 0,
+          ),
+        ),
+      ),
+    ),
+  );
 }

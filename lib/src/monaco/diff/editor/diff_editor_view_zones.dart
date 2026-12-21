@@ -611,6 +611,7 @@ buildDiffEditorSideProjections({
   final List<DiffBandZone> modifiedBands = <DiffBandZone>[];
 
   if (hideUnchangedRegions) {
+    final bool compactOverlay = compactMode && !persistentCollapseControl;
     final List<DiffUnchangedRun> runs = computeDiffUnchangedRuns(
       model.rows,
       contextLineCount: contextLineCount,
@@ -618,10 +619,6 @@ buildDiffEditorSideProjections({
     );
     for (int index = 0; index < runs.length; index++) {
       final DiffUnchangedRun run = runs[index];
-      // 1:1: `hideUnchangedRegionsFeature.ts` compact mode only collapses the
-      // inner regions (`i === 0 || i === runs.length - 1` stay visible).
-      if (compactMode && (index == 0 || index == runs.length - 1)) continue;
-
       final int hiddenCount = run.hiddenEndRowExclusive - run.hiddenStartRow;
       if (hiddenCount <= 0) continue;
 
@@ -637,7 +634,7 @@ buildDiffEditorSideProjections({
 
       final int hiddenStart = run.hiddenStartRow + top;
       final int hiddenEnd = run.hiddenEndRowExclusive - bottom;
-      final double bandHeight = compactMode
+      final double bandHeight = compactOverlay
           ? diffCompactOverlayHeight
           : (persistentCollapseControl
                 ? diffCollapsedControlBandHeight
@@ -706,6 +703,9 @@ buildDiffEditorSideProjections({
       if (originalRange != null) hiddenOriginal.add(originalRange);
       if (modifiedRange != null) hiddenModified.add(modifiedRange);
 
+      // Compact mode omits the first and last overlays, not their hidden areas.
+      if (compactOverlay && (index == 0 || index == runs.length - 1)) continue;
+
       final DiffCollapsedBand band = DiffCollapsedBand(
         displayRowIndex: hiddenStart,
         hiddenLineCount: hiddenEnd - hiddenStart,
@@ -714,7 +714,7 @@ buildDiffEditorSideProjections({
         hiddenModifiedRange: modifiedRange,
         revealedTop: top,
         revealedBottom: bottom,
-        compact: compactMode,
+        compact: compactOverlay,
       );
       originalBands.add(
         DiffBandZone(
@@ -876,7 +876,6 @@ DiffEditorProjection buildDiffEditorInlineProjection({
   // collapse/expansion state (`DiffCollapsedBand.expandId`) and every band
   // interaction stay identical to the display-document layout this replaces.
   final List<DiffBandZone> bands = <DiffBandZone>[];
-  final List<LineRange> hiddenRanges = <LineRange>[];
   for (final DiffCollapsedBand band in unified.collapsedBands) {
     final LineRange? hidden = band.hiddenModifiedRange;
     final double bandHeight = band.compact
@@ -892,14 +891,11 @@ DiffEditorProjection buildDiffEditorInlineProjection({
         band: band,
       ),
     );
-    if (!band.fullyRevealed && hidden != null && hidden.length > 0) {
-      hiddenRanges.add(hidden);
-    }
   }
   return DiffEditorProjection(
     spacers: const <DiffSpacerZone>[],
     bands: bands,
-    hiddenRanges: hiddenRanges,
+    hiddenRanges: unified.hiddenModifiedRanges,
     decorations: modified.decorations,
     signLines: modified.signLines,
     movedBlocks: const <MovedBlockPlaceholder>[],

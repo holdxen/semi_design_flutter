@@ -1322,6 +1322,7 @@ class _DiffEditorPaneState extends State<DiffEditorPane>
                       zone.isVisible &&
                       byZoneId.containsKey(zone.spec.id))
                     Positioned(
+                      key: ValueKey<String>(zone.spec.id),
                       left: 0,
                       right: 0,
                       top: zone.top - scrollTop,
@@ -1340,10 +1341,9 @@ class _DiffEditorPaneState extends State<DiffEditorPane>
     band: band,
     side: _side,
     metrics: widget.metrics,
-    textStyle: widget.textStyle,
     theme: widget.theme,
     showLineNumbers: widget.showLineNumbers,
-    gutterWidth: widget.gutterWidth,
+    gutterWidth: widget.gutterWidth + _deletedCodeMarginLeft,
     persistentCollapseControl: widget.persistentCollapseControl,
     onExpand: widget.onExpand,
     onCollapse: widget.onCollapse,

@@ -280,9 +280,8 @@ void main() {
       expect(projections.original.bands.single.band.fullyRevealed, isTrue);
     });
 
-    test('compact mode only collapses the inner unchanged regions', () {
-      // Changes at lines 10 and 30 leave three unchanged runs; compact mode
-      // keeps the first and the last visible.
+    test('compact mode only puts overlays on inner unchanged regions', () {
+      // Changes at lines 10 and 30 leave three regions, all hidden.
       final DiffModel model = _model(_lines(40), <String>[
         for (int i = 1; i <= 40; i++)
           (i == 10 || i == 30) ? 'line $i changed' : 'line $i',
@@ -302,7 +301,23 @@ void main() {
         diffCompactOverlayHeight,
       );
       expect(projections.original.bands.single.band.compact, isTrue);
-      expect(projections.original.hiddenRanges, hasLength(1));
+      expect(projections.original.hiddenRanges, <LineRange>[
+        LineRange(1, 7), LineRange(14, 27), LineRange(34, 41),
+      ]);
+      expect(projections.modified.hiddenRanges, projections.original.hiddenRanges);
+      final disclosure = buildDiffEditorSideProjections(
+        model: model,
+        theme: _theme,
+        lineHeight: _lineHeight,
+        hideUnchangedRegions: true,
+        contextLineCount: 3,
+        minimumLineCount: 3,
+        compactMode: true,
+        persistentCollapseControl: true,
+      );
+      expect(disclosure.modified.bands, hasLength(3));
+      expect(disclosure.modified.bands.map((band) => band.heightPx),
+          everyElement(diffCollapsedControlBandHeight));
     });
   });
 

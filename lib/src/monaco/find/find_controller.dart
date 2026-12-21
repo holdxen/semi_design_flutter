@@ -32,6 +32,33 @@ import '../textbuffer/word_character_classifier.dart';
 import 'find_start.dart';
 import 'replace_pattern.dart';
 
+/// Process-wide fallback for the shared "find clipboard" term
+/// (`IClipboardService.readFindText` / `writeFindText`): used by
+/// [FindController.getGlobalBufferTerm] / [setGlobalBufferTerm] when the host
+/// has not attached its own `MonacoEditorController.readFindText` /
+/// `writeFindText` callbacks. A host with a real clipboard service should wire
+/// those callbacks instead.
+const int _modelSyncLimit = 50 * 1024 * 1024;
+
+class MonacoFindTextClipboard {
+  MonacoFindTextClipboard();
+
+  String _text = '';
+
+  String get text => _text;
+
+  set text(String value) {
+    _text = value;
+  }
+
+  void clear() {
+    _text = '';
+  }
+}
+
+/// The default shared find term buffer (the port's `IClipboardService` stand-in).
+final MonacoFindTextClipboard findTextClipboard = MonacoFindTextClipboard();
+
 /// 1:1: `IFindReplaceState.searchString`, `replaceString`, `isRegex`,
 /// `wholeWord`, `matchCase` and `preserveCase` (the Dart-side subset).
 class FindOptions {
@@ -270,8 +297,48 @@ class FindController {
   /// selection to the next match (`editor.find.cursorMoveOnType`).
   void updateOptions(FindOptions options, {bool moveCursor = false}) {
     if (_disposed || options == _options) return;
+    final bool searchStringChanged = options.searchString != _options.searchString;
     _options = options;
     _research(moveCursor: moveCursor);
+    // 1:1: `FindController._onStateChanged` (`findController.ts:193-195`):
+    // `if (e.searchString) { this.setGlobalBufferTerm(this._state.searchString); }`
+    if (searchStringChanged) setGlobalBufferTerm(_options.searchString);
+  }
+
+  /// 1:1: `TextModel.isTooLargeForSyncing()` (`textModel.ts:188,368`: the
+  /// model text is longer than 50 MB).
+  bool get _modelTooLargeForSyncing => editor.value.length > _modelSyncLimit;
+
+  /// 1:1: `FindController.getGlobalBufferTerm()` (`findController.ts:441-448`).
+  ///
+  /// Returns the host's shared "find clipboard" term when
+  /// `editor.find.globalFindClipboard` is on and the model is not too large for
+  /// syncing; otherwise `''`. The host seam is
+  /// `MonacoEditorController.readFindText`; without a host reader the
+  /// process-wide default buffer in [findTextClipboard] is consulted.
+  String getGlobalBufferTerm() {
+    if (!editor.options.find.globalFindClipboard) return '';
+    if (_modelTooLargeForSyncing) return '';
+    final String Function()? read = editor.readFindText;
+    if (read != null) return read();
+    return findTextClipboard.text;
+  }
+
+  /// 1:1: `FindController.setGlobalBufferTerm(text)` (`findController.ts:451-459`).
+  ///
+  /// Writes the shared find term when `editor.find.globalFindClipboard` is on
+  /// and the model is not too large for syncing (intentionally not awaited
+  /// upstream). The host seam is `MonacoEditorController.writeFindText`;
+  /// without a host writer the process-wide default buffer is updated.
+  void setGlobalBufferTerm(String text) {
+    if (!editor.options.find.globalFindClipboard) return;
+    if (_modelTooLargeForSyncing) return;
+    final void Function(String text)? write = editor.writeFindText;
+    if (write != null) {
+      write(text);
+    } else {
+      findTextClipboard.text = text;
+    }
   }
 
   /// Updates the replacement text without re-running the search.
@@ -294,15 +361,22 @@ class FindController {
   void startFind(FindStartOptions startOptions) {
     if (_disposed) return;
     FindOptions next = _options;
-    final FindStartSeedOptions? seedOptions = startOptions.seed;
-    if (seedOptions != null) {
-      final String? seed = seedSearchStringForFindStart(
-        editor,
-        seedOptions,
-        isRegex: _options.regex,
-      );
-      if (seed != null) next = next.copyWith(searchString: seed);
-    }
+    // 1:1: `_start`'s seed block (`findController.ts:330-359`): the selection
+    // seed first, then `seedSearchStringFromGlobalClipboard` (armed by every
+    // start action from `editor.find.globalFindClipboard`).
+    final FindStartSeedOptions seedOptions =
+        startOptions.seed ??
+        const FindStartSeedOptions(
+          seedSearchStringFromSelection: FindSeedSearchString.single,
+          seedSearchStringFromNonEmptySelection: true,
+          seedSearchStringFromGlobalClipboard: true,
+        );
+    final String? seed = seedSearchStringForFindStart(
+      editor,
+      seedOptions,
+      isRegex: _options.regex,
+    );
+    if (seed != null) next = next.copyWith(searchString: seed);
     if (startOptions.loop != null) loop = startOptions.loop!;
     List<Range>? scopes = _searchScopes;
     if (startOptions.updateSearchScope) {

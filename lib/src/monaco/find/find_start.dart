@@ -14,6 +14,7 @@
 // match state.
 import '../controller/editor_options.dart';
 import '../controller/monaco_editor_controller.dart';
+import 'find_controller.dart' show findTextClipboard;
 import '../language/document_highlight.dart'
     show WordAtPosition, getWordAtPosition;
 import '../textbuffer/range.dart';
@@ -59,6 +60,7 @@ class FindStartSeedOptions {
   const FindStartSeedOptions({
     this.seedSearchStringFromSelection = FindSeedSearchString.single,
     this.seedSearchStringFromNonEmptySelection = false,
+    this.seedSearchStringFromGlobalClipboard = false,
   });
 
   final FindSeedSearchString seedSearchStringFromSelection;
@@ -67,6 +69,12 @@ class FindStartSeedOptions {
   /// `editor.find.seedSearchStringFromSelection: 'selection'`, which seeds the
   /// selection but not the word at the cursor.
   final bool seedSearchStringFromNonEmptySelection;
+
+  /// 1:1: `seedSearchStringFromGlobalClipboard` — when no selection seed was
+  /// found, the search string is the shared find-clipboard term
+  /// (`findController.ts:347-359`; every `StartFindAction` /
+  /// `MatchFindAction` arms it from `editor.find.globalFindClipboard`).
+  final bool seedSearchStringFromGlobalClipboard;
 
   /// 1:1: the arguments `StartFindAction`, `StartFindReplaceAction` and
   /// `MatchFindAction` compute:
@@ -81,19 +89,25 @@ class FindStartSeedOptions {
   /// `never` / `always` / `singleSelection`. `null` means "never seed"
   /// (upstream's `'none'`).
   static FindStartSeedOptions? forOption(
-    MonacoSeedSearchStringFromSelection option,
-  ) {
+    MonacoSeedSearchStringFromSelection option, {
+    bool seedSearchStringFromGlobalClipboard = false,
+  }) {
     switch (option) {
       case MonacoSeedSearchStringFromSelection.never:
         return null;
       case MonacoSeedSearchStringFromSelection.singleSelection:
         // `option === 'selection'`: only a non-empty selection seeds.
-        return const FindStartSeedOptions(
+        return FindStartSeedOptions(
           seedSearchStringFromNonEmptySelection: true,
+          seedSearchStringFromGlobalClipboard:
+              seedSearchStringFromGlobalClipboard,
         );
       case MonacoSeedSearchStringFromSelection.always:
         // `option === 'always'`: a selection or the word at the cursor seeds.
-        return const FindStartSeedOptions();
+        return FindStartSeedOptions(
+          seedSearchStringFromGlobalClipboard:
+              seedSearchStringFromGlobalClipboard,
+        );
     }
   }
 
@@ -108,12 +122,15 @@ class FindStartSeedOptions {
       other is FindStartSeedOptions &&
       other.seedSearchStringFromSelection == seedSearchStringFromSelection &&
       other.seedSearchStringFromNonEmptySelection ==
-          seedSearchStringFromNonEmptySelection;
+          seedSearchStringFromNonEmptySelection &&
+      other.seedSearchStringFromGlobalClipboard ==
+          seedSearchStringFromGlobalClipboard;
 
   @override
   int get hashCode => Object.hash(
     seedSearchStringFromSelection,
     seedSearchStringFromNonEmptySelection,
+    seedSearchStringFromGlobalClipboard,
   );
 }
 
@@ -127,9 +144,13 @@ class FindStartSeedOptions {
 FindStartSeedOptions? matchFindSeedOptions(
   MonacoSeedSearchStringFromSelection option, {
   required bool searchStringIsEmpty,
+  bool seedSearchStringFromGlobalClipboard = false,
 }) {
   if (!searchStringIsEmpty) return null;
-  return FindStartSeedOptions.forOption(option);
+  return FindStartSeedOptions.forOption(
+    option,
+    seedSearchStringFromGlobalClipboard: seedSearchStringFromGlobalClipboard,
+  );
 }
 
 /// 1:1: `getSelectionSearchString(editor, seedSearchStringFromSelection, seedSearchStringFromNonEmptySelection)`.
@@ -196,12 +217,30 @@ String? seedSearchStringForFindStart(
     );
   }
   if (selectionSearchString == null || selectionSearchString.isEmpty) {
+    if (seed.seedSearchStringFromGlobalClipboard) {
+      // 1:1: `findController.ts:347-359` — no selection seed, fall back to
+      // `await this.getGlobalBufferTerm()` ('' when the option is off / the
+      // model is too large; nothing seeded when empty).
+      final String globalTerm = editor.options.find.globalFindClipboard
+          ? _readGlobalBufferTerm(editor)
+          : '';
+      if (globalTerm.isEmpty) return null;
+      return isRegex ? escapeRegExpCharacters(globalTerm) : globalTerm;
+    }
     return null;
   }
   if (isRegex) {
     return escapeRegExpCharacters(selectionSearchString);
   }
   return selectionSearchString;
+}
+
+/// 1:1: `FindController.getGlobalBufferTerm()` (`findController.ts:441-448`)
+/// read through the editor controller's host seam.
+String _readGlobalBufferTerm(MonacoEditorController editor) {
+  if (editor.value.length > 50 * 1024 * 1024) return ''; // `isTooLargeForSyncing`
+  final String Function()? read = editor.readFindText;
+  return read != null ? read() : findTextClipboard.text;
 }
 
 /// 1:1: `FindStartFocusAction` — only the UI needs it, but the enum is part of

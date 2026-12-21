@@ -162,6 +162,7 @@ void main() {
           'z2',
         ].join('\n'),
         hideUnchangedRegions: true,
+        revealLineCount: 4,
         scrollState: scroll,
       );
 
@@ -170,6 +171,11 @@ void main() {
       await tester.pump();
       expect(_sideBySidePanes(), findsNWidgets(2));
       expect(find.text('14 hidden lines'), findsNWidgets(2));
+      await tester.tap(
+        find.byKey(const ValueKey<String>('diff-reveal-above-modified-1')),
+      );
+      await tester.pump();
+      expect(find.text('10 hidden lines'), findsNWidgets(2));
 
       // Narrow: the same diff flips to the inline layout; the unified band
       // replaces the two side-by-side bands.
@@ -180,13 +186,13 @@ void main() {
         find.byKey(const ValueKey<String>('diff-gutter-unified')),
         findsOneWidget,
       );
-      expect(find.text('14 hidden lines'), findsOneWidget);
+      expect(find.text('10 hidden lines'), findsOneWidget);
 
       // Wide again: back to two panes and two bands.
       await tester.pumpWidget(_host(editor, width: 1000));
       await tester.pump();
       expect(_sideBySidePanes(), findsNWidgets(2));
-      expect(find.text('14 hidden lines'), findsNWidgets(2));
+      expect(find.text('10 hidden lines'), findsNWidgets(2));
       expect(tester.takeException(), isNull);
     },
   );

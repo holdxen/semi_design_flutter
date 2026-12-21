@@ -173,25 +173,21 @@ void main() {
     final Finder labels = find.text('16 hidden lines');
     expect(labels, findsNWidgets(2));
 
-    final Finder originalChevron = find.byKey(
-      const ValueKey<String>('diff-unchanged-chevron-original'),
+    final Finder originalUnfold = find.byKey(
+      const ValueKey<String>('diff-unchanged-unfold-original'),
     );
-    final Finder modifiedChevron = find.byKey(
-      const ValueKey<String>('diff-unchanged-chevron-modified'),
+    final Finder modifiedUnfold = find.byKey(
+      const ValueKey<String>('diff-unchanged-unfold-modified'),
     );
-    expect(originalChevron, findsOneWidget);
-    expect(modifiedChevron, findsOneWidget);
-    // The chevron is painted in a square the same height as the label and
-    // shares its centre, instead of relying on the '⌄' glyph's baseline.
-    expect(tester.getSize(originalChevron), const Size(12, 12));
-    expect(
-      tester.getCenter(originalChevron).dy,
-      tester.getCenter(labels.first).dy,
-    );
-    expect(
-      tester.getCenter(modifiedChevron).dy,
-      tester.getCenter(labels.last).dy,
-    );
+    for (final (Finder icon, Finder label) in <(Finder, Finder)>[
+      (originalUnfold, labels.first),
+      (modifiedUnfold, labels.last),
+    ]) {
+      expect(tester.getSize(icon), const Size(16, 16));
+      expect(tester.getRect(icon).right, lessThan(tester.getRect(label).left));
+      expect(tester.getCenter(icon).dy, tester.getCenter(label).dy);
+      expect(tester.widget<Text>(label).style!.fontSize, 13);
+    }
 
     final Rect originalBand = tester.getRect(
       find.byKey(const ValueKey<String>('diff-unchanged-band-original')),
@@ -204,6 +200,11 @@ void main() {
       modifiedBand.top,
       reason: 'both sides show the band at the same position',
     );
+    expect(originalBand.height, 24);
+    final Container classicBand = tester.widget<Container>(
+      find.byKey(const ValueKey<String>('diff-unchanged-band-original')),
+    );
+    expect((classicBand.decoration! as BoxDecoration).border, isNull);
     expect(originalBand.left, 0);
     expect(modifiedBand.left, greaterThan(0));
     expect(
@@ -656,14 +657,14 @@ void main() {
     expect(_projectedRows(tester, 0), 9);
 
     await tester.tap(
-      find.byKey(const ValueKey<String>('diff-reveal-above-unified-2')),
+      find.byKey(const ValueKey<String>('diff-reveal-above-unified-1')),
     );
     await tester.pump();
     expect(find.text('14 hidden lines'), findsOneWidget);
     expect(_projectedRows(tester, 0), 29);
 
     await tester.tap(
-      find.byKey(const ValueKey<String>('diff-reveal-below-unified-2')),
+      find.byKey(const ValueKey<String>('diff-reveal-below-unified-1')),
     );
     await tester.pump();
     expect(find.textContaining('hidden lines'), findsNothing);

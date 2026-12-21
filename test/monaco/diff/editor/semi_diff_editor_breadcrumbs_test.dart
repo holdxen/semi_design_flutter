@@ -388,7 +388,7 @@ void main() {
       expect(find.text('Shifted'), findsNWidgets(2));
 
       await tester.tap(
-        find.byKey(const ValueKey<String>('diff-breadcrumb-original-3-0')),
+        find.byKey(const ValueKey<String>('diff-breadcrumb-original-1-0')),
       );
       await tester.pump();
 
@@ -534,7 +534,7 @@ void main() {
     expect(find.text('method bar'), findsOneWidget);
     expect(find.text('method qux'), findsOneWidget);
     expect(
-      find.byKey(const ValueKey<String>('diff-breadcrumb-unified-2-0')),
+      find.byKey(const ValueKey<String>('diff-breadcrumb-unified-1-0')),
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);

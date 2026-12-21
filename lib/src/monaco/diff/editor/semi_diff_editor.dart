@@ -65,7 +65,7 @@
 //
 // `compactMode` follows `diffEditor.compactMode`: a simple diff (only
 // insertions/deletions) is always rendered inline, the inline view hides the
-// original line numbers and only the inner unchanged regions collapse, to a
+// original line numbers and only the inner collapsed regions show a
 // compact non-interactive overlay (upstream `CompactCollapsedCodeOverlayWidget`).
 // `hideOriginalLineNumbers` hides the original line numbers in the inline view.
 // `renderIndicators: false` drops the gutter +/- markers (`diffEditor.renderIndicators`).
@@ -327,8 +327,8 @@ class SemiDiffEditor extends StatefulWidget {
   /// * a simple diff (pure insertions/deletions) is always rendered inline,
   ///   regardless of width (`shouldRenderInlineViewInSmartMode`);
   /// * the inline view hides the original line numbers;
-  /// * only the inner unchanged regions collapse, as compact non-interactive
-  ///   "N hidden lines" overlays (the first and last regions stay visible).
+  /// * only the inner collapsed regions show compact non-interactive
+  ///   "N hidden lines" overlays (the first and last have no overlay).
   final bool compactMode;
 
   /// 1:1: `diffEditor.hideOriginalLineNumbers` (default `false`).
@@ -1284,18 +1284,10 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       // `collapsedRegions` is undefined too.
       return const DiffEditorModelState();
     }
-    // 1:1: `UnchangedRegion.getHiddenModifiedRange(undefined)` — the band's
-    // current hidden modified range in model coordinates.
-    final List<DiffBandZone> bands =
-        _originalProjection?.bands ?? const <DiffBandZone>[];
-    return DiffEditorModelState.fromHiddenModifiedRanges(<LineRange>[
-      for (final DiffBandZone zone in bands)
-        // A fully revealed run has no hidden lines left, so upstream has no
-        // region for it (and does not serialize one).
-        if (!zone.band.fullyRevealed && zone.band.hiddenLineCount > 0)
-          if (zone.band.hiddenModifiedRange != null)
-            zone.band.hiddenModifiedRange!,
-    ]);
+    // Hidden areas include compact regions with no visible overlay.
+    return DiffEditorModelState.fromHiddenModifiedRanges(
+      _modifiedProjection?.hiddenRanges ?? const <LineRange>[],
+    );
   }
 
   /// 1:1: `DiffEditorViewModel.restoreSerializedState(state)`.
@@ -1314,14 +1306,11 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     if (ranges.isEmpty) return;
     setState(() {
       final _DiffComputationOptions computation = _computationOptions;
-      for (final bool unified in <bool>[false, true]) {
-        for (final DiffHiddenRun hidden in _model.hiddenRuns(
-          contextLineCount: computation.contextLineCount,
-          minimumLineCount: computation.minimumLineCount,
-          unified: unified,
-        )) {
-          _applySerializedHiddenRange(hidden, ranges);
-        }
+      for (final DiffHiddenRun hidden in _model.hiddenRuns(
+        contextLineCount: computation.contextLineCount,
+        minimumLineCount: computation.minimumLineCount,
+      )) {
+        _applySerializedHiddenRange(hidden, ranges);
       }
       _applyRender();
     });
@@ -1383,19 +1372,11 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     setState(() {
       _revealed.clear();
       final _DiffComputationOptions computation = _computationOptions;
-      for (final bool unified in <bool>[false, true]) {
-        final List<DiffUnchangedRun> runs = unified
-            ? _model.unifiedUnchangedRuns(
-                contextLineCount: computation.contextLineCount,
-                minimumLineCount: computation.minimumLineCount,
-              )
-            : _model.unchangedRuns(
-                contextLineCount: computation.contextLineCount,
-                minimumLineCount: computation.minimumLineCount,
-              );
-        for (final DiffUnchangedRun run in runs) {
-          _expanded.add(run.id);
-        }
+      for (final DiffUnchangedRun run in _model.unchangedRuns(
+        contextLineCount: computation.contextLineCount,
+        minimumLineCount: computation.minimumLineCount,
+      )) {
+        _expanded.add(run.id);
       }
       _applyRender();
     });

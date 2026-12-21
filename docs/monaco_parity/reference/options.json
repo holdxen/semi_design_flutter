@@ -561,7 +561,7 @@
         "replaceHistory": "workspace"
       },
       "status": "partial",
-      "note": "selection seeding, looping, findOnType/cursorMoveOnType, closeOnResult and addExtraSpaceOnTop (the Find band) are wired; globalFindClipboard only takes effect with a workbench storage service upstream and the history controls remain unwired.",
+      "note": "selection seeding, looping, findOnType/cursorMoveOnType, closeOnResult and addExtraSpaceOnTop (the Find band) are wired; globalFindClipboard reads/writes the shared find term through MonacoEditorController.readFindText/writeFindText (or the default findTextClipboard) and seeds the search string when no selection seed exists (wave105); history/replaceHistory gate the find/replace input history (never = empty history).",
       "coveredBy": "options_behavior_test.dart（find seed modes and loop option）、test/monaco/editor_view/find_close_on_result_test.dart、test/monaco/editor_view/find_add_extra_space_on_top_test.dart"
     },
     {

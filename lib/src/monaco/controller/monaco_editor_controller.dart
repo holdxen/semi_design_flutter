@@ -300,6 +300,17 @@ abstract interface class MonacoEditorController {
   MonacoRichTextCopyStyle? get richTextCopyStyle;
   set richTextCopyStyle(MonacoRichTextCopyStyle? value);
 
+  /// Host seam for `IClipboardService.readFindText` / `writeFindText`
+  /// (`findController.ts:441-459` `getGlobalBufferTerm` /
+  /// `setGlobalBufferTerm`): the process-wide "find clipboard" text shared by
+  /// every editor whose `editor.find.globalFindClipboard` is on. Both callbacks
+  /// default to null — the host wires them; a null reader yields `''` and a
+  /// null writer is a no-op. They are also used as the cross-editor shared
+  /// buffer when no host is attached (a static default in
+  /// [MonacoFindTextClipboard]).
+  String Function()? readFindText;
+  void Function(String text)? writeFindText;
+
   /// The `text/html` flavour produced by the most recent clipboard write
   /// (`editor.action.clipboardCopyAction` with
   /// `editor.copyWithSyntaxHighlighting`, and
@@ -1088,6 +1099,9 @@ class _MonacoEditorController implements MonacoEditorController {
   /// Theme/font/colour context for copy-with-syntax-highlighting.
   MonacoRichTextCopyStyle? _richTextCopyStyle;
 
+  String Function()? _readFindText;
+  void Function(String text)? _writeFindText;
+
   /// Smart select (`SmartSelectController._state`): one `SelectionRanges`
   /// stack per cursor, built once by the first expand/shrink and dropped when
   /// a cursor moves.
@@ -1173,6 +1187,22 @@ class _MonacoEditorController implements MonacoEditorController {
   @override
   set richTextCopyStyle(MonacoRichTextCopyStyle? value) {
     _richTextCopyStyle = value;
+  }
+
+  @override
+  String Function()? get readFindText => _readFindText;
+
+  @override
+  set readFindText(String Function()? value) {
+    _readFindText = value;
+  }
+
+  @override
+  void Function(String text)? get writeFindText => _writeFindText;
+
+  @override
+  set writeFindText(void Function(String text)? value) {
+    _writeFindText = value;
   }
 
   @override

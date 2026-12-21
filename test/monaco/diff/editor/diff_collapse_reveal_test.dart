@@ -170,7 +170,7 @@ void main() {
     );
     expect(collapsed.rows, hasLength(11));
     final DiffCollapsedBand collapsedBand = collapsed.collapsedBands.single;
-    expect(collapsedBand.expandId, 2);
+    expect(collapsedBand.expandId, 1);
     expect(collapsedBand.displayRowIndex, 5);
     expect(collapsedBand.hiddenOriginalRange, LineRange(5, 21));
 
@@ -180,13 +180,13 @@ void main() {
       contextLineCount: 3,
       minimumLineCount: 3,
       revealed: const <int, DiffCollapseReveal>{
-        2: DiffCollapseReveal(top: 5, bottom: 5),
+        1: DiffCollapseReveal(top: 5, bottom: 5),
       },
     );
     // 2 change rows + 3 context + 5 + band + 5 + 3 context + 2 change rows.
     expect(partial.rows, hasLength(21));
     final DiffCollapsedBand band = partial.collapsedBands.single;
-    expect(band.expandId, 2);
+    expect(band.expandId, 1);
     expect(band.displayRowIndex, 10);
     expect(band.hiddenLineCount, 6);
     expect(band.hiddenOriginalRange, LineRange(10, 16));

@@ -123,8 +123,8 @@ class DiffCollapsedBand {
   ///
   /// 1:1: upstream `CompactCollapsedCodeOverlayWidget` — a small, non-
   /// interactive "N hidden lines" overlay with no disclosure toggle, no
-  /// reveal strips and no breadcrumbs. Compact mode only collapses the inner
-  /// unchanged regions (the first and last are kept visible).
+  /// reveal strips and no breadcrumbs. Compact mode hides the first and last
+  /// regions without displaying an overlay for them.
   final bool compact;
 }
 
@@ -234,6 +234,7 @@ class UnifiedDiffRender {
     required this.decorations,
     required this.collapsedBands,
     required this.inlineDeletedCodeZones,
+    this.hiddenModifiedRanges = const <LineRange>[],
   });
 
   final List<DiffRow> rows;
@@ -243,6 +244,9 @@ class UnifiedDiffRender {
   final List<int> lineNumbers;
   final List<EditorDecoration> decorations;
   final List<DiffCollapsedBand> collapsedBands;
+
+  /// Model ranges hidden in the modified pane, including those without a band.
+  final List<LineRange> hiddenModifiedRanges;
 
   /// The inline deleted-code view zones of [rows].
   ///
@@ -1221,6 +1225,7 @@ class DiffModel {
       decorations: decorations,
       collapsedBands: bands,
       inlineDeletedCodeZones: zones,
+      hiddenModifiedRanges: collapsed.hiddenModifiedRanges,
     );
   }
 
@@ -1436,7 +1441,7 @@ class DiffModel {
         minimumLineCount: minimum,
       ))
         _UnchangedRun(
-          run.startRow,
+          run.id,
           run.hiddenStartRow,
           run.hiddenEndRowExclusive,
         ),
@@ -1542,18 +1547,13 @@ class DiffModel {
     final Map<int, _UnchangedRun> collapseAt = <int, _UnchangedRun>{};
     final Map<int, DiffCollapseReveal> windowAt = <int, DiffCollapseReveal>{};
     // Collapsed runs rendered as the compact overlay (`compactMode`).
-    final Set<int> compactAt = <int>{};
+    final bool compact = compactMode && !persistentCollapseControl;
+    final Set<int> hiddenWithoutBand = <int>{};
     // Fully revealed runs that keep a "Collapse unchanged lines" control at
     // the start of where the hidden window was.
     final Map<int, _UnchangedRun> persistentAt = <int, _UnchangedRun>{};
     for (int index = 0; index < runs.length; index++) {
       final _UnchangedRun run = runs[index];
-      // 1:1: `hideUnchangedRegionsFeature.ts` compact mode skips the first and
-      // last unchanged regions (`i === 0 || i === curUnchangedRegions.length - 1`)
-      // so only the inner runs collapse.
-      if (compactMode && (index == 0 || index == runs.length - 1)) {
-        continue;
-      }
       final int hiddenCount = run.hiddenEnd - run.hiddenStart;
       if (expanded.contains(run.id)) {
         if (persistentCollapseControl) {
@@ -1574,11 +1574,14 @@ class DiffModel {
       }
       collapseAt[run.hiddenStart] = run;
       windowAt[run.hiddenStart] = DiffCollapseReveal(top: top, bottom: bottom);
-      if (compactMode) compactAt.add(run.hiddenStart);
+      if (compact && (index == 0 || index == runs.length - 1)) {
+        hiddenWithoutBand.add(run.hiddenStart);
+      }
     }
 
     final List<DiffRow> display = <DiffRow>[];
     final List<DiffCollapsedBand> bands = <DiffCollapsedBand>[];
+    final List<LineRange> hiddenModifiedRanges = <LineRange>[];
     int i = 0;
     while (i < rows.length) {
       final _UnchangedRun? expandedRun = persistentAt[i];
@@ -1605,19 +1608,23 @@ class DiffModel {
         }
         final int hiddenStart = run.hiddenStart + window.top;
         final int hiddenEnd = run.hiddenEnd - window.bottom;
-        bands.add(
-          _bandForRun(
-            rows,
-            run,
-            display.length,
-            hiddenStart: hiddenStart,
-            hiddenEnd: hiddenEnd,
-            revealedTop: window.top,
-            revealedBottom: window.bottom,
-            compact: compactAt.contains(i),
-          ),
+        final DiffCollapsedBand band = _bandForRun(
+          rows,
+          run,
+          display.length,
+          hiddenStart: hiddenStart,
+          hiddenEnd: hiddenEnd,
+          revealedTop: window.top,
+          revealedBottom: window.bottom,
+          compact: compact,
         );
-        display.add(const DiffRow(null, null, DiffRowKind.collapsed));
+        if (band.hiddenModifiedRange case final LineRange range) {
+          hiddenModifiedRanges.add(range);
+        }
+        if (!hiddenWithoutBand.contains(i)) {
+          bands.add(band);
+          display.add(const DiffRow(null, null, DiffRowKind.collapsed));
+        }
         for (int k = hiddenEnd; k < run.hiddenEnd; k++) {
           display.add(rows[k]);
         }
@@ -1627,26 +1634,32 @@ class DiffModel {
         i++;
       }
     }
-    return _CollapsedDisplay(rows: display, bands: bands);
+    return _CollapsedDisplay(
+      rows: display,
+      bands: bands,
+      hiddenModifiedRanges: hiddenModifiedRanges,
+    );
   }
 }
 
 class _UnchangedRun {
-  const _UnchangedRun(this.start, this.hiddenStart, this.hiddenEnd);
+  const _UnchangedRun(this.id, this.hiddenStart, this.hiddenEnd);
 
-  /// Index of the first row of the run; also the expansion key.
-  final int start;
+  final int id;
   final int hiddenStart;
   final int hiddenEnd;
-
-  int get id => start;
 }
 
 class _CollapsedDisplay {
-  const _CollapsedDisplay({required this.rows, required this.bands});
+  const _CollapsedDisplay({
+    required this.rows,
+    required this.bands,
+    required this.hiddenModifiedRanges,
+  });
 
   final List<DiffRow> rows;
   final List<DiffCollapsedBand> bands;
+  final List<LineRange> hiddenModifiedRanges;
 }
 
 /// One deleted-text chunk of the true-inline rendering.

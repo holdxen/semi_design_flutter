@@ -401,6 +401,16 @@ enum MonacoMatchBrackets { always, never, near }
 /// Mirrors `editor.find.seedSearchStringFromSelection`.
 enum MonacoSeedSearchStringFromSelection { never, singleSelection, always }
 
+/// Mirrors `editor.find.history` / `editor.find.replaceHistory`
+/// (`editorOptions.ts:1787-1794`): `'never' | 'workspace'`.
+enum MonacoFindHistory { never, workspace }
+
+MonacoFindHistory _findHistoryFromValue(Object? value) {
+  if (value is MonacoFindHistory) return value;
+  if (value is String && value == 'never') return MonacoFindHistory.never;
+  return MonacoFindHistory.workspace;
+}
+
 /// Mirrors `editor.find.autoFindInSelection`.
 ///
 /// Upstream values are `'never' | 'always' | 'multiline'`; `multiline` turns
@@ -426,6 +436,9 @@ class MonacoFindOptions {
     this.loop = true,
     this.closeOnResult = false,
     this.addExtraSpaceOnTop = true,
+    this.globalFindClipboard = false,
+    this.history = MonacoFindHistory.workspace,
+    this.replaceHistory = MonacoFindHistory.workspace,
   });
 
   final MonacoSeedSearchStringFromSelection seedSearchStringFromSelection;
@@ -452,6 +465,20 @@ class MonacoFindOptions {
   /// (`:217-227`, `_layoutViewZone`).
   final bool addExtraSpaceOnTop;
 
+  /// `editor.find.globalFindClipboard` (`editorOptions.ts:1799-1802`, default
+  /// `false`): when true the find controller reads/writes the host's shared
+  /// "find clipboard" term (`IClipboardService.readFindText` / `writeFindText`)
+  /// alongside the workspace storage; see `MonacoEditorController.findTextClipboard`.
+  final bool globalFindClipboard;
+
+  /// `editor.find.history` (`editorOptions.ts:1787-1791`): `'never'` disables
+  /// the find-widget search history, `'workspace'` keeps it.
+  final MonacoFindHistory history;
+
+  /// `editor.find.replaceHistory` (`editorOptions.ts:1792-1794`): same switch
+  /// for the replace input's history.
+  final MonacoFindHistory replaceHistory;
+
   MonacoFindOptions copyWith({
     MonacoSeedSearchStringFromSelection? seedSearchStringFromSelection,
     MonacoAutoFindInSelection? autoFindInSelection,
@@ -460,6 +487,9 @@ class MonacoFindOptions {
     bool? loop,
     bool? closeOnResult,
     bool? addExtraSpaceOnTop,
+    bool? globalFindClipboard,
+    MonacoFindHistory? history,
+    MonacoFindHistory? replaceHistory,
   }) => MonacoFindOptions(
     seedSearchStringFromSelection:
         seedSearchStringFromSelection ?? this.seedSearchStringFromSelection,
@@ -470,6 +500,9 @@ class MonacoFindOptions {
     loop: loop ?? this.loop,
     closeOnResult: closeOnResult ?? this.closeOnResult,
     addExtraSpaceOnTop: addExtraSpaceOnTop ?? this.addExtraSpaceOnTop,
+    globalFindClipboard: globalFindClipboard ?? this.globalFindClipboard,
+    history: history ?? this.history,
+    replaceHistory: replaceHistory ?? this.replaceHistory,
   );
 
   @override
@@ -481,7 +514,10 @@ class MonacoFindOptions {
       other.cursorMoveOnType == cursorMoveOnType &&
       other.loop == loop &&
       other.closeOnResult == closeOnResult &&
-      other.addExtraSpaceOnTop == addExtraSpaceOnTop;
+      other.addExtraSpaceOnTop == addExtraSpaceOnTop &&
+      other.globalFindClipboard == globalFindClipboard &&
+      other.history == history &&
+      other.replaceHistory == replaceHistory;
 
   @override
   int get hashCode => Object.hash(
@@ -492,6 +528,9 @@ class MonacoFindOptions {
     loop,
     closeOnResult,
     addExtraSpaceOnTop,
+    globalFindClipboard,
+    history,
+    replaceHistory,
   );
 }
 
@@ -1839,6 +1878,9 @@ class MonacoEditorOptions {
           'loop': find.loop,
           'closeOnResult': find.closeOnResult,
           'addExtraSpaceOnTop': find.addExtraSpaceOnTop,
+          'globalFindClipboard': find.globalFindClipboard,
+          'history': find.history.name,
+          'replaceHistory': find.replaceHistory.name,
         };
       case 'inlayHints':
         return <String, Object?>{
