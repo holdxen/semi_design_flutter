@@ -93,7 +93,7 @@
 | U8 | P1 | A | 右键菜单仍是固定项 | WP6 | open |  |  |
 | U9 | P1 | B | SignatureHelp 不可交互 | WP6 | open |  |  |
 | U10 | P1 | A+B | InlineCompletion 只取第一项，ghost text 不参与布局 | WP6 | open | test/monaco/editor_view/inline_suggest_cycle_test.dart + test/monaco/editor_view/inline_suggest_multicursor_test.dart + test/monaco/language/ghost_text_test.dart | 「只取第一项」已由 wave97 关闭：保留整个候选列表与选中下标，`editor.action.inlineSuggest.showNext`/`showPrevious`（Alt+]/Alt+[ 进键位表，precondition `writable && inlineSuggestionVisible`）按 `(idx + delta + n) % n` 轮换，`UpdateRequest.satisfies` 决定是否重新请求 provider；wave99 对齐 computeGhostText（26 个上游用例）与多光标 secondary edits/最小编辑光标落位；ghost text 仍是 overlay、不参与布局（这部分未关闭） |
-| U11 | P1 | A+B | Diff UI 缺口 | WP6 | open |  |  |
+| U11 | P1 | A+B | Diff UI 缺口 | WP6 | open | test/monaco/diff/editor/diff_line_numbers_test.dart | 未关闭；wave100 审计并回补 diff 行号绘制：diff gutter 接入 `editor.lineNumbers` 四模式、`editorLineNumber.*` 颜色、`lineNumbersMinChars` 宽度、`lineNumbers: off` 隐藏；`shouldRepaint` 修订。wave101 回补：`hideOriginalLineNumbers`/`compactMode` 进 `_RenderOptions` 并随 `diffOptionsHandle` 原地重渲染（`inlineViewHideOriginalLineNumbers`）；compact-control 折叠带画行号列 `line-number-control` fold/unfold 图标；moved-block `modifiedContentLeft` 计入 35px split gutter。wave103 回补：pane gutter `+`/`−` 绘制级断言（`lastPaintedTexts`）与内联布局 original 行号 strip（`diff-inline-original-strip`，`hideOriginalLineNumbers`/`compactMode` 隐藏）。仍缺：golden 截图断言 |
 | U12 | P2 | A | Code Action 分组展示 | WP6 | open |  |  |
 | U13 | P2 | B | Go to Line 仅支持行号 | WP6 | open |  |  |
 | U14 | P2 | B | 括号匹配 `near` 与 `always` 等价；overview ruler 无括号匹配标记 | WP6 | open |  |  |

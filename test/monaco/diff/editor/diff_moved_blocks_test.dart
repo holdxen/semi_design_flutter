@@ -597,6 +597,63 @@ void main() {
       expect(modifiedZone.id, 'diff-moved-block-modified-0');
     });
 
+    testWidgets(
+      'connector width includes the modified pane split gutter '
+      '(infoMod.contentLeft)',
+      (WidgetTester tester) async {
+        // `movedBlocksLinesFeature.ts:103`: `width = lineAreaLeft +
+        // lineAreaWidth + (infoMod.contentLeft - padding)`. The port's
+        // modified pane reserves the 35px split gutter (`renderGutterMenu`)
+        // on its own left edge before `[glyph][line numbers][text]`, so the
+        // connector must span that extra 35px to reach the content edge.
+        final TestFlutterView view = TestWidgetsFlutterBinding
+            .ensureInitialized()
+            .platformDispatcher
+            .views
+            .first;
+        view.physicalSize = const Size(1200, 800);
+        view.devicePixelRatio = 1.0;
+        addTearDown(() {
+          view.resetPhysicalSize();
+          view.resetDevicePixelRatio();
+        });
+        Future<double> widthFor({required bool renderGutterMenu}) async {
+          final Size size = Size(1200, 400);
+          await tester.pumpWidget(
+            Directionality(
+              textDirection: TextDirection.ltr,
+              child: SizedBox(
+                width: size.width,
+                height: size.height,
+                child: SemiDiffEditor(
+                  originalText: _movedOriginal,
+                  modifiedText: _movedModified,
+                  showMoves: true,
+                  renderGutterMenu: renderGutterMenu,
+                  // The split gutter only renders while the modified pane is
+                  // writable (`shouldRenderGutterMenu`).
+                  readOnly: false,
+                ),
+              ),
+            ),
+          );
+          await tester.pump();
+          return tester
+              .renderObject<RenderBox>(
+                find.byKey(const ValueKey<String>('diff-moved-blocks-lines')),
+              )
+              .size
+              .width;
+        }
+
+        final double withGutter = await widthFor(renderGutterMenu: true);
+        final double withoutGutter = await widthFor(renderGutterMenu: false);
+        expect(withGutter - withoutGutter, diffGutterMenuWidth);
+        expect(diffGutterMenuWidth, 35);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
     testWidgets('showMoves paints a block outline on both panes', (
       WidgetTester tester,
     ) async {

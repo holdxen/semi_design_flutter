@@ -99,7 +99,7 @@ import 'package:flutter/services.dart'
 import 'package:flutter/widgets.dart';
 
 import '../../controller/editor_options.dart'
-    show MonacoEditorOptions, MonacoWordWrap;
+    show MonacoEditorOptions, MonacoLineNumbers, MonacoWordWrap;
 import '../../controller/monaco_editor_controller.dart';
 import '../../language/document_symbol.dart';
 import '../../language/language_features.dart';
@@ -448,7 +448,9 @@ class SemiDiffEditor extends StatefulWidget {
   /// `MonacoDiffEditor.updateOptions(diffOptions: ...)` recomputes and re-renders
   /// this widget in place. The layout-class options (`renderSideBySide`,
   /// `useInlineViewWhenSpaceIsLimited`, `renderSideBySideInlineBreakpoint`,
-  /// `compactMode`) stay on the shared `DiffEditorLayoutController`. See
+  /// `compactMode`) stay on the shared `DiffEditorLayoutController`; the
+  /// widget follows a `compactMode` pushed on the handle in [_RenderOptions]
+  /// (and reconfigures the attached controller with it). See
   /// `DiffEditorOptionsHandle` for the documented deviation.
   final DiffEditorOptionsHandle? diffOptionsHandle;
 
@@ -556,6 +558,8 @@ typedef _DiffComputationOptions = ({
 typedef _RenderOptions = ({
   bool hideUnchangedRegions,
   int revealLineCount,
+  bool hideOriginalLineNumbers,
+  bool compactMode,
   bool showEmptyDecorations,
   bool renderIndicators,
   bool renderMarginRevertIcon,
@@ -700,6 +704,13 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     return (
       hideUnchangedRegions: hidden?.enabled ?? widget.hideUnchangedRegions,
       revealLineCount: hidden?.revealLineCount ?? widget.revealLineCount,
+      // `diffEditorOptions.ts` `inlineViewHideOriginalLineNumbers =
+      // hideOriginalLineNumbers || compactMode`: both are DiffEditorOptions
+      // fields, so a handle push re-renders the inline deleted-code margin and
+      // the compact collapsed bands in place.
+      hideOriginalLineNumbers:
+          pushed?.hideOriginalLineNumbers ?? widget.hideOriginalLineNumbers,
+      compactMode: pushed?.compactMode ?? widget.compactMode,
       showEmptyDecorations:
           pushed?.experimental.showEmptyDecorations ??
           widget.showEmptyDecorations,
@@ -937,7 +948,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       renderSideBySide: widget.renderSideBySide,
       useInlineViewWhenSpaceIsLimited: widget.useInlineViewWhenSpaceIsLimited,
       renderSideBySideInlineBreakpoint: widget.renderSideBySideInlineBreakpoint,
-      compactMode: widget.compactMode,
+      compactMode: _render.compactMode,
       notify: false,
     );
     _layout.addListener(_onLayoutChanged);
@@ -990,6 +1001,21 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       previouslyPushed,
     );
     final _RenderOptions after = _render;
+    if (before.compactMode != after.compactMode) {
+      // The layout controller owns the compact-mode layout switch when a host
+      // shares it; keep it in sync with the compactMode pushed on the handle
+      // (`compactMode` is also carried in [_RenderOptions] so a widget without
+      // a facade still follows the handle).
+      _layout.configureLayout(
+        renderSideBySide: _layout.renderSideBySideOption,
+        useInlineViewWhenSpaceIsLimited:
+            _layout.useInlineViewWhenSpaceIsLimited,
+        renderSideBySideInlineBreakpoint:
+            _layout.renderSideBySideInlineBreakpoint,
+        compactMode: after.compactMode,
+        notify: true,
+      );
+    }
     if (before == after) return;
     setState(() {
       // `hideUnchangedRegionsFeature.ts`'s view zones follow the option, but
@@ -1536,7 +1562,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         renderBefore.hideUnchangedRegions != renderAfter.hideUnchangedRegions ||
         oldWidget.persistentCollapseControl !=
             widget.persistentCollapseControl ||
-        oldWidget.compactMode != widget.compactMode;
+        renderBefore.compactMode != renderAfter.compactMode;
     final bool themeChanged =
         oldWidget.theme != widget.theme ||
         oldWidget.diffTheme != widget.diffTheme;
@@ -1546,9 +1572,10 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
             widget.renderSideBySideInlineBreakpoint ||
         oldWidget.useInlineViewWhenSpaceIsLimited !=
             widget.useInlineViewWhenSpaceIsLimited ||
-        oldWidget.compactMode != widget.compactMode;
+        renderBefore.compactMode != renderAfter.compactMode;
     final bool hideOriginalLineNumbersChanged =
-        oldWidget.hideOriginalLineNumbers != widget.hideOriginalLineNumbers;
+        renderBefore.hideOriginalLineNumbers !=
+        renderAfter.hideOriginalLineNumbers;
     // `diffEditor.experimental.useTrueInlineView` only changes the emitted
     // inline rendering (and the compact-mode simple-diff verdict), so it
     // re-renders without recomputing the diff.
@@ -1609,7 +1636,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         useInlineViewWhenSpaceIsLimited: widget.useInlineViewWhenSpaceIsLimited,
         renderSideBySideInlineBreakpoint:
             widget.renderSideBySideInlineBreakpoint,
-        compactMode: widget.compactMode,
+        compactMode: _render.compactMode,
         notify: false,
       );
     }
@@ -1846,6 +1873,10 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     // happens inside `LayoutBuilder`.
     final _RenderOptions render = _render;
     final _DiffComputationOptions computation = _computationOptions;
+    // `inlineViewHideOriginalLineNumbers = hideOriginalLineNumbers ||
+    // compactMode` (`diffEditorOptions.ts`).
+    final bool hideOriginalNumbers =
+        render.hideOriginalLineNumbers || render.compactMode;
     final projections = buildDiffEditorSideProjections(
       model: _model,
       theme: _diffTheme,
@@ -1857,7 +1888,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       expanded: _expanded,
       revealed: _revealed,
       persistentCollapseControl: widget.persistentCollapseControl,
-      compactMode: widget.compactMode,
+      compactMode: render.compactMode,
       movedBlocks: _movedBlockPlaceholders(),
       movedTextToCompare: _movedTextToCompare,
       // `diffEditorOptions.ts` derives `showMoves = experimental.showMoves &&
@@ -1882,7 +1913,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       expanded: _expanded,
       revealed: _revealed,
       persistentCollapseControl: widget.persistentCollapseControl,
-      compactMode: widget.compactMode,
+      compactMode: render.compactMode,
     );
 
     final UnifiedDiffRender unified = _model.renderUnified(
@@ -1894,9 +1925,8 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       expanded: _expanded,
       revealed: _revealed,
       persistentCollapseControl: widget.persistentCollapseControl,
-      compactMode: widget.compactMode,
-      hideOriginalLineNumbers:
-          widget.hideOriginalLineNumbers || widget.compactMode,
+      compactMode: render.compactMode,
+      hideOriginalLineNumbers: hideOriginalNumbers,
       // Upstream applies `useTrueInlineView` only in the inline layout
       // (`useTrueInlineDiffRendering = !renderSideBySide && ...`); the unified
       // render is only displayed while the effective layout is inline, so the
@@ -1916,12 +1946,11 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       modified: _modifiedProjection!,
       lineHeight: _metrics.lineHeight,
       persistentCollapseControl: widget.persistentCollapseControl,
-      compactMode: widget.compactMode,
+      compactMode: render.compactMode,
       // `inlineViewHideOriginalLineNumbers` (`hideOriginalLineNumbers ||
       // compactMode`): the port hides the deleted-code margin numbers with the
       // same gate the display renderer used.
-      hideOriginalLineNumbers:
-          widget.hideOriginalLineNumbers || widget.compactMode,
+      hideOriginalLineNumbers: hideOriginalNumbers,
     );
     // Compact mode only forces inline for a simple diff (upstream
     // `shouldRenderInlineViewInSmartMode` / `isSimpleDiff`).
@@ -1938,12 +1967,28 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   static List<String> _toLines(String text) =>
       text.replaceAll('\r\n', '\n').replaceAll('\r', '\n').split('\n');
 
+  /// The line-number gutter width of a pane.
+  ///
+  /// 1:1: `EditorLayoutInfoComputer` (`editorOptions.ts:3050-3058`):
+  /// `lineNumbersWidth = round(max(lineNumbersDigitCount, lineNumbersMinChars)
+  /// * maxDigitWidth)`, and `showLineNumbers` is false (`lineNumbersWidth = 0`)
+  /// when `editor.lineNumbers` is `off` — the diff sub-editors inherit the
+  /// editor's `lineNumbers` (`diffEditorEditors.ts:180-210`). The port's diff
+  /// gutter adds the sign column and its own padding; the digit count is
+  /// `max(digitCount, editor.lineNumbersMinChars)`.
   double _gutterWidth() {
+    final MonacoEditorOptions options =
+        _modifiedController?.options ?? _originalController?.options ??
+            MonacoEditorOptions.defaults;
+    if (!options.lineNumbersEnabled) return 0;
     final int lines = math.max(
       _model.originalSource.length,
       _model.modifiedSource.length,
     );
-    final int digits = math.max(1, lines.toString().length);
+    final int digitCount = math.max(
+      math.max(1, lines.toString().length),
+      options.lineNumbersMinChars,
+    );
     final double perDigit = measureDigitWidth(
       fontSize: widget.fontSize,
       fontFamily: widget.fontFamily ?? _defaultMonospaceFamily,
@@ -1952,9 +1997,28 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
           : null,
     );
     final double width =
-        digits * perDigit + _lineNumberPadding * 2 + diffSignColumnWidth;
+        digitCount * perDigit + _lineNumberPadding * 2 + diffSignColumnWidth;
     return math.max(width, _minGutterWidth);
   }
+
+  /// Whether the panes show the line-number gutter: the `showLineNumbers`
+  /// prop and the inner editor's `editor.lineNumbers !== off`.
+  bool _showsLineNumbers() {
+    if (!widget.showLineNumbers) return false;
+    final MonacoEditorOptions options =
+        _modifiedController?.options ?? _originalController?.options ??
+            MonacoEditorOptions.defaults;
+    return options.lineNumbersEnabled;
+  }
+
+  /// `editor.lineNumbers` of the inline/fallback pane (the modified editor's
+  /// options), used by the `DiffPane` fallback gutter.
+  MonacoLineNumbers get _fallbackLineNumbersMode =>
+      (_modifiedController?.options ?? MonacoEditorOptions.defaults).lineNumbers;
+
+  /// Primary cursor model line of the fallback pane's document.
+  int? get _fallbackCursorLine =>
+      _modifiedController?.primarySelection.getPosition().lineNumber;
 
   void _expand(int id) {
     setState(() {
@@ -2696,6 +2760,14 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   /// instead of the bare `(line - 1) * lineHeight`: with `showMoves` on, every
   /// move contributes an 18px placeholder, so ignoring zones would drift each
   /// connector by the zones above it.
+  /// `shouldRenderGutterMenu` (`gutterFeature.ts` / `diffEditorOptions.ts`):
+  /// `renderGutterMenu && renderSideBySide && !readOnly` of the modified pane.
+  bool _modifiedPaneShowsGutterMenu() {
+    final MonacoEditorController? modified = _modifiedController;
+    if (modified == null) return false;
+    return _render.renderGutterMenu && !modified.readOnly;
+  }
+
   MovedBlocksGeometry? _movedBlocksGeometry() {
     if (!_computationOptions.showMoves || !_layout.renderSideBySide)
       return null;
@@ -2711,9 +2783,21 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
       modifiedScrollTop: _scroll.scrollTop,
       // `infoOrig.verticalScrollbarWidth` / `infoMod.contentLeft`: the port's
       // pane gutter is the line-number gutter plus the 16px glyph lane, and the
-      // vertical scrollbar is the editor view's 14px default.
+      // vertical scrollbar is the editor view's 14px default. The modified pane
+      // also reserves the 35px split gutter on its left edge (the port's
+      // layout deviation: upstream puts the gutter between the panes, so
+      // `infoMod.contentLeft` starts after it); include it in `contentLeft`
+      // so the connectors land at the modified pane's real content edge.
+      // (`_sashLeftFor` is upstream's max(700, available/2), while this pane's
+      // real content edge is `sashLeft - 14 + glyph + lineNumbers`.)
       originalVerticalScrollbarWidth: 14,
-      modifiedContentLeft: _gutterWidth() + diffGlyphMarginWidth,
+      modifiedContentLeft:
+          _gutterWidth() +
+          diffGlyphMarginWidth +
+          (_modifiedPaneShowsGutterMenu() ? diffGutterMenuWidth : 0),
+      // `movedBlocksLinesFeature.ts:114`: `rectWidth = infoMod.glyphMarginWidth
+      // + infoMod.lineNumbersWidth` — the split gutter is not a ring-fenced
+      // part of either column upstream.
       rectWidth: _gutterWidth() + diffGlyphMarginWidth,
     );
   }
@@ -2873,6 +2957,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         // overlay (`.currentMove` path/arrow) and the block decorations
         // (`movedOriginal.currentMove` / `movedModified.currentMove`) read it.
         final MovedText? activeMovedMove = _activeMovedText();
+        final bool showsLineNumbers = _showsLineNumbers();
         Widget pane({required bool isOriginal}) => DiffEditorPane(
           controller: isOriginal ? originalController : modifiedController,
           document:
@@ -2886,7 +2971,7 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
           isOriginal: isOriginal,
           sideLabel: isOriginal ? 'original' : 'modified',
           theme: diffTheme,
-          showLineNumbers: widget.showLineNumbers,
+          showLineNumbers: showsLineNumbers,
           showIndentGuides: widget.showIndentGuides,
           showScrollbars: widget.showScrollbars,
           renderIndicators: _render.renderIndicators,
@@ -3062,6 +3147,88 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   /// per deleted line and clips the text instead (the zone height stays
   /// `lineCount * lineHeight`, so its geometry is exact while a long deleted
   /// line is truncated rather than repeated on a continuation row).
+  /// `editor.lineNumbers` of the original inner editor (the inline layout's
+  /// original line-number strip): the original editor is hidden in the inline
+  /// layout, but its line-number mode still decides what the strip shows.
+  MonacoLineNumbers get _originalLineNumbersMode =>
+      (_originalController?.options ?? MonacoEditorOptions.defaults).lineNumbers;
+
+  /// Whether the inline layout hides the original line-number strip
+  /// (`inlineViewHideOriginalLineNumbers = hideOriginalLineNumbers ||
+  /// compactMode`, `diffEditorOptions.ts:97`): upstream lays the original
+  /// editor out with `originalWidth = 0` then (`diffEditorWidget.ts:172-180`).
+  bool get _inlineViewHidesOriginalLineNumbers {
+    final _RenderOptions render = _render;
+    return render.hideOriginalLineNumbers || render.compactMode;
+  }
+
+  /// Modified model line → original model line for the inline original strip.
+  ///
+  /// Upstream's original editor renders the **original** document with
+  /// `setHiddenAreas(...)`: the lines that a change replaced (the deleted
+  /// range) are hidden and the unchanged lines keep their numbers aligned row by
+  /// row with the modified editor (`diffEditorWidget.ts` lays both editors out
+  /// over the same height, the modified side with alignment view zones). The
+  /// port's inline pane renders only the modified document, so the strip maps
+  /// each modified line to the original line shown beside it:
+  ///
+  ///   * unchanged rows pair 1:1 with their original line;
+  ///   * an **inserted** line (the change has an empty original range) has no
+  ///     original row (`null`);
+  ///   * a **modified/replaced** range pairs its consecutive modified rows with
+  ///     the change's original start line onward (the original lines that the
+  ///     change hid are the ones the deleted-code zone margin shows when the
+  ///     zone exists).
+  Map<int, int?> _inlineOriginalLineNumbers() {
+    final List<String> original = _model.originalSource;
+    final List<String> modified = _model.modifiedSource;
+    final Map<int, int?> byModifiedLine = <int, int?>{
+      for (int i = 0; i < modified.length; i++) i + 1: null,
+    };
+    int originalCursor = 1;
+    int modifiedCursor = 1;
+    for (final DetailedLineRangeMapping change in _model.changes) {
+      final int originalStart = change.original.startLineNumber;
+      final int modifiedStart = change.modified.startLineNumber;
+      // Unchanged lines before this change map 1:1.
+      while (originalCursor < originalStart && modifiedCursor < modifiedStart) {
+        byModifiedLine[modifiedCursor] = originalCursor;
+        originalCursor++;
+        modifiedCursor++;
+      }
+      final int modifiedEnd = change.modified.endLineNumberExclusive;
+      final int originalEnd = change.original.endLineNumberExclusive;
+      if (change.original.isEmpty) {
+        // Pure insertion: the modified rows have no original line.
+        modifiedCursor = math.max(modifiedCursor, modifiedEnd);
+      } else if (change.modified.isEmpty) {
+        // Pure deletion: the deleted lines live in the zone margin (no
+        // modified row); the original cursor advances.
+        originalCursor = math.max(originalCursor, originalEnd);
+      } else {
+        // Replaced range: pair each modified row with the next original line
+        // from the change's original start (the original rows the change
+        // hides).
+        final int rows = modifiedEnd - modifiedStart;
+        for (int i = 0; i < rows; i++) {
+          final int originalLine = originalStart + i;
+          if (originalLine < originalEnd) {
+            byModifiedLine[modifiedStart + i] = originalLine;
+          }
+        }
+        modifiedCursor = math.max(modifiedCursor, modifiedEnd);
+        originalCursor = math.max(originalCursor, originalEnd);
+      }
+    }
+    while (originalCursor <= original.length &&
+        modifiedCursor <= modified.length) {
+      byModifiedLine[modifiedCursor] = originalCursor;
+      originalCursor++;
+      modifiedCursor++;
+    }
+    return byModifiedLine;
+  }
+
   Widget _buildInline(
     SemiDiffTheme diffTheme,
     double gutterWidth,
@@ -3073,6 +3240,12 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
     if (render == null || projection == null || modifiedController == null) {
       return const SizedBox.shrink();
     }
+    final bool hidesOriginalLineNumbers = _inlineViewHidesOriginalLineNumbers;
+    final MonacoLineNumbers originalNumbersMode = _originalLineNumbersMode;
+    final bool showsStrip =
+        widget.showLineNumbers &&
+        modifiedController.options.lineNumbersEnabled &&
+        !hidesOriginalLineNumbers;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
@@ -3089,7 +3262,33 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
             isOriginal: false,
             sideLabel: 'unified',
             theme: diffTheme,
-            showLineNumbers: widget.showLineNumbers,
+            showLineNumbers: _showsLineNumbers(),
+            // Inline layout's narrow original line-number strip
+            // (`diffEditorWidget.ts:172-180` `originalWidth =
+            // layoutInfoDecorationsLeft`, hidden by
+            // `inlineViewHideOriginalLineNumbers`).
+            inlineOriginalLineNumbers: showsStrip
+                ? _inlineOriginalLineNumbers()
+                : null,
+            inlineOriginalLineNumbersMode: originalNumbersMode,
+            inlineOriginalCursorLine: showsStrip
+                ? _originalController?.primarySelection
+                      .getPosition()
+                      .lineNumber
+                : null,
+            inlineOriginalFinalLineNumber: _model.originalSource.length,
+            inlineOriginalSignLines: showsStrip
+                ? <int>{
+                    for (final DetailedLineRangeMapping change in _model.changes)
+                      if (!change.original.isEmpty)
+                        for (
+                          int line = change.original.startLineNumber;
+                          line < change.original.endLineNumberExclusive;
+                          line++
+                        )
+                          line,
+                  }
+                : const <int>{},
             showIndentGuides: widget.showIndentGuides,
             showScrollbars: widget.showScrollbars,
             renderIndicators: _render.renderIndicators,
@@ -3192,7 +3391,9 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
             inlineDeletedCodeZones: render.inlineDeletedCodeZones,
             sideLabel: 'unified',
             theme: diffTheme,
-            showLineNumbers: widget.showLineNumbers,
+            showLineNumbers: _showsLineNumbers(),
+            lineNumbersMode: _fallbackLineNumbersMode,
+            cursorLine: _fallbackCursorLine,
             showIndentGuides: widget.showIndentGuides,
             showScrollbars: widget.showScrollbars,
             renderIndicators: _render.renderIndicators,

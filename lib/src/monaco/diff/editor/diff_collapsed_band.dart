@@ -401,6 +401,40 @@ class _DiffCollapsedBandWidgetState extends State<DiffCollapsedBandWidget> {
                   ),
                 ),
               ),
+              // Upstream `hideUnchangedRegionsFeature.ts:319,352-353,388`
+              // (`CollapsedCodeOverlayWidget` compact-control variant): the
+              // fold/unfold icon painted in the line-number column
+              // (`span.line-number-control`, absolutely positioned at
+              // `lineNumbersLeft` / `lineNumbersWidth` inside `.first`, which
+              // spans `layoutInfoContentLeft`). The port's compact-control
+              // band keeps the whole band as the click target, so the icon is
+              // informational (`aria-hidden`) and mirrors `isFullyRevealed`
+              // (fold when fully revealed, unfold otherwise), like upstream's
+              // `$(fold)` / `$(unfold)` label.
+              if (disclosure && widget.showLineNumbers)
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  width: widget.gutterWidth,
+                  child: IgnorePointer(
+                    child: ExcludeSemantics(
+                      child: Center(
+                        child: CustomPaint(
+                          key: ValueKey<String>(
+                            'diff-unchanged-line-number-control-'
+                            '${widget.side}',
+                          ),
+                          size: const Size(12, 12),
+                          painter: diffChevronPainter(
+                            widget.theme.unchangedRegionForeground,
+                            up: persistent,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               // Upstream's `CollapsedCodeOverlayWidget` puts clickable strips
               // along the top and bottom of the overlay
               // (`diff.hiddenLines.top` / `.bottom`): clicking them reveals

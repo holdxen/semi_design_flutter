@@ -78,6 +78,8 @@ class SemiDiffTheme {
     this.toggledActionBackground = const Color(0x330090F1),
     this.selection = const Color(0xFFADD6FF),
     this.inactiveSelection = const Color(0xFFE5EBF1),
+    this.lineNumberForeground = const Color(0xFF858585),
+    this.lineNumberActiveForeground = const Color(0xFFC6C6C6),
   });
 
   /// `diffEditor.insertedLineBackground`.
@@ -144,6 +146,16 @@ class SemiDiffTheme {
   /// cursor is currently inside (`MovedBlocksLinesFeature` `.currentMove`).
   final Color moveActiveBorder;
 
+  /// `editorLineNumber.foreground` (`editorColorRegistry.ts:30`): the inline
+  /// deleted-code margin's line numbers. The diff's own gutter line numbers use
+  /// the same colour (the inner editor's `LineNumbersOverlay` reads this key).
+  final Color lineNumberForeground;
+
+  /// `editorLineNumber.activeForeground` (`editorColorRegistry.ts:49-50`): the
+  /// cursor line's line number in `relative` mode
+  /// (`LineNumbersOverlay` `.active-line-number`).
+  final Color lineNumberActiveForeground;
+
   /// `actionBar.toggledBackground`: the background of a **checked** action in an
   /// action bar created with `highlightToggledItems: true`.
   ///
@@ -203,6 +215,9 @@ class SemiDiffTheme {
     toggledActionBackground: Color(0x330090F1),
     selection: Color(0xFFADD6FF),
     inactiveSelection: Color(0xFFE5EBF1),
+    // `editorColorRegistry.ts`: light `#237893` / `#0B216F`.
+    lineNumberForeground: Color(0xFF237893),
+    lineNumberActiveForeground: Color(0xFF0B216F),
   );
 
   /// 1:1: the dark `vs-dark` diff palette.
@@ -223,6 +238,9 @@ class SemiDiffTheme {
     toggledActionBackground: Color(0x66007FD4),
     selection: Color(0xFF264F78),
     inactiveSelection: Color(0xFF3A3D41),
+    // `editorColorRegistry.ts`: dark `#858585` / `#C6C6C6`.
+    lineNumberForeground: Color(0xFF858585),
+    lineNumberActiveForeground: Color(0xFFC6C6C6),
   );
 
   /// Resolves the palette from [theme]'s `diffEditor.*` color ids, falling
@@ -307,6 +325,14 @@ class SemiDiffTheme {
       inactiveSelection:
           theme.colors.inactiveSelection ??
           theme.colors.selection.withValues(alpha: 0.5),
+      lineNumberForeground: c(
+        'editorLineNumber.foreground',
+        base.lineNumberForeground,
+      ),
+      lineNumberActiveForeground: c(
+        'editorLineNumber.activeForeground',
+        base.lineNumberActiveForeground,
+      ),
     );
   }
 

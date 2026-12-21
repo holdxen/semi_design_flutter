@@ -63,9 +63,12 @@ import 'package:flutter/widgets.dart';
 
 import '../../textbuffer/document.dart';
 import 'diff_breadcrumbs.dart';
+import 'diff_editor_pane.dart' show GutterPaintedText;
 import 'diff_breadcrumb_icons.dart';
 import 'diff_view_model.dart';
+import '../../controller/editor_options.dart' show MonacoLineNumbers;
 import '../../editor_view/editor_decoration.dart';
+import '../../editor_view/editor_gutter.dart' show lineNumberLabel;
 import '../../editor_view/layers/background_layer.dart' show EditorLayerColors;
 import '../../editor_view/editor_line_metrics.dart';
 import '../../editor_view/editor_scroll_state.dart';
@@ -108,6 +111,8 @@ class DiffPane extends StatefulWidget {
     this.breadcrumbsSource,
     this.onBreadcrumbTap,
     this.highlighter,
+    this.lineNumbersMode = MonacoLineNumbers.on,
+    this.cursorLine,
   });
 
   final Document document;
@@ -197,6 +202,16 @@ class DiffPane extends StatefulWidget {
   onBreadcrumbTap;
 
   final SyntaxHighlighter? highlighter;
+
+  /// `editor.lineNumbers` of the editor this fallback pane stands for
+  /// (`LineNumbersOverlay._getLineRenderLineNumber`, `lineNumbers.ts:111-145`).
+  final MonacoLineNumbers lineNumbersMode;
+
+  /// Model line of the pane's primary cursor (relative/interval modes read it).
+  final int? cursorLine;
+
+  /// Last model line of the pane's document (interval mode shows it).
+  int get finalModelLineNumber => document.getLineCount();
 
   @override
   State<DiffPane> createState() => _DiffPaneState();
@@ -295,6 +310,9 @@ class _DiffPaneState extends State<DiffPane> {
                               theme: pane.theme,
                               textStyle: pane.textStyle,
                               padding: 10,
+                              lineNumbersMode: pane.lineNumbersMode,
+                              cursorLine: pane.cursorLine,
+                              finalModelLineNumber: pane.finalModelLineNumber,
                             ),
                           );
                         },
@@ -954,7 +972,45 @@ class DiffGutterPainter extends CustomPainter {
     required this.theme,
     required this.textStyle,
     required this.padding,
+    this.lineNumbersMode = MonacoLineNumbers.on,
+    this.cursorLine,
+    this.finalModelLineNumber = 1,
   });
+
+  /// `editor.lineNumbers` (`off/on/relative/interval`): the label painted for
+  /// each row's model line (`lineNumberLabel`).
+  final MonacoLineNumbers lineNumbersMode;
+
+  /// Model line of the pane's primary cursor (relative mode measures from it;
+  /// interval mode always shows it).
+  final int? cursorLine;
+
+  /// Last model line of the pane's document (interval mode shows it).
+  final int finalModelLineNumber;
+
+  /// The label painted for [lineNumber] under the current mode/state, or `''`
+  /// when hidden. Exposed so tests can assert rendered labels without scraping
+  /// the canvas.
+  String labelForLineNumber(int lineNumber) => lineNumber > 0
+      ? lineNumberLabel(
+          mode: lineNumbersMode,
+          modelLineNumber: lineNumber,
+          cursorModelLineNumber: cursorLine ?? 1,
+          finalModelLineNumber: finalModelLineNumber,
+        )
+      : '';
+
+  /// The colour of the number painted for [lineNumber]: the inline deleted-code
+  /// margin's numbers use `editorLineNumber.foreground`; the cursor line is
+  /// `editorLineNumber.activeForeground` in `relative` mode.
+  Color colorForLineNumber(int lineNumber) {
+    if (lineNumbersMode == MonacoLineNumbers.relative &&
+        cursorLine != null &&
+        lineNumber == cursorLine) {
+      return theme.lineNumberActiveForeground;
+    }
+    return theme.lineNumberForeground;
+  }
 
   final EditorLineMetrics metrics;
   final double scrollTop;
@@ -978,6 +1034,10 @@ class DiffGutterPainter extends CustomPainter {
   final TextStyle textStyle;
   final double padding;
 
+  /// The text runs painted by the last [paint] call (see
+  /// `GutterPaintedText` in `diff_editor_pane.dart`).
+  List<GutterPaintedText> lastPaintedTexts = const <GutterPaintedText>[];
+
   @override
   void paint(Canvas canvas, Size size) {
     if (rows.isEmpty) return;
@@ -997,28 +1057,34 @@ class DiffGutterPainter extends CustomPainter {
             for (final int rowIndex in zone.displayRows) rowIndex: zone,
         };
 
-    final TextStyle numberStyle = textStyle.copyWith(
-      color: textStyle.color?.withValues(alpha: 0.55),
-      fontSize: metrics.fontSize,
-    );
+    final TextStyle baseNumberStyle = textStyle.copyWith(fontSize: metrics.fontSize);
     final TextStyle signStyle = textStyle.copyWith(
       color: textStyle.color?.withValues(alpha: 0.7),
       fontSize: metrics.fontSize - 1,
     );
     final Paint marker = Paint();
+    final List<GutterPaintedText> painted = <GutterPaintedText>[];
 
     for (int row = range.startLineNumber; row <= range.endLineNumber; row++) {
       final DiffRow diffRow = rows[row - 1];
       if (diffRow.kind == DiffRowKind.collapsed) continue;
 
       final InlineDeletedCodeZone? zone = zonesByRow[row - 1];
+      // In the unified display `renderUnified` pairs every deleted row with an
+      // `inserted` sibling (same `DiffRowKind.modified` split upstream), and
+      // true inline view folds the deleted row into the modified row. The only
+      // removed row left in the display is one owned by an inline
+      // deleted-code zone (`inlineDiffDeletedCodeMargin.ts` paints a
+      // `delete-sign` `−` per zone line); the `inserted` row is the modified
+      // side and keeps the `insert-sign` `+`.
       final bool removed = unified
           ? diffRow.kind == DiffRowKind.deleted || zone != null
           : isOriginal &&
                 (diffRow.kind == DiffRowKind.deleted ||
                     diffRow.kind == DiffRowKind.modified);
       final bool inserted = unified
-          ? diffRow.kind == DiffRowKind.inserted
+          ? diffRow.kind == DiffRowKind.inserted ||
+                diffRow.kind == DiffRowKind.modified
           : !isOriginal &&
                 (diffRow.kind == DiffRowKind.inserted ||
                     diffRow.kind == DiffRowKind.modified);
@@ -1034,40 +1100,64 @@ class DiffGutterPainter extends CustomPainter {
       }
 
       final int lineNumber = lineNumbers[row - 1];
-      if (lineNumber > 0) {
+      final String label = labelForLineNumber(lineNumber);
+      if (label.isNotEmpty) {
+        final Color color = colorForLineNumber(lineNumber);
         final TextPainter painter = TextPainter(
-          text: TextSpan(text: '$lineNumber', style: numberStyle),
+          text: TextSpan(
+            text: label,
+            style: baseNumberStyle.copyWith(color: color),
+          ),
           textDirection: TextDirection.ltr,
           maxLines: 1,
         )..layout();
-        painter.paint(
-          canvas,
-          Offset(
-            size.width - diffSignColumnWidth - padding - painter.width,
-            top + (metrics.lineHeight - painter.height) / 2,
+        final Offset offset = Offset(
+          size.width - diffSignColumnWidth - padding - painter.width,
+          top + (metrics.lineHeight - painter.height) / 2,
+        );
+        painter.paint(canvas, offset);
+        painted.add(
+          GutterPaintedText(
+            text: label,
+            color: color,
+            fontSize: baseNumberStyle.fontSize ?? metrics.fontSize,
+            offset: offset,
+            isSign: false,
+            modelLine: lineNumber,
           ),
         );
         painter.dispose();
       }
 
       if (renderIndicators && (removed || inserted)) {
+        final String signText = removed ? '−' : '+';
+        final TextStyle style = signStyle;
         final TextPainter painter = TextPainter(
-          text: TextSpan(text: removed ? '−' : '+', style: signStyle),
+          text: TextSpan(text: signText, style: style),
           textDirection: TextDirection.ltr,
           maxLines: 1,
         )..layout();
-        painter.paint(
-          canvas,
-          Offset(
-            size.width -
-                diffSignColumnWidth +
-                (diffSignColumnWidth - painter.width) / 2,
-            top + (metrics.lineHeight - painter.height) / 2,
+        final Offset offset = Offset(
+          size.width -
+              diffSignColumnWidth +
+              (diffSignColumnWidth - painter.width) / 2,
+          top + (metrics.lineHeight - painter.height) / 2,
+        );
+        painter.paint(canvas, offset);
+        painted.add(
+          GutterPaintedText(
+            text: signText,
+            color: style.color ?? const Color(0x00000000),
+            fontSize: style.fontSize ?? metrics.fontSize - 1,
+            offset: offset,
+            isSign: true,
+            modelLine: lineNumber,
           ),
         );
         painter.dispose();
       }
     }
+    lastPaintedTexts = painted;
   }
 
   @override
@@ -1078,6 +1168,9 @@ class DiffGutterPainter extends CustomPainter {
       !identical(oldDelegate.inlineDeletedCodeZones, inlineDeletedCodeZones) ||
       oldDelegate.unified != unified ||
       oldDelegate.renderIndicators != renderIndicators ||
+      oldDelegate.lineNumbersMode != lineNumbersMode ||
+      oldDelegate.cursorLine != cursorLine ||
+      oldDelegate.finalModelLineNumber != finalModelLineNumber ||
       oldDelegate.theme != theme ||
       oldDelegate.metrics != metrics ||
       oldDelegate.textStyle != textStyle;

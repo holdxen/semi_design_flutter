@@ -243,6 +243,11 @@ abstract interface class MonacoEditorController {
   /// optional; without it every character is treated as `Other`, which is
   /// upstream's `nullTokenize` fallback. Views that own a
   /// `LanguageTokenizationRegistry` attach it here.
+  ///
+  /// The registry is also where `InspectTokensController` listens for
+  /// `TokenizationRegistry.onDidChange` (`inspectTokens.ts:49`): a support
+  /// registration/unregistration closes an open token inspector
+  /// (`hideInspectTokens`).
   LanguageTokenizationRegistry? get tokenizationRegistry;
   set tokenizationRegistry(LanguageTokenizationRegistry? value);
 
@@ -964,6 +969,12 @@ class _MonacoEditorController implements MonacoEditorController {
   final MonacoClipboard? _clipboard;
   final LanguageConfigurationRegistry _languageConfigurations;
   LanguageTokenizationRegistry? _tokenizationRegistry;
+
+  /// The registry listener `InspectTokensController` registers for
+  /// `TokenizationRegistry.onDidChange` (`inspectTokens.ts:49`): any support
+  /// change stops the widget. Tracked so a registry swap removes the old
+  /// listener.
+  void Function(TokenizationSupportChangedEvent)? _tokenizationChangeListener;
   FindController? _findController;
   final DocumentFormattingService? _formattingService;
   final DocumentRangeFormattingService? _rangeFormattingService;
@@ -1133,7 +1144,27 @@ class _MonacoEditorController implements MonacoEditorController {
 
   @override
   set tokenizationRegistry(LanguageTokenizationRegistry? value) {
+    if (identical(value, _tokenizationRegistry)) return;
+    final void Function(TokenizationSupportChangedEvent)? previous =
+        _tokenizationChangeListener;
+    if (previous != null) {
+      _tokenizationRegistry?.removeChangeListener(previous);
+    }
     _tokenizationRegistry = value;
+    _tokenizationChangeListener = null;
+    if (value != null) {
+      final void Function(TokenizationSupportChangedEvent) listener =
+          (TokenizationSupportChangedEvent event) {
+            // `inspectTokens.ts:49`: `this._register(TokenizationRegistry.
+            // onDidChange((e) => this.stop()))` — any support change closes the
+            // widget. `handleChange` re-enters only if a listener throws, so it
+            // is safe to hide here.
+            if (_disposed) return;
+            if (_inspectTokensVisible) hideInspectTokens();
+          };
+      value.addChangeListener(listener);
+      _tokenizationChangeListener = listener;
+    }
   }
 
   @override
@@ -10998,6 +11029,12 @@ class _MonacoEditorController implements MonacoEditorController {
     _inPlaceReplaceHighlightTimer = null;
     _inPlaceReplaceHighlight = null;
     _inspectTokensVisible = false;
+    final void Function(TokenizationSupportChangedEvent)? tokenizationListener =
+        _tokenizationChangeListener;
+    if (tokenizationListener != null) {
+      _tokenizationRegistry?.removeChangeListener(tokenizationListener);
+    }
+    _tokenizationChangeListener = null;
     final String? anchorId = _selectionAnchorDecorationId;
     _selectionAnchorDecorationId = null;
     if (anchorId != null) {

@@ -927,8 +927,14 @@ class DiffEditorLayoutController extends ChangeNotifier {
 ///     `onlyShowAccessibleDiffViewer`, `diffWordWrap`, `enableSplitViewResizing`
 ///     and `splitViewDefaultRatio`: a change re-renders in place, exactly like
 ///     the upstream features re-reading their observables;
-///   * **layout** — `renderSideBySide`, `useInlineViewWhenSpaceIsLimited`,
-///     `renderSideBySideInlineBreakpoint` and `compactMode` are applied through
+///   * **inline view** — `hideOriginalLineNumbers` and `compactMode`
+///     (`inlineViewHideOriginalLineNumbers = hideOriginalLineNumbers ||
+///     compactMode`): a change re-renders the inline deleted-code margin and
+///     the collapsed unchanged-region bands in place. When `compactMode` is
+///     pushed here the widget also reconfigures its attached
+///     [DiffEditorLayoutController] with it;
+///   * **layout** — `renderSideBySide`, `useInlineViewWhenSpaceIsLimited` and
+///     `renderSideBySideInlineBreakpoint` are applied through
 ///     [DiffEditorLayoutController] (the facade updates both the controller and
 ///     this handle in `MonacoDiffEditor.updateOptions`, so one source of truth
 ///     remains); the widget never applies them from this handle.

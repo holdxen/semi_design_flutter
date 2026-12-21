@@ -408,6 +408,12 @@ void main() {
         ),
         findsNothing,
       );
+      // `inlineViewHideOriginalLineNumbers` also drops the narrow original
+      // line-number strip (`originalWidth = 0`, `diffEditorWidget.ts:174-175`).
+      expect(
+        find.byKey(const ValueKey<String>('diff-inline-original-strip')),
+        findsNothing,
+      );
 
       // compactMode implies the same hiding.
       await tester.pumpWidget(
@@ -441,7 +447,8 @@ void main() {
 
       // Default: the removed row shows its original line number (2) in the
       // deleted-code margin, while the pane's own gutter numbers the modified
-      // model lines (1, 2).
+      // model lines (1, 2); the narrow original strip is present beside the
+      // modified gutter (originalWidth > 0).
       await tester.pumpWidget(
         _host(
           const SemiDiffEditor(originalText: original, modifiedText: modified),
@@ -466,6 +473,10 @@ void main() {
         ),
       );
       expect(number.data, '2');
+      expect(
+        find.byKey(const ValueKey<String>('diff-inline-original-strip')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     });
 
@@ -879,6 +890,124 @@ void main() {
         expect(find.text('20 hidden lines'), findsNWidgets(2));
         expect(find.text('32 hidden lines'), findsNothing);
         handle.dispose();
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'compact-control band paints the line-number-control fold/unfold icon',
+      (WidgetTester tester) async {
+        // Upstream `hideUnchangedRegionsFeature.ts:319,352-353,388`
+        // (`CollapsedCodeOverlayWidget`, compact-control variant): the centre
+        // row's `.first` holds `span.line-number-control` at
+        // `lineNumbersLeft` / `lineNumbersWidth`, rendering `$(fold)` when the
+        // run is fully revealed and `$(unfold)` otherwise.
+        await tester.pumpWidget(
+          _host(
+            SemiDiffEditor(
+              originalText: _original40().join('\n'),
+              modifiedText: _modified40().join('\n'),
+              hideUnchangedRegions: true,
+              persistentCollapseControl: true,
+              useInlineViewWhenSpaceIsLimited: false,
+            ),
+            width: 800,
+            height: 900,
+          ),
+        );
+        await tester.pump();
+        expect(find.text('32 hidden lines'), findsNWidgets(2));
+        for (final String side in <String>['original', 'modified']) {
+          expect(
+            find.byKey(
+              ValueKey<String>('diff-unchanged-line-number-control-$side'),
+            ),
+            findsOneWidget,
+          );
+        }
+        // The control sits in the line-number gutter of the original pane.
+        final Rect band = tester.getRect(
+          find.byKey(const ValueKey<String>('diff-unchanged-band-original')),
+        );
+        final Rect control = tester.getRect(
+          find.byKey(
+            const ValueKey<String>(
+              'diff-unchanged-line-number-control-original',
+            ),
+          ),
+        );
+        expect(control.top, greaterThanOrEqualTo(band.top));
+        expect(control.bottom, lessThanOrEqualTo(band.bottom));
+        expect(control.left, greaterThanOrEqualTo(band.left));
+        expect(control.right, lessThanOrEqualTo(band.left + 80));
+
+        final CustomPainter collapsedPainter = tester
+            .widget<CustomPaint>(
+              find.byKey(
+                const ValueKey<String>(
+                  'diff-unchanged-line-number-control-original',
+                ),
+              ),
+            )
+            .painter!;
+        // Fully revealed -> the icon flips to the fold chevron (up) while the
+        // persistent collapse control stays in place.
+        await tester.tap(
+          find.text('32 hidden lines').first,
+        );
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pump();
+        expect(find.text('Collapse unchanged lines'), findsNWidgets(2));
+        final CustomPainter expandedPainter = tester
+            .widget<CustomPaint>(
+              find.byKey(
+                const ValueKey<String>(
+                  'diff-unchanged-line-number-control-original',
+                ),
+              ),
+            )
+            .painter!;
+        CustomPainter controlPainter(WidgetTester t) => t
+            .widget<CustomPaint>(
+              find.byKey(
+                const ValueKey<String>(
+                  'diff-unchanged-line-number-control-original',
+                ),
+              ),
+            )
+            .painter!;
+        expect(controlPainter(tester), isNot(same(collapsedPainter)));
+        // And toggling back restores the unfolded (down) icon.
+        await tester.tap(
+          find.text('Collapse unchanged lines').first,
+        );
+        await tester.pump(const Duration(milliseconds: 350));
+        await tester.pump();
+        expect(find.text('32 hidden lines'), findsNWidgets(2));
+        expect(controlPainter(tester), isNot(same(expandedPainter)));
+        expect(tester.takeException(), isNull);
+
+        // Without the compact-control variant (compactMode overlay) there is
+        // no control at all.
+        await tester.pumpWidget(
+          _host(
+            const SemiDiffEditor(
+              originalText: 'a\nb\nc',
+              modifiedText: 'a\nc',
+              compactMode: true,
+            ),
+            width: 800,
+          ),
+        );
+        await tester.pump();
+        expect(
+          find.byKey(
+            const ValueKey<String>(
+              'diff-unchanged-line-number-control-unified',
+            ),
+          ),
+          findsNothing,
+        );
         expect(tester.takeException(), isNull);
       },
     );

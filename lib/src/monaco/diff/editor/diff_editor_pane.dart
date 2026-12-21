@@ -93,6 +93,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../codicon/codicon.dart';
 import '../../controller/monaco_editor_controller.dart';
+import '../../editor_view/editor_gutter.dart' show lineNumberLabel;
 import '../../editor_view/editor_line_metrics.dart';
 import '../../editor_view/editor_scroll_state.dart';
 import '../../editor_view/editor_scrollbar.dart';
@@ -102,6 +103,7 @@ import '../../editor_view/syntax_highlighter.dart';
 import '../../editor_view/text_model.dart' show TextModel;
 import '../../editor_view/view_layout.dart';
 import '../../editor_view/view_model.dart';
+import '../../controller/editor_options.dart' show MonacoLineNumbers;
 import '../../editor_view/view_zones.dart';
 import '../../textbuffer/document.dart';
 import '../../textbuffer/range.dart';
@@ -159,6 +161,12 @@ abstract interface class DiffEditorPaneStateTestApi {
   /// The zone selection this pane currently holds, or `null` when no zone holds
   /// a non-collapsed selection.
   DeletedCodeZoneSelection? get zoneSelectionForTest;
+
+  /// The `ViewModel` the pane rendered in its last build.
+  ViewModel? get viewModelForTest;
+
+  /// The `ViewZoneController` the pane mounts its projection zones on.
+  ViewZoneController? get viewZoneControllerForTest;
 }
 
 /// The pane's inline-zone drag selection (`copySelection.ts`'s DOM range over
@@ -210,6 +218,11 @@ class DiffEditorPane extends StatefulWidget {
     this.onFocusChanged,
     this.resolveActiveMovedMove,
     this.onToggleCompareMove,
+    this.inlineOriginalLineNumbers,
+    this.inlineOriginalLineNumbersMode = MonacoLineNumbers.on,
+    this.inlineOriginalCursorLine,
+    this.inlineOriginalFinalLineNumber = 1,
+    this.inlineOriginalSignLines = const <int>{},
   });
 
   /// The inner editor's controller — the source of truth for selections, edits
@@ -293,6 +306,19 @@ class DiffEditorPane extends StatefulWidget {
   /// Only the modified pane receives them; the original pane keeps the empty
   /// list.
   final List<DetailedLineRangeMapping> mappings;
+
+  /// Inline layout's original line-number strip: modified line → original line
+  /// (`null` for inserted rows). `null` hides the strip (not the inline layout,
+  /// or `inlineViewHideOriginalLineNumbers`).
+  final Map<int, int?>? inlineOriginalLineNumbers;
+
+  /// `editor.lineNumbers` of the original inner editor.
+  final MonacoLineNumbers inlineOriginalLineNumbersMode;
+  final int? inlineOriginalCursorLine;
+  final int inlineOriginalFinalLineNumber;
+
+  /// Original lines whose strip row is tinted (`gutter-delete`).
+  final Set<int> inlineOriginalSignLines;
 
   /// `RevertButton` hunk click → `DiffEditorWidget.revert(lineRangeMapping)`.
   final void Function(DetailedLineRangeMapping mapping)? onRevertHunk;
@@ -413,6 +439,12 @@ class _DiffEditorPaneState extends State<DiffEditorPane>
 
   /// The inline deleted-code zone selection this pane currently holds, or
   /// `null` when no zone holds a non-collapsed selection.
+  @override
+  ViewModel? get viewModelForTest => _viewModel;
+
+  @override
+  ViewZoneController? get viewZoneControllerForTest => _zoneController;
+
   @override
   DeletedCodeZoneSelection? get zoneSelectionForTest => _zoneSelectionId == null
       ? null
@@ -562,6 +594,16 @@ class _DiffEditorPaneState extends State<DiffEditorPane>
 
   /// Publishes the projection to the inner editor: hidden areas
   /// (`setHiddenAreas`), alignment zones and band zones.
+  /// `editor.lineNumbers` inherited from the inner editor's options
+  /// (`diffEditorEditors.ts` does not override it on the sub-editors).
+  MonacoLineNumbers get _lineNumbersMode => widget.controller.options.lineNumbers;
+
+  /// `LineNumbersOverlay._lastCursorModelPosition`: the inner editor's primary
+  /// cursor line in model coordinates (relative mode measures from it; interval
+  /// mode always shows it).
+  int? get _cursorModelLine =>
+      widget.controller.primarySelection.getPosition().lineNumber;
+
   void _applyProjection() {
     final DiffEditorProjection projection = widget.projection;
     // `hideUnchangedRegionsFeature.ts`:
@@ -1878,6 +1920,31 @@ class _DiffEditorPaneState extends State<DiffEditorPane>
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: <Widget>[
+                  // `diffEditorWidget.ts:172-180` (inline layout): the original
+                  // editor is laid out as a narrow column (`originalLeft =
+                  // gutterWidth`, `originalWidth = decorationsLeft`) left of
+                  // the modified editor; the port renders its line-number
+                  // strip here.
+                  if (widget.inlineOriginalLineNumbers != null)
+                    SizedBox(
+                      width: widget.gutterWidth,
+                      child: DiffInlineOriginalLineNumberStrip(
+                        scroll: widget.scroll,
+                        viewModel: _viewModel,
+                        zones: _zoneController,
+                        metrics: widget.metrics,
+                        textStyle: widget.textStyle,
+                        theme: widget.theme,
+                        gutterWidth: widget.gutterWidth,
+                        originalLineNumbers: widget.inlineOriginalLineNumbers!,
+                        deletedCodeZones: widget.projection.deletedCodeZones,
+                        originalSignLines: widget.inlineOriginalSignLines,
+                        lineNumbersMode: widget.inlineOriginalLineNumbersMode,
+                        cursorLine: widget.inlineOriginalCursorLine,
+                        finalOriginalLineNumber:
+                            widget.inlineOriginalFinalLineNumber,
+                      ),
+                    ),
                   // `features/gutterFeature.ts`: the split-view gutter sits
                   // immediately left of the modified editor (upstream
                   // `modifiedLeft = sashLeft`, `gutterLeft = sashLeft - width`).
@@ -1908,6 +1975,9 @@ class _DiffEditorPaneState extends State<DiffEditorPane>
                             projection: widget.projection,
                             renderIndicators: widget.renderIndicators,
                             side: _side,
+                            lineNumbersMode: _lineNumbersMode,
+                            cursorLine: _cursorModelLine,
+                            finalModelLineNumber: widget.document.getLineCount(),
                           );
                         },
                       ),
@@ -2387,8 +2457,11 @@ class _DiffDeletedCodeZoneMargin extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // `editorLineNumber.foreground` (`editorColorRegistry.ts:30`): the original
+    // line numbers in the deleted-code margin use the editor's line-number
+    // colour, like the inner editors' `LineNumbersOverlay`.
     final TextStyle numberStyle = textStyle.copyWith(
-      color: textStyle.color?.withValues(alpha: 0.55),
+      color: theme.lineNumberForeground,
       fontSize: metrics.fontSize,
     );
     final TextStyle signStyle = textStyle.copyWith(
@@ -2397,7 +2470,8 @@ class _DiffDeletedCodeZoneMargin extends StatelessWidget {
     );
     return DecoratedBox(
       // `.monaco-editor .inline-deleted-margin-view-zone` =
-      // `background-color: diffEditor.gutterRemovedLineBackground`.
+      // `background-color: diffEditorGutter.removedLineBackground`
+      // (falls back to `diffEditor.removedLineBackground`).
       decoration: BoxDecoration(color: theme.gutterRemoved),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2643,6 +2717,9 @@ class _DiffEditorGutter extends StatelessWidget {
     required this.projection,
     required this.renderIndicators,
     required this.side,
+    required this.lineNumbersMode,
+    required this.finalModelLineNumber,
+    this.cursorLine,
   });
 
   final EditorScrollState scroll;
@@ -2654,6 +2731,9 @@ class _DiffEditorGutter extends StatelessWidget {
   final DiffEditorProjection projection;
   final bool renderIndicators;
   final String side;
+  final MonacoLineNumbers lineNumbersMode;
+  final int finalModelLineNumber;
+  final int? cursorLine;
 
   @override
   Widget build(BuildContext context) {
@@ -2673,11 +2753,316 @@ class _DiffEditorGutter extends StatelessWidget {
             theme: theme,
             textStyle: textStyle,
             padding: 10,
+            lineNumbersMode: lineNumbersMode,
+            cursorLine: cursorLine,
+            finalModelLineNumber: finalModelLineNumber,
           ),
         );
       },
     );
   }
+}
+
+/// The inline layout's **original line-number strip**.
+///
+/// 1:1: `diffEditorWidget.ts:172-180` (the inline layout branch):
+///
+/// ```ts
+/// const shouldHideOriginalLineNumbers = this._options.inlineViewHideOriginalLineNumbers.read(reader);
+/// originalLeft = gutterWidth;
+/// if (shouldHideOriginalLineNumbers) {
+///   originalWidth = 0;
+/// } else {
+///   originalWidth = Math.max(5, this._editors.originalObs.layoutInfoDecorationsLeft.read(reader));
+/// }
+/// modifiedLeft = gutterWidth + originalWidth;
+/// ```
+///
+/// Upstream keeps the original editor alive in the inline layout as a narrow
+/// column (`lineNumbersLeft + lineNumbersWidth`, i.e. its line-number gutter)
+/// that sits *before* the modified editor: the original numbers of unchanged
+/// lines are printed there and the deleted-code view zones' `marginDomNode`
+/// covers the modified gutter on their rows. The port's inline pane renders
+/// only the modified model, so this widget paints the same narrow column from
+/// the modified pane's own `ViewModel` / `ViewZoneController`:
+///
+///   * a visible modified row shows its paired original line number (or an
+///     empty cell when the change inserted a line);
+///   * a deleted-code zone row (whose margin lane sits in the modified gutter,
+///     see [_DiffDeletedCodeZoneMargin]) is left empty — the strip's numbers
+///     are the original numbers of the *modified* rows, while the deleted
+///     rows print theirs in the deleted-code margin. This matches upstream:
+///     the original editor is hidden behind the zone's margin on those rows;
+///   * the original editor's `editor.lineNumbers` mode, colours and gutter
+///     width (`setHiddenAreas` hides the same rows the modified pane hides).
+///
+/// Not built when `inlineViewHideOriginalLineNumbers` is true
+/// (`hideOriginalLineNumbers || compactMode`) — upstream lays the original
+/// editor out with `originalWidth = 0` then.
+class DiffInlineOriginalLineNumberStrip extends StatelessWidget {
+  const DiffInlineOriginalLineNumberStrip({
+    super.key,
+    required this.scroll,
+    required this.viewModel,
+    required this.zones,
+    required this.metrics,
+    required this.textStyle,
+    required this.theme,
+    required this.gutterWidth,
+    required this.originalLineNumbers,
+    required this.deletedCodeZones,
+    this.originalSignLines = const <int>{},
+    this.lineNumbersMode = MonacoLineNumbers.on,
+    this.cursorLine,
+    this.finalOriginalLineNumber = 1,
+  });
+
+  final EditorScrollState scroll;
+  final ViewModel viewModel;
+  final ViewZoneController zones;
+  final EditorLineMetrics metrics;
+  final TextStyle textStyle;
+  final SemiDiffTheme theme;
+  final double gutterWidth;
+
+  /// Model line → original line number of its row (`null` for an inserted
+  /// modified line). Hidden rows (`diffCollapsed` bands) are not in the map;
+  /// the band's placeholder zone hides the rows beneath it.
+  final Map<int, int?> originalLineNumbers;
+
+  /// The inline deleted-code zones: their rows are drawn by the deleted-code
+  /// margin lane in the modified gutter, so the strip leaves those rows empty.
+  final List<DiffDeletedCodeZone> deletedCodeZones;
+
+  /// Original model lines whose gutter is tinted with
+  /// `diffEditorGutter.removedLineBackground` (`diffEditorDecorations.ts`
+  /// `gutter-delete` on the original side).
+  final Set<int> originalSignLines;
+
+  /// `editor.lineNumbers` of the original editor (the diff sub-editor
+  /// inherits the base editor option).
+  final MonacoLineNumbers lineNumbersMode;
+  final int? cursorLine;
+  final int finalOriginalLineNumber;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: scroll,
+      builder: (BuildContext context, Widget? child) {
+        return CustomPaint(
+          key: const ValueKey<String>('diff-inline-original-strip'),
+          painter: DiffInlineOriginalLineNumberStripPainter(
+            metrics: metrics,
+            scrollTop: scroll.scrollTop,
+            viewModel: viewModel,
+            zones: zones,
+            gutterWidth: gutterWidth,
+            originalLineNumbers: originalLineNumbers,
+            deletedCodeZones: deletedCodeZones,
+            originalSignLines: originalSignLines,
+            theme: theme,
+            textStyle: textStyle,
+            lineNumbersMode: lineNumbersMode,
+            cursorLine: cursorLine,
+            finalOriginalLineNumber: finalOriginalLineNumber,
+          ),
+        );
+      },
+    );
+  }
+}
+
+class DiffInlineOriginalLineNumberStripPainter extends CustomPainter {
+  DiffInlineOriginalLineNumberStripPainter({
+    required this.metrics,
+    required this.scrollTop,
+    required this.viewModel,
+    required this.zones,
+    required this.gutterWidth,
+    required this.originalLineNumbers,
+    required this.deletedCodeZones,
+    required this.originalSignLines,
+    required this.theme,
+    required this.textStyle,
+    required this.lineNumbersMode,
+    required this.cursorLine,
+    required this.finalOriginalLineNumber,
+  }) : zoneRevision = zones.revision;
+
+  final EditorLineMetrics metrics;
+  final double scrollTop;
+  final ViewModel viewModel;
+  final ViewZoneController zones;
+  final int zoneRevision;
+  final double gutterWidth;
+  final Map<int, int?> originalLineNumbers;
+  final List<DiffDeletedCodeZone> deletedCodeZones;
+  final Set<int> originalSignLines;
+  final SemiDiffTheme theme;
+  final TextStyle textStyle;
+  final MonacoLineNumbers lineNumbersMode;
+  final int? cursorLine;
+  final int finalOriginalLineNumber;
+
+  /// The text runs painted by the last [paint] call (see [GutterPaintedText]).
+  List<GutterPaintedText> lastPaintedTexts = const <GutterPaintedText>[];
+
+  /// The original label painted for a modified model line (empty when the row
+  /// is an insertion, a deleted-code zone row or hidden).
+  String labelForModifiedLine(int modifiedLine) {
+    final int? original = originalLineNumbers[modifiedLine];
+    if (original == null) return '';
+    return lineNumberLabel(
+      mode: lineNumbersMode,
+      modelLineNumber: original,
+      cursorModelLineNumber: cursorLine ?? 1,
+      finalModelLineNumber: finalOriginalLineNumber,
+    );
+  }
+
+  Color numberColorForOriginalLine(int originalLine) {
+    if (lineNumbersMode == MonacoLineNumbers.relative &&
+        cursorLine != null &&
+        originalLine == cursorLine) {
+      return theme.lineNumberActiveForeground;
+    }
+    return theme.lineNumberForeground;
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final ViewLayout layout = ViewLayout.compute(
+      metrics: metrics,
+      viewModel: viewModel,
+      scrollTop: scrollTop,
+      viewportHeight: size.height,
+      viewZoneController: zones,
+    );
+    // The deleted-code margin lane in the modified gutter paints the zone
+    // rows' numbers (see [_DiffDeletedCodeZoneMargin]); the strip leaves the
+    // zones' rects empty. Membership is resolved from the resolved zones'
+    // geometry (`top` / `height`), since the layout already placed them.
+    final List<({double top, double bottom})> zoneRects =
+        <({double top, double bottom})>[
+          for (final ResolvedViewZone resolved in layout.resolvedZones)
+            if (_isDeletedCodeZone(resolved.spec.id))
+              (
+                top: resolved.top - scrollTop,
+                bottom: resolved.top - scrollTop + resolved.height,
+              ),
+        ];
+
+    final ({int startLineNumber, int endLineNumber}) range =
+        layout.visibleRowRange;
+    final TextStyle baseStyle = textStyle.copyWith(fontSize: metrics.fontSize);
+    final Paint lineFill = Paint();
+    final List<GutterPaintedText> painted = <GutterPaintedText>[];
+
+    for (int row = range.startLineNumber; row <= range.endLineNumber; row++) {
+      final int modelLine = viewModel.getLine(row).modelLineNumber;
+      if (row > 1 && viewModel.getLine(row - 1).modelLineNumber == modelLine) {
+        continue;
+      }
+      final double top = layout.lineTop(row) - scrollTop;
+      final double rowHeight = layout.lineHeightFor(row);
+      // A deleted-code zone row: painted by the margin lane instead.
+      final double rowMid = top + rowHeight / 2;
+      if (zoneRects.any(
+        (({double top, double bottom}) rect) =>
+            rowMid >= rect.top && rowMid < rect.bottom,
+      )) {
+        continue;
+      }
+      final int? original = originalLineNumbers[modelLine];
+      if (original == null) continue;
+      // The unchanged-region bands hide rows; a band placeholder zone is not
+      // a line row, and the hidden rows are removed by `setHiddenAreas`.
+      final Color fillColor = theme.gutterRemoved;
+      // `diffEditorDecorations.ts`: the original side's `gutter-delete`
+      // (`diffEditorGutter.removedLineBackground`) is a whole-line tint for a
+      // changed (removed) original line.
+      if (_isSignLine(original)) {
+        lineFill.color = fillColor;
+        canvas.drawRect(Rect.fromLTWH(0, top, size.width, rowHeight), lineFill);
+      }
+      final String label = labelForModifiedLine(modelLine);
+      if (label.isNotEmpty) {
+        final Color color = numberColorForOriginalLine(original);
+        final TextPainter number = TextPainter(
+          text: TextSpan(
+            text: label,
+            style: baseStyle.copyWith(color: color),
+          ),
+          textDirection: TextDirection.ltr,
+          maxLines: 1,
+        )..layout();
+        final double padding = 10;
+        final Offset offset = Offset(
+          size.width - diffSignColumnWidth - padding - number.width,
+          top + (rowHeight - number.height) / 2,
+        );
+        number.paint(canvas, offset);
+        painted.add(
+          GutterPaintedText(
+            text: label,
+            color: color,
+            fontSize: baseStyle.fontSize ?? metrics.fontSize,
+            offset: offset,
+            isSign: false,
+            modelLine: original,
+          ),
+        );
+        number.dispose();
+      }
+    }
+    lastPaintedTexts = painted;
+  }
+
+  bool _isDeletedCodeZone(String id) => id.startsWith(diffDeletedCodeZoneIdPrefix);
+
+  bool _isSignLine(int originalLine) =>
+      originalLine > 0 && originalSignLines.contains(originalLine);
+
+  @override
+  bool shouldRepaint(DiffInlineOriginalLineNumberStripPainter oldDelegate) =>
+      oldDelegate.scrollTop != scrollTop ||
+      oldDelegate.viewModel != viewModel ||
+      oldDelegate.zoneRevision != zoneRevision ||
+      oldDelegate.gutterWidth != gutterWidth ||
+      oldDelegate.originalLineNumbers != originalLineNumbers ||
+      oldDelegate.originalSignLines != originalSignLines ||
+      oldDelegate.lineNumbersMode != lineNumbersMode ||
+      oldDelegate.cursorLine != cursorLine ||
+      oldDelegate.finalOriginalLineNumber != finalOriginalLineNumber ||
+      oldDelegate.theme != theme ||
+      oldDelegate.metrics != metrics ||
+      oldDelegate.textStyle != textStyle;
+}
+
+/// One text run painted by a gutter painter in the last [paint] call: the
+/// gutter records what it actually drew, so tests can assert the painted
+/// labels and `+` / `−` indicators without scraping the canvas.
+class GutterPaintedText {
+  const GutterPaintedText({
+    required this.text,
+    required this.color,
+    required this.fontSize,
+    required this.offset,
+    required this.isSign,
+    required this.modelLine,
+  });
+
+  final String text;
+  final Color color;
+  final double fontSize;
+  final Offset offset;
+
+  /// `true` for the diff indicator (`+` / `−`), `false` for a line number.
+  final bool isSign;
+
+  /// The model line the run was drawn for.
+  final int modelLine;
 }
 
 class DiffEditorGutterPainter extends CustomPainter {
@@ -2692,12 +3077,59 @@ class DiffEditorGutterPainter extends CustomPainter {
     required this.theme,
     required this.textStyle,
     required this.padding,
-  });
+    this.lineNumbersMode = MonacoLineNumbers.on,
+    this.cursorLine,
+    this.finalModelLineNumber = 1,
+  }) : zoneRevision = zones.revision;
 
   final EditorLineMetrics metrics;
   final double scrollTop;
   final ViewModel viewModel;
   final ViewZoneController zones;
+
+  /// A snapshot of `zones.revision` at construction time: the widget passes
+  /// the same controller instance every frame, so [shouldRepaint] compares
+  /// this captured value instead of the live (and therefore identical)
+  /// `oldDelegate.zones.revision`.
+  final int zoneRevision;
+
+  /// `editor.lineNumbers` of the inner editor: `off/on/relative/interval`
+  /// (`LineNumbersOverlay._getLineRenderLineNumber`, `lineNumbers.ts:111-145`).
+  /// The diff editor does not override it on its sub-editors
+  /// (`diffEditorEditors.ts:180-210`), so the gutter follows the same four
+  /// modes as the ordinary editor gutter.
+  final MonacoLineNumbers lineNumbersMode;
+
+  /// Model line of the inner editor's primary cursor (relative mode measures
+  /// from it; interval mode always shows it).
+  final int? cursorLine;
+
+  /// Last model line of the inner editor's document (interval mode shows it).
+  final int finalModelLineNumber;
+
+  /// The label painted for [modelLineNumber] under the current mode/state
+  /// (`LineNumbersOverlay._getLineRenderLineNumber`); `''` when the mode hides
+  /// the line. Exposed so tests can assert rendered labels without scraping
+  /// the canvas.
+  String labelForModelLine(int modelLineNumber) => lineNumberLabel(
+    mode: lineNumbersMode,
+    modelLineNumber: modelLineNumber,
+    cursorModelLineNumber: cursorLine ?? 1,
+    finalModelLineNumber: finalModelLineNumber,
+  );
+
+  /// The colour of the number painted for [modelLineNumber]:
+  /// `editorLineNumber.foreground`, and `editorLineNumber.activeForeground` on
+  /// the cursor line when `editor.lineNumbers` is `relative`
+  /// (`.line-numbers.active-line-number`, `lineNumbers.css`).
+  Color numberColorForModelLine(int modelLineNumber) {
+    if (lineNumbersMode == MonacoLineNumbers.relative &&
+        cursorLine != null &&
+        modelLineNumber == cursorLine) {
+      return theme.lineNumberActiveForeground;
+    }
+    return theme.lineNumberForeground;
+  }
 
   /// Changed model lines for this side (`diffEditorDecorations.ts` lines).
   final Set<int> signLines;
@@ -2706,6 +3138,10 @@ class DiffEditorGutterPainter extends CustomPainter {
   final SemiDiffTheme theme;
   final TextStyle textStyle;
   final double padding;
+
+  /// The text runs painted by the last [paint] call, in paint order (numbers
+  /// first then the `+` / `−` indicator for each visible changed line).
+  List<GutterPaintedText> lastPaintedTexts = const <GutterPaintedText>[];
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -2718,15 +3154,13 @@ class DiffEditorGutterPainter extends CustomPainter {
     );
     final ({int startLineNumber, int endLineNumber}) range =
         layout.visibleRowRange;
-    final TextStyle numberStyle = textStyle.copyWith(
-      color: textStyle.color?.withValues(alpha: 0.55),
-      fontSize: metrics.fontSize,
-    );
+    final TextStyle baseNumberStyle = textStyle.copyWith(fontSize: metrics.fontSize);
     final TextStyle signStyle = textStyle.copyWith(
       color: textStyle.color?.withValues(alpha: 0.7),
       fontSize: metrics.fontSize - 1,
     );
     final Paint fill = Paint();
+    final List<GutterPaintedText> painted = <GutterPaintedText>[];
 
     for (int row = range.startLineNumber; row <= range.endLineNumber; row++) {
       final int modelLine = viewModel.getLine(row).modelLineNumber;
@@ -2742,51 +3176,90 @@ class DiffEditorGutterPainter extends CustomPainter {
         canvas.drawRect(Rect.fromLTWH(0, top, size.width, rowHeight), fill);
       }
 
-      final TextPainter number = TextPainter(
-        text: TextSpan(text: '$modelLine', style: numberStyle),
-        textDirection: TextDirection.ltr,
-        maxLines: 1,
-      )..layout();
-      number.paint(
-        canvas,
-        Offset(
-          size.width - diffSignColumnWidth - padding - number.width,
-          top + (rowHeight - number.height) / 2,
-        ),
-      );
-      number.dispose();
-
-      if (renderIndicators && changed) {
-        final TextPainter sign = TextPainter(
-          text: TextSpan(text: isOriginal ? '−' : '+', style: signStyle),
+      final String label = labelForModelLine(modelLine);
+      if (label.isNotEmpty) {
+        final Color color = numberColorForModelLine(modelLine);
+        final TextPainter number = TextPainter(
+          text: TextSpan(
+            text: label,
+            style: baseNumberStyle.copyWith(color: color),
+          ),
           textDirection: TextDirection.ltr,
           maxLines: 1,
         )..layout();
-        sign.paint(
-          canvas,
-          Offset(
-            size.width -
-                diffSignColumnWidth +
-                (diffSignColumnWidth - sign.width) / 2,
-            top + (rowHeight - sign.height) / 2,
+        final Offset offset = Offset(
+          size.width - diffSignColumnWidth - padding - number.width,
+          top + (rowHeight - number.height) / 2,
+        );
+        number.paint(canvas, offset);
+        painted.add(
+          GutterPaintedText(
+            text: label,
+            color: color,
+            fontSize: baseNumberStyle.fontSize ?? metrics.fontSize,
+            offset: offset,
+            isSign: false,
+            modelLine: modelLine,
+          ),
+        );
+        number.dispose();
+      }
+
+      if (renderIndicators && changed) {
+        final String signText = isOriginal ? '−' : '+';
+        final TextStyle style = signStyle;
+        final TextPainter sign = TextPainter(
+          text: TextSpan(text: signText, style: style),
+          textDirection: TextDirection.ltr,
+          maxLines: 1,
+        )..layout();
+        final Offset offset = Offset(
+          size.width -
+              diffSignColumnWidth +
+              (diffSignColumnWidth - sign.width) / 2,
+          top + (rowHeight - sign.height) / 2,
+        );
+        sign.paint(canvas, offset);
+        painted.add(
+          GutterPaintedText(
+            text: signText,
+            color: style.color ?? const Color(0x00000000),
+            fontSize: style.fontSize ?? metrics.fontSize - 1,
+            offset: offset,
+            isSign: true,
+            modelLine: modelLine,
           ),
         );
         sign.dispose();
       }
     }
+    lastPaintedTexts = painted;
   }
 
   @override
   bool shouldRepaint(DiffEditorGutterPainter oldDelegate) =>
       oldDelegate.scrollTop != scrollTop ||
       oldDelegate.viewModel != viewModel ||
-      oldDelegate.zones.revision != zones.revision ||
+      // `ViewZoneController` is a `ChangeNotifier`: the painter cannot compare
+      // a revision counter (the widget passes the same instance each frame, so
+      // an old/new comparison never changes), and the zone list's content
+      // comparison is the closest proxy for "the layout changed" (spacer/band/
+      // moved-block zones shift line tops). The widget's `ListenableBuilder`
+      // rebuilds on zone- and layout-controller notifications.
+      oldDelegate.zoneRevision != zoneRevision ||
       oldDelegate.signLines.length != signLines.length ||
+      !_sameSet(oldDelegate.signLines, signLines) ||
+      oldDelegate.lineNumbersMode != lineNumbersMode ||
+      oldDelegate.cursorLine != cursorLine ||
+      oldDelegate.finalModelLineNumber != finalModelLineNumber ||
       oldDelegate.isOriginal != isOriginal ||
       oldDelegate.renderIndicators != renderIndicators ||
       oldDelegate.theme != theme ||
       oldDelegate.metrics != metrics ||
       oldDelegate.textStyle != textStyle;
+
+  static bool _sameSet(Set<int> a, Set<int> b) =>
+      a.length == b.length && a.containsAll(b);
 }
 
 /// The `diagonal-fill` placeholder that fills an alignment spacer zone.

@@ -8,10 +8,16 @@
 // foreground, background), the token range, and the full list of tokens on the
 // current line. Escape, the close button, a language change and a model
 // (controller) switch close the inspector; moving the caret recomputes it.
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/controller/editor_options.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/textmate_code_theme.dart';
+import 'package:semi_design_flutter/src/monaco/textmate/textmate.dart';
+import 'package:semi_design_flutter/src/monaco/standalone/monaco.dart'
+    show Monaco;
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/semi_code_editor.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/semi_code_view.dart'
@@ -34,6 +40,7 @@ Future<({MonacoEditorController controller, FocusNode focus})> _pumpEditor(
   required String text,
   String languageId = 'json',
   bool readOnly = false,
+  Monaco? monaco,
 }) async {
   final MonacoEditorController controller = MonacoEditorController(
     text: text,
@@ -54,6 +61,7 @@ Future<({MonacoEditorController controller, FocusNode focus})> _pumpEditor(
             controller: controller,
             focusNode: focus,
             theme: SemiCodeTheme.vs,
+            monaco: monaco,
           ),
         ),
       ),
@@ -391,5 +399,115 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pump();
     expect(find.byKey(_widgetKey), findsNothing);
+  });
+
+  testWidgets('a tokenization-registry change closes the overlay '
+      '(TokenizationRegistry.onDidChange)', (WidgetTester tester) async {
+    // `inspectTokens.ts:49`: `this._register(TokenizationRegistry.onDidChange(
+    // (e) => this.stop()))`. The view installs `monaco.tokenizers` on the
+    // controller; registering or unregistering a tokenizer fires
+    // `handleChange` and must close the open overlay.
+    final Monaco monaco = Monaco();
+    addTearDown(monaco.dispose);
+    final ({MonacoEditorController controller, FocusNode focus}) editor =
+        await _pumpEditor(
+          tester,
+          text: json,
+          languageId: 'plaintext',
+          monaco: monaco,
+        );
+    await _open(tester, editor.controller);
+    expect(editor.controller.inspectTokensVisible, isTrue);
+    expect(find.byKey(_widgetKey), findsOneWidget);
+
+    // Registering a tokenizer for the inspected language fires the registry
+    // change; the widget stops.
+    monaco.registerTokenizer(
+      'plaintext',
+      monaco.tokenizers.supportFor('json')!,
+    );
+    await tester.pump();
+    expect(editor.controller.inspectTokensVisible, isFalse);
+    expect(find.byKey(_widgetKey), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('TextMate highlighter spans feed the inspector style end to end '
+      '(foreground / font style)', (WidgetTester tester) async {
+    // Upstream resolves foreground/background/fontStyle from the token's
+    // encoded metadata (`inspectTokens.ts:247` `TokenizationRegistry.
+    // getColorMap()`); the Dart tokenization layer carries no colours, so the
+    // view passes the TextMate highlighter's `SyntaxSpan`s covering the line
+    // (`resolveInspectTokenStyle`). This test runs a real grammar fixture and
+    // checks the inspector's foreground row / font style row come from it.
+    const String fixtures =
+        '/tmp/ref-vscode-textmate/src/test-cases/first-mate/fixtures';
+    final File f = File('$fixtures/json.json');
+    if (!f.existsSync()) {
+      markTestSkipped('upstream fixtures not available');
+      return;
+    }
+    final TextMateCodeTheme tm = TextMateCodeTheme.fromGrammar(
+      rawGrammar: parseRawGrammar(f.readAsStringSync(), f.path),
+      rawTheme: <String, Object?>{
+        'settings': <Object?>[
+          <String, Object?>{
+            'settings': <String, Object?>{
+              'foreground': '#111111',
+              'background': '#ffffff',
+            },
+          },
+          <String, Object?>{
+            'scope': 'string',
+            'settings': <String, Object?>{
+              'foreground': '#00aa00',
+              'fontStyle': 'italic',
+            },
+          },
+        ],
+      },
+    );
+    addTearDown(tm.dispose);
+    final MonacoEditorController controller = MonacoEditorController(
+      text: '{"name": "value"}',
+      languageId: 'json',
+    );
+    final FocusNode focus = FocusNode();
+    addTearDown(controller.dispose);
+    addTearDown(focus.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Directionality(
+          textDirection: TextDirection.ltr,
+          child: SizedBox(
+            width: 640,
+            height: 360,
+            child: SemiCodeEditor(
+              controller: controller,
+              focusNode: focus,
+              theme: SemiCodeTheme.vs,
+              highlighter: tm.highlighter,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    controller.setSelections(<Selection>[
+      Selection.collapsed(const Position(1, 11)),
+    ]);
+    await tester.pump();
+    await _open(tester, controller);
+    expect(find.byKey(_widgetKey), findsOneWidget);
+    // The caret is inside the string token `"value"` (cols 10..17): the
+    // inspector shows the TextMate string colour, not the theme default.
+    expect(_textOf(tester, 'monaco-tokens-inspect-foreground'), '#00aa00');
+    // The theme rule's `fontStyle: italic` reaches the inspector's font-style
+    // row (`inspectFontStyleLabel(1)` -> 'italic ').
+    expect(
+      _textOf(tester, 'monaco-tokens-inspect-font-style').trim(),
+      'italic',
+    );
+    expect(tester.takeException(), isNull);
   });
 }

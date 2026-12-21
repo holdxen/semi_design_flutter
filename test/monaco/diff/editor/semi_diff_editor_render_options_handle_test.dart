@@ -585,4 +585,142 @@ void main() {
       expect(tester.getTopLeft(sash()).dx, (0.7 * (1000 - 30)).floorToDouble());
     });
   });
+
+  group('inline view options (hideOriginalLineNumbers / compactMode)', () {
+    testWidgets(
+      'hideOriginalLineNumbers pushed through the handle re-renders the '
+      'deleted-code margin in place',
+      (WidgetTester tester) async {
+        // `diffEditorOptions.ts`: `inlineViewHideOriginalLineNumbers =
+        // hideOriginalLineNumbers || compactMode` is a DiffEditorOptions
+        // observable read by the inline view; `diffEditorWidget.ts`
+        // `updateOptions` only forwards to the shared options object, so the
+        // deleted-code margin drops its original line numbers without
+        // recomputing the diff or rebuilding the widget.
+        final DiffEditorOptionsHandle handle = DiffEditorOptionsHandle(
+          options: DiffEditorOptions(),
+        );
+        addTearDown(handle.dispose);
+        int updates = 0;
+        await tester.pumpWidget(
+          _host(
+            SemiDiffEditor(
+              originalText: 'a\nold\nc',
+              modifiedText: 'a\nc',
+              diffOptionsHandle: handle,
+              onDidUpdateDiff: () => updates++,
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(updates, 1);
+        final Element element = tester.element(find.byType(SemiDiffEditor));
+        // Default: the removed row shows its original line number.
+        expect(
+          find.byKey(
+            const ValueKey<String>(
+              'diff-deleted-code-number-diff-deleted-code-0-0',
+            ),
+          ),
+          findsOneWidget,
+        );
+
+        handle.update(handle.value.copyWith(hideOriginalLineNumbers: true));
+        await tester.pump();
+        await tester.pump();
+        expect(tester.element(find.byType(SemiDiffEditor)), same(element));
+        expect(updates, 1, reason: 'hideOriginalLineNumbers is render-only');
+        expect(
+          tester
+              .widget<DiffEditorPane>(find.byType(DiffEditorPane))
+              .projection
+              .deletedCodeZones
+              .single
+              .hideOriginalLineNumbers,
+          isTrue,
+        );
+        expect(
+          find.byKey(
+            const ValueKey<String>(
+              'diff-deleted-code-number-diff-deleted-code-0-0',
+            ),
+          ),
+          findsNothing,
+        );
+
+        // Back off: the numbers return without a recompute.
+        handle.update(handle.value.copyWith(hideOriginalLineNumbers: false));
+        await tester.pump();
+        await tester.pump();
+        expect(updates, 1);
+        expect(
+          find.byKey(
+            const ValueKey<String>(
+              'diff-deleted-code-number-diff-deleted-code-0-0',
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'compactMode pushed through the handle implies hiding the original '
+      'line numbers and re-renders in place',
+      (WidgetTester tester) async {
+        // `inlineViewHideOriginalLineNumbers = hideOriginalLineNumbers ||
+        // compactMode`: compactMode alone hides the inline deleted-code
+        // numbers.
+        final DiffEditorOptionsHandle handle = DiffEditorOptionsHandle(
+          options: DiffEditorOptions(),
+        );
+        addTearDown(handle.dispose);
+        int updates = 0;
+        await tester.pumpWidget(
+          _host(
+            SemiDiffEditor(
+              originalText: 'a\nold\nc',
+              modifiedText: 'a\nc',
+              diffOptionsHandle: handle,
+              onDidUpdateDiff: () => updates++,
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(updates, 1);
+        expect(
+          find.byKey(
+            const ValueKey<String>(
+              'diff-deleted-code-number-diff-deleted-code-0-0',
+            ),
+          ),
+          findsOneWidget,
+        );
+
+        handle.update(handle.value.copyWith(compactMode: true));
+        await tester.pump();
+        await tester.pump();
+        expect(updates, 1, reason: 'compactMode does not recompute the diff');
+        expect(
+          tester
+              .widget<DiffEditorPane>(find.byType(DiffEditorPane))
+              .projection
+              .deletedCodeZones
+              .single
+              .hideOriginalLineNumbers,
+          isTrue,
+        );
+        expect(
+          find.byKey(
+            const ValueKey<String>(
+              'diff-deleted-code-number-diff-deleted-code-0-0',
+            ),
+          ),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  });
 }

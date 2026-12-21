@@ -12,6 +12,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/commands/command_catalog.dart';
 import 'package:semi_design_flutter/src/monaco/controller/editor_options.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
+import 'package:semi_design_flutter/src/monaco/language/tokenization/tokenization_registry.dart'
+    show LanguageTokenizationRegistry;
+import 'package:semi_design_flutter/src/monaco/languages/json_tokenizer.dart'
+    show JsonTokenizer;
 
 MonacoEditorController _controller({
   String text = 'true',
@@ -141,6 +145,73 @@ void main() {
       expect(descriptor.category, '开发');
       expect(descriptor.when, isNull);
       expect(descriptor.showInQuickAccess, isTrue);
+    });
+
+    test('a tokenization-registry change stops the inspector '
+        '(TokenizationRegistry.onDidChange)', () {
+      // `inspectTokens.ts:49`: `this._register(TokenizationRegistry.onDidChange(
+      // (e) => this.stop()))` — any tokenization-support change closes the
+      // open widget.
+      final LanguageTokenizationRegistry registry =
+          LanguageTokenizationRegistry();
+      final MonacoEditorController controller = _controller(languageId: 'json');
+      controller.tokenizationRegistry = registry;
+      controller.showInspectTokens();
+      expect(controller.inspectTokensVisible, isTrue);
+      final List<MonacoEditorChange> changes = <MonacoEditorChange>[];
+      controller.addListener(changes.add);
+
+      // `register` / `unregister` fire `handleChange([languageId])`.
+      registry.register('json', JsonTokenizer());
+      expect(controller.inspectTokensVisible, isFalse);
+      controller.showInspectTokens();
+      expect(controller.inspectTokensVisible, isTrue);
+      changes.clear();
+      registry.unregister('json');
+      expect(controller.inspectTokensVisible, isFalse);
+      expect(changes, hasLength(1));
+      expect(changes.single.inspectTokens, isTrue);
+    });
+
+    test('a registry change while the inspector is closed is a no-op', () {
+      final LanguageTokenizationRegistry registry =
+          LanguageTokenizationRegistry();
+      final MonacoEditorController controller = _controller(languageId: 'json');
+      controller.tokenizationRegistry = registry;
+      final List<MonacoEditorChange> changes = <MonacoEditorChange>[];
+      controller.addListener(changes.add);
+      registry.unregister('json'); // nothing registered: no event
+      registry.register('json', JsonTokenizer());
+      expect(controller.inspectTokensVisible, isFalse);
+      expect(changes, isEmpty);
+    });
+
+    test('replacing the registry detaches the previous listener', () {
+      final LanguageTokenizationRegistry first = LanguageTokenizationRegistry();
+      final LanguageTokenizationRegistry second =
+          LanguageTokenizationRegistry();
+      final MonacoEditorController controller = _controller(languageId: 'json');
+      controller.tokenizationRegistry = first;
+      controller.tokenizationRegistry = second;
+      controller.showInspectTokens();
+      // The old registry no longer closes the inspector.
+      first.handleChange(<String>['json']);
+      expect(controller.inspectTokensVisible, isTrue);
+      // The new registry does.
+      second.handleChange(<String>['json']);
+      expect(controller.inspectTokensVisible, isFalse);
+    });
+
+    test('dispose detaches the registry listener', () {
+      final LanguageTokenizationRegistry registry =
+          LanguageTokenizationRegistry();
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'true',
+      );
+      controller.tokenizationRegistry = registry;
+      expect(registry.hasChangeListeners, isTrue);
+      controller.dispose();
+      expect(registry.hasChangeListeners, isFalse);
     });
 
     test('disposing the controller clears the inspector state', () {
