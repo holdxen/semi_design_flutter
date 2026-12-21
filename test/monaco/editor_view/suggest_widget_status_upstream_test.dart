@@ -323,10 +323,57 @@ void main() {
       expect(_textIn(_leftAction(1), 'Insert'), findsOneWidget);
     });
 
-    // `CanResolve` false (`item.provider.resolveCompletionItem ||
-    // item.completion.documentation || item.completion.detail !== label`):
-    // without a resolveable payload neither "Show More" nor "Show Less".
+    // `CanResolve` false (`suggestController.ts:212`:
+    // `Boolean(item.provider.resolveCompletionItem) ||
+    // Boolean(item.completion.documentation) ||
+    // item.completion.detail !== item.completion.label`): only when the detail
+    // echoes the label and there is no documentation (or provider resolver,
+    // which the port does not model) neither "Show More" nor "Show Less" is
+    // contributed. A *missing* detail is `undefined !== label`, i.e. true.
     testWidgets('no details toggle when the item cannot resolve', (
+      WidgetTester tester,
+    ) async {
+      final CompletionService service = CompletionService();
+      service.registry.register(
+        selector: const LanguageSelector.language('plaintext'),
+        provider: _ItemsProvider(<CompletionItem>[
+          const CompletionItem(
+            label: 'alpha',
+            insertText: 'alpha',
+            detail: 'alpha',
+          ),
+        ]),
+      );
+      final MonacoEditorController controller = await _mount(
+        tester,
+        service: service,
+        text: 'a',
+        options: _withStatusBar(),
+      );
+      controller.setSelections(<Selection>[
+        Selection.collapsed(const Position(1, 2)),
+      ]);
+      await tester.pump();
+      await _triggerSuggest(tester);
+      expect(_statusBar, findsOneWidget);
+      expect(_textIn(_statusBar, 'Insert'), findsOneWidget);
+      expect(_rightAction, findsNothing);
+      expect(_textIn(_statusBar, 'Show More'), findsNothing);
+      expect(_textIn(_statusBar, 'Show Less'), findsNothing);
+      // `toggleDetails` cannot expand an item without payload either.
+      expect(
+        controller.executeCommand(MonacoViewCommands.toggleSuggestionDetails),
+        isTrue,
+      );
+      await tester.pump();
+      expect(_details, findsNothing);
+    });
+
+    // `CanResolve` true for a detail-less item: `undefined !== label`
+    // (`suggestController.ts:212`). The status bar offers "Show More" even
+    // though `canExpandCompletionItem` (`suggestWidgetDetails.ts:23-25`)
+    // rejects the item and `toggleDetails` therefore opens nothing.
+    testWidgets('Show More when detail is missing (detail !== label)', (
       WidgetTester tester,
     ) async {
       final CompletionService service = CompletionService();
@@ -347,12 +394,8 @@ void main() {
       ]);
       await tester.pump();
       await _triggerSuggest(tester);
-      expect(_statusBar, findsOneWidget);
-      expect(_textIn(_statusBar, 'Insert'), findsOneWidget);
-      expect(_rightAction, findsNothing);
-      expect(_textIn(_statusBar, 'Show More'), findsNothing);
-      expect(_textIn(_statusBar, 'Show Less'), findsNothing);
-      // `toggleDetails` cannot expand an item without payload either.
+      expect(_rightAction, findsOneWidget);
+      expect(_textIn(_rightAction, 'Show More'), findsOneWidget);
       expect(
         controller.executeCommand(MonacoViewCommands.toggleSuggestionDetails),
         isTrue,

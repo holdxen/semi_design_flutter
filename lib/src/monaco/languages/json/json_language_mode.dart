@@ -30,7 +30,9 @@
 // Not implemented here (see the WP8-D report / design doc): a real isolate or
 // worker transport (`json_executor.dart` provides the injectable seam and says
 // what is missing), completion resolve, schema validation diagnostics,
-// remote/`$ref` schema loading, on-type formatting, controller wiring and UI.
+// remote schema loading (schema `$ref`s resolve against locally registered
+// associations; see `json_schema_refs.dart`), on-type formatting, controller
+// wiring and UI.
 // `Document` has no URI or language id, so URI and current-language information
 // come from the caller (`config.uri`/`uriResolver`, `languageIdResolver`).
 

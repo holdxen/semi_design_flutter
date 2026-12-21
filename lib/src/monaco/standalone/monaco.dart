@@ -71,6 +71,7 @@ import '../language/marker_service.dart';
 import '../language/tokenization/tokenization.dart';
 import '../languages/builtin_tokenizers.dart';
 import '../textbuffer/document.dart';
+import '../textbuffer/model_types.dart' show startsWithUTF8BOM;
 import '../textbuffer/position.dart' show Position;
 import '../textbuffer/range.dart';
 import '../textbuffer/selection.dart' show Selection;
@@ -2304,17 +2305,42 @@ class Monaco {
   /// `|| 4`), so a non-positive [tabSize] makes tabs expand to zero spaces,
   /// matching the upstream renderer whose `for (... <= producedCharacters)`
   /// loop emits nothing for a non-positive width.
+  ///
+  /// A leading UTF-8 BOM (`U+FEFF`) is stripped before tokenizing and
+  /// rendering, like upstream `Colorizer.colorize`
+  /// (`standalone/browser/colorizer.ts:59-61`
+  /// `if (strings.startsWithUTF8BOM(text)) text = text.substr(1);`): the BOM
+  /// is absent from the returned HTML, and a tab directly after it starts at
+  /// visible column 0. Only one leading BOM is stripped; a BOM elsewhere in
+  /// the text is tokenized and rendered like any other character. The
+  /// [tokenizeResult]/[tokenize] path does not strip the BOM, matching
+  /// upstream `monaco.editor.tokenize` (`standaloneEditor.ts:386-397`), which
+  /// splits the text as given.
   String colorize(
     String text, {
     String languageId = 'plaintext',
     bool allowFallback = true,
     int tabSize = 4,
   }) {
+    final String source = startsWithUTF8BOM(text) ? text.substring(1) : text;
     final List<MonacoToken> tokens = tokenizeResult(
-      text,
+      source,
       languageId: languageId,
       allowFallback: allowFallback,
     ).tokens;
+    return _renderColorizedText(source, tokens, tabSize);
+  }
+
+  /// Renders [tokens] (document-relative ranges over [text]) as escaped HTML
+  /// with tabs expanded at [tabSize] column tab stops.
+  ///
+  /// Shared by [colorize] and [colorizeModelLine] so both use the same
+  /// token-class mapping, escaping and tab-column state.
+  String _renderColorizedText(
+    String text,
+    List<MonacoToken> tokens,
+    int tabSize,
+  ) {
     final StringBuffer out = StringBuffer();
     final _TabExpandWriter writer = _TabExpandWriter(tabSize);
     int cursor = 0;
@@ -2339,21 +2365,63 @@ class Monaco {
   /// Colorizes line [lineNumber] (1-based; clamped to the model's line count)
   /// of [model] with [model]'s language tokenizer.
   ///
+  /// The line is tokenized from line 1 through [lineNumber], carrying the
+  /// tokenizer state between lines like upstream `Colorizer.colorizeModelLine`
+  /// (`standalone/browser/colorizer.ts:104-109`), which calls
+  /// `model.tokenization.forceTokenization(lineNumber)` and then renders
+  /// `model.tokenization.getLineTokens(lineNumber)` inflated. Upstream
+  /// `forceTokenization` tokenizes every invalid line from the first one up to
+  /// the requested line (`tokenizerSyntaxTokenBackend.ts:258-262`,
+  /// `textModelTokens.ts:59-75`), so a block comment or template literal
+  /// opened on an earlier line keeps its token class on this line. Each line
+  /// goes through the registry's safe tokenizer (upstream `safeTokenize`,
+  /// `textModelTokens.ts:426-443`: an unknown language, an over-long line or
+  /// a throwing tokenizer falls back to null tokenization and keeps the
+  /// incoming state).
+  ///
   /// [tabSize] is forwarded to [colorize] so tabs expand at the requested tab
   /// stops (upstream `Colorizer.colorizeModelLine` passes its `tabSize`
   /// argument, default 4, to `colorizeLine`;
   /// `standalone/browser/colorizer.ts:101-108`, `standaloneEditor.ts:363-366`).
+  /// Unlike [colorize], the line is not BOM-stripped: upstream
+  /// `colorizeModelLine` renders `model.getLineContent(lineNumber)` directly,
+  /// and model content excludes the BOM (the piece tree captures it separately
+  /// at creation), so a BOM never shifts tab columns in a model line.
   String colorizeModelLine(
     MonacoModel model,
     int lineNumber, {
     int tabSize = 4,
   }) {
     final int line = lineNumber.clamp(1, model.document.getLineCount());
-    return colorize(
-      model.document.getLineContent(line),
-      languageId: model.languageId,
-      tabSize: tabSize,
+    final String content = model.document.getLineContent(line);
+    final String languageId = model.languageId;
+    // Rebuild the token state from line 1 up to the requested line, exactly
+    // like `updateTokensUntilLine(builder, lineNumber)`: lines are tokenized
+    // in order without their EOL and each line's end state feeds the next.
+    final StringBuffer prefix = StringBuffer();
+    for (int n = 1; n < line; n++) {
+      prefix
+        ..write(model.document.getLineContent(n))
+        ..write('\n');
+    }
+    prefix.write(content);
+    final TokenizedDocument document = tokenizers.safeTokenize(
+      prefix.toString(),
+      languageId: languageId,
     );
+    final List<MonacoToken> tokens = <MonacoToken>[
+      for (final TokenizedToken token in document.lines[line - 1].tokens)
+        MonacoToken(
+          text: content.substring(token.startIndex, token.endIndex),
+          startIndex: token.startIndex,
+          endIndex: token.endIndex,
+          type: token.type,
+          scope: token.scope.isEmpty ? null : token.scope,
+          language: token.language.isEmpty ? null : token.language,
+          isFallback: !tokenizers.isRegistered(languageId),
+        ),
+    ];
+    return _renderColorizedText(content, tokens, tabSize);
   }
 
   /// Registers a real language tokenizer for [languageId] (or replaces the

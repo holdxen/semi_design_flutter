@@ -9,9 +9,12 @@
 // matching schema, the upstream JSON worker returns `[]`; this port does the
 // same. A focused subset of JSON Schema is traversed for matching:
 //   `properties`, `patternProperties`, `additionalProperties`, `items`,
-//   `prefixItems`, and `allOf` (plus nested combinations).
-// Schema validation diagnostics, `$ref` resolution, `anyOf`/`oneOf`/`if`, and
-// remote schema loading are out of scope for this slice and are not claimed;
+//   `prefixItems`, and `allOf` (plus nested combinations). Schema resolution
+// (including `$ref` dereferencing and `$schema`/`fileMatch` association
+// selection) is shared with completion/hover through `JsonSchemaResolver`
+// (`json_schema.dart` + `json_schema_refs.dart`).
+// Schema validation diagnostics, `anyOf`/`oneOf`/`if` matching, and remote
+// schema loading are out of scope for this slice and are not claimed;
 // array-form `items` is ignored like upstream's default 2020-12 draft (use
 // `prefixItems`). `fileMatch` globs are simplified: a pattern without `/`
 // matches the basename, a pattern with `/` is matched as a `**/`-prefixed glob
@@ -30,7 +33,11 @@ import '../../textbuffer/position.dart';
 import '../../textbuffer/range.dart';
 import 'json_formatter.dart' show JsonTextEdit;
 import 'json_parser.dart';
+import 'json_schema.dart'
+    show JsonSchemaAssociation, JsonSchemaResolver;
 import 'json_text_document.dart';
+
+export 'json_schema.dart' show JsonSchemaAssociation;
 
 /// RGBA color with channels in `[0, 1]`, mirroring upstream `Color`.
 class JsonColor {
@@ -86,28 +93,6 @@ class JsonColorPresentation {
   final JsonTextEdit textEdit;
 }
 
-/// A schema association, mirroring the `json.schemas` entries registered via
-/// upstream `LanguageService.configure({ schemas })`.
-class JsonSchemaAssociation {
-  const JsonSchemaAssociation({
-    required this.uri,
-    this.fileMatch = const <String>[],
-    this.schema,
-  });
-
-  /// Schema id; also matched against a document's `$schema` property.
-  final String uri;
-
-  /// Glob patterns for file URIs; `!` prefix excludes. Patterns without `/`
-  /// match the basename; patterns with `/` match the URI path (a
-  /// `**/`-prefixed glob).
-  final List<String> fileMatch;
-
-  /// The schema object (JSON-decoded map). `null` means "not available
-  /// locally" (upstream would try to fetch it; this slice does not).
-  final Map<String, Object?>? schema;
-}
-
 class JsonDocumentColors {
   const JsonDocumentColors._();
 
@@ -124,11 +109,11 @@ class JsonDocumentColors {
   }) {
     final JsonNode? root = jsonDocument.root;
     if (root == null) return <JsonColorInformation>[];
-    final List<Map<String, Object?>> schemaMaps = _resolveSchemas(
-      jsonDocument,
-      uri,
-      schemas,
-    );
+    final List<Map<String, Object?>> schemaMaps = JsonSchemaResolver.resolve(
+      document: jsonDocument,
+      uri: uri,
+      schemas: schemas,
+    ).schemas;
     if (schemaMaps.isEmpty) return <JsonColorInformation>[];
 
     final List<({JsonNode node, Map<String, Object?> schema})> matches =
@@ -241,143 +226,6 @@ class JsonDocumentColors {
       return charCode - lowerA + 10;
     }
     return 0;
-  }
-
-  // -------------------------------------------------------------------------
-  // Schema resolution (the subset needed for color matching).
-  // -------------------------------------------------------------------------
-
-  static List<Map<String, Object?>> _resolveSchemas(
-    JsonDocument jsonDocument,
-    String? uri,
-    List<JsonSchemaAssociation> schemas,
-  ) {
-    // 1. `$schema` in the document root takes precedence.
-    String? schemaId;
-    final JsonNode? root = jsonDocument.root;
-    if (root != null && root.type == JsonNodeType.object) {
-      for (final JsonNode property in root.properties) {
-        if (property.keyNode?.value == r'$schema' &&
-            property.valueNode?.type == JsonNodeType.string) {
-          schemaId = property.valueNode!.value as String;
-          break;
-        }
-      }
-    }
-    if (schemaId != null) {
-      final String normalizedId = _normalizeId(schemaId);
-      for (final JsonSchemaAssociation association in schemas) {
-        if (association.schema != null &&
-            _normalizeId(association.uri) == normalizedId) {
-          return <Map<String, Object?>>[association.schema!];
-        }
-      }
-      // Upstream would try to load the schema; without a request service the
-      // resolved schema is undefined, so no colors.
-      return <Map<String, Object?>>[];
-    }
-
-    // 2. `fileMatch` associations.
-    if (uri == null) return <Map<String, Object?>>[];
-    final String normalizedResource = _normalizeResource(uri);
-    final List<Map<String, Object?>> result = <Map<String, Object?>>[];
-    for (final JsonSchemaAssociation association in schemas) {
-      final Map<String, Object?>? schema = association.schema;
-      if (schema == null || association.fileMatch.isEmpty) continue;
-      if (_matchesAny(association.fileMatch, normalizedResource)) {
-        result.add(schema);
-      }
-    }
-    return result;
-  }
-
-  static String _normalizeId(String id) {
-    String value = id.trim();
-    while (value.endsWith('#')) {
-      value = value.substring(0, value.length - 1);
-    }
-    return value;
-  }
-
-  static String _normalizeResource(String uri) {
-    String value = uri;
-    final int hashIndex = value.indexOf('#');
-    if (hashIndex >= 0) value = value.substring(0, hashIndex);
-    final int queryIndex = value.indexOf('?');
-    if (queryIndex >= 0) value = value.substring(0, queryIndex);
-    final int schemeEnd = value.indexOf('://');
-    if (schemeEnd < 0) return value;
-    final String scheme = value.substring(0, schemeEnd).toLowerCase();
-    final String rest = value.substring(schemeEnd + 3);
-    final int slash = rest.indexOf('/');
-    if (slash < 0) return '$scheme://${rest.toLowerCase()}/';
-    final String authority = rest.substring(0, slash).toLowerCase();
-    return '$scheme://$authority${rest.substring(slash)}';
-  }
-
-  static String _pathOf(String normalizedResource) {
-    final int schemeEnd = normalizedResource.indexOf('://');
-    if (schemeEnd < 0) return normalizedResource;
-    final String rest = normalizedResource.substring(schemeEnd + 3);
-    final int slash = rest.indexOf('/');
-    if (slash < 0) return '/';
-    return rest.substring(slash);
-  }
-
-  static bool _matchesAny(List<String> patterns, String normalizedResource) {
-    final String path = _pathOf(normalizedResource);
-    final int lastSlash = path.lastIndexOf('/');
-    final String basename = lastSlash >= 0 ? path.substring(lastSlash + 1) : path;
-    bool match = false;
-    for (final String rawPattern in patterns) {
-      String pattern = rawPattern;
-      final bool include = !pattern.startsWith('!');
-      if (!include) pattern = pattern.substring(1);
-      if (pattern.isEmpty) continue;
-      if (pattern.startsWith('/')) pattern = pattern.substring(1);
-      if (pattern.contains('/')) {
-        final String normalizedPattern =
-            pattern.startsWith('**/') ? pattern : '**/$pattern';
-        if (_globRegex(normalizedPattern).hasMatch(path)) match = include;
-      } else {
-        if (_globRegex(pattern).hasMatch(basename)) match = include;
-      }
-    }
-    return match;
-  }
-
-  static RegExp _globRegex(String glob) {
-    final StringBuffer buffer = StringBuffer('^');
-    int i = 0;
-    while (i < glob.length) {
-      final String ch = glob[i];
-      if (ch == '*') {
-        if (i + 1 < glob.length && glob[i + 1] == '*') {
-          int j = i;
-          while (j < glob.length && glob[j] == '*') {
-            j++;
-          }
-          if (j < glob.length && glob[j] == '/') {
-            buffer.write('(?:.*/)?');
-            i = j + 1;
-          } else {
-            buffer.write('.*');
-            i = j;
-          }
-        } else {
-          buffer.write('[^/]*');
-          i++;
-        }
-      } else if (ch == '?') {
-        buffer.write('[^/]');
-        i++;
-      } else {
-        buffer.write(RegExp.escape(ch));
-        i++;
-      }
-    }
-    buffer.write(r'$');
-    return RegExp(buffer.toString());
   }
 
   // -------------------------------------------------------------------------

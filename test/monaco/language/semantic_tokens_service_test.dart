@@ -49,9 +49,12 @@ class _Failing implements SemanticTokensProvider {
 }
 
 void main() {
-  // Upstream `getDocumentSemanticTokens` (getSemanticTokens.ts:71-88): the
-  // first result with actual tokens wins; a provider error is only rethrown
-  // when no provider in the highest-priority group produced tokens.
+  // Upstream `getDocumentSemanticTokens` (getSemanticTokens.ts:67-77) visits
+  // results in provider order: a higher score sorts first and, on equal
+  // scores, a later registration sorts first (`languageFeatureRegistry.ts:
+  // 206-227`). The first `result.error` in that order is thrown even when a
+  // later provider returned tokens; only after that check does the first result
+  // with tokens win.
   test('a failing provider in the highest group is rethrown when no tokens', () async {
     final SemanticTokensService service = SemanticTokensService();
     service.registry.register(
@@ -68,8 +71,12 @@ void main() {
     controller.dispose();
   });
 
-  test('semantic token service prefers the highest-priority group', () async {
+  test('same priority: the later registered provider is ordered first and '
+      'its tokens win over the earlier registration\'s error', () async {
     final SemanticTokensService service = SemanticTokensService();
+    // `_Failing` is registered first, so upstream's tie-break orders the
+    // token-providing later registration before it; the loop returns those
+    // tokens before reaching the later error.
     service.registry.register(
       selector: const LanguageSelector.language('dart'),
       provider: _Failing(),
@@ -86,6 +93,52 @@ void main() {
       controller: controller,
     );
     expect(tokens!.data.single.length, 3);
+    controller.dispose();
+  });
+
+  test('an error ordered before a later token result is rethrown', () async {
+    final SemanticTokensService service = SemanticTokensService();
+    // `_Provider` is registered first and is therefore ordered second within
+    // the equal-priority group. The later-registered `_Failing` is ordered
+    // first, so its error must win even though `_Provider` returned tokens.
+    service.registry.register(
+      selector: const LanguageSelector.language('dart'),
+      provider: _Provider(),
+      priority: 5,
+    );
+    service.registry.register(
+      selector: const LanguageSelector.language('dart'),
+      provider: _Failing(),
+      priority: 5,
+    );
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'var x', languageId: 'dart');
+    await expectLater(
+      service.provideTokens(controller: controller),
+      throwsA(isA<StateError>()),
+    );
+    controller.dispose();
+  });
+
+  test('an error in a higher-priority group is rethrown even though a lower '
+      'group could produce tokens', () async {
+    final SemanticTokensService service = SemanticTokensService();
+    service.registry.register(
+      selector: const LanguageSelector.language('dart'),
+      provider: _Provider(),
+      priority: 1,
+    );
+    service.registry.register(
+      selector: const LanguageSelector.language('dart'),
+      provider: _Failing(),
+      priority: 5,
+    );
+    final MonacoEditorController controller =
+        MonacoEditorController(text: 'var x', languageId: 'dart');
+    await expectLater(
+      service.provideTokens(controller: controller),
+      throwsA(isA<StateError>()),
+    );
     controller.dispose();
   });
 

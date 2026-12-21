@@ -9,8 +9,11 @@
 //    implements exactly the three-method contract;
 //  * `src/vs/editor/contrib/semanticTokens/common/getSemanticTokens.ts`
 //    (`getDocumentSemanticTokens`) — highest-priority provider group only, all
-//    providers of that group asked in parallel, "first result with actual
-//    tokens or the first result which threw an error (!!)";
+//    providers of that group asked in parallel. Results are visited in provider
+//    order (upstream `orderedGroups(model)[0]`: highest score first, equal
+//    scores later-registration-first): the first `result.error` encountered is
+//    thrown even when a later provider returned tokens, and otherwise the first
+//    result with actual tokens wins;
 //  * `src/vs/editor/contrib/semanticTokens/browser/documentSemanticTokens.ts`
 //    (`ModelSemanticColoring`) — the `lastResultId` handshake
 //    (`provider === lastProvider ? lastResultId : null`) and
@@ -69,10 +72,13 @@ abstract interface class SemanticTokensDeltaProvider {
 /// 1:1: `getDocumentSemanticTokens` (`getSemanticTokens.ts:49`).
 ///
 /// Only the **highest-priority provider group** is queried; every provider in
-/// that group is asked in parallel and the first non-null result (in priority
-/// order) wins. A provider that throws counts as a null result. When the last
-/// used provider answers with a delta, it is applied to the previous raw data
-/// ([applySemanticTokensEdits]) and the merged array is re-decoded.
+/// that group is asked in parallel. Results are processed in provider order
+/// (upstream `orderedGroups(model)[0]`: higher score first, equal scores
+/// later-registration-first). A provider's error is rethrown as soon as it is
+/// reached, before any later provider's tokens are considered; otherwise the
+/// first result with tokens wins. When the last used provider answers with a
+/// delta, it is applied to the previous raw data ([applySemanticTokensEdits])
+/// and the merged array is re-decoded.
 class SemanticTokensService {
   SemanticTokensService([
     LanguageFeatureRegistry<SemanticTokensProvider>? registry,
@@ -129,25 +135,40 @@ class SemanticTokensService {
         token: token,
       );
 
-  /// `getDocumentSemanticTokens`'s post-processing: first tokens win, then the
-  /// first error is rethrown, then the first (empty) result is returned.
+  /// `getDocumentSemanticTokens`'s post-processing (`getSemanticTokens.ts:67-77`).
+  ///
+  /// Visits results in provider order and mirrors upstream's loop exactly:
+  ///
+  /// ```ts
+  /// for (const result of results) {
+  ///     if (result.error) {
+  ///         throw result.error;
+  ///     }
+  ///     if (result.tokens) {
+  ///         return result;
+  ///     }
+  /// }
+  /// ```
+  ///
+  /// So an error from an earlier provider in the group is thrown even when a
+  /// later provider produced tokens, while tokens from an earlier provider win
+  /// over an error from a later provider. The port returns `null` for
+  /// upstream's trailing `results[0]` (a result with no tokens).
   SemanticTokens? _firstResult(
     List<SemanticTokensProvider> providers,
     List<Object?> results,
     CancellationToken token,
   ) {
     if (token.isCancelled) return null;
-    // `getDocumentSemanticTokens` (getSemanticTokens.ts:71-88): "Try to return
-    // the first result with actual tokens or the first result which threw an
-    // error (!!)". The error is only rethrown when no provider in the group
-    // produced tokens.
-    Object? firstError;
     for (int i = 0; i < providers.length; i++) {
       final SemanticTokensProvider provider = providers[i];
       final Object? result = results[i];
       if (result is _ProviderFailure) {
-        firstError ??= result.error;
-        continue;
+        // Upstream checks `result.error` before `result.tokens` for each result
+        // in provider order, so this error pre-empts any later provider's
+        // tokens. (A token result from an earlier provider has already
+        // returned above.)
+        throw result.error;
       }
       if (result == null) continue;
       if (result is SemanticTokens) {
@@ -182,7 +203,6 @@ class SemanticTokensService {
         );
       }
     }
-    if (firstError != null) throw firstError;
     return null;
   }
 

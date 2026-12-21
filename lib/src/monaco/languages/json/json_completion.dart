@@ -70,8 +70,11 @@
 // `suggestSortText` (`properties` and `propertyNames`) and `filterText`
 // from `filterTextForValue`/`filterTextForSnippetValue` as elsewhere.
 //
-// Still not supported in this slice: triggerSuggest commands on the package's
-// existing `CompletionItem` (no command surface), `$ref`/remote schemas,
+// Schema `$ref`s inside the matched schemas are dereferenced by
+// `JsonSchemaResolver.resolve` (`json_schema_refs.dart`) before completion
+// runs. Still not supported in this slice: triggerSuggest commands on the
+// package's existing `CompletionItem` (no command surface), remote schema
+// loading (an external `$ref` only resolves to a locally registered schema),
 // `if`/`then`/`else`/`not`/`dependentSchemas`, and completion *collection*
 // contributions (`collectPropertyCompletions`/`collectValueCompletions`;
 // resolve contributions are supported through [JsonCompletionComputer.resolve]).
@@ -80,7 +83,6 @@
 
 import '../../textbuffer/position.dart';
 import '../../textbuffer/range.dart';
-import 'json_colors.dart' show JsonSchemaAssociation;
 import 'json_formatter.dart' show JsonTextEdit;
 import 'json_parser.dart';
 import 'json_schema.dart';
@@ -465,10 +467,10 @@ class JsonCompletionComputer {
   /// Monaco's JSON worker builds `vscode-json-languageservice` without any
   /// `contributions` (`jsonWorker.ts`), so in the upstream configuration this
   /// is the identity function: schema documentation is already attached while
-  /// completions are computed, and remote `$ref` schemas are not loaded (no
-  /// network), so there is nothing to resolve asynchronously. The captured
-  /// reference stores pre/post items for every resolve fixture and they are
-  /// always identical.
+  /// completions are computed, and external `$ref` schemas are only resolved
+  /// when registered locally (no network), so there is nothing to resolve
+  /// asynchronously. The captured reference stores pre/post items for every
+  /// resolve fixture and they are always identical.
   static JsonCompletionItem resolve(
     JsonCompletionItem item, {
     List<JsonCompletionResolveContribution> contributions =

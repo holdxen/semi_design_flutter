@@ -236,10 +236,10 @@ const String revealFirstDiffCommandId = 'diffEditor.revealFirstDiff';
 ///
 /// | id | upstream class | port status |
 /// |---|---|---|
-/// | `diffEditor.toggleCollapseUnchangedRegions` | `ToggleCollapseUnchangedRegions` | not implemented: it toggles the `diffEditor.hideUnchangedRegions.enabled` *configuration value*, which is a widget option in the port |
+/// | `diffEditor.toggleCollapseUnchangedRegions` | `ToggleCollapseUnchangedRegions` | `MonacoDiffEditor.toggleCollapseUnchangedRegions()`: flips the port's `DiffEditorOptions.hideUnchangedRegions.enabled` and collapses/expands unchanged-region view state accordingly |
 /// | `diffEditor.toggleShowMovedCodeBlocks` | `ToggleShowMovedCodeBlocks` | `MonacoDiffEditor.toggleShowMovedCodeBlocks()` |
 /// | `diffEditor.toggleUseInlineViewWhenSpaceIsLimited` | `ToggleUseInlineViewWhenSpaceIsLimited` | `MonacoDiffEditor.toggleUseInlineViewWhenSpaceIsLimited()` |
-/// | `diffEditor.switchSide` | `SwitchSide` | not implemented: upstream swaps the two inner editors' models; the port's facade binds its models for the editor's lifetime |
+/// | `diffEditor.switchSide` | `SwitchSide` | `MonacoDiffEditor.switchSide()`: maps focus and the translated selection to the other side (`mapToOtherSide()`) and focuses that inner editor |
 /// | `diffEditor.exitCompareMove` | `ExitCompareMove` | `MonacoDiffEditor.exitCompareMove()`; a mounted `SemiDiffEditor` registers the command on both inner editors (its `comparingMovedCode` precondition becomes a no-op when no move is selected) and binds Escape |
 /// | `diffEditor.collapseAllUnchangedRegions` | `CollapseAllUnchangedRegions` | `MonacoDiffEditor.collapseAllUnchangedRegions()` |
 /// | `diffEditor.showAllUnchangedRegions` | `ShowAllUnchangedRegions` | `MonacoDiffEditor.showAllUnchangedRegions()` |

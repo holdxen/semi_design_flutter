@@ -69,14 +69,17 @@ void main() {
       final _RangeTokensProvider lowerHit = _RangeTokensProvider(
         _tokens('variable'),
       );
+      // Same priority: upstream orders the later registration first, so
+      // `topNull` (registered second) is `providers[0]` and is asked before
+      // `topHit` in the port's sequential top-group loop.
       service.registry.register(
         selector: const LanguageSelector.language('dart'),
-        provider: topNull,
+        provider: topHit,
         priority: 5,
       );
       service.registry.register(
         selector: const LanguageSelector.language('dart'),
-        provider: topHit,
+        provider: topNull,
         priority: 5,
       );
       service.registry.register(
@@ -100,18 +103,20 @@ void main() {
       controller.dispose();
     });
 
-    test('first non-null token result in priority order wins within the top '
-        'group', () async {
+    test('first non-null token result in provider order wins within the top '
+        'group; equal priorities order the later registration first', () async {
       final DocumentRangeSemanticTokensService service =
           DocumentRangeSemanticTokensService();
+      // `function` is registered second, so it is ordered first on the tie and
+      // its non-null result wins over the earlier-registered `variable`.
       service.registry.register(
         selector: const LanguageSelector.language('dart'),
-        provider: _RangeTokensProvider(_tokens('function')),
+        provider: _RangeTokensProvider(_tokens('variable')),
         priority: 5,
       );
       service.registry.register(
         selector: const LanguageSelector.language('dart'),
-        provider: _RangeTokensProvider(_tokens('variable')),
+        provider: _RangeTokensProvider(_tokens('function')),
         priority: 5,
       );
       final MonacoEditorController controller = _controller();
@@ -126,14 +131,20 @@ void main() {
     test('a failing provider in the top group is skipped', () async {
       final DocumentRangeSemanticTokensService service =
           DocumentRangeSemanticTokensService();
+      final _RangeTokensProvider failing = _RangeTokensProvider(
+        null,
+        throwError: true,
+      );
+      // Register the failing provider second so the tie-break orders it first;
+      // it throws and the loop falls through to the earlier registration.
       service.registry.register(
         selector: const LanguageSelector.language('dart'),
-        provider: _RangeTokensProvider(null, throwError: true),
+        provider: _RangeTokensProvider(_tokens('variable')),
         priority: 5,
       );
       service.registry.register(
         selector: const LanguageSelector.language('dart'),
-        provider: _RangeTokensProvider(_tokens('variable')),
+        provider: failing,
         priority: 5,
       );
       final MonacoEditorController controller = _controller();
@@ -142,6 +153,7 @@ void main() {
         range: Range(1, 1, 1, 6),
       );
       expect(tokens!.data.single.tokenType, 'variable');
+      expect(failing.calls, 1);
       controller.dispose();
     });
 
@@ -202,12 +214,12 @@ void main() {
       expect(service.legendFor(controller: controller), isNull);
       service.registry.register(
         selector: const LanguageSelector.language('dart'),
-        provider: _RangeTokensProvider(null, legend: topLegend),
+        provider: _RangeTokensProvider(null, legend: firstTopLegend),
         priority: 5,
       );
       service.registry.register(
         selector: const LanguageSelector.language('dart'),
-        provider: _RangeTokensProvider(null, legend: firstTopLegend),
+        provider: _RangeTokensProvider(null, legend: topLegend),
         priority: 5,
       );
       service.registry.register(
@@ -220,8 +232,10 @@ void main() {
         provider: _RangeTokensProvider(null),
         priority: 99,
       );
-      // Upstream reads `providers[0].getLegend()`: first in priority order,
-      // and registration order on ties.
+      // Upstream reads `providers[0].getLegend()`: highest priority first, and
+      // on equal priorities the later registration sorts first
+      // (`languageFeatureRegistry.ts:206-227`), so `topLegend` (registered
+      // second) is `providers[0]`.
       expect(service.legendFor(controller: controller)!.tokenTypes, <String>[
         'class',
       ]);
@@ -261,17 +275,19 @@ void main() {
         final _RangeTokensProvider fallback = _RangeTokensProvider(
           _tokens('variable'),
         );
+        // Register the cancelling provider second so the tie-break orders it
+        // first; it cancels the token before `fallback` is reached.
+        cancelling.registry.register(
+          selector: const LanguageSelector.language('dart'),
+          provider: fallback,
+          priority: 5,
+        );
         cancelling.registry.register(
           selector: const LanguageSelector.language('dart'),
           provider: _RangeTokensProvider(
             _tokens('function'),
             onCall: (CancellationToken token) => source.cancel(),
           ),
-          priority: 5,
-        );
-        cancelling.registry.register(
-          selector: const LanguageSelector.language('dart'),
-          provider: fallback,
           priority: 5,
         );
         expect(

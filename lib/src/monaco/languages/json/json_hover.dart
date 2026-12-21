@@ -17,8 +17,10 @@
 //   * remarks about `$schema`/`fileMatch` resolution match the completion
 //     slice (see `json_schema.dart`): a `$schema` that cannot be loaded is
 //     treated as a resolved-but-empty schema, so no AST-only fallback fires;
-//     `anyOf`/`oneOf` are treated as unions and `$ref`/remote schemas are not
-//     resolved.
+//     `anyOf`/`oneOf` are treated as unions; schema `$ref`s (local pointers,
+//     anchors, external absolute/relative references to locally registered
+//     schemas) are resolved by `JsonSchemaResolver.resolve` before matching
+//     (`json_schema_refs.dart`), while remote schema loading is not supported.
 //
 // [JsonHover.upstreamMarkdown] keeps the upstream-compatible portion (title /
 // description / enum value description) separate from the extension lines so
@@ -28,7 +30,6 @@
 
 import '../../textbuffer/position.dart';
 import '../../textbuffer/range.dart';
-import 'json_colors.dart' show JsonSchemaAssociation;
 import 'json_parser.dart';
 import 'json_schema.dart';
 import 'json_text_document.dart';

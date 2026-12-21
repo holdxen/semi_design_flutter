@@ -1,14 +1,17 @@
-// JSON Schema subset shared by completion and hover.
+// JSON Schema subset shared by completion, hover and document colors.
 //
 // Upstream `vscode-json-languageservice` resolves the schema for a document in
 // `JSONSchemaService.getSchemaForResource` (an explicit root `$schema` takes
-// precedence over `json.schemas[].fileMatch` associations) and then collects
-// matching schemas for an AST node with `JSONDocument.getMatchingSchemas`.
-// This file ports:
+// precedence over `json.schemas[].fileMatch` associations), dereferences the
+// schema's `$ref`s (`resolveSchemaContent`, ported in `json_schema_refs.dart`)
+// and then collects matching schemas for an AST node with
+// `JSONDocument.getMatchingSchemas`. This file ports:
 //
 //   * schema resolution for the local subset the JSON core supports
-//     (`$schema` id + `fileMatch` globs, no remote loading, no `$ref`, no
-//     `anyOf`/`oneOf`/`if` validation semantics);
+//     (`$schema` id + `fileMatch` globs, no remote loading); the matched schema
+//     roots are returned with all `$ref`s resolved (local JSON pointers,
+//     `$defs`, anchors, chained references, external absolute/relative
+//     references to locally registered schemas; see `json_schema_refs.dart`);
 //   * a focused `getMatchingSchemas` traversal supporting `properties`,
 //     `patternProperties`, `additionalProperties`, `items`, `prefixItems`,
 //     array-form `items`, `allOf`, `anyOf`, `oneOf`, `enum`/`const` and
@@ -16,8 +19,13 @@
 //     not validate here).
 //
 // Known limitations (documented in `json_completion.dart` / `json_hover.dart`):
-//   * no `$ref` resolution, remote schema loading, `not`, `if`/`then`/`else`,
-//     `dependentSchemas` or `unevaluatedProperties`;
+//   * no remote schema loading (an external `$ref` must point at a schema
+//     registered in the same association list); no schema validation
+//     diagnostics, `not`, `if`/`then`/`else`, `dependentSchemas` or
+//     `unevaluatedProperties` matching;
+//   * `$ref` resolve errors (`JsonSchemaResolution.resolveErrors`) are
+//     collected in upstream's message shape but are not turned into
+//     diagnostics yet;
 //   * `anyOf`/`oneOf` are traversed as a union instead of upstream's
 //     "best matching branch" selection;
 //   * `patternProperties` regular expressions use Dart's `RegExp` (upstream
@@ -28,12 +36,13 @@
 //     worker's `workspaceContext.resolveRelativePath`); only ids that match a
 //     configured association URI (after stripping a trailing `#`) resolve. An
 //     empty `$schema` string is ignored and falls back to `fileMatch`, like
-//     upstream's truthy `if (schemeId)` check.
+//     upstream's truthy `if (schemeId)` check. Relative `$ref`s *inside* a
+//     schema are resolved against the schema's association URI.
 //
 // Pure Dart: no Flutter, no controller, no `Document`.
 
-import 'json_colors.dart' show JsonSchemaAssociation;
 import 'json_parser.dart';
+import 'json_schema_refs.dart';
 
 /// Converts a JSON-decoded schema node to a string-keyed map, or `null` when it
 /// is not an object (boolean schemas, arrays, scalars).
@@ -75,6 +84,30 @@ String normalizeJsonSchemaId(String id) {
   return value;
 }
 
+/// A schema association, mirroring the `json.schemas` entries registered via
+/// upstream `LanguageService.configure({ schemas })`.
+class JsonSchemaAssociation {
+  const JsonSchemaAssociation({
+    required this.uri,
+    this.fileMatch = const <String>[],
+    this.schema,
+  });
+
+  /// Schema id; also matched against a document's `$schema` property and used
+  /// as the base URI for relative `$ref`s from this schema.
+  final String uri;
+
+  /// Glob patterns for file URIs; `!` prefix excludes. Patterns without `/`
+  /// match the basename; patterns with `/` match the URI path (a
+  /// `**/`-prefixed glob).
+  final List<String> fileMatch;
+
+  /// The schema object (JSON-decoded map). `null` means "not available
+  /// locally" (upstream would try to fetch it; this slice does not). The map
+  /// is never mutated: `$ref` resolution works on a deep copy.
+  final Map<String, Object?>? schema;
+}
+
 /// Result of resolving the schema(s) for one document.
 ///
 /// [isPresent] mirrors upstream's truthy `schema` value: either a document
@@ -87,13 +120,21 @@ class JsonSchemaResolution {
   const JsonSchemaResolution({
     required this.schemas,
     required this.hasDollarSchema,
+    this.resolveErrors = const <String>[],
   });
 
-  /// Resolved schema objects. Empty when no local schema is available.
+  /// Resolved schema objects (deep copies with `$ref`s dereferenced). Empty
+  /// when no local schema is available.
   final List<Map<String, Object?>> schemas;
 
   /// Whether the document root declares a string `$schema` property.
   final bool hasDollarSchema;
+
+  /// Upstream-shaped `$ref` resolution error messages collected while
+  /// resolving the matched schemas (unresolved pointers/anchors, missing
+  /// external schemas, duplicate anchors). Schema diagnostics are not
+  /// implemented yet, so these are not turned into validation markers.
+  final List<String> resolveErrors;
 
   /// Whether upstream would see a truthy `schema` for this document.
   bool get isPresent => schemas.isNotEmpty || hasDollarSchema;
@@ -110,6 +151,14 @@ class JsonSchemaResolver {
   /// missing locally no `fileMatch` associations are consulted, mirroring
   /// upstream loading behavior. Without `$schema`, `fileMatch` patterns are
   /// matched against [uri] (when given).
+  ///
+  /// The returned [JsonSchemaResolution.schemas] are resolved copies with
+  /// `$ref`s dereferenced through [JsonSchemaRefResolver] (local JSON
+  /// pointers/anchors, chained and recursive references, and external
+  /// absolute/relative references to schemas in [schemas]). [uri] is
+  /// *not* used as the base for relative external `$ref`s: upstream resolves
+  /// those against the *schema's* registered handle URI (the association
+  /// `uri`), which this port mirrors. Input schema maps are not mutated.
   static JsonSchemaResolution resolve({
     required JsonDocument document,
     String? uri,
@@ -131,14 +180,14 @@ class JsonSchemaResolver {
     // ignored and falls back to `fileMatch` associations.
     if (schemaId != null && schemaId.isNotEmpty) {
       final String normalizedId = normalizeJsonSchemaId(schemaId);
-      final List<Map<String, Object?>> result = <Map<String, Object?>>[];
+      final List<JsonSchemaAssociation> matched = <JsonSchemaAssociation>[];
       for (final JsonSchemaAssociation association in schemas) {
         if (association.schema != null &&
             normalizeJsonSchemaId(association.uri) == normalizedId) {
-          result.add(association.schema!);
+          matched.add(association);
         }
       }
-      return JsonSchemaResolution(schemas: result, hasDollarSchema: true);
+      return _resolveMatched(matched, schemas, hasDollarSchema: true);
     }
 
     if (uri == null) {
@@ -148,15 +197,55 @@ class JsonSchemaResolver {
       );
     }
     final String normalizedResource = _normalizeResource(uri);
-    final List<Map<String, Object?>> result = <Map<String, Object?>>[];
+    final List<JsonSchemaAssociation> matched = <JsonSchemaAssociation>[];
     for (final JsonSchemaAssociation association in schemas) {
       final Map<String, Object?>? schema = association.schema;
       if (schema == null || association.fileMatch.isEmpty) continue;
       if (_matchesAny(association.fileMatch, normalizedResource)) {
-        result.add(schema);
+        matched.add(association);
       }
     }
-    return JsonSchemaResolution(schemas: result, hasDollarSchema: false);
+    return _resolveMatched(matched, schemas, hasDollarSchema: false);
+  }
+
+  /// Dereferences `$ref`s in every matched schema with the full association
+  /// list as the local registry (so a schema may reference another registered
+  /// schema, e.g. a relative `./shared.json#/...`). Mirrors upstream
+  /// `getResolvedSchema()` running `resolveSchemaContent` before matching.
+  static JsonSchemaResolution _resolveMatched(
+    List<JsonSchemaAssociation> matched,
+    List<JsonSchemaAssociation> registry, {
+    required bool hasDollarSchema,
+  }) {
+    if (matched.isEmpty) {
+      return JsonSchemaResolution(
+        schemas: const <Map<String, Object?>>[],
+        hasDollarSchema: hasDollarSchema,
+      );
+    }
+    final List<JsonSchemaSource> sources = <JsonSchemaSource>[
+      for (final JsonSchemaAssociation association in registry)
+        JsonSchemaSource(uri: association.uri, schema: association.schema),
+    ];
+    final List<Map<String, Object?>> resolved =
+        <Map<String, Object?>>[];
+    final List<String> errors = <String>[];
+    for (final JsonSchemaAssociation association in matched) {
+      final Map<String, Object?>? schema = association.schema;
+      if (schema == null) continue;
+      final JsonSchemaRefResolution result = JsonSchemaRefResolver.resolve(
+        schema,
+        schemaUri: association.uri,
+        registry: sources,
+      );
+      resolved.add(result.schema);
+      errors.addAll(result.errors);
+    }
+    return JsonSchemaResolution(
+      schemas: resolved,
+      hasDollarSchema: hasDollarSchema,
+      resolveErrors: errors.isEmpty ? const <String>[] : errors,
+    );
   }
 
   /// The schema ids upstream would offer for a root `$schema` value.
@@ -292,6 +381,8 @@ class JsonSchemaMatcher {
 
   /// Collects schemas matching [node] (and ancestors along the focus path).
   ///
+  /// [schemaRef] is expected to be a `$ref`-resolved schema as returned by
+  /// [JsonSchemaResolver.resolve]; raw `$ref` nodes are matched literally.
   /// [focusOffset] limits traversal to nodes whose range contains the offset
   /// (`-1` visits the whole tree). [exclude] skips a node and its subtree (used
   /// by value completion to ignore the value being replaced). Callers usually

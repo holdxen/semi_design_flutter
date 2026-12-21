@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "generated_at": "2026-12-17T09:26:25.182153+00:00",
+  "generated_at": "2026-12-21T10:54:27.993653+00:00",
   "audit_id": "MON-CORE-21",
   "manifest_name": "Upstream editor test corpus not mapped to a feature",
-  "manifest_status_at_audit": "UNVERIFIED",
+  "manifest_status_at_audit": "PARTIAL",
   "upstream": {
     "repo": "vscode",
     "path": "src/vs/editor/test",
@@ -8592,9 +8592,22 @@
     "recommended_status_reason": "该条目是“测试语料归属”库存项，本审计完成的是分类与可移植性评估，未完成“逐项对照测试”这一步；按 legend 不得升级"
   },
   "remaining_gaps": [
-    "72 个可直译的 common 测试尚无逐文件 Dart 对照测试（现有多数 Dart 测试是手写行为测试，非上游用例复制）",
-    "25 个 browser 测试需要 Flutter widget/AX harness 才能移植（目标平台可做，但需要先建 harness）",
-    "9 个 GPU/快照类文件确认为 N_A 需要 lead/用户确认（本审计不自行使用 NOT_APPLICABLE）",
-    "239 个差分语料虽已镜像，manifest 未链接到 MON-CORE-10，归属仍显示未映射"
-  ]
+    "35 个 common DIRECT 测试文件尚无逐文件 Dart 对照（test/monaco/common/UPSTREAM_MAPPING.json 已映射 37 个 common DIRECT 文件：files=37 ported=3586 skipped=103 outOfScope=72 dartTests=3695 dartSkips=107；test/monaco/common/README.md common-totals 机器校验）",
+    "browser/DOM 的 33 个 NEEDS_HARNESS 测试 + node/diffing/fixtures.test.ts（1 个）需要 Flutter widget/fs/worker harness 才能移植",
+    "142 个 N_A 文件（114 snapshots + 22 helpers + 5 browser/gpu tests + 1 README）需要 lead/用户确认处理方式",
+    "F3：235 个 diff fixtures 已被 test/monaco/diff 镜像并执行，但 manifest 未链接到 MON-CORE-10；F5：manifest source.file_count=485 与 file_index.files=267 的计数冲突仍存在（本次 metadata 刷新不改动 manifest 结构）",
+    "stats 为初始审计快照（与 AUDIT_CORE_SUMMARY.json 的 core21.stats 逐字段镜像相等，受 audit_core_summary_test 校验）；最新 UPSTREAM_MAPPING/README 口径见 mapping_snapshot"
+  ],
+  "mapping_snapshot": {
+    "source": "test/monaco/common/UPSTREAM_MAPPING.json + test/monaco/common/README.md (common-totals)",
+    "files": 37,
+    "ported": 3586,
+    "skipped": 103,
+    "outOfScope": 72,
+    "dartTests": 3695,
+    "dartSkips": 107,
+    "commonDirectTotal": 72,
+    "commonDirectRemaining": 35,
+    "note": "映射快照为 2026-12-21 刷新；audit_core stats/files 未重算（AUDIT_CORE_SUMMARY 镜像约束）"
+  }
 }

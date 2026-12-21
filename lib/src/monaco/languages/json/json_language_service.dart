@@ -17,8 +17,9 @@
 //   hover             -> `hover`
 //
 // Not in this slice (see the file header of each module and the WP8 design):
-// schema validation diagnostics, schema `$ref`/remote loading, and
-// worker/isolate transport. Tokenization already lives in
+// schema validation diagnostics, remote schema loading (schema `$ref`s are
+// resolved against locally registered associations; see
+// `json_schema_refs.dart`), and worker/isolate transport. Tokenization already lives in
 // `lib/src/monaco/languages/json_tokenizer.dart`. Completion resolve
 // (`doResolve`) is the identity unless a resolve contribution is supplied,
 // matching what upstream does when no contributions are registered (Monaco's
@@ -33,7 +34,8 @@
 //
 // Deviations from upstream (all intentional, documented in tests):
 //   * Documented schema support for `documentColors` is a color-matching
-//     subset (no schema diagnostics, no `anyOf`/`oneOf`/`if`, no `$ref`).
+//     subset (no schema diagnostics, no `anyOf`/`oneOf`/`if` matching); schema
+//     `$ref`s are resolved by the shared `JsonSchemaResolver`.
 //   * `findDocumentSymbols2`'s `keybindings.json` special case is not ported.
 //   * `resultLimit` callbacks (`onResultLimitExceeded`) and folding
 //     `onRangeLimitExceeded` callbacks are not modelled.
@@ -50,8 +52,11 @@
 //     `supportsCommitCharacters` enables the ones 5.3.11 defines but never
 //     emits).
 //   * Schema resolution is local-only: `$schema` ids and `fileMatch` globs
-//     against a URI (no remote loading, `$ref`, or relative `$schema`
-//     resolution); `anyOf`/`oneOf` are unioned (see `json_schema.dart`).
+//     against a URI (no remote loading or relative `$schema` resolution);
+//     schema `$ref`s (local JSON pointers, `$defs`, anchors, chained/recursive
+//     refs, sibling merge, external absolute/relative refs to registered
+//     schemas) are resolved (`json_schema_refs.dart`); `anyOf`/`oneOf` are
+//     unioned (see `json_schema.dart`).
 
 import '../../language/marker_service.dart';
 import '../../textbuffer/position.dart';
@@ -119,7 +124,8 @@ class JsonLanguageService {
   /// Only syntax/policy diagnostics are produced: parser errors (with
   /// duplicate-key warnings and configurable trailing-comma severity) followed
   /// by comment errors when comments are not ignored. Schema validation
-  /// diagnostics are out of scope for this slice.
+  /// diagnostics (including `$ref` resolve errors exposed on
+  /// `JsonSchemaResolution.resolveErrors`) are out of scope for this slice.
   List<JsonDiagnostic> validate(
     String text, {
     JsonDiagnosticsOptions? options,

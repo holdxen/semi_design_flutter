@@ -7,7 +7,13 @@
 //    `DocumentSemanticTokensProvider`;
 //  * `src/vs/editor/contrib/semanticTokens/common/getSemanticTokens.ts` —
 //    `isSemanticTokens` / `isSemanticTokensEdits`, highest-priority group only,
-//    "first result with tokens, else first error";
+//    results visited in provider order: the first `result.error` is thrown even
+//    when a later provider returned tokens, otherwise the first result with
+//    tokens wins (`getSemanticTokens.ts:67-77`);
+//  * `src/vs/editor/common/languageFeatureRegistry.ts:206-227` —
+//    `LanguageFeatureRegistry._compareByScoreAndTime`: a higher score sorts
+//    first, and on equal scores a **later** registration (`_time`) sorts first,
+//    which is the provider order `orderedGroups(model)[0]` hands to the service;
 //  * `src/vs/editor/contrib/semanticTokens/browser/documentSemanticTokens.ts`
 //    (`ModelSemanticColoring._acceptBackgroundTokenization`) — the
 //    delta-application loop and the `resultId` handshake.
@@ -60,6 +66,10 @@ class _Full implements SemanticTokensProvider, SemanticTokensDeltaProvider {
 }
 
 class _Throwing implements SemanticTokensProvider {
+  _Throwing([this.message = 'boom']);
+
+  final String message;
+
   @override
   SemanticTokensLegend get legend => _legend;
 
@@ -67,7 +77,7 @@ class _Throwing implements SemanticTokensProvider {
   Future<SemanticTokens?> provideDocumentSemanticTokens(
     Document model,
     CancellationToken token,
-  ) async => throw StateError('boom');
+  ) async => throw StateError(message);
 }
 
 class _Null implements SemanticTokensProvider {
@@ -316,7 +326,9 @@ void main() {
         ),
       ]);
       final SemanticTokensService service = SemanticTokensService();
-      // Same priority => same group; `first` is registered first so it wins.
+      // Same priority => same group. `second` is the later registration, so
+      // upstream's tie-break orders it first; its delta is ignored because it
+      // is not the last provider, then `first` returns full tokens.
       service.registry.register(
         selector: const LanguageSelector.language('dart'),
         provider: first,
@@ -334,14 +346,92 @@ void main() {
       expect(second.calls, 1);
     });
 
-    test('a token result wins over an earlier error in the same group', () async {
-      final _Full provider = _Full(<Object?>[
-        const SemanticTokens(data: <SemanticToken>[], resultId: 'r1', rawData: <int>[0, 0, 1, 2, 0]),
+    test('same score: the later-registered provider is ordered first and its '
+        'tokens win', () async {
+      final _Full early = _Full(<Object?>[
+        const SemanticTokens(
+          data: <SemanticToken>[],
+          resultId: 'r-early',
+          rawData: <int>[0, 0, 1, 2, 0],
+        ),
+      ]);
+      final _Full late = _Full(<Object?>[
+        const SemanticTokens(
+          data: <SemanticToken>[],
+          resultId: 'r-late',
+          rawData: <int>[0, 0, 2, 2, 0],
+        ),
       ]);
       final SemanticTokensService service = SemanticTokensService();
       service.registry.register(
         selector: const LanguageSelector.language('dart'),
-        provider: _Throwing(),
+        provider: early,
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: late,
+      );
+      final MonacoEditorController controller = _controller();
+      addTearDown(controller.dispose);
+      final SemanticTokens? result =
+          await service.provideTokens(controller: controller);
+      expect(result!.resultId, 'r-late');
+      expect(service.lastProvider, same(late));
+      // Both providers of the group are asked in parallel.
+      expect(early.calls, 1);
+      expect(late.calls, 1);
+    });
+
+    test('a higher priority still outranks a later registration; the lower '
+        'group is not asked', () async {
+      final _Full high = _Full(<Object?>[
+        const SemanticTokens(
+          data: <SemanticToken>[],
+          resultId: 'r-high',
+          rawData: <int>[0, 0, 1, 2, 0],
+        ),
+      ]);
+      final _Full low = _Full(<Object?>[
+        const SemanticTokens(
+          data: <SemanticToken>[],
+          resultId: 'r-low',
+          rawData: <int>[0, 0, 2, 2, 0],
+        ),
+      ]);
+      final SemanticTokensService service = SemanticTokensService();
+      // The high-priority provider is registered first; the later registration
+      // is in a lower group and must not preempt it.
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: high,
+        priority: 5,
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: low,
+        priority: 1,
+      );
+      final MonacoEditorController controller = _controller();
+      addTearDown(controller.dispose);
+      final SemanticTokens? result =
+          await service.provideTokens(controller: controller);
+      expect(result!.resultId, 'r-high');
+      expect(high.calls, 1);
+      expect(low.calls, 0);
+    });
+
+    test('a token result ordered before a later error wins in the same group',
+        () async {
+      final _Full provider = _Full(<Object?>[
+        const SemanticTokens(data: <SemanticToken>[], resultId: 'r1', rawData: <int>[0, 0, 1, 2, 0]),
+      ]);
+      final SemanticTokensService service = SemanticTokensService();
+      // `provider` is registered later, so upstream's tie-break orders it
+      // before the throwing provider. The loop returns its tokens before it
+      // reaches the later error.
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: _Throwing('later error in provider order'),
       );
       service.registry.register(
         selector: const LanguageSelector.language('dart'),
@@ -352,6 +442,71 @@ void main() {
       final SemanticTokens? result =
           await service.provideTokens(controller: controller);
       expect(result!.resultId, 'r1');
+    });
+
+    test('an earlier error in provider order is thrown even when a later '
+        'provider returned tokens', () async {
+      final _Full provider = _Full(<Object?>[
+        const SemanticTokens(
+          data: <SemanticToken>[],
+          resultId: 'r1',
+          rawData: <int>[0, 0, 1, 2, 0],
+        ),
+      ]);
+      final SemanticTokensService service = SemanticTokensService();
+      // Both have the same priority. The later registration is ordered first,
+      // so its error is the first `result.error` the upstream loop sees; the
+      // earlier-registered provider's tokens (returned in parallel) must not
+      // mask it.
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: provider,
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: _Throwing('provider-order error'),
+      );
+      final MonacoEditorController controller = _controller();
+      addTearDown(controller.dispose);
+      await expectLater(
+        service.provideTokens(controller: controller),
+        throwsA(
+          isA<StateError>().having(
+            (StateError error) => error.message,
+            'message',
+            'provider-order error',
+          ),
+        ),
+      );
+      // The provider that returned tokens was still asked (same group).
+      expect(provider.calls, 1);
+      // No token response was accepted before the error was thrown.
+      expect(service.lastResultId, isNull);
+    });
+
+    test('the first error in provider order wins, not the first registered',
+        () async {
+      final SemanticTokensService service = SemanticTokensService();
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: _Throwing('registered first, ordered second'),
+      );
+      service.registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: _Throwing('registered later, ordered first'),
+      );
+      final MonacoEditorController controller = _controller();
+      addTearDown(controller.dispose);
+      await expectLater(
+        service.provideTokens(controller: controller),
+        throwsA(
+          isA<StateError>().having(
+            (StateError error) => error.message,
+            'message',
+            'registered later, ordered first',
+          ),
+        ),
+      );
     });
 
     test('an error is rethrown when nobody produced tokens', () async {

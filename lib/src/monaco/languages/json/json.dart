@@ -15,6 +15,8 @@
 //   json_completion.dart          completion (schema + schema-less, JSONC)
 //   json_hover.dart               hover (schema + AST type/key/value/path)
 //   json_schema.dart              schema resolution + matching subset
+//   json_schema_refs.dart         schema `$ref` resolution (JSON pointers,
+//                                 anchors, external absolute/relative refs)
 //   json_utils.dart               AST path/equality/JSON-stringify helpers
 //   json_language_service.dart    facade over the above (text in, values out)
 //   json_provider_bindings.dart   adapters to the existing provider interfaces
@@ -39,14 +41,19 @@
 // `test/monaco/languages/json/reference/upstream_json_reference.json`
 // (regenerate with `test/monaco/languages/json/tools/capture_upstream.mjs`).
 //
-// Not in this slice: schema validation diagnostics, remote schema loading,
-// `$ref`/`if`/`then`/`else`/`not` schema matching, tokenization (existing
-// `json_tokenizer.dart`), a real worker/isolate transport
-// (`json_executor.dart` only defines the executor seam), on-type formatting
-// and controller/UI wiring. Completion/hover deviations and extensions are
-// documented in `json_completion.dart` / `json_hover.dart`; completion
-// resolve (`doResolve`) is included (identity unless resolve contributions are
-// registered, as in Monaco's configuration).
+// Schema `$ref` resolution (local JSON pointers, `$defs`, `$anchor`/`$id`
+// anchors, chained/recursive references, sibling-keyword merge and external
+// absolute/relative references to locally registered schemas) is ported in
+// `json_schema_refs.dart` and applied by `JsonSchemaResolver.resolve` before
+// completion/hover/colors matching. Not in this slice: schema validation
+// diagnostics, remote schema loading (an external `$ref` must point at a
+// registered schema), relative `$schema` resolution, `not`/`if`/`then`/`else`
+// matching, tokenization (existing `json_tokenizer.dart`), a real
+// worker/isolate transport (`json_executor.dart` only defines the executor
+// seam), on-type formatting and controller/UI wiring. Completion/hover
+// deviations and extensions are documented in `json_completion.dart` /
+// `json_hover.dart`; completion resolve (`doResolve`) is included (identity
+// unless resolve contributions are registered, as in Monaco's configuration).
 
 export 'json_colors.dart';
 export 'json_completion.dart';
@@ -60,6 +67,7 @@ export 'json_language_service.dart';
 export 'json_parser.dart';
 export 'json_scanner.dart';
 export 'json_schema.dart';
+export 'json_schema_refs.dart';
 export 'json_selection_ranges.dart';
 export 'json_text_document.dart';
 export 'json_utils.dart';

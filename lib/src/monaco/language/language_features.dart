@@ -93,6 +93,11 @@ class LanguageFeatureRegistry<T> {
   }
 
   /// Registers [provider] for [selector]. Higher [priority] wins/comes first.
+  /// Equal priorities are ordered later-registration-first by the
+  /// highest-priority-group selections ([highestPriorityGroupFor] /
+  /// [topPriorityProvidersFor]), mirroring upstream
+  /// `LanguageFeatureRegistry._compareByScoreAndTime`
+  /// (`languageFeatureRegistry.ts:206-227`).
   MonacoDisposable register({
     required LanguageSelector selector,
     required T provider,
@@ -110,22 +115,18 @@ class LanguageFeatureRegistry<T> {
     };
   }
 
-  /// All providers matching [languageId], highest priority first. Ties keep
-  /// registration order.
+  /// All providers matching [languageId], highest priority first. Equal
+  /// priorities are ordered later-registration-first, like upstream
+  /// `LanguageFeatureRegistry._compareByScoreAndTime`
+  /// (`languageFeatureRegistry.ts:206-227`): a higher `_score` sorts first,
+  /// then a later `_time` sorts first.
+  ///
   /// 1:1: `LanguageFeatureRegistry.orderedGroups(model)[0]` — the providers
   /// sharing the highest priority. Upstream's semantic-token driver only asks
   /// that group (`getSemanticTokens.ts:41-44`).
   List<T> highestPriorityGroupFor(String languageId) {
-    final List<_RegisteredProvider<T>> matched = <_RegisteredProvider<T>>[
-      for (final _RegisteredProvider<T> entry in _entries)
-        if (entry.selector.matches(languageId)) entry,
-    ];
+    final List<_RegisteredProvider<T>> matched = _matchingSorted(languageId);
     if (matched.isEmpty) return <T>[];
-    matched.sort((_RegisteredProvider<T> a, _RegisteredProvider<T> b) {
-      final int priority = b.priority.compareTo(a.priority);
-      if (priority != 0) return priority;
-      return a.order.compareTo(b.order);
-    });
     final int highest = matched.first.priority;
     return <T>[
       for (final _RegisteredProvider<T> entry in matched)
@@ -133,6 +134,16 @@ class LanguageFeatureRegistry<T> {
     ];
   }
 
+  /// All providers matching [languageId], highest priority first.
+  ///
+  /// Equal priorities keep **earlier**-registration order here. This is the
+  /// pre-existing ordering the non-semantic feature services were written
+  /// against; upstream `LanguageFeatureRegistry.ordered(model)` sorts equal
+  /// scores later-registration-first via `_compareByScoreAndTime`
+  /// (`languageFeatureRegistry.ts:206-227`). The semantic-token group
+  /// selections use the upstream order ([highestPriorityGroupFor] /
+  /// [topPriorityProvidersFor]); aligning this method (and its other consumers)
+  /// is a known remaining deviation.
   List<T> providersFor(String languageId) {
     final List<_RegisteredProvider<T>> matched = <_RegisteredProvider<T>>[
       for (final _RegisteredProvider<T> entry in _entries)
@@ -143,31 +154,40 @@ class LanguageFeatureRegistry<T> {
       if (priority != 0) return priority;
       return a.order.compareTo(b.order);
     });
-    return <T>[for (final _RegisteredProvider<T> entry in matched) entry.provider];
+    return <T>[
+      for (final _RegisteredProvider<T> entry in matched) entry.provider,
+    ];
   }
 
   /// Providers matching [languageId] that share the highest registered
-  /// priority, in registration order.
+  /// priority, in upstream order (equal priorities: later-registration-first,
+  /// per `languageFeatureRegistry.ts:206-227`).
   ///
   /// Mirrors upstream `LanguageFeatureRegistry.orderedGroups(model)[0]`, which
-  /// features that only consult the top-scoring provider group rely on (for
-  /// example `DocumentRangeSemanticTokensProvider` and the on-type formatting
-  /// feature). Returns an empty list when nothing matches.
-  List<T> topPriorityProvidersFor(String languageId) {
-    int? topPriority;
-    final List<T> result = <T>[];
-    for (final _RegisteredProvider<T> entry in _entries) {
-      if (!entry.selector.matches(languageId)) continue;
-      if (topPriority == null || entry.priority > topPriority) {
-        topPriority = entry.priority;
-        result
-          ..clear()
-          ..add(entry.provider);
-      } else if (entry.priority == topPriority) {
-        result.add(entry.provider);
-      }
-    }
-    return result;
+  /// only-top-group features rely on (for example
+  /// `DocumentRangeSemanticTokensProvider`). Returns an empty list when nothing
+  /// matches.
+  List<T> topPriorityProvidersFor(String languageId) =>
+      highestPriorityGroupFor(languageId);
+
+  /// Matching entries in upstream order: `_compareByScoreAndTime`
+  /// (`languageFeatureRegistry.ts:206-227`) sorts by `_score` descending, then
+  /// `_time` descending (later registration first).
+  ///
+  /// The port's explicit [priority] models upstream's selector `score`; there
+  /// is no `isBuiltin` selector flag in this port, so that middle comparator
+  /// step has no counterpart here.
+  List<_RegisteredProvider<T>> _matchingSorted(String languageId) {
+    final List<_RegisteredProvider<T>> matched = <_RegisteredProvider<T>>[
+      for (final _RegisteredProvider<T> entry in _entries)
+        if (entry.selector.matches(languageId)) entry,
+    ];
+    matched.sort((_RegisteredProvider<T> a, _RegisteredProvider<T> b) {
+      final int priority = b.priority.compareTo(a.priority);
+      if (priority != 0) return priority;
+      return b.order.compareTo(a.order);
+    });
+    return matched;
   }
 
   bool hasProvidersFor(String languageId) =>

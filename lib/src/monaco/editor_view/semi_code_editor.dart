@@ -998,6 +998,20 @@ abstract class SemiCodeEditorStateOf extends State<SemiCodeEditor> {
   /// `_buildKeyContext`.
   Map<String, Object?> inlineSuggestionContextKeysForTest();
 
+  /// The suggest contribution's item/state context keys, for tests: the values
+  /// `_buildKeyContext` publishes for `contrib/suggest/browser/suggest.ts`
+  /// `Context` — `suggestWidgetDetailsVisible`, `suggestWidgetDetailsFocused`,
+  /// `suggestionMakesTextEdit`, `suggestionHasInsertAndReplaceRange`,
+  /// `suggestionInsertMode` and `suggestionCanResolve`.
+  Map<String, Object?> suggestContextKeysForTest();
+
+  /// Moves focus into the visible suggest details pane (`focused: true`) or
+  /// back out of it (`focused: false`), mirroring what
+  /// `SuggestWidget.toggleDetailsFocus` / `SuggestDetailsWidget.focus` do for
+  /// the `suggestWidgetDetailsFocused` context key. The details pane is only
+  /// focusable while it is rendered (details visible + focused item).
+  void focusSuggestDetailsForTest({required bool focused});
+
   /// `SectionHeaderDetector.computeSectionHeaders.isScheduled()` — whether a
   /// minimap section-header recompute is pending in the `RunOnceScheduler`.
   bool get minimapSectionHeadersScheduledForTest;
@@ -1286,6 +1300,23 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// It is a user preference that survives retriggers, so removing the list
   /// does not reset it.
   bool _suggestDetailsVisible = false;
+
+  /// Focus state of the details pane. Upstream binds
+  /// `SuggestContext.DetailsFocused` (`suggestWidgetDetailsFocused`) from
+  /// `dom.trackFocus(this._details.widget.domNode)` (`suggestWidget.ts:307-310`),
+  /// true while any element inside the details widget has DOM focus. The
+  /// details pane is only built while it is visible, so detaching it also
+  /// clears `hasFocus`.
+  final FocusNode _suggestDetailsFocus = FocusNode(
+    debugLabel: 'monaco-suggest-details',
+  );
+
+  /// `SuggestContext.InsertMode`: the `editor.suggest.insertMode` option as
+  /// read at controller construction and again on every `model.onDidTrigger`
+  /// (`suggestController.ts:157-159`), so a mid-session option change reaches
+  /// the key with the next trigger. It is an editor option, not a
+  /// `CompletionItem` field.
+  String _suggestInsertMode = 'insert';
   int _suggestRequest = 0;
   String _suggestBaseValue = '';
   bool _acceptingSuggest = false;
@@ -3496,6 +3527,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _lastSelections = _controller.selections;
     _lastPrimary = _controller.primarySelection;
     _suggestBaseValue = _controller.value;
+    _suggestInsertMode = _options.suggest.insertMode.name;
     _controller.addListener(_onControllerChanged);
     _controller.addAnnouncementListener(_onControllerAnnouncement);
     // `contrib/message`: the view renders the inline message the controller
@@ -3521,6 +3553,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     MonacoThemes.current.addListener(_onGlobalThemeChanged);
     EditorZoom.instance.onDidChangeZoomLevel.addListener(_onEditorZoomChanged);
     _focus.addListener(_onFocusChanged);
+    _suggestDetailsFocus.addListener(_onSuggestDetailsFocusChanged);
     _scroll.addListener(_onScrollForHover);
     _scroll.addListener(_onScrollForCodeLens);
     _scroll.addListener(_onScrollForSemanticTokens);
@@ -3899,6 +3932,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       unawaited(_controller.refreshWordHighlights());
       _lastSelections = _controller.selections;
       _lastPrimary = _controller.primarySelection;
+      _suggestInsertMode = _options.suggest.insertMode.name;
       _viewModel.dispose();
       _rebuildViewModel();
       // Attach after the new view model exists (a reset may notify listeners
@@ -4411,6 +4445,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _stickySymbolRegistrySubscriptions.clear();
     _suggestTimer?.cancel();
     _suggestScrollController.dispose();
+    _suggestDetailsFocus.dispose();
     _signatureTimer?.cancel();
     _signatureToken?.cancel();
     _signatureToken = null;
@@ -4577,6 +4612,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _onEditorZoomChanged,
     );
     _focus.removeListener(_onFocusChanged);
+    _suggestDetailsFocus.removeListener(_onSuggestDetailsFocusChanged);
     _controller.attachViewModel(null);
     _controller.attachCursorHistoryScroll();
     _viewModel.dispose();
@@ -5059,7 +5095,17 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // Upstream `WordHighlighter` stops occurrence highlighting on
       // `onDidBlurEditorWidget` and re-runs when text focus returns.
       _controller.stopWordHighlighting();
-      _hideSuggest();
+      // `SuggestDetailsOverlay` is an overlay widget inside the editor DOM
+      // (`suggestWidgetDetails.ts:270-350`), so focusing the details pane
+      // (`toggleDetailsFocus` -> `SuggestDetailsWidget.focus`,
+      // `suggestWidget.ts:712-725`, `:260-262`) keeps *widget* focus and
+      // `onDidBlurEditorWidget` (`suggestController.ts:282-287`) does not
+      // cancel the suggest session; only `editorTextFocus` turns off, which is
+      // what `suggestWidgetDetailsFocused` (`suggestWidget.ts:307-310`)
+      // observes. Do not close the list when focus moved into the details.
+      if (!_suggestDetailsFocus.hasFocus) {
+        _hideSuggest();
+      }
       _hideSignatureHelp();
       // `editor.inlineSuggest.keepOnBlur: true` keeps the ghost text.
       if (!_options.inlineSuggest.keepOnBlur) _hideInlineCompletion();
@@ -5106,6 +5152,21 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     // Context-key driven overlays (the floating menu's default actions use
     // `editorTextFocus`) re-evaluate when focus enters or leaves the editor.
     if (mounted) setState(() {});
+  }
+
+  /// `suggestWidgetDetailsFocused` companion to `_onFocusChanged`: upstream
+  /// tracks DOM focus inside the details pane
+  /// (`dom.trackFocus(this._details.widget.domNode)`,
+  /// `suggestWidget.ts:307-310`). Losing details focus back to the editor
+  /// keeps the suggest list; losing it to anything else is
+  /// `onDidBlurEditorWidget` (`suggestController.ts:282-287`), which cancels
+  /// the suggest session and hides the widget.
+  void _onSuggestDetailsFocusChanged() {
+    if (!mounted) return;
+    if (!_suggestDetailsFocus.hasFocus && !_focus.hasFocus) {
+      _hideSuggest();
+    }
+    setState(() {});
   }
 
   void _handleGutterLineTap(int lineNumber, {bool extend = false}) {
@@ -8483,6 +8544,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           _suggestVisible && _suggestIndex >= 0,
       'suggestWidgetMultipleSuggestions':
           _suggestVisible && (_suggestList?.items.length ?? 0) > 1,
+      // The remaining `SuggestContext` keys: `DetailsVisible` / `DetailsFocused`
+      // (bound by `SuggestWidget`) and `MakesTextEdit` / `HasInsertAndReplaceRange`
+      // / `InsertMode` / `CanResolve` (bound by `SuggestController`). See
+      // `_suggestContextKeys` for the exact upstream bindings.
+      ..._suggestContextKeys(),
       // `SuggestContext.AcceptSuggestionsOnEnter` (on/smart -> true).
       'acceptSuggestionOnEnter':
           _options.acceptSuggestionOnEnter != MonacoAcceptSuggestionOnEnter.off,
@@ -15855,6 +15921,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     } else {
       _suggestSessionAuto = auto;
     }
+    // `SuggestContext.InsertMode` is re-read from `editor.suggest.insertMode`
+    // on every `model.onDidTrigger` (`suggestController.ts:159`).
+    _suggestInsertMode = _options.suggest.insertMode.name;
     // `SuggestWidget.showTriggered(auto, delay)` (`suggestWidget.ts:540-550`):
     // an explicit trigger (`auto == false`) enters `State.Loading` after
     // `delay`; `showSuggestions` clears it again. Quick suggest (`auto`) never
@@ -16931,44 +17000,53 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                     ),
                   ),
                   if (hasDetails)
-                    Container(
-                      key: const ValueKey<String>('monaco-suggest-details'),
-                      width: detailsWidth,
-                      height: listHeight,
-                      padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
-                      decoration: BoxDecoration(
-                        border: Border(
-                          left: BorderSide(color: fg.withValues(alpha: 0.12)),
+                    Focus(
+                      // Upstream binds `suggestWidgetDetailsFocused` from a
+                      // focus tracker on the details DOM node
+                      // (`suggestWidget.ts:307-310`); the pane is focused
+                      // programmatically (`toggleDetailsFocus` ->
+                      // `this._details.widget.focus()`), not by Tab traversal.
+                      focusNode: _suggestDetailsFocus,
+                      skipTraversal: true,
+                      child: Container(
+                        key: const ValueKey<String>('monaco-suggest-details'),
+                        width: detailsWidth,
+                        height: listHeight,
+                        padding: const EdgeInsets.fromLTRB(8, 4, 8, 6),
+                        decoration: BoxDecoration(
+                          border: Border(
+                            left: BorderSide(color: fg.withValues(alpha: 0.12)),
+                          ),
                         ),
-                      ),
-                      child: SingleChildScrollView(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: <Widget>[
-                            if (selected.detail != null &&
-                                selected.detail!.isNotEmpty)
-                              Text(
-                                selected.detail!,
-                                style: TextStyle(
-                                  color: fg.withValues(alpha: 0.85),
-                                  fontSize: fontSize,
+                        child: SingleChildScrollView(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              if (selected.detail != null &&
+                                  selected.detail!.isNotEmpty)
+                                Text(
+                                  selected.detail!,
+                                  style: TextStyle(
+                                    color: fg.withValues(alpha: 0.85),
+                                    fontSize: fontSize,
+                                  ),
                                 ),
-                              ),
-                            if (selected.documentation != null &&
-                                selected.documentation!.isNotEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 3),
-                                child: Text.rich(
-                                  parseMonacoMarkdown(
-                                    selected.documentation!,
-                                    baseStyle: TextStyle(
-                                      color: fg.withValues(alpha: 0.7),
-                                      fontSize: fontSize,
+                              if (selected.documentation != null &&
+                                  selected.documentation!.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 3),
+                                  child: Text.rich(
+                                    parseMonacoMarkdown(
+                                      selected.documentation!,
+                                      baseStyle: TextStyle(
+                                        color: fg.withValues(alpha: 0.7),
+                                        fontSize: fontSize,
+                                      ),
                                     ),
                                   ),
                                 ),
-                              ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -17143,38 +17221,138 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     );
   }
 
-  /// `SuggestContext.HasInsertAndReplaceRange`
-  /// (`suggestController.ts` `onDidSelect`: `!Position.equals(item.editInsertEnd,
+  /// The remaining `SuggestContext` keys published by `_buildKeyContext`
+  /// (`contrib/suggest/browser/suggest.ts:33-42`); `Visible`,
+  /// `HasFocusedSuggestion` and `MultipleSuggestions` are set inline there.
+  ///
+  ///   * `suggestWidgetDetailsVisible` — `SuggestContext.DetailsVisible`, set
+  ///     by `SuggestWidget.toggleDetails` (`suggestWidget.ts:727-741`). It
+  ///     reflects the sticky `expandSuggestionDocs` preference
+  ///     (`_isDetailsVisible`, `suggestWidget.ts:1008-1010`), the port's
+  ///     [_suggestDetailsVisible].
+  ///   * `suggestWidgetDetailsFocused` — `SuggestContext.DetailsFocused`, bound
+  ///     from `dom.trackFocus(this._details.widget.domNode)`
+  ///     (`suggestWidget.ts:307-310`): true while the details pane has focus.
+  ///   * `suggestionMakesTextEdit` — `SuggestContext.MakesTextEdit`, set on
+  ///     `widget.onDidFocus` (`suggestController.ts:184-206`); the
+  ///     `RawContextKey` default is `true`, reported while no item is focused.
+  ///   * `suggestionHasInsertAndReplaceRange` —
+  ///     `SuggestContext.HasInsertAndReplaceRange`, set on `widget.onDidFocus`
+  ///     (`suggestController.ts:209`).
+  ///   * `suggestionInsertMode` — `SuggestContext.InsertMode`, bound from the
+  ///     `editor.suggest.insertMode` option at construction and on every
+  ///     trigger (`suggestController.ts:157-159`), **not** from the item.
+  ///   * `suggestionCanResolve` — `SuggestContext.CanResolve`, set on
+  ///     `widget.onDidFocus` (`suggestController.ts:212`).
+  ///
+  /// Upstream only rebinds the item-derived keys when a suggestion receives
+  /// focus; the port recomputes them from [_focusedSuggestItem] on each
+  /// `_buildKeyContext` call instead of keeping stale values after the list
+  /// loses focus. Every `when` clause that reads them also requires
+  /// `HasFocusedSuggestion`, so without one they report the `RawContextKey`
+  /// defaults: `false`, except `MakesTextEdit`'s `true`.
+  Map<String, Object?> _suggestContextKeys() {
+    final CompletionItem? focused = _focusedSuggestItem;
+    return <String, Object?>{
+      'suggestWidgetDetailsVisible': _suggestDetailsVisible,
+      'suggestWidgetDetailsFocused':
+          _suggestDetailsVisible && _suggestDetailsFocus.hasFocus,
+      'suggestionMakesTextEdit': focused == null
+          ? true
+          : _suggestionMakesTextEditKey(focused),
+      'suggestionHasInsertAndReplaceRange':
+          focused != null && _hasInsertAndReplaceRange(focused),
+      'suggestionInsertMode': _suggestInsertMode,
+      'suggestionCanResolve': focused != null && _suggestionCanResolve(focused),
+    };
+  }
+
+  /// `SuggestContext.MakesTextEdit` as `SuggestController` sets it in
+  /// `widget.onDidFocus` (`suggestController.ts:185-206`):
+  ///
+  ///     let value = true;
+  ///     if (acceptSuggestionOnEnter === 'smart'
+  ///       && model.state === State.Auto
+  ///       && !item.completion.additionalTextEdits
+  ///       && !(insertTextRules & InsertAsSnippet)
+  ///       && endColumn - startColumn === insertText.length) {
+  ///       value = oldText !== insertText;
+  ///     }
+  ///
+  /// So the key is only false for a smart-Enter session triggered
+  /// automatically (the port's [_suggestSessionAuto]) whose focused
+  /// non-snippet item would retype exactly the text between `editStart` and
+  /// the caret. The port's `CompletionItem` has no `additionalTextEdits` and
+  /// models snippets as [CompletionItemKind.snippet]; a range-less item's
+  /// `editStart` is the start of upstream's `provideSuggestionItems` default
+  /// range (`model.getWordAtPosition(position)`, `suggest.ts:226-228`).
+  bool _suggestionMakesTextEditKey(CompletionItem item) {
+    if (_options.acceptSuggestionOnEnter !=
+            MonacoAcceptSuggestionOnEnter.smart ||
+        !_suggestSessionAuto ||
+        item.kind == CompletionItemKind.snippet) {
+      return true;
+    }
+    final String text = item.insertText ?? item.label;
+    final Position caret = _controller.primarySelection.getPosition();
+    final int editStartColumn =
+        item.insertRange?.startColumn ??
+        item.range?.startColumn ??
+        getWordAtPosition(_controller.model, caret)?.startColumn ??
+        caret.column;
+    if (caret.column - editStartColumn != text.length) return true;
+    final int startOffset = _controller.model.getOffsetAt(
+      caret.lineNumber,
+      editStartColumn,
+    );
+    final int caretOffset = _controller.model.getOffsetAt(
+      caret.lineNumber,
+      caret.column,
+    );
+    if (startOffset > caretOffset) return true;
+    return _controller.value.substring(startOffset, caretOffset) != text;
+  }
+
+  /// `SuggestContext.HasInsertAndReplaceRange` (set on `widget.onDidFocus`,
+  /// `suggestController.ts:209`: `!Position.equals(item.editInsertEnd,
   /// item.editReplaceEnd)`). Legacy single-range items have identical ends;
-  /// range-less items get upstream's `{insert, replace}` default range, whose
-  /// ends differ while the caret sits inside a word.
+  /// range-less items get upstream's `{insert, replace}` default range
+  /// (`provideSuggestionItems`, `suggest.ts:226-228`: replace end at
+  /// `model.getWordAtPosition(position)`'s word end, insert end at the caret),
+  /// so their ends differ while the caret sits before the word's end.
   bool _hasInsertAndReplaceRange(CompletionItem item) {
     final Range? insertRange = item.insertRange;
     final Range? range = item.range;
     if (insertRange == null) {
       if (range != null) return false;
       final Position caret = _controller.primarySelection.getPosition();
-      final PositionRange? word = wordRangeAt(_controller.model, caret);
-      return word != null && word.end.column != caret.column;
+      final WordAtPosition? word = getWordAtPosition(_controller.model, caret);
+      return word != null && word.endColumn != caret.column;
     }
     return range == null ||
         insertRange.endLineNumber != range.endLineNumber ||
         insertRange.endColumn != range.endColumn;
   }
 
-  /// `SuggestContext.CanResolve`: upstream asks a provider to resolve details;
-  /// the port has an eagerly provided `detail`/`documentation` instead.
+  /// `SuggestContext.CanResolve` (`suggestController.ts:212`):
+  /// `Boolean(item.provider.resolveCompletionItem) ||
+  ///  Boolean(item.completion.documentation) ||
+  ///  item.completion.detail !== item.completion.label`.
+  /// The port's providers expose no `resolveCompletionItem`, so only the last
+  /// two terms apply. Note the strict inequality on `detail`: a *missing*
+  /// detail still counts (`undefined !== label`), so the status bar can offer
+  /// "Show More" for an item `canExpandCompletionItem` would refuse to expand.
   bool _suggestionCanResolve(CompletionItem item) =>
-      (item.detail?.isNotEmpty ?? false) ||
-      (item.documentation?.isNotEmpty ?? false);
+      (item.documentation?.isNotEmpty ?? false) || item.detail != item.label;
 
-  /// `canExpandCompletionItem` (`suggest.ts`): the focused item carries enough
-  /// payload for the details widget to show something. The port resolves
-  /// details eagerly, so that is exactly a non-empty `detail` /
-  /// `documentation`.
+  /// `canExpandCompletionItem` (`suggestWidgetDetails.ts:23-25`):
+  /// `Boolean(completion.documentation || (completion.detail &&
+  /// completion.detail !== completion.label))`. Narrower than `CanResolve`:
+  /// a missing detail or a detail identical to the label does not expand, and
+  /// the port resolves details eagerly so the payload is already present.
   bool _suggestionCanExpand(CompletionItem item) =>
-      (item.detail?.isNotEmpty ?? false) ||
-      (item.documentation?.isNotEmpty ?? false);
+      (item.documentation?.isNotEmpty ?? false) ||
+      ((item.detail?.isNotEmpty ?? false) && item.detail != item.label);
 
   void _onHoverPosition(Position? position) {
     // `_hoverPosition` is cleared below; the hover's own pointer regions use
@@ -17673,6 +17851,23 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       'editorHoverFocused': _hoverIsVisible && _hoverFocusedPartIndex >= 0,
       'accessibilityModeEnabled': _accessibilityModeEnabled,
     };
+  }
+
+  @override
+  Map<String, Object?> suggestContextKeysForTest() => _suggestContextKeys();
+
+  @override
+  void focusSuggestDetailsForTest({required bool focused}) {
+    if (focused) {
+      if (_suggestDetailsVisible && _focusedSuggestItem != null) {
+        _suggestDetailsFocus.requestFocus();
+      }
+      return;
+    }
+    // `SuggestWidget.toggleDetailsFocus` returns to the list item; here the
+    // editor's own focus node is the equivalent "left the details pane".
+    _suggestDetailsFocus.unfocus();
+    _focus.requestFocus();
   }
 
   /// `HoverAccessibleViewProvider._getActionFor`'s run body: the accessible

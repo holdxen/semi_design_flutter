@@ -51,11 +51,39 @@ void main() {
       );
       expect(notifications, 2);
     });
+
+    test('highestPriorityGroupFor orders equal priorities '
+        'later-registration-first', () {
+      // Upstream `LanguageFeatureRegistry._compareByScoreAndTime`
+      // (`languageFeatureRegistry.ts:206-227`): higher score first, then a
+      // later `_time` first.
+      final LanguageFeatureRegistry<String> registry =
+          LanguageFeatureRegistry<String>();
+      registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: 'early',
+        priority: 5,
+      );
+      registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: 'late',
+        priority: 5,
+      );
+      registry.register(
+        selector: const LanguageSelector.language('dart'),
+        provider: 'low',
+        priority: 1,
+      );
+      expect(registry.highestPriorityGroupFor('dart'), <String>[
+        'late',
+        'early',
+      ]);
+    });
   });
 
   group('LanguageFeatureRegistry.topPriorityProvidersFor', () {
-    test('returns every provider sharing the highest priority in registration '
-        'order', () {
+    test('returns every provider sharing the highest priority, later '
+        'registration first', () {
       final LanguageFeatureRegistry<String> registry =
           LanguageFeatureRegistry<String>();
       registry.register(
@@ -83,9 +111,12 @@ void main() {
         provider: 'json-top',
         priority: 99,
       );
+      // Equal priorities are ordered later-registration-first, matching
+      // upstream `orderedGroups(model)[0]` (`languageFeatureRegistry.ts:
+      // 206-227`).
       expect(registry.topPriorityProvidersFor('dart'), <String>[
-        'top-first',
         'top-second',
+        'top-first',
       ]);
       expect(registry.topPriorityProvidersFor('dart-extra'), <String>[
         'top-second',
