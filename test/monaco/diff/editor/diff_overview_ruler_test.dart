@@ -66,6 +66,16 @@ void main() {
     expect(slider.bottom, lessThanOrEqualTo(size.height));
   });
 
+  test('the minimum-sized slider uses the same full travel as dragging', () {
+    final Rect slider = DiffOverviewPainter.sliderRect(
+      size: size,
+      contentHeight: 100000,
+      viewportHeight: 400,
+      scrollTop: (100000 - 400) / 2,
+    );
+    expect(slider.center.dy, size.height / 2);
+  });
+
   test('the slider never escapes the ruler for any scroll position', () {
     const double contentHeight = 100000;
     for (final double scrollTop in <double>[

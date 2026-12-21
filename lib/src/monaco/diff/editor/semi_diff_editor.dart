@@ -1979,7 +1979,8 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   /// `editor.lineNumbers` of the inline/fallback pane (the modified editor's
   /// options), used by the `DiffPane` fallback gutter.
   MonacoLineNumbers get _fallbackLineNumbersMode =>
-      (_modifiedController?.options ?? MonacoEditorOptions.defaults).lineNumbers;
+      (_modifiedController?.options ?? MonacoEditorOptions.defaults)
+          .lineNumbers;
 
   /// Primary cursor model line of the fallback pane's document.
   int? get _fallbackCursorLine =>
@@ -3114,7 +3115,8 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
   /// original line-number strip): the original editor is hidden in the inline
   /// layout, but its line-number mode still decides what the strip shows.
   MonacoLineNumbers get _originalLineNumbersMode =>
-      (_originalController?.options ?? MonacoEditorOptions.defaults).lineNumbers;
+      (_originalController?.options ?? MonacoEditorOptions.defaults)
+          .lineNumbers;
 
   /// Whether the inline layout hides the original line-number strip
   /// (`inlineViewHideOriginalLineNumbers = hideOriginalLineNumbers ||
@@ -3170,87 +3172,68 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         ? 0
         : _lineNumbersWidth(isOriginal: true);
     final bool showsStrip = originalNumbersWidth > 0;
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        Expanded(
-          child: DiffEditorPane(
-            controller: modifiedController,
-            document: modifiedController.model,
-            metrics: _metrics,
-            textStyle: _textStyle,
-            colors: widget.theme.colors,
-            scroll: _scroll,
-            gutterWidth: gutterWidth,
-            projection: projection,
-            isOriginal: false,
-            sideLabel: 'unified',
-            theme: diffTheme,
-            showLineNumbers: gutterWidth > 0,
-            // Inline layout's narrow original line-number strip
-            // (`diffEditorWidget.ts:172-180` `originalWidth =
-            // layoutInfoDecorationsLeft`, hidden by
-            // `inlineViewHideOriginalLineNumbers`).
-            inlineOriginalLineNumbers: showsStrip
-                ? _inlineOriginalLineNumbers()
-                : null,
-            inlineOriginalLineNumbersWidth: originalNumbersWidth,
-            inlineOriginalLineNumbersMode: _originalLineNumbersMode,
-            inlineOriginalCursorLine: showsStrip
-                ? _originalController?.primarySelection
-                      .getPosition()
-                      .lineNumber
-                : null,
-            inlineOriginalFinalLineNumber: _model.originalSource.length,
-            showIndentGuides: widget.showIndentGuides,
-            showScrollbars: widget.showScrollbars,
-            renderIndicators: _render.renderIndicators,
-            persistentCollapseControl: widget.persistentCollapseControl,
-            onExpand: _expand,
-            onCollapse: _collapseRun,
-            onRevealAbove: (DiffCollapsedBand band) =>
-                _revealMore(band, above: true),
-            onRevealBelow: (DiffCollapsedBand band) =>
-                _revealMore(band, above: false),
-            onRevealByLines: _revealByLines,
-            breadcrumbsSource: _breadcrumbs,
-            onBreadcrumbTap: (
-              DiffCollapsedBand band,
-              DiffBreadcrumbItem item,
-            ) => _revealBreadcrumb(band, item),
-            highlighter:
-                widget.modifiedHighlighter ?? widget.originalHighlighter,
-            // The diff editor's own key bindings (F7 / Alt+F5) win over the
-            // modified editor's keymap, like in the side-by-side panes.
-            onPreviewKeyEvent: _handleDiffKey,
-            onFocusChanged: (bool hasFocus) => _modifiedPaneFocused = hasFocus,
-            // `inlineDiffDeletedCodeMargin.ts` actions: the owning change
-            // (`InlineDeletedCodeZone.changeIndex` → `DiffState.mappings`) and
-            // its clipboard write seam; `Revert this change` is gated on the
-            // modified editor's `readOnly` option like upstream.
-            mappings: _model.changes,
-            onRevertHunk: modifiedController.readOnly ? null : _revertHunk,
-            onCopyText: widget.onCopyText,
-            // `components/diffEditorEditors.ts` only enables the glyph margin
-            // for the side-by-side layout, and the revert affordances
-            // (`revertButtonsFeature.ts` / `gutterFeature.ts`) are side-by-side
-            // only (`shouldRenderOldRevertArrows = renderMarginRevertIcon &&
-            // renderSideBySide && ...`).
-          ),
-        ),
-        if (rulerWidth > 0)
-          SizedBox(
-            width: rulerWidth,
-            child: DiffOverviewRuler(
-              rows: render.rows,
-              metrics: _metrics,
-              scroll: _scroll,
-              theme: diffTheme,
-              background: widget.theme.colors.background,
-              foreground: widget.theme.colors.foreground,
-            ),
-          ),
-      ],
+    return _withInlineOverview(
+      rows: render.rows,
+      theme: diffTheme,
+      rulerWidth: rulerWidth,
+      pane: DiffEditorPane(
+        controller: modifiedController,
+        document: modifiedController.model,
+        metrics: _metrics,
+        textStyle: _textStyle,
+        colors: widget.theme.colors,
+        scroll: _scroll,
+        gutterWidth: gutterWidth,
+        projection: projection,
+        isOriginal: false,
+        sideLabel: 'unified',
+        theme: diffTheme,
+        showLineNumbers: gutterWidth > 0,
+        // Inline layout's narrow original line-number strip
+        // (`diffEditorWidget.ts:172-180` `originalWidth =
+        // layoutInfoDecorationsLeft`, hidden by
+        // `inlineViewHideOriginalLineNumbers`).
+        inlineOriginalLineNumbers: showsStrip
+            ? _inlineOriginalLineNumbers()
+            : null,
+        inlineOriginalLineNumbersWidth: originalNumbersWidth,
+        inlineOriginalLineNumbersMode: _originalLineNumbersMode,
+        inlineOriginalCursorLine: showsStrip
+            ? _originalController?.primarySelection.getPosition().lineNumber
+            : null,
+        inlineOriginalFinalLineNumber: _model.originalSource.length,
+        showIndentGuides: widget.showIndentGuides,
+        showScrollbars: widget.showScrollbars,
+        renderIndicators: _render.renderIndicators,
+        persistentCollapseControl: widget.persistentCollapseControl,
+        onExpand: _expand,
+        onCollapse: _collapseRun,
+        onRevealAbove: (DiffCollapsedBand band) =>
+            _revealMore(band, above: true),
+        onRevealBelow: (DiffCollapsedBand band) =>
+            _revealMore(band, above: false),
+        onRevealByLines: _revealByLines,
+        breadcrumbsSource: _breadcrumbs,
+        onBreadcrumbTap: (DiffCollapsedBand band, DiffBreadcrumbItem item) =>
+            _revealBreadcrumb(band, item),
+        highlighter: widget.modifiedHighlighter ?? widget.originalHighlighter,
+        // The diff editor's own key bindings (F7 / Alt+F5) win over the
+        // modified editor's keymap, like in the side-by-side panes.
+        onPreviewKeyEvent: _handleDiffKey,
+        onFocusChanged: (bool hasFocus) => _modifiedPaneFocused = hasFocus,
+        // `inlineDiffDeletedCodeMargin.ts` actions: the owning change
+        // (`InlineDeletedCodeZone.changeIndex` → `DiffState.mappings`) and
+        // its clipboard write seam; `Revert this change` is gated on the
+        // modified editor's `readOnly` option like upstream.
+        mappings: _model.changes,
+        onRevertHunk: modifiedController.readOnly ? null : _revertHunk,
+        onCopyText: widget.onCopyText,
+        // `components/diffEditorEditors.ts` only enables the glyph margin
+        // for the side-by-side layout, and the revert affordances
+        // (`revertButtonsFeature.ts` / `gutterFeature.ts`) are side-by-side
+        // only (`shouldRenderOldRevertArrows = renderMarginRevertIcon &&
+        // renderSideBySide && ...`).
+      ),
     );
   }
 
@@ -3276,61 +3259,77 @@ class _SemiDiffEditorState extends State<SemiDiffEditor>
         _model.modifiedSource.length,
       ),
     );
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+    return _withInlineOverview(
+      rows: render.rows,
+      theme: diffTheme,
+      rulerWidth: rulerWidth,
+      pane: DiffPane(
+        document: document,
+        metrics: _metrics,
+        textStyle: _textStyle,
+        colors: widget.theme.colors,
+        scroll: _scroll,
+        gutterWidth: gutterWidth,
+        decorations: render.decorations,
+        lineNumbers: render.lineNumbers,
+        rows: render.rows,
+        collapsedBands: render.collapsedBands,
+        onExpand: _expand,
+        onCollapse: _collapseRun,
+        onRevealAbove: (DiffCollapsedBand band) =>
+            _revealMore(band, above: true),
+        onRevealBelow: (DiffCollapsedBand band) =>
+            _revealMore(band, above: false),
+        onRevealByLines: _revealByLines,
+        breadcrumbsSource: _breadcrumbs,
+        onBreadcrumbTap: (DiffCollapsedBand band, DiffBreadcrumbItem item) =>
+            _revealBreadcrumb(band, item),
+        isOriginal: true,
+        unified: true,
+        inlineDeletedCodeZones: render.inlineDeletedCodeZones,
+        sideLabel: 'unified',
+        theme: diffTheme,
+        showLineNumbers: gutterWidth > 0,
+        lineNumbersMode: _fallbackLineNumbersMode,
+        cursorLine: _fallbackCursorLine,
+        showIndentGuides: widget.showIndentGuides,
+        showScrollbars: widget.showScrollbars,
+        renderIndicators: _render.renderIndicators,
+        persistentCollapseControl: widget.persistentCollapseControl,
+        highlighter: widget.modifiedHighlighter ?? widget.originalHighlighter,
+      ),
+    );
+  }
+
+  Widget _withInlineOverview({
+    required Widget pane,
+    required List<DiffRow> rows,
+    required SemiDiffTheme theme,
+    required double rulerWidth,
+  }) {
+    if (rulerWidth <= 0) return pane;
+    return Stack(
+      fit: StackFit.expand,
       children: <Widget>[
-        Expanded(
-          child: DiffPane(
-            document: document,
+        Padding(
+          padding: EdgeInsets.only(right: rulerWidth),
+          child: pane,
+        ),
+        // Lay out the pane first so its scroll metrics exist on the first frame.
+        Positioned(
+          top: 0,
+          right: 0,
+          bottom: 0,
+          width: rulerWidth,
+          child: DiffOverviewRuler(
+            rows: rows,
             metrics: _metrics,
-            textStyle: _textStyle,
-            colors: widget.theme.colors,
             scroll: _scroll,
-            gutterWidth: gutterWidth,
-            decorations: render.decorations,
-            lineNumbers: render.lineNumbers,
-            rows: render.rows,
-            collapsedBands: render.collapsedBands,
-            onExpand: _expand,
-            onCollapse: _collapseRun,
-            onRevealAbove: (DiffCollapsedBand band) =>
-                _revealMore(band, above: true),
-            onRevealBelow: (DiffCollapsedBand band) =>
-                _revealMore(band, above: false),
-            onRevealByLines: _revealByLines,
-            breadcrumbsSource: _breadcrumbs,
-            onBreadcrumbTap: (
-              DiffCollapsedBand band,
-              DiffBreadcrumbItem item,
-            ) => _revealBreadcrumb(band, item),
-            isOriginal: true,
-            unified: true,
-            inlineDeletedCodeZones: render.inlineDeletedCodeZones,
-            sideLabel: 'unified',
-            theme: diffTheme,
-            showLineNumbers: gutterWidth > 0,
-            lineNumbersMode: _fallbackLineNumbersMode,
-            cursorLine: _fallbackCursorLine,
-            showIndentGuides: widget.showIndentGuides,
-            showScrollbars: widget.showScrollbars,
-            renderIndicators: _render.renderIndicators,
-            persistentCollapseControl: widget.persistentCollapseControl,
-            highlighter:
-                widget.modifiedHighlighter ?? widget.originalHighlighter,
+            theme: theme,
+            background: widget.theme.colors.background,
+            foreground: widget.theme.colors.foreground,
           ),
         ),
-        if (rulerWidth > 0)
-          SizedBox(
-            width: rulerWidth,
-            child: DiffOverviewRuler(
-              rows: render.rows,
-              metrics: _metrics,
-              scroll: _scroll,
-              theme: diffTheme,
-              background: widget.theme.colors.background,
-              foreground: widget.theme.colors.foreground,
-            ),
-          ),
       ],
     );
   }

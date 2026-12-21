@@ -4,6 +4,11 @@
 
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, TargetPlatform;
+import 'package:flutter/gestures.dart' show kPrimaryButton;
+import 'package:flutter/services.dart'
+    show HardwareKeyboard, LogicalKeyboardKey;
 import 'package:flutter/widgets.dart';
 
 import 'diff_view_model.dart';
@@ -11,7 +16,7 @@ import '../../editor_view/editor_line_metrics.dart';
 import '../../editor_view/editor_scroll_state.dart';
 import 'diff_theme.dart';
 
-class DiffOverviewRuler extends StatelessWidget {
+class DiffOverviewRuler extends StatefulWidget {
   const DiffOverviewRuler({
     super.key,
     required this.rows,
@@ -58,7 +63,65 @@ class DiffOverviewRuler extends StatelessWidget {
   final Color foreground;
 
   @override
+  State<DiffOverviewRuler> createState() => _DiffOverviewRulerState();
+}
+
+class _DiffOverviewRulerState extends State<DiffOverviewRuler> {
+  ({int pointer, Offset origin, double scrollTop, double ratio})? _drag;
+
+  @override
+  void didUpdateWidget(DiffOverviewRuler oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.scroll != widget.scroll) _drag = null;
+  }
+
+  void _startDrag(PointerDownEvent event, Size size) {
+    if (_drag != null || event.buttons != kPrimaryButton) return;
+    final EditorScrollState scroll = widget.scroll;
+    final Rect thumb = DiffOverviewPainter.sliderRect(
+      size: size,
+      contentHeight: scroll.contentHeight,
+      viewportHeight: scroll.viewportHeight,
+      scrollTop: scroll.scrollTop,
+    );
+    final double travel = size.height - thumb.height;
+    if (thumb.isEmpty || travel <= 0) return;
+    final double ratio = scroll.maxScrollTop / travel;
+    final double y = event.localPosition.dy;
+    // Like a delegated scrollbar press: a track click centers the thumb,
+    // then the same press continues as a drag. A thumb press doesn't jump.
+    final bool onThumb = y >= thumb.top && y <= thumb.bottom;
+    if (!onThumb) scroll.setScrollPosition(top: (y - thumb.height / 2) * ratio);
+    _drag = (
+      pointer: event.pointer,
+      origin: event.localPosition,
+      scrollTop: scroll.scrollTop,
+      ratio: ratio,
+    );
+  }
+
+  void _moveDrag(PointerMoveEvent event) {
+    final drag = _drag;
+    if (drag == null || drag.pointer != event.pointer) return;
+    if (event.buttons != kPrimaryButton) {
+      _endDrag(event);
+      return;
+    }
+    final Offset delta = event.localPosition - drag.origin;
+    final bool reset =
+        defaultTargetPlatform == TargetPlatform.windows && delta.dx.abs() > 140;
+    widget.scroll.setScrollPosition(
+      top: reset ? drag.scrollTop : drag.scrollTop + delta.dy * drag.ratio,
+    );
+  }
+
+  void _endDrag(PointerEvent event) {
+    if (_drag?.pointer == event.pointer) _drag = null;
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final EditorScrollState scroll = widget.scroll;
     return ListenableBuilder(
       listenable: scroll,
       builder: (BuildContext context, Widget? child) {
@@ -67,18 +130,39 @@ class DiffOverviewRuler extends StatelessWidget {
         // would read the previous frame's values.
         return LayoutBuilder(
           builder: (BuildContext context, BoxConstraints constraints) {
-            return CustomPaint(
-              key: const ValueKey<String>('diff-overview-ruler'),
-              size: constraints.biggest,
-              painter: DiffOverviewPainter(
-                rows: rows,
-                metrics: metrics,
-                scrollTop: scroll.scrollTop,
-                contentHeight: scroll.contentHeight,
-                viewportHeight: scroll.viewportHeight,
-                theme: theme,
-                background: background,
-                foreground: foreground,
+            return MouseRegion(
+              cursor: SystemMouseCursors.basic,
+              child: Listener(
+                behavior: HitTestBehavior.opaque,
+                onPointerDown: (event) =>
+                    _startDrag(event, constraints.biggest),
+                onPointerMove: _moveDrag,
+                onPointerUp: _endDrag,
+                onPointerCancel: _endDrag,
+                onPointerSignal: (event) {
+                  final keys = HardwareKeyboard.instance.logicalKeysPressed;
+                  registerWheelScroll(
+                    event,
+                    scroll,
+                    shiftPressed:
+                        keys.contains(LogicalKeyboardKey.shiftLeft) ||
+                        keys.contains(LogicalKeyboardKey.shiftRight),
+                  );
+                },
+                child: CustomPaint(
+                  key: const ValueKey<String>('diff-overview-ruler'),
+                  size: constraints.biggest,
+                  painter: DiffOverviewPainter(
+                    rows: widget.rows,
+                    metrics: widget.metrics,
+                    scrollTop: scroll.scrollTop,
+                    contentHeight: scroll.contentHeight,
+                    viewportHeight: scroll.viewportHeight,
+                    theme: widget.theme,
+                    background: widget.background,
+                    foreground: widget.foreground,
+                  ),
+                ),
               ),
             );
           },
@@ -126,7 +210,10 @@ class DiffOverviewPainter extends CustomPainter {
     required double viewportHeight,
     required double scrollTop,
   }) {
-    if (contentHeight <= 0 || size.height <= 0) return Rect.zero;
+    final double maxScrollTop = contentHeight - viewportHeight;
+    if (viewportHeight <= 0 || maxScrollTop <= 0 || size.height <= 0) {
+      return Rect.zero;
+    }
 
     final double scale = size.height / contentHeight;
     // A very long diff yields a sub-pixel proportional height. Clamp the
@@ -138,7 +225,7 @@ class DiffOverviewPainter extends CustomPainter {
         .clamp(minHeight, size.height)
         .toDouble();
     final double maxTop = size.height - height;
-    final double top = (scrollTop * scale).clamp(0.0, maxTop).toDouble();
+    final double top = (scrollTop / maxScrollTop).clamp(0.0, 1.0) * maxTop;
     return Rect.fromLTWH(0, top, size.width, height);
   }
 
@@ -178,19 +265,13 @@ class DiffOverviewPainter extends CustomPainter {
     }
 
     // Viewport slider. Only meaningful when the content overflows.
-    final double sliderContentHeight = contentHeight > 0
-        ? contentHeight
-        : rowsContentHeight;
-    final double sliderViewportHeight = viewportHeight > 0
-        ? viewportHeight
-        : size.height;
-    if (sliderContentHeight > sliderViewportHeight) {
-      final Rect slider = DiffOverviewPainter.sliderRect(
-        size: size,
-        contentHeight: sliderContentHeight,
-        viewportHeight: sliderViewportHeight,
-        scrollTop: scrollTop,
-      );
+    final Rect slider = DiffOverviewPainter.sliderRect(
+      size: size,
+      contentHeight: contentHeight,
+      viewportHeight: viewportHeight,
+      scrollTop: scrollTop,
+    );
+    if (!slider.isEmpty) {
       paint.color = foreground.withValues(alpha: 0.12);
       canvas.drawRect(slider, paint);
       paint

@@ -1,8 +1,11 @@
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, PointerScrollEvent;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/semi_design_flutter.dart';
 import 'package:semi_design_flutter/src/monaco/diff/editor/diff_editor_pane.dart';
 import 'package:semi_design_flutter/src/monaco/diff/editor/diff_editor_view_zones.dart';
+import 'package:semi_design_flutter/src/monaco/diff/editor/diff_overview_ruler.dart';
 
 Widget _host(Widget child, {double height = 400}) => Directionality(
   textDirection: TextDirection.ltr,
@@ -65,6 +68,81 @@ void main() {
     view.resetDevicePixelRatio();
     clearFontMeasurementCache();
   });
+
+  for (final bool split in <bool>[true, false]) {
+    testWidgets(
+      'overview slider scrolls the ${split ? 'split' : 'inline'} diff',
+      (WidgetTester tester) async {
+        final List<String> original = List<String>.generate(
+          200,
+          (i) => 'line $i',
+        );
+        final List<String> modified = List<String>.of(original)
+          ..[100] = 'changed';
+        final EditorScrollState scroll = EditorScrollState();
+        addTearDown(scroll.dispose);
+        await tester.pumpWidget(
+          _host(
+            SemiDiffEditor(
+              originalText: _text(original),
+              modifiedText: _text(modified),
+              renderSideBySide: split,
+              useInlineViewWhenSpaceIsLimited: false,
+              scrollState: scroll,
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+        expect(find.byType(DiffEditorPane), findsNWidgets(split ? 2 : 1));
+        final Finder overview = find.byKey(
+          const ValueKey('diff-overview-ruler'),
+        );
+        final MouseRegion cursorRegion = tester.widget<MouseRegion>(
+          find.ancestor(of: overview, matching: find.byType(MouseRegion)).first,
+        );
+        expect(cursorRegion.cursor, SystemMouseCursors.basic);
+        final Rect ruler = tester.getRect(overview);
+        final DiffOverviewPainter painter =
+            tester.widget<CustomPaint>(overview).painter!
+                as DiffOverviewPainter;
+        final Rect slider = DiffOverviewPainter.sliderRect(
+          size: ruler.size,
+          contentHeight: painter.contentHeight,
+          viewportHeight: painter.viewportHeight,
+          scrollTop: painter.scrollTop,
+        );
+        expect(slider, isNot(Rect.zero));
+        final double travel = ruler.height - slider.height;
+        final Offset start = ruler.topLeft + slider.center;
+        final TestGesture drag = await tester.startGesture(
+          start,
+          kind: PointerDeviceKind.mouse,
+        );
+        expect(scroll.scrollTop, 0);
+        await drag.moveBy(Offset(0, travel / 2));
+        expect(scroll.scrollTop, closeTo(scroll.maxScrollTop / 2, 0.001));
+        await tester.pump();
+        await drag.moveTo(start + Offset(0, travel + 100));
+        expect(scroll.scrollTop, scroll.maxScrollTop);
+        await drag.moveTo(start);
+        expect(scroll.scrollTop, 0);
+        await drag.up();
+        await tester.pump();
+
+        await tester.tapAt(ruler.center, kind: PointerDeviceKind.mouse);
+        expect(scroll.scrollTop, closeTo(scroll.maxScrollTop / 2, 0.001));
+        final double beforeWheel = scroll.scrollTop;
+        await tester.sendEventToBinding(
+          PointerScrollEvent(
+            position: ruler.center,
+            scrollDelta: const Offset(0, 60),
+          ),
+        );
+        expect(scroll.scrollTop, greaterThan(beforeWheel));
+      },
+    );
+  }
 
   testWidgets('renders two aligned panes sharing one scroll state', (
     WidgetTester tester,
