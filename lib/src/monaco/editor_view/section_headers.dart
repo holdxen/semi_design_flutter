@@ -159,8 +159,12 @@ class SectionHeaderLanguageConfig {
       (blockCommentStartToken != null && blockCommentEndToken != null);
 }
 
-/// Region marker patterns for the languages whose Dart `LanguageConfiguration`
-/// does not carry upstream `folding.markers` yet.
+/// Fallback region marker patterns for languages whose Dart
+/// `LanguageConfiguration` does not declare `foldingRules.markers`.
+///
+/// `sectionHeaderLanguageConfigFor` prefers the language configuration's
+/// `foldingRules.markers.start` (`sectionHeaders.ts:109-117`) and only uses
+/// this map when the configuration has no markers.
 ///
 /// Sources: `extensions/html/language-configuration.json`,
 /// `extensions/css/language-configuration.json`,
@@ -190,6 +194,15 @@ SectionHeaderFoldingMarkers? sectionHeaderFoldingMarkersForLanguage(
 ///
 /// [languageConfiguration] is the controller's effective configuration (which
 /// may come from a custom registry); when omitted the default registry is used.
+///
+/// `foldingMarkers` resolution order: an explicit [foldingMarkers] argument
+/// wins; then the language configuration's `foldingRules.markers.start`
+/// (`sectionHeaders.ts:109-117` reads
+/// `languageConfigurationService.getLanguageConfiguration(languageId)
+/// .foldingRules` and `collectRegionHeaders` uses `foldingRules.markers.start`,
+/// `findSectionHeaders.ts:63-80`); finally the port's built-in per-language
+/// pattern map (`_regionMarkerPatterns`) for languages whose configuration
+/// does not declare markers.
 SectionHeaderLanguageConfig sectionHeaderLanguageConfigFor(
   String languageId, {
   LanguageConfiguration? languageConfiguration,
@@ -198,12 +211,25 @@ SectionHeaderLanguageConfig sectionHeaderLanguageConfigFor(
   final LanguageConfiguration? config =
       languageConfiguration ?? defaultLanguageConfigurations.get(languageId);
   final CommentRule? comments = config?.comments;
+  final String? configMarkerStart = config?.foldingRules?.markers?.start;
+  SectionHeaderFoldingMarkers? resolvedMarkers = foldingMarkers;
+  if (resolvedMarkers == null && configMarkerStart != null) {
+    try {
+      resolvedMarkers = SectionHeaderFoldingMarkers(
+        start: RegExp(configMarkerStart),
+      );
+    } on FormatException {
+      // An invalid configuration regex is skipped (upstream `new RegExp(start)`
+      // would throw; the section header detector's `onUnexpectedError` path).
+      resolvedMarkers = null;
+    }
+  }
   return SectionHeaderLanguageConfig(
     lineCommentToken: comments?.lineComment,
     blockCommentStartToken: comments?.blockComment?.start,
     blockCommentEndToken: comments?.blockComment?.end,
     foldingMarkers:
-        foldingMarkers ?? sectionHeaderFoldingMarkersForLanguage(languageId),
+        resolvedMarkers ?? sectionHeaderFoldingMarkersForLanguage(languageId),
   );
 }
 

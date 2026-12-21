@@ -22148,7 +22148,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
               if (options.minimap)
                 // Upstream `mouseTarget.ts` `_hitTestMinimap` classifies a
                 // minimap press as `MouseTargetType.SCROLLBAR`. The
-                // minimap owns its hit test (`GestureDetector`), so its
+                // minimap owns primary-pointer interaction, so its
                 // secondary presses are forwarded to the same handler as
                 // the scrollbars'.
                 Listener(

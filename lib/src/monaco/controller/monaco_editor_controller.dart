@@ -3742,6 +3742,14 @@ class _MonacoEditorController implements MonacoEditorController {
       (Object? _) => unawaited(smartSelect(expand: true)),
       allowReadOnly: true,
     );
+    // 1:1: `CommandsRegistry.registerCommandAlias('editor.action.smartSelect.grow',
+    // 'editor.action.smartSelect.expand')` (`smartSelect.ts:176`) — the old
+    // command id; the same handler and preconditions as `expand`.
+    _register(
+      'editor.action.smartSelect.grow',
+      (Object? _) => unawaited(smartSelect(expand: true)),
+      allowReadOnly: true,
+    );
     _register(
       'editor.action.smartSelect.shrink',
       (Object? _) => unawaited(smartSelect(expand: false)),

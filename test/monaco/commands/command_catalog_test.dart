@@ -131,6 +131,10 @@ void main() {
         // command behind `vscode.executeSelectionRangeProvider` takes the
         // positions to query, so it cannot run from the palette either.
         MonacoSmartSelectCommands.executeSelectionRangeProvider,
+        // `smartSelect.ts:176` `registerCommandAlias('editor.action.smartSelect.grow',
+        // 'editor.action.smartSelect.expand')`: the old id stays a registry
+        // alias (same handler) with no palette row of its own.
+        'editor.action.smartSelect.grow',
         // `contrib/dropOrPasteInto`: the Escape-bound hide commands only
         // dismiss the post-edit chooser; upstream's quick access lists
         // `EditorAction`s, not these `EditorCommand`s.

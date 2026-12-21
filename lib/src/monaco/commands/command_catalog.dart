@@ -1532,6 +1532,18 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
       _selection,
       aliases: <String>['Expand Selection', 'Smart Select Expand'],
     ),
+    // 1:1: `smartSelect.ts:176` `registerCommandAlias('editor.action.smartSelect.grow',
+    // 'editor.action.smartSelect.expand')`: the renamed command id stays an
+    // alias of `expand` (same handler, same precondition, no own keybinding /
+    // palette row).
+    _d(
+      'editor.action.smartSelect.grow',
+      '扩展智能选区',
+      _selection,
+      aliases: <String>['Expand Selection', 'Smart Select Expand'],
+      when: null,
+      showInQuickAccess: false,
+    ),
     _d(
       'editor.action.smartSelect.shrink',
       '缩小智能选区',

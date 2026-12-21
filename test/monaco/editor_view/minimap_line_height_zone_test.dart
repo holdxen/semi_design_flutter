@@ -12,6 +12,7 @@
 //   * the editor's scroll offset maps to the minimap window exactly.
 //
 // The legacy path is pinned unchanged in the same suite.
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_line_metrics.dart';
@@ -408,6 +409,7 @@ void main() {
               find.byKey(const ValueKey<String>('monaco-minimap')),
             ) +
             const Offset(40, 12),
+        kind: PointerDeviceKind.mouse,
       );
       await tester.pump();
       expect(f.scroll.scrollTop, closeTo(70, 0.01));
@@ -442,29 +444,28 @@ void main() {
           ) +
           Offset(40, y);
 
-      // Without the zone: line 4 is at minimap y 8..10, so y=9 maps to line 4
-      // (contentY 90) and centres at 80 - 40 = 40.
-      await tester.tapAt(minimapPoint(9));
+      // Use y=10, just past the slider. Without the zone it maps to line 5.
+      await tester.tapAt(minimapPoint(10), kind: PointerDeviceKind.mouse);
       await tester.pump();
-      expect(f.scroll.scrollTop, closeTo(40, 0.01));
+      expect(f.scroll.scrollTop, closeTo(60, 0.01));
 
       f.scroll.setScrollPosition(top: 0);
       await tester.pump();
       // Adding the 30px zone before line 4 moves it to minimap y 11..13, so the
-      // same y=9 now lands in the zone (contentY 90); nearest anchor is line 3
+      // same y now lands in the zone (contentY 100); nearest anchor is line 3
       // and centring it gives 60 - 40 = 20.
       f.zones.setZones(<ViewZoneSpec>[
         ViewZoneSpec.beforeLine(4, id: 'lens', heightInPx: 30),
       ]);
       await tester.pump();
-      await tester.tapAt(minimapPoint(9));
+      await tester.tapAt(minimapPoint(10), kind: PointerDeviceKind.mouse);
       await tester.pump();
       expect(f.scroll.scrollTop, closeTo(20, 0.01));
 
       // And the moved line 4 is now at minimap y 12 -> centred at 70.
       f.scroll.setScrollPosition(top: 0);
       await tester.pump();
-      await tester.tapAt(minimapPoint(12));
+      await tester.tapAt(minimapPoint(12), kind: PointerDeviceKind.mouse);
       await tester.pump();
       expect(f.scroll.scrollTop, closeTo(70, 0.01));
     });

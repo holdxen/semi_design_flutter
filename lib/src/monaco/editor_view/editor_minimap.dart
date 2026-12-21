@@ -6,7 +6,9 @@
 // the read-only viewer and the editable editor.
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, listEquals, TargetPlatform;
+import 'package:flutter/gestures.dart' show kPrimaryButton, PointerDeviceKind;
 import 'package:flutter/widgets.dart';
 
 import '../textbuffer/document.dart';
@@ -89,8 +91,7 @@ class MinimapVerticalMapping {
   }) {
     final bool dynamic =
         lineHeights != null || viewZoneController != null || viewModel != null;
-    final double fallbackLineHeight =
-        metrics != null && metrics.lineHeight > 0
+    final double fallbackLineHeight = metrics != null && metrics.lineHeight > 0
         ? metrics.lineHeight
         : (lineHeight > 0 ? lineHeight : 20);
     if (!dynamic) {
@@ -397,7 +398,7 @@ String fitMinimapSectionHeaderText(
 
 bool _isWhitespace(String ch) => ch.trim().isEmpty;
 
-class EditorMinimap extends StatelessWidget {
+class EditorMinimap extends StatefulWidget {
   const EditorMinimap({
     super.key,
     required this.document,
@@ -455,7 +456,76 @@ class EditorMinimap extends StatelessWidget {
   final double sectionHeaderLetterSpacing;
 
   @override
+  State<EditorMinimap> createState() => _EditorMinimapState();
+}
+
+/// Paint and hit-test the same thumb, and use its full travel for drag math.
+({Rect rect, double editorPixelsPerPixel}) _minimapSlider({
+  required Size size,
+  required double scale,
+  required double contentHeight,
+  required double viewportHeight,
+  required double scrollTop,
+  required double maxScrollTop,
+}) {
+  if (maxScrollTop <= 0 || viewportHeight <= 0 || size.height <= 0) {
+    return (rect: Rect.zero, editorPixelsPerPixel: 0);
+  }
+  final double trackHeight = math.min(size.height, contentHeight * scale);
+  // Keep the viewport's visual height when the map fits. In a short minimap
+  // the thumb must still leave room to move over the scrollable range.
+  final double thumbHeight = math.min(
+    trackHeight - 1,
+    math.max(1, (viewportHeight * scale).floorToDouble()),
+  );
+  if (thumbHeight <= 0) return (rect: Rect.zero, editorPixelsPerPixel: 0);
+  final double travel = trackHeight - thumbHeight;
+  final double top = (scrollTop / maxScrollTop).clamp(0.0, 1.0) * travel;
+  return (
+    rect: Rect.fromLTWH(0, top, size.width, thumbHeight),
+    editorPixelsPerPixel: maxScrollTop / travel,
+  );
+}
+
+class _EditorMinimapState extends State<EditorMinimap> {
+  ({int pointer, Offset origin, double scrollTop, double ratio, bool touch})?
+  _drag;
+
+  @override
+  void didUpdateWidget(EditorMinimap oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.scroll != widget.scroll ||
+        oldWidget.document != widget.document) {
+      _drag = null;
+    }
+  }
+
+  void _endDrag(PointerEvent event) {
+    if (_drag?.pointer == event.pointer) _drag = null;
+  }
+
+  void _scrollToTouch(double y, Rect slider, double ratio) {
+    widget.scroll.setScrollPosition(
+      top: ((y - slider.height / 2) * ratio).roundToDouble(),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final EditorMinimap(
+      :width,
+      :colors,
+      :scroll,
+      :document,
+      :lineHeight,
+      :metrics,
+      :lineHeights,
+      :viewZoneController,
+      :viewModel,
+      :sectionHeaders,
+      :sectionHeaderFontSize,
+      :sectionHeaderLetterSpacing,
+    ) = widget;
     return SizedBox(
       width: width,
       child: ColoredBox(
@@ -479,36 +549,80 @@ class EditorMinimap extends StatelessWidget {
                       viewZoneController: viewZoneController,
                       viewModel: viewModel,
                     );
-                return GestureDetector(
+                final Size mapSize = Size(constraints.maxWidth, height);
+                final (
+                  rect: slider,
+                  editorPixelsPerPixel: ratio,
+                ) = _minimapSlider(
+                  size: mapSize,
+                  scale: mapping.scale,
+                  contentHeight: scroll.contentHeight,
+                  viewportHeight: scroll.viewportHeight,
+                  scrollTop: scroll.scrollTop,
+                  maxScrollTop: scroll.maxScrollTop,
+                );
+                return Listener(
                   behavior: HitTestBehavior.opaque,
-                  onTapDown: (TapDownDetails details) {
-                    if (height <= 0) return;
-                    // 1:1: clicking a minimap line centers that line in the
-                    // viewport (upstream scrolls the clicked position into the
-                    // middle instead of treating the map as a scrollbar).
-                    final int line = mapping.modelLineAtY(
-                      details.localPosition.dy,
-                    );
+                  onPointerDown: (PointerDownEvent event) {
+                    if (height <= 0 ||
+                        _drag != null ||
+                        event.buttons != kPrimaryButton)
+                      return;
+                    final bool touch = event.kind == PointerDeviceKind.touch;
+                    if (ratio > 0 &&
+                        (touch || slider.contains(event.localPosition))) {
+                      _drag = (
+                        pointer: event.pointer,
+                        origin: event.position,
+                        scrollTop: scroll.scrollTop,
+                        ratio: ratio,
+                        touch: touch,
+                      );
+                      if (touch)
+                        _scrollToTouch(event.localPosition.dy, slider, ratio);
+                      return;
+                    }
+                    // In proportional mode the background reveals a line once
+                    // on pointer down; it does not start a thumb drag.
                     scroll.setScrollPosition(
                       top: mapping.scrollTopToCenterViewLine(
-                        // The mapping centres a *view* line; model and view
-                        // lines coincide without a projection.
-                        viewModel == null
-                            ? line
-                            : viewModel!.modelToViewLine(line),
+                        mapping.viewLineAtY(event.localPosition.dy),
                         maxScrollTop: scroll.maxScrollTop,
                       ),
                     );
                   },
-                  onVerticalDragUpdate: (DragUpdateDetails details) {
-                    if (height <= 0) return;
-                    // Dragging moves the visible window: one minimap pixel is
-                    // defaultLineHeight / minimapLineHeight editor pixels, in
-                    // both the fixed-height and the dynamic mapping.
-                    scroll.scrollBy(
-                      dy: mapping.editorDeltaForMinimapDelta(details.delta.dy),
+                  onPointerMove: (PointerMoveEvent event) {
+                    final drag = _drag;
+                    if (drag == null || drag.pointer != event.pointer) return;
+                    if ((event.buttons & kPrimaryButton) == 0) {
+                      _endDrag(event);
+                      return;
+                    }
+                    if (drag.touch) {
+                      if (ratio > 0)
+                        _scrollToTouch(event.localPosition.dy, slider, ratio);
+                      return;
+                    }
+                    final Offset delta = event.position - drag.origin;
+                    final double x = event.localPosition.dx;
+                    // Like upstream, Windows resets when the pointer strays
+                    // more than 140px from both the grab point and the map edges.
+                    final bool reset =
+                        defaultTargetPlatform == TargetPlatform.windows &&
+                        math.min(
+                              delta.dx.abs(),
+                              math.min(x.abs(), (x - mapSize.width).abs()),
+                            ) >
+                            140;
+                    scroll.setScrollPosition(
+                      top: reset || delta.dy == 0
+                          ? drag.scrollTop
+                          : (drag.scrollTop + delta.dy * drag.ratio)
+                                .roundToDouble(),
                     );
                   },
+                  onPointerUp: _endDrag,
+                  onPointerCancel: _endDrag,
                   child: CustomPaint(
                     key: const ValueKey<String>('monaco-minimap'),
                     painter: MinimapPainter(
@@ -635,42 +749,19 @@ class MinimapPainter extends CustomPainter {
 
     _paintSectionHeaders(canvas, size, mapping);
 
-    if (contentHeight > 0) {
-      final double sliderHeight;
-      final double top;
-      if (mapping.isDynamic) {
-        // The slider is the viewport's band in minimap content space, so it
-        // lines up with the bars even when custom heights / zones are present.
-        sliderHeight = math.max(
-          12,
-          math.min(size.height, viewportHeight * mapping.scale),
-        );
-        top = (scrollTop * mapping.scale)
-            .clamp(0.0, math.max(0.0, size.height - sliderHeight))
-            .toDouble();
-      } else {
-        sliderHeight = math.max(
-          12,
-          (viewportHeight / contentHeight).clamp(0.0, 1.0) *
-              math.min(size.height, lineCount * kMinimapLineHeight),
-        );
-        final double travel = math.max(0, size.height - sliderHeight);
-        top = maxScrollTop <= 0
-            ? 0
-            : (scrollTop / maxScrollTop).clamp(0.0, 1.0) * travel;
-      }
+    final Rect slider = _minimapSlider(
+      size: size,
+      scale: mapping.scale,
+      contentHeight: contentHeight,
+      viewportHeight: viewportHeight,
+      scrollTop: scrollTop,
+      maxScrollTop: maxScrollTop,
+    ).rect;
+    if (!slider.isEmpty) {
       final Paint sliderPaint = Paint()
         ..color =
             colors.minimapSlider ?? colors.foreground.withValues(alpha: 0.10);
-      canvas.drawRect(
-        Rect.fromLTWH(
-          0,
-          top.clamp(0.0, math.max(0.0, size.height - sliderHeight)),
-          size.width,
-          math.min(sliderHeight, size.height),
-        ),
-        sliderPaint,
-      );
+      canvas.drawRect(slider, sliderPaint);
     }
   }
 

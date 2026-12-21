@@ -1,9 +1,56 @@
+import 'package:flutter/foundation.dart' show TargetPlatform;
+import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_minimap.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_scroll_state.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/semi_code_view.dart';
+import 'package:semi_design_flutter/src/monaco/editor_view/view_zones.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/document.dart';
+
+Future<({EditorScrollState scroll, Offset origin})> _mountMinimap(
+  WidgetTester tester, {
+  double scrollTop = 1000,
+  ViewZoneController? zones,
+  double contentHeight = 20000,
+}) async {
+  final Document document = Document.create(
+    List<String>.generate(1000, (int i) => 'line $i').join('\n'),
+  );
+  final EditorScrollState scroll = EditorScrollState();
+  addTearDown(document.dispose);
+  addTearDown(scroll.dispose);
+  scroll.applyMetrics(
+    contentWidth: 500,
+    contentHeight: contentHeight,
+    viewportWidth: 500,
+    viewportHeight: 200,
+  );
+  scroll.setScrollPosition(top: scrollTop);
+  await tester.pumpWidget(
+    Directionality(
+      textDirection: TextDirection.ltr,
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: SizedBox(
+          height: 200,
+          child: EditorMinimap(
+            document: document,
+            scroll: scroll,
+            colors: SemiCodeTheme.vs.colors,
+            viewZoneController: zones,
+          ),
+        ),
+      ),
+    ),
+  );
+  return (
+    scroll: scroll,
+    origin: tester.getTopLeft(
+      find.byKey(const ValueKey<String>('monaco-minimap')),
+    ),
+  );
+}
 
 void main() {
   test('minimap window follows the editor scroll offset', () {
@@ -14,85 +61,129 @@ void main() {
   testWidgets('clicking the minimap centers the clicked line', (
     WidgetTester tester,
   ) async {
-    final Document document = Document.create(
-      List<String>.generate(1000, (int i) => 'line $i').join('\n'),
-    );
-    final EditorScrollState scroll = EditorScrollState();
-    addTearDown(document.dispose);
-    addTearDown(scroll.dispose);
-    scroll.applyMetrics(
-      contentWidth: 500,
-      contentHeight: 20000,
-      viewportWidth: 500,
-      viewportHeight: 200,
-    );
-    scroll.setScrollPosition(top: 10000);
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: SizedBox(
-          width: 80,
-          height: 200,
-          child: EditorMinimap(
-            document: document,
-            scroll: scroll,
-            colors: SemiCodeTheme.vs.colors,
-            lineHeight: 20,
-          ),
-        ),
-      ),
-    );
-
+    final (:scroll, :origin) = await _mountMinimap(tester, scrollTop: 10000);
     await tester.tapAt(
-      tester.getTopLeft(find.byKey(const ValueKey<String>('monaco-minimap'))) +
-          const Offset(40, 100),
+      origin + const Offset(40, 140),
+      kind: PointerDeviceKind.mouse,
     );
     await tester.pump();
-    // Line 551 centered: (551 - 1) * 20 - (200 - 20) / 2 = 10910.
-    expect(scroll.scrollTop, closeTo(10910, 0.01));
+    // Line 571 centered: (571 - 1) * 20 - (200 - 20) / 2 = 11310.
+    expect(scroll.scrollTop, 11310);
   });
 
-  testWidgets('dragging the minimap scrolls the editor', (
+  testWidgets('thumb drag tracks its grab point and can reach both limits', (
     WidgetTester tester,
   ) async {
-    final Document document = Document.create(
-      List<String>.generate(1000, (int i) => 'line $i').join('\n'),
+    final (:scroll, :origin) = await _mountMinimap(tester);
+    // The thumb is 20px high, with 180px of travel for 19800 editor pixels.
+    final Offset start = origin + const Offset(40, 15);
+    final TestGesture mouse = await tester.startGesture(
+      start,
+      kind: PointerDeviceKind.mouse,
     );
-    final EditorScrollState scroll = EditorScrollState();
-    addTearDown(document.dispose);
-    addTearDown(scroll.dispose);
-    scroll.applyMetrics(
-      contentWidth: 500,
-      contentHeight: 20000,
-      viewportWidth: 500,
-      viewportHeight: 200,
-    );
-    scroll.setScrollPosition(top: 1000);
-
-    await tester.pumpWidget(
-      MaterialApp(
-        home: SizedBox(
-          width: 80,
-          height: 200,
-          child: EditorMinimap(
-            document: document,
-            scroll: scroll,
-            colors: SemiCodeTheme.vs.colors,
-            lineHeight: 20,
-          ),
-        ),
-      ),
-    );
-
-    final Offset start =
-        tester.getTopLeft(find.byKey(const ValueKey<String>('monaco-minimap'))) +
-            const Offset(40, 100);
-    await tester.dragFrom(start, const Offset(0, 50));
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(scroll.scrollTop, 1000); // Holding the thumb is not a map click.
+    await mouse.moveBy(const Offset(0, 1));
+    expect(scroll.scrollTop, 1110); // No gesture slop.
     await tester.pump();
-    // Flutter's vertical-drag recognizer consumes the slop distance before
-    // delivering updates; the delivered minimap delta must still move the
-    // editor by the 10:1 lineHeight/minimapLineHeight scale.
-    expect(scroll.scrollTop, greaterThan(1000));
-    expect((scroll.scrollTop - 1000) % 10, closeTo(0, 1));
+    await mouse.moveTo(start + const Offset(0, 300));
+    expect(scroll.scrollTop, scroll.maxScrollTop);
+    await tester.pump();
+    await mouse.moveTo(start + const Offset(0, 250));
+    expect(scroll.scrollTop, scroll.maxScrollTop); // Still beyond the track.
+    await mouse.moveTo(start - const Offset(0, 20));
+    expect(scroll.scrollTop, 0);
+    await mouse.moveTo(start);
+    expect(scroll.scrollTop, 1000);
+    await mouse.up();
   });
+
+  testWidgets('the proportional map background reveals once, not on drag', (
+    WidgetTester tester,
+  ) async {
+    final (:scroll, :origin) = await _mountMinimap(tester);
+    final Offset start = origin + const Offset(40, 100);
+    final TestGesture mouse = await tester.startGesture(
+      start,
+      kind: PointerDeviceKind.mouse,
+    );
+    expect(scroll.scrollTop, 1910);
+    await tester.pump();
+    await mouse.moveBy(const Offset(0, 30));
+    expect(scroll.scrollTop, 1910);
+    await mouse.up();
+    await tester.tapAt(
+      start,
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryButton,
+    );
+    expect(scroll.scrollTop, 1910);
+  });
+
+  testWidgets('a tall view zone does not pin the thumb to the bottom early', (
+    WidgetTester tester,
+  ) async {
+    final ViewZoneController zones = ViewZoneController();
+    addTearDown(zones.dispose);
+    zones.setZones(<ViewZoneSpec>[
+      ViewZoneSpec.beforeLine(2, id: 'tall-zone', heightInPx: 20000),
+    ]);
+    final (:scroll, :origin) = await _mountMinimap(
+      tester,
+      zones: zones,
+      contentHeight: 40000,
+      scrollTop: 19900,
+    );
+    // Half the editor scroll range places the thumb at y=90..110 rather
+    // than pinning it against the bottom while still inside the view zone.
+    final TestGesture mouse = await tester.startGesture(
+      origin + const Offset(40, 95),
+      kind: PointerDeviceKind.mouse,
+    );
+    expect(scroll.scrollTop, 19900);
+    await mouse.moveBy(const Offset(0, 90));
+    expect(scroll.scrollTop, 39800);
+    await mouse.up();
+  });
+
+  testWidgets('touch centers the slider under the finger', (
+    WidgetTester tester,
+  ) async {
+    final (:scroll, :origin) = await _mountMinimap(tester);
+    final TestGesture touch = await tester.startGesture(
+      origin + const Offset(40, 100),
+    );
+    expect(scroll.scrollTop, 9900);
+    await tester.pump();
+    await touch.moveBy(const Offset(0, 20));
+    expect(scroll.scrollTop, 12100);
+    await touch.cancel();
+    final TestGesture next = await tester.startGesture(
+      origin + const Offset(40, 10),
+    );
+    expect(scroll.scrollTop, 0);
+    await next.up();
+  });
+
+  testWidgets(
+    'Windows drag snaps back outside the minimap and resumes on return',
+    (WidgetTester tester) async {
+      final (:scroll, :origin) = await _mountMinimap(tester);
+      final Offset start = origin + const Offset(40, 15);
+      final TestGesture mouse = await tester.startGesture(
+        start,
+        kind: PointerDeviceKind.mouse,
+      );
+      await mouse.moveTo(start + const Offset(0, 10));
+      expect(scroll.scrollTop, 2100);
+      await mouse.moveTo(start + const Offset(200, 15));
+      expect(scroll.scrollTop, 1000);
+      await mouse.moveTo(start + const Offset(0, 20));
+      expect(scroll.scrollTop, 3200);
+      await mouse.up();
+    },
+    variant: const TargetPlatformVariant(<TargetPlatform>{
+      TargetPlatform.windows,
+    }),
+  );
 }

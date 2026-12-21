@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_minimap.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/editor_scroll_state.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/section_headers.dart';
+import 'package:semi_design_flutter/src/monaco/language/language_configuration.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/semi_code_view.dart';
 import 'package:semi_design_flutter/src/monaco/language/tokenization/tokenization_registry.dart';
 import 'package:semi_design_flutter/src/monaco/languages/builtin_tokenizers.dart';
@@ -689,6 +690,96 @@ void main() {
   });
 
   group('minimap section headers', () {
+    test('foldingRules.markers.start from the language configuration wins over '
+        'the built-in region pattern (sectionHeaders.ts:109-117)', () {
+      // Upstream `createOptions` reads
+      // `languageConfigurationService.getLanguageConfiguration(languageId)
+      // .foldingRules`, and `collectRegionHeaders` uses
+      // `foldingRules.markers.start` (`findSectionHeaders.ts:63-80`).
+      const LanguageConfiguration custom = LanguageConfiguration(
+        comments: CommentRule(
+          lineComment: '//',
+          blockComment: BlockCommentConfig(start: '/*', end: '*/'),
+        ),
+        foldingRules: FoldingRules(
+          markers: FoldingMarkers(
+            start: r'^\s*//\s*CUSTOM-REGION\b',
+            end: r'^\s*//\s*CUSTOM-ENDREGION\b',
+          ),
+        ),
+      );
+      final SectionHeaderLanguageConfig config = sectionHeaderLanguageConfigFor(
+        'typescript',
+        languageConfiguration: custom,
+      );
+      expect(config.foldingMarkers, isNotNull);
+      expect(config.foldingMarkers!.start.pattern, r'^\s*//\s*CUSTOM-REGION\b');
+
+      final Document document = _document(<String>[
+        '// #region Builtin',
+        '// CUSTOM-REGION Custom',
+        'x',
+        '// CUSTOM-ENDREGION',
+      ]);
+      addTearDown(document.dispose);
+      final List<SectionHeader> headers = findMinimapSectionHeaders(
+        document,
+        languageId: 'typescript',
+        minimapOptions: const <String, Object?>{
+          'showRegionSectionHeaders': true,
+          'showMarkSectionHeaders': false,
+        },
+        languageConfiguration: custom,
+      );
+      // Only the configured marker matches; the built-in `#region` pattern
+      // is not used when the configuration declares its own markers.
+      expect(headers.length, 1);
+      expect(headers.single.range.startLineNumber, 2);
+      expect(headers.single.text, 'Custom');
+    });
+
+    test(
+      'an explicit foldingMarkers argument still overrides the configuration '
+      '(and the configuration overrides the built-in map)',
+      () {
+        const LanguageConfiguration custom = LanguageConfiguration(
+          comments: CommentRule(lineComment: '//'),
+          foldingRules: FoldingRules(
+            markers: FoldingMarkers(
+              start: r'^\s*//\s*CFG\b',
+              end: r'^\s*//\s*ENDCFG\b',
+            ),
+          ),
+        );
+        final SectionHeaderLanguageConfig withArgument =
+            sectionHeaderLanguageConfigFor(
+              'typescript',
+              languageConfiguration: custom,
+              foldingMarkers: SectionHeaderFoldingMarkers(
+                start: RegExp(r'^\s*//\s*ARG\b'),
+              ),
+            );
+        expect(withArgument.foldingMarkers!.start.pattern, r'^\s*//\s*ARG\b');
+
+        // Without a configuration the built-in per-language pattern applies.
+        final SectionHeaderLanguageConfig builtin =
+            sectionHeaderLanguageConfigFor('typescript');
+        expect(builtin.foldingMarkers, isNotNull);
+
+        // A configuration without markers falls back to the built-in map too.
+        const LanguageConfiguration noMarkers = LanguageConfiguration(
+          comments: CommentRule(lineComment: '//'),
+        );
+        expect(
+          sectionHeaderLanguageConfigFor(
+            'typescript',
+            languageConfiguration: noMarkers,
+          ).foldingMarkers!.start.pattern,
+          builtin.foldingMarkers!.start.pattern,
+        );
+      },
+    );
+
     test('resolves language options for known and unknown languages', () {
       final FindSectionHeaderOptions? ts = sectionHeaderOptionsFor(
         language: sectionHeaderLanguageConfigFor('typescript'),

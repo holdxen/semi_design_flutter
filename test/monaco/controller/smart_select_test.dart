@@ -85,6 +85,45 @@ void main() {
     controller.dispose();
   });
 
+  test(
+    'the renamed id editor.action.smartSelect.grow is an alias of expand '
+    '(smartSelect.ts:176)',
+    () async {
+      // `CommandsRegistry.registerCommandAlias('editor.action.smartSelect.grow',
+      // 'editor.action.smartSelect.expand')`: the old command id invokes the
+      // same grow state machine with the same precondition (read-only allowed).
+      final MonacoEditorController controller = MonacoEditorController(
+        text: 'foo bar',
+      );
+      controller.setSelections(<Selection>[caret(1,2)]);
+      expect(
+        controller.isCommandRegistered('editor.action.smartSelect.grow'),
+        isTrue,
+      );
+      expect(
+        controller.executeCommand('editor.action.smartSelect.grow'),
+        isTrue,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.primarySelection, sel(1, 1, 1, 4));
+      controller.dispose();
+
+      // Read-only model: same precondition as expand (`allowReadOnly: true`).
+      final MonacoEditorController readOnly = MonacoEditorController(
+        text: 'foo bar',
+        options: MonacoEditorOptions(readOnly: true),
+      );
+      readOnly.setSelections(<Selection>[caret(1,2)]);
+      expect(
+        readOnly.executeCommand('editor.action.smartSelect.grow'),
+        isTrue,
+      );
+      await Future<void>.delayed(Duration.zero);
+      expect(readOnly.primarySelection, sel(1, 1, 1, 4));
+      readOnly.dispose();
+    },
+  );
+
   test('expand walks the whole upstream chain (smartSelect.test.ts #1)', () async {
     // The chain for position (3,20) is the verbatim upstream expectation of
     // `getRangesToPosition #1` (see the provider-chain test file), plus the
