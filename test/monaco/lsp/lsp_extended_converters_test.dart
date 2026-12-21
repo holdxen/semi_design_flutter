@@ -86,7 +86,14 @@ void main() {
       expect(result.rawData, hasLength(15));
 
       // 0-based tokens convert to the existing type without a +1 shift.
-      expect(result.toSemanticTokens().data, result.tokens);
+      // `SemanticTokens` is `{ resultId?: string; data: Uint32Array }`
+      // (`languages.ts:2542-2545`, Monaco `editor.api.d.ts:8582-8585`), and the
+      // Monaco LSP client returns both fields (`LspSemanticTokensFeature.ts`),
+      // so the projection must keep `resultId` and the flat `rawData`.
+      final SemanticTokens projected = result.toSemanticTokens();
+      expect(projected.data, result.tokens);
+      expect(projected.resultId, 't1');
+      expect(projected.rawData, result.rawData);
     });
 
     test('unknown modifier bits are ignored and out-of-range token types are '
@@ -176,6 +183,29 @@ void main() {
       expect(delta.tokens[2].line, 1);
       expect(delta.tokens[2].character, 2);
       expect(delta.tokens[2].tokenType, 'number');
+      // A delta projects as a full `SemanticTokens` carrying the new resultId
+      // and the *merged* flat array (upstream applies the edits before storing
+      // `{resultId, data}`; `documentSemanticTokens.ts:337-406`).
+      final SemanticTokens projectedDelta = delta.toSemanticTokens();
+      expect(projectedDelta.resultId, 't2');
+      expect(projectedDelta.rawData, <int>[
+        0,
+        0,
+        4,
+        0,
+        0,
+        0,
+        5,
+        5,
+        1,
+        3,
+        1,
+        2,
+        2,
+        3,
+        0,
+      ]);
+      expect(projectedDelta.data, delta.tokens);
 
       // Pure deletion.
       final List<int> deleted = lspApplySemanticTokensEdits(
@@ -225,6 +255,8 @@ void main() {
       );
       expect(full.isDelta, isFalse);
       expect(full.tokens.single.tokenType, 'namespace');
+      expect(full.toSemanticTokens().resultId, 't3');
+      expect(full.toSemanticTokens().rawData, <int>[0, 0, 4, 0, 0]);
 
       expect(
         () => lspSemanticTokensDeltaFromJson(
@@ -245,6 +277,36 @@ void main() {
       );
       expect(range.resultId, isNull);
       expect(range.tokens.single.tokenType, 'namespace');
+      final SemanticTokens projectedRange = range.toSemanticTokens();
+      expect(projectedRange.resultId, isNull);
+      expect(projectedRange.rawData, <int>[0, 0, 4, 0, 0]);
+
+      // LSP `SemanticTokens` (also the range response shape) has an optional
+      // `resultId`; when present it is preserved by the projection, though the
+      // range path never drives deltas with it.
+      final LspSemanticTokensResult rangeWithId =
+          lspSemanticTokensRangeFromJson(<String, Object?>{
+            'resultId': 'r1',
+            'data': <int>[0, 0, 4, 0, 0],
+          }, _legend);
+      expect(rangeWithId.resultId, 'r1');
+      expect(rangeWithId.toSemanticTokens().resultId, 'r1');
+      expect(rangeWithId.toSemanticTokens().rawData, <int>[0, 0, 4, 0, 0]);
+    });
+
+    test('projection keeps rawData when the server omitted resultId', () {
+      final LspSemanticTokensResult result = lspSemanticTokensFullFromJson(
+        <String, Object?>{
+          'data': <int>[0, 0, 4, 0, 0],
+        },
+        _legend,
+      );
+      final SemanticTokens projected = result.toSemanticTokens();
+      // LSP `resultId` is optional; absent means the next request cannot ask
+      // for a delta (`SemanticTokens.resultId?: string`).
+      expect(projected.resultId, isNull);
+      expect(projected.rawData, <int>[0, 0, 4, 0, 0]);
+      expect(projected.data.single.tokenType, 'namespace');
     });
   });
 

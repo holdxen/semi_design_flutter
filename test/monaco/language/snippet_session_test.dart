@@ -511,6 +511,140 @@ void main() {
     expect(adjusted.text, 'x\n\t\t\t\t\t\ty');
     expect(adjusted.toTextmateString(), 'x\n\t\t\t\t\t\ty');
   });
+
+  // `OneSnippet.move` re-indents multiline placeholder transform output with
+  // the insertion line's leading whitespace stored at `OneSnippet` creation
+  // (`snippetSession.ts:43-47, 105-121`), normalizing each line after the
+  // first (`model.normalizeIndentation`) and joining with `model.getEOL()`.
+
+  test('multiline transform output is re-indented for the caret line (#103818)', () {
+    // Upstream "Tabs don't get replaced with spaces in snippet transformations
+    // #103818": the snippet is inserted at cursors (1,1) and (3,3) of
+    // `\n{\n  \n}` with `insertSpaces: true, indentSize: 2`. This is the
+    // single-cursor expectation for the indented caret at (3,3): the two
+    // spaces before it are `_snippetLineLeadingWhitespace`, so the
+    // `${1/(.*)/\n\t\t$1\n\t/}` output `\n\t\tbbb\n\t` becomes
+    // `\n      bbb\n    ` (2 leading spaces + two tabs expanded to 4 spaces on
+    // line 1; 2 leading spaces + one tab expanded to 2 spaces on line 2).
+    final MonacoEditorController controller = MonacoEditorController(
+      text: '\n{\n  \n}',
+      options: MonacoEditorOptions(
+        detectIndentation: false,
+        tabSize: 2,
+        insertSpaces: true,
+      ),
+    );
+    addTearDown(controller.dispose);
+    controller.setSelections(<Selection>[Selection(3, 3, 3, 3)]);
+    final SnippetSession session = SnippetSession(
+      controller: controller,
+      snippet: SnippetParser.parse(
+        <String>[
+          'function animate () {',
+          '\tvar \${1:a} = 12;',
+          '\tconsole.log(\${1/(.*)/\n\t\t\$1\n\t/})',
+          '}',
+        ].join('\n'),
+      ),
+    )..start();
+
+    expect(
+      controller.value,
+      <String>[
+        '',
+        '{',
+        '  function animate () {',
+        '    var a = 12;',
+        '    console.log(a)',
+        '  }',
+        '}',
+      ].join('\n'),
+    );
+
+    _type(controller, 'bbb');
+    expect(
+      controller.value,
+      <String>[
+        '',
+        '{',
+        '  function animate () {',
+        '    var bbb = 12;',
+        '    console.log(bbb)',
+        '  }',
+        '}',
+      ].join('\n'),
+    );
+    expect(session.next(), isTrue);
+    expect(
+      controller.value,
+      <String>[
+        '',
+        '{',
+        '  function animate () {',
+        '    var bbb = 12;',
+        '    console.log(',
+        '      bbb',
+        '    )',
+        '  }',
+        '}',
+      ].join('\n'),
+    );
+  });
+
+  test('transform re-indentation normalizes with tab indentation', () {
+    // `model.normalizeIndentation` uses the model's `insertSpaces`/`tabSize`:
+    // with `insertSpaces: false` and `tabSize: 4` the leading tab of the
+    // caret line plus the format's four spaces become two tabs.
+    final MonacoEditorController controller = MonacoEditorController(
+      text: '{\n\t\n}',
+      options: MonacoEditorOptions(
+        detectIndentation: false,
+        tabSize: 4,
+        insertSpaces: false,
+      ),
+    );
+    addTearDown(controller.dispose);
+    controller.setSelections(<Selection>[Selection(2, 2, 2, 2)]);
+    final SnippetSession session = SnippetSession(
+      controller: controller,
+      snippet: SnippetParser.parse('abc\${1/(.*)/\n    \$1/}'),
+    )..start();
+    expect(controller.value, '{\n\tabc\n}');
+
+    _type(controller, 'y');
+    expect(controller.value, '{\n\tabcy\n}');
+    expect(session.next(), isTrue);
+    expect(controller.value, '{\n\tabc\n\t\ty\n}');
+  });
+
+  test('transform re-indentation uses line whitespace when adjust is off', () {
+    // Upstream `createEditsAndSnippetsFromSelections` always receives the
+    // leading whitespace from `SnippetSession.adjustWhitespace`, even when
+    // `adjustWhitespace` is false (the flag only skips normalizing the
+    // snippet's own text). `OneSnippet.move` still re-indents the transform
+    // output with it (`snippetSession.ts:561-565, 113-118`).
+    final MonacoEditorController controller = MonacoEditorController(
+      text: '{\n    \n}',
+      options: MonacoEditorOptions(
+        detectIndentation: false,
+        tabSize: 4,
+        insertSpaces: true,
+      ),
+    );
+    addTearDown(controller.dispose);
+    controller.setSelections(<Selection>[Selection(2, 5, 2, 5)]);
+    final SnippetSession session = SnippetSession(
+      controller: controller,
+      snippet: SnippetParser.parse('abc\${1/(.*)/\n\$1/}'),
+      adjustWhitespace: false,
+    )..start();
+    expect(controller.value, '{\n    abc\n}');
+
+    _type(controller, 'y');
+    expect(controller.value, '{\n    abcy\n}');
+    expect(session.next(), isTrue);
+    expect(controller.value, '{\n    abc\n    y\n}');
+  });
 }
 
 /// Types [text] like the platform text input client does: the primary selection

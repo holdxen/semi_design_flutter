@@ -68,9 +68,13 @@ Future<List<String>> _rangesFor({
   required List<CharacterPair> brackets,
   LanguageTokenizationRegistry? tokenizationRegistry,
   String? languageId,
+  int? maxTokenizationLineLength,
 }) async {
   final int index = value.indexOf('|');
   final String text = value.replaceRange(index, index + 1, '');
+  if (tokenizationRegistry != null && maxTokenizationLineLength != null) {
+    tokenizationRegistry.maxTokenizationLineLength = maxTokenizationLineLength;
+  }
   final Document model = Document.create(text);
   final Position position = model.getPositionAt(index);
   final List<List<SelectionRange>>? all = await BracketSelectionRangeProvider(
@@ -265,6 +269,79 @@ void main() {
       expect(
         await _rangesFor(value: 'BEGIN foo| END', brackets: wordBrackets),
         <String>['[1,6 -> 1,11]', '[1,1 -> 1,14]'],
+      );
+    });
+
+    test(
+      'applies editor.maxTokenizationLineLength to the raw support (limit boundary)',
+      () async {
+        // Upstream scans `model.tokenization.getLineTokens(...)`
+        // (`bracketPairsImpl.ts:460`); the registered tokenizer enforces
+        // `editor.maxTokenizationLineLength` (`monarchLexer.ts:480/489`), so a
+        // line at or above the limit is the null `Other` token stream. The
+        // port's provider reads the raw support from `supportFor`, so it must
+        // apply the registry threshold itself.
+        //
+        // `/* [ ] */` is 9 chars. With limit 10 the line is a single comment
+        // token and the brackets are ignored (`ignoreBracketsInToken`).
+        expect(
+          await _rangesFor(
+            value: '/* [| ] */',
+            brackets: scriptBrackets,
+            tokenizationRegistry: _scriptTokenization(),
+            languageId: 'typescript',
+            maxTokenizationLineLength: 10,
+          ),
+          <String>[],
+        );
+        // With limit 9 the line is skipped: upstream `nullTokenize` is one
+        // whole-line `Other` token, which is searchable, so the very same
+        // brackets are found again.
+        expect(
+          await _rangesFor(
+            value: '/* [| ] */',
+            brackets: scriptBrackets,
+            tokenizationRegistry: _scriptTokenization(),
+            languageId: 'typescript',
+            maxTokenizationLineLength: 9,
+          ),
+          <String>['[1,5 -> 1,6]', '[1,4 -> 1,7]'],
+        );
+      },
+    );
+
+    test('a skipped line keeps the tokenizer state for the following lines', () async {
+      // Line 1 "(`a" opens a template literal and a parenthesis.
+      // Line 2 (nine x's followed by a backtick) is 10 chars; its closing
+      // backtick would leave the template literal if it were tokenized.
+      // Line 3 ")z" closes the parenthesis.
+      const String value = '(`a\nxxxxxxxxx`\n|)z';
+
+      // Limit 11 tokenizes line 2: the template literal closes on line 2, so
+      // `)` on line 3 is code and balances the `(` on line 1.
+      expect(
+        await _rangesFor(
+          value: value,
+          brackets: scriptBrackets,
+          tokenizationRegistry: _scriptTokenization(),
+          languageId: 'typescript',
+          maxTokenizationLineLength: 11,
+        ),
+        <String>['[1,2 -> 3,1]', '[1,1 -> 3,2]'],
+      );
+
+      // Limit 8 skips line 2 (10 >= 8) and returns the incoming state
+      // unchanged (`nullTokenize`), so line 3 is still inside the template
+      // literal: `)` is a string token and is not a bracket match.
+      expect(
+        await _rangesFor(
+          value: value,
+          brackets: scriptBrackets,
+          tokenizationRegistry: _scriptTokenization(),
+          languageId: 'typescript',
+          maxTokenizationLineLength: 8,
+        ),
+        <String>[],
       );
     });
   });

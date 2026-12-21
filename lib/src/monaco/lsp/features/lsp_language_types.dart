@@ -457,6 +457,11 @@ class LspSemanticTokensEdit {
 /// positions are 0-based (line, UTF-16 character) per LSP and [SemanticToken],
 /// so no +1 shift is applied; token types/modifiers are mapped through the
 /// server's `semanticTokensProvider.legend`.
+///
+/// [toSemanticTokens] keeps [resultId] and [rawData]: upstream `SemanticTokens`
+/// is `{ resultId?: string; data: Uint32Array }` (`languages.ts:2542`,
+/// Monaco `editor.api.d.ts:8582`), and Monaco's LSP client returns that shape
+/// unchanged for full and delta results (`LspSemanticTokensFeature.ts`).
 class LspSemanticTokensResult {
   const LspSemanticTokensResult({
     required this.tokens,
@@ -476,7 +481,16 @@ class LspSemanticTokensResult {
 
   bool get isDelta => edits.isNotEmpty;
 
-  SemanticTokens toSemanticTokens() => SemanticTokens(data: tokens);
+  /// Projects to the port's [SemanticTokens].
+  ///
+  /// [SemanticTokens.data] stays the decoded token list; [SemanticTokens.rawData]
+  /// keeps [rawData] (the delta-encoded array, already merged when the server
+  /// answered with a delta) and [SemanticTokens.resultId] keeps [resultId].
+  /// Callers such as `SemanticTokensService` use `resultId` for their
+  /// `lastResultId` handshake and `releaseDocumentSemanticTokens`, and
+  /// `rawData` is the array a `SemanticTokensEdits` response is applied to.
+  SemanticTokens toSemanticTokens() =>
+      SemanticTokens(data: tokens, resultId: resultId, rawData: rawData);
 }
 
 // ---------------------------------------------------------------------------

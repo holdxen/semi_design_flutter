@@ -261,7 +261,10 @@ class _SemanticTokensState {
 /// * The legend is read from `semanticTokensProvider.legend` on every access,
 ///   so a reconnect with different capabilities is picked up automatically.
 /// * Full results are decoded into 0-based [SemanticToken]s; the raw integer
-///   array + `resultId` are cached per tracked URI.
+///   array + `resultId` are cached per tracked URI. The [SemanticTokens]
+///   returned by the provider also keeps the response's `resultId` and
+///   `rawData` (`LspSemanticTokensResult.toSemanticTokens`), so
+///   `SemanticTokensService.lastResultId` reflects the LSP response.
 /// * When the server advertised `full.delta: true`, a second request for the
 ///   same document sends `textDocument/semanticTokens/full/delta` with the
 ///   cached `previousResultId`, applies `edits` to the cached array and decodes
@@ -469,7 +472,10 @@ class LspSemanticTokensProvider
   /// the same document always makes the same delta/full decision. The returned
   /// object is a full [SemanticTokens] (any delta edits already applied), which
   /// is the shape [SemanticTokensService] accepts from a delta-capable
-  /// provider.
+  /// provider; it carries the server response's `resultId` and `rawData`, so
+  /// the service records `lastResultId` and can pass it back to
+  /// [releaseDocumentSemanticTokens] (and to the next request) as upstream's
+  /// `ModelSemanticColoring` / `DocumentSemanticTokensAdapter` do.
   @override
   Future<Object?> provideDocumentSemanticTokensWithResultId(
     Document model,
@@ -485,6 +491,8 @@ class LspSemanticTokensProvider
   /// The adapter's cache is keyed by document URI, so the matching entry is
   /// found by its stored `resultId`; an unknown or null id releases nothing,
   /// exactly like deleting a missing map entry. No LSP request is sent.
+  /// `SemanticTokensService.releaseLastResult()` reaches this with the
+  /// `resultId` projected by [LspSemanticTokensResult.toSemanticTokens].
   @override
   void releaseDocumentSemanticTokens(String? resultId) {
     if (resultId == null) return;

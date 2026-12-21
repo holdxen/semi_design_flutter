@@ -38,11 +38,12 @@
 //
 // Ported here: `SnippetSession.adjustWhitespace` (multi-line indentation
 // normalization, upstream `snippetSession.ts:427-478`) through the static
-// [SnippetSession.adjustWhitespace] and `start()`. `OneSnippet.move`'s
+// [SnippetSession.adjustWhitespace] and `start()`, and `OneSnippet.move`'s
 // re-indentation of multiline transform output (`snippetSession.ts:105-121`)
-// is still not ported.
+// through the line leading whitespace stored on the session at insertion.
 import '../controller/monaco_editor_controller.dart';
 import '../textbuffer/document.dart';
+import '../textbuffer/indentation.dart' show normalizeIndentation;
 import '../textbuffer/model_types.dart' show getLeadingWhitespace;
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
@@ -85,6 +86,7 @@ class SnippetSession {
       <int, List<_SnippetOccurrence>>{};
   final List<int> _orderedStops = <int>[];
   void Function(DocumentContentChangedEvent event)? _contentListener;
+  String _snippetLineLeadingWhitespace = '';
   int _active = -1;
   bool _started = false;
   bool _finished = false;
@@ -171,6 +173,24 @@ class SnippetSession {
     );
     final int selectionStart = anchor <= extent ? anchor : extent;
     final int selectionEnd = anchor <= extent ? extent : anchor;
+    final Position insertionPosition = controller.model.getPositionAt(
+      selectionStart,
+    );
+
+    // Upstream `SnippetSession.adjustWhitespace` returns the insertion line's
+    // leading whitespace and `OneSnippet` stores it as
+    // `_snippetLineLeadingWhitespace` (`snippetSession.ts:427-478, 46, 583`).
+    // It is derived from the line content no matter whether the snippet's own
+    // text is adjusted; `OneSnippet.move` later uses it to re-indent multiline
+    // transform output (`snippetSession.ts:105-118`).
+    final String insertionLine = controller.model.getLineContent(
+      insertionPosition.lineNumber,
+    );
+    _snippetLineLeadingWhitespace = getLeadingWhitespace(
+      insertionLine,
+      0,
+      insertionPosition.column - 1,
+    );
 
     // Upstream parses, then calls `adjustWhitespace` before resolving
     // variables and before the insertion edit. The snippet here was already
@@ -179,7 +199,7 @@ class SnippetSession {
     if (_adjustWhitespace) {
       snippet = SnippetSession.adjustWhitespace(
         controller,
-        controller.model.getPositionAt(selectionStart),
+        insertionPosition,
         true,
         snippet,
       );
@@ -328,10 +348,21 @@ class SnippetSession {
       }
       final String current = value.substring(range.start, range.end);
       final String resolved = transform.resolve(current);
-      if (resolved == current) continue;
-      edits.add(
-        _SnippetEdit(start: range.start, end: range.end, text: resolved),
-      );
+      final List<String> lines = resolved.split(_lineBreakRegExp);
+      // Upstream `OneSnippet.move` fixes the indentation of every line after
+      // the first: `model.normalizeIndentation(this._snippetLineLeadingWhitespace
+      // + transformedValueLines[i])`, then joins with `model.getEOL()`
+      // (`snippetSession.ts:113-118`). It does not run `adjustWhitespace` again.
+      for (int i = 1; i < lines.length; i++) {
+        lines[i] = normalizeIndentation(
+          _snippetLineLeadingWhitespace + lines[i],
+          controller.tabSize,
+          controller.insertSpaces,
+        );
+      }
+      final String text = lines.join(controller.model.getEOL());
+      if (text == current) continue;
+      edits.add(_SnippetEdit(start: range.start, end: range.end, text: text));
     }
     // Apply right-to-left so the offsets of earlier edits stay valid.
     edits.sort(
@@ -580,6 +611,8 @@ class _SnippetEdit {
   final int end;
   final String text;
 }
+
+final RegExp _lineBreakRegExp = RegExp(r'\r\n|\r|\n');
 
 // Kept as functions (rather than importing Range at every call site) so the
 // session can convert offsets without exposing intermediate positions.

@@ -25,7 +25,22 @@
 // tokenizer is registered for them), and a closing tag inside a JS string in
 // `<script>` still ends the embedded region just like upstream's
 // `scriptEmbedded` rule would.
+//
+// `editor.maxTokenizationLineLength` (`monarchLexer.ts:480/489`) is applied by
+// `LanguageTokenizationRegistry` at its own seams, so the registered
+// `const HtmlTokenizer()` relies on the host-line check: a line at or above
+// the limit is null-tokenized before this tokenizer runs. Passing
+// [HtmlTokenizer.maxTokenizationLineLength] makes a raw instance apply the
+// same threshold itself, both for the host line and for the embedded
+// segment. Upstream's nested embedded-language tokenization goes through the
+// nested language's registered `MonarchTokenizer`
+// (`monarchLexer.ts:276/366`), which checks the embedded segment length with
+// its own configured limit (`:480/489`); with the port's single registry-wide
+// limit a segment is never longer than its host line, so the nested check only
+// matters when a caller supplies an explicit limit here.
 
+import '../language/tokenization/line_limit.dart';
+import '../language/tokenization/null_tokenize.dart';
 import '../language/tokenization/tokenization_types.dart';
 import 'css_tokenizer.dart';
 import 'json_tokenizer.dart';
@@ -134,7 +149,20 @@ class HtmlTokenizerState extends TokenizerState {
 
 /// HTML tokenizer matching Monaco's HTML Monarch definition.
 class HtmlTokenizer extends StatefulTokenizationSupport<HtmlTokenizerState> {
-  const HtmlTokenizer();
+  const HtmlTokenizer({this.maxTokenizationLineLength});
+
+  /// `editor.maxTokenizationLineLength` to apply to the host line and to each
+  /// embedded `<script>`/`<style>` segment, or null to leave both checks to
+  /// the caller.
+  ///
+  /// The built-in registration (`const HtmlTokenizer()`) leaves it null: the
+  /// registry that owns the configured value applies the host-line threshold
+  /// before calling the tokenizer, exactly like upstream's registered
+  /// `MonarchTokenizer` enforces it internally (`monarchLexer.ts:480/489`).
+  /// A raw instance used directly should pass the limit; a line at or above
+  /// it then becomes one whole-line `Other` (`text`) token and keeps its
+  /// incoming state, matching `nullTokenize(this._languageId, lineState)`.
+  final int? maxTokenizationLineLength;
 
   @override
   String get languageId => 'html';
@@ -159,6 +187,13 @@ class HtmlTokenizer extends StatefulTokenizationSupport<HtmlTokenizerState> {
     String line,
     HtmlTokenizerState state,
   ) {
+    final int? limit = maxTokenizationLineLength;
+    if (limit != null && isTokenizationLineTooLong(line, limit)) {
+      // Upstream `MonarchTokenizer.tokenize` (`monarchLexer.ts:480`):
+      // `nullTokenize(this._languageId, lineState)`. One `Other` (`text`)
+      // token for the whole line, incoming state returned unchanged.
+      return nullTokenize(languageId, state, line.length);
+    }
     final TokenLineBuilder builder = TokenLineBuilder(
       line: line,
       defaultPostfix: tokenPostfix,
@@ -422,10 +457,16 @@ class HtmlTokenizer extends StatefulTokenizationSupport<HtmlTokenizerState> {
     final TokenizationSupport? support = _supportFor(language);
     if (support == null) return (end: end, state: state);
     final String segment = line.substring(start, end);
-    final TokenizationLineResult result = support.tokenizeLine(
-      segment,
-      state ?? support.initialState,
-    );
+    final TokenizerState startState = state ?? support.initialState;
+    final int? limit = maxTokenizationLineLength;
+    final TokenizationLineResult result = limit == null
+        ? support.tokenizeLine(segment, startState)
+        : tokenizeLineWithLineLimit(
+            support: support,
+            line: segment,
+            state: startState,
+            maxTokenizationLineLength: limit,
+          );
     for (final TokenizedToken token in result.tokens) {
       if (token.type == 'text') continue;
       builder.addEmbedded(

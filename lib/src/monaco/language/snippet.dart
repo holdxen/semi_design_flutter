@@ -35,7 +35,11 @@
 //    insertion. Upstream runs it between parsing and variable resolution, so
 //    [SnippetParser.parse] keeps the unresolved marker tree; the walk uses the
 //    port's model `normalizeIndentation` (`tabSize` / `insertSpaces`) and the
-//    insertion line's leading whitespace.
+//    insertion line's leading whitespace. `OneSnippet.move`'s re-indentation
+//    of multiline transform output (`snippetSession.ts:105-121`) is ported in
+//    `SnippetSession`: it splits the resolved text, normalizes every line
+//    after the first with the stored leading whitespace and joins with the
+//    model EOL, without calling `adjustWhitespace` again.
 
 import '../textbuffer/indentation.dart' show normalizeIndentation;
 

@@ -53,6 +53,7 @@ import '../textbuffer/range.dart';
 import 'language_configuration.dart' show CharacterPair;
 import 'language_features.dart' show CancellationToken;
 import 'selection_range.dart' show SelectionRange, SelectionRangeProvider;
+import 'tokenization/line_limit.dart';
 import 'tokenization/tokenization_registry.dart';
 import 'tokenization/tokenization_types.dart';
 import 'unicode_highlighter.dart'
@@ -125,15 +126,34 @@ class _BracketMatch {
 /// document lines from the start, carrying the tokenizer state across lines
 /// exactly like `LanguageTokenizationRegistry.tokenize` but reading lines
 /// through `Document.getLineContent` (so a CRLF document cannot leak `\r`
-/// into a token).
+/// into a token) and applying `editor.maxTokenizationLineLength`.
+///
+/// Upstream's bracket scan reads `model.tokenization.getLineTokens`, whose
+/// registered tokenizer enforces the threshold (`MonarchTokenizer.tokenize` /
+/// `tokenizeEncoded`, `monarchLexer.ts:480/489`; workbench TextMate supports
+/// are wrapped by `TokenizationSupportWithLineLimit`,
+/// `tokenizationSupportWithLineLimit.ts:40`). A line at or above the limit
+/// therefore yields the null tokenization (`bracketPairsImpl.ts` sees one
+/// `Other` token for the whole line, so brackets on the skipped line are
+/// searchable) and leaves the incoming state untouched for the next line.
+/// The port's registry holds raw supports and checks the threshold at its own
+/// seams, so [_BracketLineTokens] applies it on the raw support it read via
+/// `supportFor`.
 class _BracketLineTokens {
-  _BracketLineTokens(this.document, this.support);
+  _BracketLineTokens(
+    this.document,
+    this.support,
+    this.maxTokenizationLineLength,
+  );
 
   final Document document;
 
   /// Null when the language has no registered tokenizer: the scan then treats
   /// the whole line as searchable (see the file header).
   final TokenizationSupport? support;
+
+  /// `editor.maxTokenizationLineLength` of the registry the support came from.
+  final int maxTokenizationLineLength;
 
   final Map<int, List<TokenizedToken>> _lines = <int, List<TokenizedToken>>{};
   TokenizerState? _state;
@@ -150,9 +170,11 @@ class _BracketLineTokens {
       final TokenizerState state = _nextLine == 1
           ? tokenization.initialState
           : _state!;
-      final TokenizationLineResult result = tokenization.tokenizeLine(
-        text,
-        state,
+      final TokenizationLineResult result = tokenizeLineWithLineLimit(
+        support: tokenization,
+        line: text,
+        state: state,
+        maxTokenizationLineLength: maxTokenizationLineLength,
       );
       _lines[_nextLine] = result.tokens;
       _state = result.endState;
@@ -209,12 +231,18 @@ class BracketSelectionRangeProvider implements SelectionRangeProvider {
     CancellationToken token,
   ) async {
     final List<List<SelectionRange>> result = <List<SelectionRange>>[];
-    final TokenizationSupport? support = _tokenizationRegistry?.supportFor(
+    final LanguageTokenizationRegistry? registry = _tokenizationRegistry;
+    final TokenizationSupport? support = registry?.supportFor(
       _languageId ?? '',
     );
     // One tokenization per call, shared by all positions and both scan
     // directions; upstream's `model.tokenization` caches the same way.
-    final _BracketLineTokens lineTokens = _BracketLineTokens(model, support);
+    final _BracketLineTokens lineTokens = _BracketLineTokens(
+      model,
+      support,
+      registry?.maxTokenizationLineLength ??
+          kDefaultMaxTokenizationLineLength,
+    );
 
     for (final Position position in positions) {
       final List<SelectionRange> bucket = <SelectionRange>[];

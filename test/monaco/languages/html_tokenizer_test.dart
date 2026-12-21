@@ -365,4 +365,106 @@ void main() {
       expect(state.hashCode, again.endState.hashCode);
     });
   });
+
+  group('maxTokenizationLineLength', () {
+    test('a raw tokenizer applies the >= threshold to the host line (limit 4)', () {
+      // Upstream `MonarchTokenizer.tokenize` / `tokenizeEncoded`
+      // (`monarchLexer.ts:480/489`): `line.length >= maxTokenizationLineLength`
+      // returns `nullTokenize(this._languageId, lineState)` — one whole-line
+      // `Other` token, incoming state unchanged. A raw instance that is given
+      // the limit mimics that check itself; the registered `const
+      // HtmlTokenizer()` leaves it to the registry (see the next tests).
+      const HtmlTokenizer limited = HtmlTokenizer(maxTokenizationLineLength: 4);
+
+      // '<b>' is 3 chars (< 4): tokenized normally.
+      expect(triplesFor(limited, '<b>'), <TokenTriple>[
+        (0, 1, 'delimiter'),
+        (1, 2, 'tag'),
+        (2, 3, 'delimiter'),
+      ]);
+
+      // '<br>' is 4 chars (== limit): skipped.
+      final TokenizationLineResult skipped = limited.tokenizeLine(
+        '<br>',
+        limited.initialState,
+      );
+      expect(triples(skipped.tokens), <TokenTriple>[(0, 4, 'text')]);
+      expect(skipped.tokens.single.scope, isEmpty);
+      expect(skipped.tokens.single.language, isEmpty);
+      expect(skipped.endState, limited.initialState);
+
+      // One below the limit (4 < 5) the same tag is tokenized.
+      expect(
+        triplesFor(
+          const HtmlTokenizer(maxTokenizationLineLength: 5),
+          '<br>',
+        ),
+        <TokenTriple>[(0, 1, 'delimiter'), (1, 3, 'tag'), (3, 4, 'delimiter')],
+      );
+    });
+
+    test('a skipped line keeps the HTML state and embedded JS state', () {
+      const HtmlTokenizer limited = HtmlTokenizer(maxTokenizationLineLength: 12);
+      // '<script>' (8 chars < 12) enters the embedded JavaScript mode.
+      final TokenizationLineResult open = limited.tokenizeLine(
+        '<script>',
+        limited.initialState,
+      );
+      final HtmlTokenizerState openState =
+          open.endState as HtmlTokenizerState;
+      expect(openState.mode, HtmlMode.scriptContent);
+      expect(openState.embeddedLanguage, 'javascript');
+
+      // 'var abcdefg;' is 12 chars == limit: skipped, and the incoming state
+      // (`scriptContent` + embedded initial state) is returned unchanged.
+      final TokenizationLineResult skipped = limited.tokenizeLine(
+        'var abcdefg;',
+        openState,
+      );
+      expect(triples(skipped.tokens), <TokenTriple>[(0, 12, 'text')]);
+      expect(skipped.endState, openState);
+      expect(
+        (skipped.endState as HtmlTokenizerState).embeddedState,
+        openState.embeddedState,
+      );
+
+      // Next line still tokenizes as embedded JavaScript, not HTML text.
+      final TokenizationLineResult next = limited.tokenizeLine(
+        'var x = 1;',
+        skipped.endState,
+      );
+      expect(
+        next.tokens.any(
+          (TokenizedToken t) =>
+              t.type == 'keyword.js' && t.scope == 'keyword.js',
+        ),
+        isTrue,
+      );
+      // And the closing tag is still recognised from `scriptContent`.
+      final TokenizationLineResult close = limited.tokenizeLine(
+        '</script>',
+        next.endState,
+      );
+      expect((close.endState as HtmlTokenizerState).mode, HtmlMode.text);
+    });
+
+    test('one below the limit tokenizes the embedded JavaScript line', () {
+      const HtmlTokenizer limited = HtmlTokenizer(maxTokenizationLineLength: 13);
+      final TokenizationLineResult open = limited.tokenizeLine(
+        '<script>',
+        limited.initialState,
+      );
+      // 'var abcdefg;' is 12 chars (< 13): embedded JS tokenizer runs.
+      final TokenizationLineResult line = limited.tokenizeLine(
+        'var abcdefg;',
+        open.endState,
+      );
+      expect(triples(line.tokens), <TokenTriple>[
+        (0, 3, 'keyword.js'),
+        (3, 4, 'text'),
+        (4, 11, 'identifier.js'),
+        (11, 12, 'delimiter.js'),
+      ]);
+    });
+  });
 }

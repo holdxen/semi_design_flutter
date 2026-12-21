@@ -16,6 +16,8 @@ import 'package:semi_design_flutter/src/monaco/language/tokenization/tokenizatio
 import 'package:semi_design_flutter/src/monaco/language/tokenization/tokenization_types.dart';
 import 'package:semi_design_flutter/src/monaco/languages/json_tokenizer.dart';
 import 'package:semi_design_flutter/src/monaco/languages/plaintext_tokenizer.dart';
+import 'package:semi_design_flutter/src/monaco/languages/script_tokenizer.dart'
+    show TypeScriptTokenizer;
 import 'package:semi_design_flutter/src/monaco/textbuffer/range.dart';
 
 List<TokenizedToken> _tokens() => const <TokenizedToken>[
@@ -381,6 +383,96 @@ void main() {
         InspectTokenTypes.other,
       );
       expect(inspectTokenLanguage(token, languageId: 'dart'), 'dart');
+    });
+
+    test('applies editor.maxTokenizationLineLength at the >= boundary (limit 4)', () {
+      // Upstream `_getTokensAtLine` calls `_tokenizationSupport.tokenize`, and
+      // the support from `TokenizationRegistry.get` is the `MonarchTokenizer`
+      // that checks `line.length >= this._maxTokenizationLineLength`
+      // (`monarchLexer.ts:480`). The port passes the raw support, so
+      // `inspectTokensForLine` applies the same threshold.
+      const TypeScriptTokenizer ts = TypeScriptTokenizer();
+      List<(int, int, String)> triples(List<TokenizedToken> tokens) => tokens
+          .map(
+            (TokenizedToken t) => (t.startIndex, t.endIndex, t.type),
+          )
+          .toList();
+
+      // 'var' is 3 chars (< 4): the real tokenizer runs.
+      expect(
+        triples(
+          inspectTokensForLine(
+            support: ts,
+            languageId: 'typescript',
+            lineNumber: 1,
+            lineContent: (int line) => 'var',
+            maxTokenizationLineLength: 4,
+          ),
+        ),
+        <(int, int, String)>[(0, 3, 'keyword')],
+      );
+      // 'var ' is 4 chars (== limit): upstream `nullTokenize` -> one whole-line
+      // Other (`text`) token.
+      final List<TokenizedToken> skipped = inspectTokensForLine(
+        support: ts,
+        languageId: 'typescript',
+        lineNumber: 1,
+        lineContent: (int line) => 'var ',
+        maxTokenizationLineLength: 4,
+      );
+      expect(triples(skipped), <(int, int, String)>[(0, 4, 'text')]);
+      expect(skipped.single.scope, isEmpty);
+      expect(skipped.single.language, isEmpty);
+      expect(
+        inspectTokenTypeForScope(skipped.single.type, skipped.single.scope),
+        InspectTokenTypes.other,
+      );
+      // One below the limit the same 4-char line is tokenized normally.
+      expect(
+        triples(
+          inspectTokensForLine(
+            support: ts,
+            languageId: 'typescript',
+            lineNumber: 1,
+            lineContent: (int line) => 'var ',
+            maxTokenizationLineLength: 5,
+          ),
+        ),
+        <(int, int, String)>[(0, 3, 'keyword'), (3, 4, 'text')],
+      );
+    });
+
+    test('a skipped line leaves the tokenizer state unchanged for later lines', () {
+      final LanguageTokenizationRegistry registry =
+          LanguageTokenizationRegistry()
+            ..register('json', const JsonTokenizer());
+      final TokenizationSupport support = registry.supportFor('json')!;
+      final List<String> lines = <String>['/*', 'abcdef*/', '"a": 1'];
+      List<TokenizedToken> tokensAtLine3(int limit) => inspectTokensForLine(
+        support: support,
+        languageId: 'json',
+        lineNumber: 3,
+        lineContent: (int line) => lines[line - 1],
+        maxTokenizationLineLength: limit,
+      );
+
+      // 'abcdef*/' is 8 chars == limit 8: skipped. Upstream returns the input
+      // state (`nullTokenize`), so line 3 still starts inside the block comment
+      // opened on line 1 and is one comment token.
+      final List<TokenizedToken> preserved = tokensAtLine3(8);
+      expect(
+        preserved.map((TokenizedToken t) => t.type).toList(),
+        <String>['comment.block'],
+      );
+      expect(preserved.single.scope, 'comment.block.json');
+
+      // Limit 9 tokenizes the 8-char line 2, whose `*/` closes the comment, so
+      // line 3 starts in normal JSON state.
+      final List<TokenizedToken> closed = tokensAtLine3(9);
+      expect(
+        closed.any((TokenizedToken t) => t.scope == 'string.key.json'),
+        isTrue,
+      );
     });
   });
 }

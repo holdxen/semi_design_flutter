@@ -30,6 +30,7 @@
 // Pure Dart: no Flutter imports, so the selection/classification rules can be
 // unit-tested without a widget.
 
+import '../language/tokenization/line_limit.dart';
 import '../language/tokenization/null_tokenize.dart';
 import '../language/tokenization/tokenization_types.dart';
 import '../textbuffer/range.dart';
@@ -305,11 +306,25 @@ String inspectTokenLanguage(
 /// languageId)` (`inspectTokens.ts`), whose tokenizer is
 /// `nullTokenize(languageId, state)`. It emits one unscoped `Other` token
 /// covering the whole line, even when the line is empty (offset 0, length 0).
+///
+/// [maxTokenizationLineLength] is `editor.maxTokenizationLineLength`.
+/// Upstream's `_getStateBeforeLine` / `_getTokensAtLine` call
+/// `_tokenizationSupport.tokenize(...)` on the support returned by
+/// `getSafeTokenizationSupport` (`inspectTokens.ts:128,164,292-311`); for a
+/// standalone Monarch language that support is the `MonarchTokenizer`, whose
+/// `tokenize` checks `line.length >= this._maxTokenizationLineLength` and
+/// returns `nullTokenize(this._languageId, lineState)` (`monarchLexer.ts:480`)
+/// — one whole-line `Other` token and the incoming state unchanged. The port
+/// hands this function the raw support from `registry.supportFor`, so the
+/// threshold is applied here through [tokenizeLineWithLineLimit]. The default
+/// is the upstream schema default, 20000; a caller holding a registry should
+/// pass its `maxTokenizationLineLength`.
 List<TokenizedToken> inspectTokensForLine({
   required TokenizationSupport? support,
   required String languageId,
   required int lineNumber,
   required String Function(int lineNumber) lineContent,
+  int maxTokenizationLineLength = kDefaultMaxTokenizationLineLength,
 }) {
   if (support == null) {
     final String line = lineContent(lineNumber);
@@ -321,9 +336,19 @@ List<TokenizedToken> inspectTokensForLine({
   }
   TokenizerState state = support.initialState;
   for (int line = 1; line < lineNumber; line++) {
-    state = support.tokenizeLine(lineContent(line), state).endState;
+    state = tokenizeLineWithLineLimit(
+      support: support,
+      line: lineContent(line),
+      state: state,
+      maxTokenizationLineLength: maxTokenizationLineLength,
+    ).endState;
   }
-  return support.tokenizeLine(lineContent(lineNumber), state).tokens;
+  return tokenizeLineWithLineLimit(
+    support: support,
+    line: lineContent(lineNumber),
+    state: state,
+    maxTokenizationLineLength: maxTokenizationLineLength,
+  ).tokens;
 }
 
 /// Builds the inspector data for one line.

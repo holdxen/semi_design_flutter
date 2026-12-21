@@ -36,6 +36,7 @@ import '../textbuffer/range.dart';
 import '../textbuffer/selection.dart';
 import '../controller/editor_options.dart';
 import '../controller/monaco_editor_controller.dart';
+import '../input/flutter_clipboard.dart';
 import 'text_model.dart';
 import 'view_model.dart';
 import '../textbuffer/document.dart';
@@ -183,7 +184,7 @@ class SemiCodeView extends StatefulWidget {
   /// without any explicit notification.
   final FoldingModel? foldingModel;
 
-  /// Whether the viewer draws a caret.
+  /// Whether the viewer draws a caret and enables keyboard interaction.
   ///
   /// Monaco always draws one, focused or not, on a read-only editor; this defaults to
   /// true for the same reason. Hidden when [showCaret] is false, which is what a
@@ -202,7 +203,6 @@ class SemiCodeView extends StatefulWidget {
   /// Called when the selection changes: Shift+arrow, or a drag across text.
   ///
   /// The range is normalised and in model coordinates. Null means the selection collapsed.
-  /// A host implements copy by reading this and calling `document.getValueInRange`.
   final ValueChanged<Range?>? onSelectionChanged;
 
   /// `editor.zoomLevel` for the read-only viewer (effective font size is
@@ -394,6 +394,7 @@ class _SemiCodeViewState extends State<SemiCodeView> {
       text: widget.text,
       languageId: widget.languageId,
       options: _editorOptions(),
+      clipboard: const FlutterMonacoClipboard(),
     );
   }
 

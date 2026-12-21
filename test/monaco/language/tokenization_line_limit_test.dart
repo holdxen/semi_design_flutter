@@ -482,6 +482,54 @@ void main() {
     expect(skipped.endState, const _PlainState());
   });
 
+  test(
+    'tokenizeLineWithLineLimit is the shared raw-support threshold helper',
+    () {
+      // Upstream consumers holding `TokenizationRegistry.get(languageId)`
+      // (`inspectTokens.ts:164`, `bracketPairsImpl.ts:460`) get the limit from
+      // the registered tokenizer itself. The port hands out raw supports, so
+      // these consumers call this helper: `>=` threshold, `nullTokenize`
+      // semantics (one whole-line `text`/`Other` token) and the incoming state
+      // returned unchanged.
+      const _CommentTokenizer support = _CommentTokenizer();
+
+      // Length 8 == limit: skipped, state kept.
+      final TokenizationLineResult skipped = tokenizeLineWithLineLimit(
+        support: support,
+        line: 'abcdefgh',
+        state: const _CommentState(true),
+        maxTokenizationLineLength: 8,
+      );
+      expect(_triples(skipped.tokens), <(int, int, String)>[(0, 8, 'text')]);
+      expect(skipped.tokens.single.scope, isEmpty);
+      expect(skipped.tokens.single.language, isEmpty);
+      expect(skipped.endState, const _CommentState(true));
+
+      // Length 7 < limit: the real tokenizer runs and returns its own state
+      // transition (inside a block comment, without `*/` it stays in comment).
+      final TokenizationLineResult tokenized = tokenizeLineWithLineLimit(
+        support: support,
+        line: 'abcdefg',
+        state: const _CommentState(true),
+        maxTokenizationLineLength: 8,
+      );
+      expect(_triples(tokenized.tokens), <(int, int, String)>[
+        (0, 7, 'comment'),
+      ]);
+      expect(tokenized.endState, const _CommentState(true));
+
+      // A short closer still leaves the comment.
+      final TokenizationLineResult closed = tokenizeLineWithLineLimit(
+        support: support,
+        line: '*/',
+        state: const _CommentState(true),
+        maxTokenizationLineLength: 8,
+      );
+      expect(_triples(closed.tokens), <(int, int, String)>[(0, 2, 'comment')]);
+      expect(closed.endState, const _CommentState(false));
+    },
+  );
+
   group('editor option wiring (upstream updateConfigurationService)', () {
     test('createEditor mirrors the option; option updates follow', () {
       final Monaco monaco = Monaco();

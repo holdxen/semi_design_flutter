@@ -99,3 +99,33 @@ class TokenizationSupportWithLineLimit extends TokenizationSupport {
     return actual.tokenizeLine(line, state);
   }
 }
+
+/// Tokenizes [line] with a raw [support] while honoring
+/// [maxTokenizationLineLength].
+///
+/// Upstream's consumers that hold a raw support do not apply the threshold
+/// themselves: `inspectTokens.ts`'s `_tokenizationSupport` and
+/// `bracketPairsImpl.ts`'s `model.tokenization.getLineTokens` obtain the
+/// support from `TokenizationRegistry`, and the threshold lives inside the
+/// registered tokenizer (`MonarchTokenizer.tokenize` / `tokenizeEncoded`,
+/// `monarchLexer.ts:480/489`; workbench TextMate supports are wrapped by
+/// `TokenizationSupportWithLineLimit`, `tokenizationSupportWithLineLimit.ts:40`).
+/// The port's registry stores the raw supports and checks the threshold at its
+/// own seams, so a caller that read the support through
+/// `LanguageTokenizationRegistry.supportFor` must apply the same rule here.
+///
+/// `line.length >= maxTokenizationLineLength` yields upstream's
+/// `nullTokenize` result: one whole-line `Other` (`text`) token and [state]
+/// returned unchanged, so the next line resumes from the state before the
+/// skipped line. Shorter lines are tokenized by [support].
+TokenizationLineResult tokenizeLineWithLineLimit({
+  required TokenizationSupport support,
+  required String line,
+  required TokenizerState state,
+  required int maxTokenizationLineLength,
+}) {
+  return TokenizationSupportWithLineLimit(
+    actual: support,
+    maxTokenizationLineLength: maxTokenizationLineLength,
+  ).tokenizeLine(line, state);
+}

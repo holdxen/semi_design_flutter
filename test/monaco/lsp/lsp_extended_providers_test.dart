@@ -421,6 +421,10 @@ void main() {
       expect(full.data[2].line, 1);
       expect(full.data[2].character, 2);
       expect(full.data[2].tokenType, 'property');
+      // Upstream `SemanticTokens` is `{ resultId?: string; data: Uint32Array }`
+      // (`languages.ts:2542-2545`); the bridge projects both fields.
+      expect(full.resultId, 'tokens-1');
+      expect(full.rawData, <int>[0, 0, 4, 0, 0, 0, 5, 5, 4, 1, 1, 2, 2, 7, 0]);
 
       // Second request uses the cached resultId and sends a delta.
       final LspSemanticTokensResult? delta = await provider
@@ -445,7 +449,26 @@ void main() {
       expect(delta.tokens[2].character, 2);
       expect(delta.tokens[2].length, 2);
       expect(delta.tokens[2].tokenType, 'number');
-      expect(delta.toSemanticTokens().data, delta.tokens);
+      final SemanticTokens projectedDelta = delta.toSemanticTokens();
+      expect(projectedDelta.data, delta.tokens);
+      expect(projectedDelta.resultId, 'tokens-2');
+      expect(projectedDelta.rawData, <int>[
+        0,
+        0,
+        4,
+        0,
+        0,
+        0,
+        5,
+        5,
+        4,
+        1,
+        1,
+        2,
+        2,
+        9,
+        0,
+      ]);
 
       // Range request converts the 1-based range to 0-based.
       final SemanticTokens? rangeTokens = await provider
@@ -467,6 +490,8 @@ void main() {
       );
       expect(rangeTokens!.data.single.tokenType, 'namespace');
       expect(rangeTokens.data.single.character, 0);
+      expect(rangeTokens.resultId, isNull);
+      expect(rangeTokens.rawData, <int>[0, 0, 4, 0, 0]);
     });
 
     test(
@@ -596,6 +621,43 @@ void main() {
       );
       expect(
         fullOnlyFixture.server.requestsFor('textDocument/semanticTokens/range'),
+        isEmpty,
+      );
+    });
+
+    test('a full result without resultId projects null and disables the next delta', () async {
+      final BridgeFixture f = await startBridge();
+      addTearDown(f.dispose);
+      final LspSemanticTokensProvider provider = f.features.semanticTokens;
+      // LSP `SemanticTokens.resultId` is optional
+      // (`monaco-lsp-client/src/types.ts:1399-1411`); when the server omits
+      // it, upstream cannot request a delta (`lastResultId` stays null and
+      // `SemanticTokensEdits` only matches the same previous result).
+      f.server.registerRequestHandler(
+        'textDocument/semanticTokens/full',
+        (JsonRpcRequest _) => <String, Object?>{
+          'data': <int>[0, 0, 4, 0, 0],
+        },
+      );
+
+      final SemanticTokens? tokens = await provider
+          .provideDocumentSemanticTokens(f.document, liveToken());
+      expect(tokens, isNotNull);
+      expect(tokens!.resultId, isNull);
+      expect(tokens.rawData, <int>[0, 0, 4, 0, 0]);
+      expect(tokens.data.single.tokenType, 'namespace');
+
+      // No cached resultId -> no `previousResultId` -> another full request.
+      final SemanticTokens? second = await provider
+          .provideDocumentSemanticTokens(f.document, liveToken());
+      expect(second, isNotNull);
+      expect(second!.resultId, isNull);
+      expect(
+        f.server.requestsFor('textDocument/semanticTokens/full'),
+        hasLength(2),
+      );
+      expect(
+        f.server.requestsFor('textDocument/semanticTokens/full/delta'),
         isEmpty,
       );
     });
