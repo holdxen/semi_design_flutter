@@ -106,7 +106,11 @@ import '../language/inlay_hint_locations.dart'
     show InlayHintPartAction, InlayHintPartActivation;
 import '../language/inline_completion.dart';
 import '../language/language_configuration.dart'
-    show CharacterPair, LanguageConfiguration;
+    show
+        CharacterPair,
+        LanguageConfiguration,
+        LanguageConfigurationService,
+        defaultLanguageConfigurations;
 import '../language/linked_editing.dart';
 import '../language/marker_service.dart';
 import '../language/navigation.dart';
@@ -1195,6 +1199,11 @@ abstract class SemiCodeEditorStateOf extends State<SemiCodeEditor> {
   /// language-configuration subscriptions, `onDidChangeTokens`).
   TextModel get textModelForTest;
 
+  /// The editor's controller (`widget.controller` or the internally owned
+  /// one), for tests that observe controller-level language-configuration
+  /// wiring such as [MonacoEditorController.languageConfigurationService].
+  MonacoEditorController get controllerForTest;
+
   /// Lowers/restores the `TextModel._MODEL_SYNC_LIMIT` used by the
   /// section-header detector's `isTooLargeForSyncing()` guard, so tests can
   /// exercise the guard without building a 50 MB document.
@@ -1206,8 +1215,58 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   Monaco get _monaco => widget.monaco ?? Monaco.instance;
   MarkerService get _markerService => widget.markers ?? _monaco.markers;
   MonacoEditorController? _ownedController;
+
+  /// The service created for the internally owned controller. Upstream injects
+  /// one `ILanguageConfigurationService` into the editor's model and
+  /// contributions (`textModel.ts:408-411`, `viewModelImpl.ts:76`); the widget
+  /// owns it whenever it owns the controller and disposes it with that
+  /// controller ([_disposeOwnedController]).
+  LanguageConfigurationService? _ownedLanguageConfigurationService;
+
   MonacoEditorController get _controller =>
       widget.controller ?? _ownedController!;
+
+  @override
+  MonacoEditorController get controllerForTest => _controller;
+
+  /// Creates the internally owned controller with its own
+  /// [LanguageConfigurationService] wrapping [defaultLanguageConfigurations],
+  /// and passes it in so the controller, the projection's tokenization part
+  /// and the mounted view all observe the same service-level change stream
+  /// (including global events).
+  MonacoEditorController _createOwnedController({
+    String? text,
+    required String languageId,
+    MonacoEditorOptions? options,
+    DocumentHighlightService? documentHighlightService,
+    LinkedEditingRangeService? linkedEditingRangeService,
+    RenameService? renameService,
+  }) {
+    final LanguageConfigurationService service = LanguageConfigurationService(
+      registry: defaultLanguageConfigurations,
+    );
+    _ownedLanguageConfigurationService = service;
+    return MonacoEditorController(
+      text: text ?? '',
+      languageId: languageId,
+      options: options ?? MonacoEditorOptions(),
+      clipboard: const FlutterMonacoClipboard(),
+      languageConfigurationService: service,
+      documentHighlightService: documentHighlightService,
+      linkedEditingRangeService: linkedEditingRangeService,
+      renameService: renameService,
+    );
+  }
+
+  /// Releases the internally owned controller and its
+  /// [LanguageConfigurationService]; a caller-owned service injected through a
+  /// caller-owned controller is never disposed here.
+  void _disposeOwnedController() {
+    _ownedController?.dispose();
+    _ownedController = null;
+    _ownedLanguageConfigurationService?.dispose();
+    _ownedLanguageConfigurationService = null;
+  }
 
   EditorScrollState? _ownedScroll;
   EditorScrollState get _scroll =>
@@ -4059,11 +4118,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _attachDropSelectorListener();
     _commandHistory = widget.commandHistory ?? CommandsHistory();
     if (widget.controller == null) {
-      _ownedController = MonacoEditorController(
+      _ownedController = _createOwnedController(
         text: widget.text ?? '',
         languageId: widget.languageId,
         options: widget.options ?? MonacoEditorOptions(),
-        clipboard: const FlutterMonacoClipboard(),
         documentHighlightService: widget.documentHighlightService,
         linkedEditingRangeService: widget.linkedEditingRangeService,
         renameService: widget.renameService,
@@ -4481,15 +4539,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       }
       if (oldWidget.controller == null && widget.controller != null) {
         // Moving from an owned controller to an external one: release ours.
-        _ownedController?.dispose();
-        _ownedController = null;
+        _disposeOwnedController();
       } else if (oldWidget.controller != null && widget.controller == null) {
         // Moving from an external controller to an owned one.
-        _ownedController = MonacoEditorController(
+        _ownedController = _createOwnedController(
           text: widget.text ?? '',
           languageId: widget.languageId,
           options: widget.options ?? MonacoEditorOptions(),
-          clipboard: const FlutterMonacoClipboard(),
           linkedEditingRangeService: widget.linkedEditingRangeService,
           renameService: widget.renameService,
         );
@@ -5231,7 +5287,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _controller.attachViewModel(null);
     _controller.attachCursorHistoryScroll();
     _detachViewModel();
-    _ownedController?.dispose();
+    _disposeOwnedController();
     _ownedFocus?.dispose();
     _ownedScroll?.dispose();
     super.dispose();

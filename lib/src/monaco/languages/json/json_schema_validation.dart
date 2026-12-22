@@ -114,11 +114,12 @@
 // Remaining gaps (documented, not claimed):
 //   * bundled draft meta-schema bodies (`$schema` set to a json-schema.org
 //     draft id is treated as a schema with no local content, i.e. the
-//     no-request-service load error unless a host callback serves it), and
-//     transitive remote `$ref` loading (documented in `json_schema.dart`).
-//     Relative/remote `$schema` loading and external `fileMatch` schemas are
-//     handled by `JsonSchemaResolver.resolveAsync` /
-//     `JsonLanguageService.validateAsync` (see `json_schema_request.dart`).
+//     no-request-service load error unless a host callback serves it).
+//     Relative/remote `$schema` loading, external `fileMatch` schemas and
+//     transitive remote `$ref` targets (a remote schema's relative refs use
+//     its own absolute handle URI; `$id` is anchor-only) are handled by
+//     `JsonSchemaResolver.resolveAsync` / `JsonLanguageService.validateAsync`
+//     (see `json_schema_request.dart` / `json_schema_refs.dart`).
 //   * pattern/patternProperties regexps compile through Dart's `RegExp`
 //     (`tryJsonSchemaRegex`, which mirrors upstream `extendedRegExp`'s `(?i)`
 //     prefix and Unicode-first fallback); JS/Dart regex flavor differences

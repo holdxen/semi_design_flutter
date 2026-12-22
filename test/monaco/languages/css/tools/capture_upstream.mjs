@@ -504,6 +504,19 @@ const COLOR_CASES = [
 // `itemDefaults`. Documentation is captured in full for one canonical
 // property-list case and as targeted samples for the other cases; the
 // `documentationSamples` section always records the sample items' docs.
+//
+// `cursorCase` builds a case from text containing a `|` caret marker (removed
+// from the captured document); all other cases give 1-based [line, column].
+function cursorCase(name, marked, options) {
+  const index = marked.indexOf('|');
+  if (index === -1) throw new Error(`missing | caret in completion case ${name}`);
+  const text = marked.slice(0, index) + marked.slice(index + 1);
+  const before = marked.slice(0, index);
+  const line = before.split('\n').length;
+  const column = before.length - before.lastIndexOf('\n');
+  return [name, text, [line, column], options || { docs: 'sample' }];
+}
+
 const COMPLETION_CASES = [
   // name, text, [line, column] (1-based), options
   ['property_prefix', 'a {\n  col\n}\n', [2, 6], { docs: 'sample' }],
@@ -549,6 +562,38 @@ const COMPLETION_CASES = [
   ['var_value_empty', 'a { --primary: red; color: ; }', [1, 28], { docs: 'sample' }],
   ['var_custom_property_value', 'a { --primary: red; --pri: }', [1, 28], { docs: 'all' }],
   ['var_custom_property_name', 'a { --primary: red; --pri }', [1, 26], { docs: 'sample' }],
+  // `@supports` condition completion (`getCompletionsForSupports` /
+  // `getCompletionsForSupportsCondition`). Upstream 6.2.14 has no media
+  // feature proposals: `@media (...)` preludes fall through to top-level
+  // at-rules/selectors (see media_* cases), so those are captured verbatim.
+  cursorCase('supports_empty_paren', '@supports (|) {}'),
+  cursorCase('supports_property_prefix', '@supports (dis|) {}'),
+  cursorCase('supports_value_empty', '@supports (display: |) {}'),
+  cursorCase('supports_value_prefix', '@supports (display: gr|) {}'),
+  cursorCase('supports_and_empty_paren', '@supports (display: grid) and (|) {}'),
+  cursorCase('supports_and_value', '@supports (display: grid) and (color: |) {}'),
+  cursorCase('supports_not_empty_paren', '@supports not (|) {}'),
+  cursorCase('supports_not_value', '@supports not (display: |) {}'),
+  cursorCase('supports_nested_empty_paren', '@supports ((|)) {}'),
+  cursorCase('supports_nested_value', '@supports ((display: |)) {}'),
+  cursorCase('supports_nested_inner_value', '@supports ((display: grid) and (|)) {}'),
+  cursorCase('supports_after_condition', '@supports (display: grid) |{}'),
+  cursorCase('supports_boundary_space', '@supports (display: grid)| {}'),
+  cursorCase('supports_boundary_no_space', '@supports (display: grid)|{}'),
+  cursorCase('supports_selector_function', '@supports selector(|) {}'),
+  cursorCase('supports_unknown_property_value', '@supports (foo: |) {}'),
+  cursorCase('supports_unclosed_value', '@supports (display: gr|'),
+  cursorCase('supports_custom_property_value', '@supports (--x: |) {}', { docs: 'all' }),
+  cursorCase('supports_var_function', 'a { --x: red; } @supports (color: var(--|)) {}', { docs: 'all' }),
+  cursorCase('supports_declared_variable_value', 'a { --x: red; } @supports (display: |) {}'),
+  cursorCase('supports_in_block', '@supports (display: grid) {\n  |\n}'),
+  cursorCase('media_empty_paren', '@media (|) {}'),
+  cursorCase('media_min_prefix', '@media (min-|) {}'),
+  cursorCase('media_screen_and_empty', '@media screen and (|) {}'),
+  cursorCase('media_feature_prefix', '@media screen and (width|) {}'),
+  cursorCase('media_min_width_value', '@media (min-width: |) {}'),
+  cursorCase('media_range_value', '@media (width >= |) {}'),
+  cursorCase('media_nested_in_supports', '@supports (display: grid) { @media (|) {} }'),
 ];
 
 // Item labels whose documentation is always captured for every case.
@@ -1051,6 +1096,8 @@ const reference = {
       'Completion uses Monaco default document settings (triggerPropertyValueCompletion and completePropertyWithSemicolon enabled); items carry upstream kind/insertTextFormat/sortText/tags/command values and all coordinates are 1-based.',
       'Completion documentation is captured in full for the canonical property_empty_block case and as COMPLETION_DOC_SAMPLES entries elsewhere (the documentationSamples section records those sample items).',
       'Completion cases named var_* capture CSS custom-property proposals from getVariableProposals (declaration values, var(--name) + sortText z) and getVariableProposalsForCSSVarFunction (var() first argument, bare --name with current-word textEdit), including ordering, deduplication, documentation limiting, color kinds and applicability boundaries.',
+      'Completion cases named supports_* capture @supports condition completion from getCompletionsForSupports/getCompletionsForSupportsCondition: property proposals with a null declaration inside `( ... )`, declaration property vs value completion, and={and,or} chains, `not` negation, nested parenthesized groups (upstream parses but does not attach nested conditions, so an offset inside them still proposes properties from the outer group), declaration values inside conditions (including var() proposals), block bodies and after-condition boundaries.',
+      'Completion cases named media_* capture that vscode-css-languageservice 6.2.14 has no media-feature completion: offsets inside @media preludes (`@media (|)`, `@media (min-|)`, `@media screen and (|)`, feature values/range syntax) fall through to the top-level at-rule/selector list, while block bodies complete declarations as usual and a nested @media inside an enclosing block yields an empty list.',
       'Hover contents are either {kind,value} markdown objects or MarkedString arrays ({language,value} entries and plain strings) exactly as upstream returns them.',
       'Navigation cases capture findDefinition, findDocumentHighlights (with upstream DocumentHighlightKind numbers), findReferences, prepareRename and doRename for the literal replacement RENAME_TO at every 1-based column of every line of each fixture.',
       'Navigation references are the highlight ranges (upstream derives them from findDocumentHighlights), so the declaring occurrence is always included.',

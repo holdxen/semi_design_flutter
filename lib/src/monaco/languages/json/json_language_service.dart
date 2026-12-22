@@ -19,19 +19,21 @@
 //   hover             -> `hover` (`hoverAsync`)
 //
 // Not in this slice (see the file header of each module and the WP8 design):
-// transitive remote `$ref` loading (external `$ref`s inside schemas still
-// resolve only against locally registered schemas; see
-// `json_schema_refs.dart`), bundled `http://json-schema.org/...` draft
-// meta-schema bodies, and worker/isolate transport. Completion contributions
+// bundled `http://json-schema.org/...` draft meta-schema bodies and
+// worker/isolate transport. Completion contributions
 // (`JSONWorkerContribution`: property/value/default collection hooks plus
 // optional `resolveCompletion`) are accepted per call or as the service's
 // `completionContributions` (upstream `LanguageServiceParams.contributions`);
 // `completeAsync` awaits their futures and `resolveCompletionItemAsync` awaits
 // a contribution's resolve hook (`json_completion.dart`). Remote/relative
-// `$schema` loading and external `fileMatch` schema
-// bodies are implemented by `JsonSchemaResolver.resolveAsync` +
-// `JsonSchemaCache` and exposed through the `*Async` methods (the executor and
-// mode use them); see `json_schema.dart` / `json_schema_request.dart`. Schema
+// `$schema` loading, external `fileMatch` schema bodies and transitive remote
+// `$ref` targets (a remote schema's relative refs resolve against its own
+// absolute handle URI; `$id` is anchor-only in upstream 5.3.11) are
+// implemented by `JsonSchemaResolver.resolveAsync` +
+// `JsonSchemaRefResolver.resolveAsync` + `JsonSchemaCache` and exposed through
+// the `*Async` methods (the executor and mode use them); see
+// `json_schema.dart` / `json_schema_refs.dart` / `json_schema_request.dart`.
+// Schema
 // validation diagnostics are a focused subset
 // (`json_schema_validation.dart`); its remaining gaps are listed there.
 // Tokenization already lives in
@@ -83,6 +85,14 @@
 //     content through the host `schemaRequestService` (upstream
 //     `loadSchema` semantics: http(s)/file handling, `No content.`, BOM/parse
 //     errors, JS-style error text, caching per requested URI, `resetSchema`).
+//     External `$ref`s inside any resolved schema (including remote targets
+//     loaded transitively, nested remotes, anchors/cycles and failed loads)
+//     are resolved by the async resolver: relative refs use the referencing
+//     schema's handle URI, load errors are wrapped as upstream `Problems
+//     loading reference '...': ...`, and every target shares the cache.
+//     `resetSchema` drops the requested URI's cached load plus every cached
+//     schema that transitively depends on it (upstream
+//     `parentHandle.dependencies` / `onResourceChange`).
 //     `JsonLanguageService` exposes this through `validateAsync`,
 //     `validateMarkersAsync`, `completeAsync`, `hoverAsync`,
 //     `documentColorsAsync`, `resolveSchemaAsync` and `resetSchema`/
@@ -92,8 +102,9 @@
 //     and report the no-service load error when content is not inline.
 //     Schema `$ref`s (local JSON pointers, `$defs`, anchors, chained/recursive
 //     refs, sibling merge, external absolute/relative refs to registered
-//     schemas) are resolved (`json_schema_refs.dart`); transitive remote `$ref`
-//     loading and bundled json-schema.org meta-schema bodies remain gaps.
+//     schemas, and transitive remote `$ref`s in the async path) are resolved
+//     (`json_schema_refs.dart`); bundled json-schema.org meta-schema bodies
+//     remain a gap.
 //     Completion/hover/document-color matching follows upstream
 //     `getMatchingSchemas` through the shared validation traversal (`not`
 //     inversion, `if`/`then`/`else`, `dependentSchemas`, `anyOf`/`oneOf`
@@ -191,8 +202,10 @@ class JsonLanguageService {
   /// [resetSchema]/[resetSchemas]).
   JsonSchemaCache get schemaCache => _schemaCache;
 
-  /// Drops the cached load for [uri] (upstream `JSONSchemaService.resetSchema` /
-  /// `onResourceChange(uri)`); returns whether an entry existed.
+  /// Drops the cached load for [uri] and for every cached schema that
+  /// transitively depends on it (upstream `JSONSchemaService.onResourceChange`
+  /// walking `parentHandle.dependencies`); returns whether any cached load
+  /// entry was removed.
   bool resetSchema(String uri) => _schemaCache.resetSchema(uri);
 
   /// Drops every cached host schema load.
@@ -284,12 +297,14 @@ class JsonLanguageService {
   /// Async [validate] with host schema loading.
   ///
   /// Resolves a relative `$schema` against [uri], loads remote/relative
-  /// `$schema`s and matched `fileMatch` associations without inline content
-  /// through the effective [JsonSchemaRequestService]
+  /// `$schema`s, matched `fileMatch` associations without inline content and
+  /// transitive remote `$ref` targets through the effective
+  /// [JsonSchemaRequestService]
   /// ([JsonDiagnosticsOptions.schemaRequestService], overridable by the service
   /// constructor or a non-null per-call [options] callback), and caches each
-  /// requested URI on this service (`resetSchema` clears one, `resetSchemas`
-  /// all). Diagnostics are identical to [validate] for the resolved schema.
+  /// requested URI on this service (including transitive targets;
+  /// `resetSchema` clears a URI plus its dependents, `resetSchemas` all).
+  /// Diagnostics are identical to [validate] for the resolved schema.
   ///
   /// Without a request callback this matches [validate]'s local behavior
   /// (including the upstream no-service load error). The synchronous

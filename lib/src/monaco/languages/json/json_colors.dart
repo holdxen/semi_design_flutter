@@ -24,8 +24,9 @@
 //
 // `JsonDocumentColors.find` accepts the resolved schema set from
 // `JsonLanguageService.documentColorsAsync`, so relative/remote `$schema` and
-// external `fileMatch` schemas loaded by the host are used for colors too; the
-// synchronous `documentColors` / `find` path resolves locally only.
+// external `fileMatch` schemas plus transitive remote `$ref` targets loaded by
+// the host are used for colors too; the synchronous `documentColors` / `find`
+// path resolves locally only.
 // `find` also mirrors upstream `findDocumentColors(document, doc, context)`'s
 // `resultLimit` and `onResultLimitExceeded`: the limit counts first-visited
 // format-matching string nodes (even values that do not parse as colors), the

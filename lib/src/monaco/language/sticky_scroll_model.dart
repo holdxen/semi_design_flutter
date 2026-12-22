@@ -18,11 +18,32 @@
 // arrives after a newer request (or after the request was cancelled) is
 // dropped (`this._modelPromise !== modelPromise` upstream).
 //
+// The outline provider groups matching document-symbol providers exactly like
+// `OutlineModel.create` + `_compact`: every provider gets its own group with
+// the id `root/provider_<index>`, empty (or failing) providers are dropped,
+// one remaining group is compacted into the root, and several remaining groups
+// are resolved by `_stickyModelFromOutlineModel` (keep the previously chosen
+// `outlineProviderId` while its group exists, otherwise pick the group whose
+// elements sum the most `range.endLineNumber - selectionRange.startLineNumber`
+// lines). See [StickyOutlineGroup], [selectStickyOutlineGroup] and
+// [StickyModelFromOutlineProvider].
+//
 // Port differences (documented):
-//  * `DocumentSymbolService` merges every matching provider into one sorted
-//    tree, so the upstream `OutlineModel.children` provider groups and the
-//    "pick the group covering the most lines / keep the preferred provider id"
-//    selection have no counterpart; `outlineProviderId` is always null.
+//  * `DocumentSymbolService` has two registries (`registry` for hierarchical
+//    symbols, `symbolInformationRegistry` for legacy flat `SymbolInformation`)
+//    where upstream has one. The outline provider concatenates their
+//    `LanguageFeatureRegistry` orderings (hierarchical first, then legacy, the
+//    same order `DocumentSymbolService.provideSymbols` merges in); the group
+//    index counts every matching provider, so empty/failing providers leave
+//    gaps in `root/provider_<index>` ids like upstream.
+//  * Provider `displayName` has no counterpart in the port's provider
+//    interfaces, so every group carries upstream's `'Unknown Outline Provider'`
+//    fallback label.
+//  * `OutlineModel.create` cancels and retries once when the ordered provider
+//    list changes while providers are still running. The port relies on the
+//    host's registry `onDidChange` -> new `StickyModelProvider.update()`
+//    (which cancels the older request); the outline provider does not retry
+//    itself.
 //  * The folding-model provider reports INVALID when the host supplied no
 //    folding regions. Upstream treats an empty `FoldingRegions` result as a
 //    valid (empty) model, which would then suppress the indentation model;
@@ -30,6 +51,8 @@
 //    "this editor has no folding source" and the chain continues.
 //  * The indentation model is computed directly from line indentation
 //    (`computeIndentationScopes`) because the port has no `IndentRangeProvider`.
+import 'dart:async';
+
 import '../controller/monaco_editor_controller.dart';
 import '../textbuffer/folding_model.dart';
 import 'document_symbol.dart';
@@ -100,7 +123,9 @@ class StickyModel {
   final StickyElement? element;
 
   /// Upstream `outlineProviderId`: the outline provider group the model came
-  /// from. The port's merged symbol service has no provider groups.
+  /// from (`root/provider_<index>`), or null when only one outline group was
+  /// available and compacted (unless a previous id was carried over, like
+  /// upstream's `_stickyModelFromOutlineModel` else branch).
   final String? outlineProviderId;
 
   /// Upstream `StickyModelFromCandidateOutlineProvider.isModelValid`:
@@ -170,9 +195,120 @@ StickyModelKind? stickyModelKindOf(String defaultModel) {
 // Model builders
 // ---------------------------------------------------------------------------
 
+/// Upstream `OutlineGroup` as seen by `_stickyModelFromOutlineModel`: the
+/// top-level symbols returned by one matching provider.
+class StickyOutlineGroup {
+  const StickyOutlineGroup({
+    required this.id,
+    required this.order,
+    required this.symbols,
+    this.label = unknownOutlineProviderLabel,
+  });
+
+  /// Upstream `OutlineGroup.id`: `TreeElement.findId` under the root builds
+  /// `root/provider_N` from the provider's ordered index N. The index counts
+  /// every matching provider (including providers that returned no symbols).
+  final String id;
+
+  /// Position in the ordered provider list (`OutlineGroup.order`).
+  final int order;
+
+  /// The provider's top-level symbols, still in the provider's own order.
+  final List<DocumentSymbol> symbols;
+
+  /// Upstream `provider.displayName ?? 'Unknown Outline Provider'`; the port's
+  /// provider interfaces do not expose a display name.
+  final String label;
+
+  bool get isEmpty => symbols.isEmpty;
+}
+
+/// Upstream `OutlineGroup` display-name fallback
+/// (`provider.displayName ?? 'Unknown Outline Provider'`).
+const String unknownOutlineProviderLabel = 'Unknown Outline Provider';
+
+/// Upstream `_findSumOfRangesOfGroup`: for every outline element in
+/// [symbols] (and recursively every child, whether or not the sticky builder
+/// would keep it) add `range.endLineNumber -
+/// selectionRange.startLineNumber`. Spans that overlap between a parent and
+/// its children are counted once per element.
+int stickyOutlineGroupRangeSum(List<DocumentSymbol> symbols) {
+  int sum = 0;
+  for (final DocumentSymbol symbol in symbols) {
+    sum += symbol.range.endLineNumber - symbol.selectionRange.startLineNumber;
+    sum += stickyOutlineGroupRangeSum(symbol.children);
+  }
+  return sum;
+}
+
+/// Result of upstream `_stickyModelFromOutlineModel`: the selected top-level
+/// outline elements plus the `outlineProviderId` to stamp on the model.
+class StickyOutlineSelection {
+  const StickyOutlineSelection({required this.symbols, this.providerId});
+
+  final List<DocumentSymbol> symbols;
+  final String? providerId;
+}
+
+/// Upstream `_stickyModelFromOutlineModel`'s group selection (the element
+/// conversion itself is [stickyOutlineElementFromSymbols]).
+///
+/// [groups] are the non-empty outline groups in provider order. The result
+/// mirrors `OutlineModel._compact` plus the two branches of upstream:
+///  * no non-empty group: nothing to build (a caller treats the outline model
+///    as INVALID);
+///  * exactly one non-empty group: `OutlineModel._compact` adopts its elements
+///    into the root, so the else branch of `_stickyModelFromOutlineModel` is
+///    taken. That branch returns the incoming `preferredProvider` unchanged,
+///    which is why [preferredProviderId] is carried into the result even
+///    though the selected elements may come from a different group;
+///  * several groups: keep the group whose `id == preferredProviderId` if it
+///    still exists; otherwise take the group with the largest
+///    [stickyOutlineGroupRangeSum] (first group wins ties, since upstream
+///    only replaces the optimum for a strictly greater sum) and use its id.
+StickyOutlineSelection selectStickyOutlineGroup({
+  required List<StickyOutlineGroup> groups,
+  String? preferredProviderId,
+}) {
+  final List<StickyOutlineGroup> nonEmpty = <StickyOutlineGroup>[
+    for (final StickyOutlineGroup group in groups)
+      if (group.symbols.isNotEmpty) group,
+  ];
+  if (nonEmpty.isEmpty) {
+    return const StickyOutlineSelection(symbols: <DocumentSymbol>[]);
+  }
+  if (nonEmpty.length == 1) {
+    return StickyOutlineSelection(
+      symbols: nonEmpty.single.symbols,
+      providerId: preferredProviderId,
+    );
+  }
+  for (final StickyOutlineGroup group in nonEmpty) {
+    if (group.id == preferredProviderId) {
+      return StickyOutlineSelection(
+        symbols: group.symbols,
+        providerId: group.id,
+      );
+    }
+  }
+  int maxTotalSumOfRanges = -1;
+  StickyOutlineGroup? optimal;
+  for (final StickyOutlineGroup group in nonEmpty) {
+    final int totalSumOfRanges = stickyOutlineGroupRangeSum(group.symbols);
+    if (totalSumOfRanges > maxTotalSumOfRanges) {
+      optimal = group;
+      maxTotalSumOfRanges = totalSumOfRanges;
+    }
+  }
+  return StickyOutlineSelection(
+    symbols: optimal!.symbols,
+    providerId: optimal.id,
+  );
+}
+
 /// Upstream `StickyModelFromCandidateOutlineProvider._stickyModelFromOutlineModel`
-/// restricted to the single-provider-group case: the root element holds the
-/// top-level symbols sorted by `StickyRange.compare`, each converted recursively.
+/// element conversion: the root element holds the selected group's top-level
+/// symbols sorted by `StickyRange.compare`, each converted recursively.
 StickyElement stickyOutlineElementFromSymbols(List<DocumentSymbol> symbols) {
   final List<DocumentSymbol> sorted = <DocumentSymbol>[...symbols];
   sorted.sort(
@@ -471,7 +607,9 @@ abstract class StickyModelCandidateProvider {
 }
 
 /// `StickyModelFromCandidateOutlineProvider`: document symbols from
-/// `DocumentSymbolService` (`OutlineModel.create(documentSymbolProvider, ...)`).
+/// `DocumentSymbolService`, grouped per provider like
+/// `OutlineModel.create(documentSymbolProvider, ...)` and selected like
+/// `_stickyModelFromOutlineModel`.
 class StickyModelFromOutlineProvider extends StickyModelCandidateProvider {
   StickyModelFromOutlineProvider({
     required this.service,
@@ -486,25 +624,166 @@ class StickyModelFromOutlineProvider extends StickyModelCandidateProvider {
   @override
   StickyModel? get stickyModel => _stickyModel;
 
+  /// The non-empty outline groups for the current document in upstream
+  /// provider order (`LanguageFeatureRegistry.ordered`), i.e. the non-empty
+  /// `OutlineGroup`s in `OutlineModel.children` before `_compact`.
+  ///
+  /// Group ids are `root/provider_<index>` (`TreeElement.findId` under the
+  /// root). The index counts every matching provider, so a provider returning
+  /// `null`, an empty list or throwing leaves a gap in the ids, like upstream
+  /// where the empty group is removed from `_groups` after ids were assigned.
+  Future<List<StickyOutlineGroup>> computeOutlineGroups(
+    CancellationToken token,
+  ) async {
+    if (token.isCancelled) return const <StickyOutlineGroup>[];
+    final List<DocumentSymbolProvider> providers = service.registry
+        .providersFor(controller.languageId);
+    final List<SymbolInformationProvider> legacyProviders = service
+        .symbolInformationRegistry
+        .providersFor(controller.languageId);
+    final List<Future<StickyOutlineGroup>> pending =
+        <Future<StickyOutlineGroup>>[];
+    for (int i = 0; i < providers.length; i++) {
+      pending.add(_hierarchicalGroup(providers[i], i, token));
+    }
+    for (int i = 0; i < legacyProviders.length; i++) {
+      pending.add(
+        _legacyGroup(legacyProviders[i], providers.length + i, token),
+      );
+    }
+    final List<StickyOutlineGroup>? groups = await _raceCancellation(
+      Future.wait(pending),
+      token,
+    );
+    if (groups == null || token.isCancelled) {
+      return const <StickyOutlineGroup>[];
+    }
+    return <StickyOutlineGroup>[
+      for (final StickyOutlineGroup group in groups)
+        if (group.symbols.isNotEmpty) group,
+    ];
+  }
+
+  Future<StickyOutlineGroup> _hierarchicalGroup(
+    DocumentSymbolProvider provider,
+    int order,
+    CancellationToken token,
+  ) async {
+    final String id = 'root/provider_$order';
+    try {
+      final List<DocumentSymbol>? symbols = await provider
+          .provideDocumentSymbols(controller.model, token);
+      return StickyOutlineGroup(
+        id: id,
+        order: order,
+        symbols: symbols ?? const <DocumentSymbol>[],
+      );
+    } catch (_) {
+      // `OutlineModel.create` catches provider failures and drops the group.
+      return StickyOutlineGroup(
+        id: id,
+        order: order,
+        symbols: const <DocumentSymbol>[],
+      );
+    }
+  }
+
+  Future<StickyOutlineGroup> _legacyGroup(
+    SymbolInformationProvider provider,
+    int order,
+    CancellationToken token,
+  ) async {
+    final String id = 'root/provider_$order';
+    try {
+      // The flat result is normalised into a tree through
+      // `DocumentSymbolService.provideSymbols`, so the port keeps the
+      // `containerName` nesting in one place (upstream does the same
+      // conversion while building its OutlineModel).
+      final DocumentSymbolService scoped = DocumentSymbolService();
+      scoped.symbolInformationRegistry.register(
+        selector: LanguageSelector.language(controller.languageId),
+        provider: provider,
+      );
+      final List<DocumentSymbol> symbols = await scoped.provideSymbols(
+        controller: controller,
+        token: token,
+      );
+      return StickyOutlineGroup(id: id, order: order, symbols: symbols);
+    } catch (_) {
+      return StickyOutlineGroup(
+        id: id,
+        order: order,
+        symbols: const <DocumentSymbol>[],
+      );
+    }
+  }
+
   @override
   Future<StickyModel?> computeStickyModel(CancellationToken token) async {
-    _stickyModel = null;
-    if (token.isCancelled) return null;
-    final List<DocumentSymbol> symbols = await service.provideSymbols(
-      controller: controller,
-      token: token,
+    if (token.isCancelled) {
+      // Upstream `computeStickyModel`: cancellation before the provider runs
+      // reports INVALID, which clears the previous model.
+      _stickyModel = null;
+      return null;
+    }
+    // Upstream passes `this._stickyModel?.outlineProviderId` as
+    // `preferredProvider`, i.e. the previous model, before this run replaces
+    // it.
+    final String? preferredProviderId = _stickyModel?.outlineProviderId;
+    final List<StickyOutlineGroup> groups = await computeOutlineGroups(token);
+    if (token.isCancelled) {
+      // Upstream returns CANCELED without clearing the previous model.
+      return null;
+    }
+    final StickyOutlineSelection selection = selectStickyOutlineGroup(
+      groups: groups,
+      preferredProviderId: preferredProviderId,
     );
-    if (token.isCancelled) return null;
-    final StickyElement element = stickyOutlineElementFromSymbols(symbols);
-    if (element.children.isEmpty) return null;
+    if (selection.symbols.isEmpty) {
+      // Upstream `_invalid()`: an outline model without children is INVALID
+      // and clears the previously selected provider id.
+      _stickyModel = null;
+      return null;
+    }
+    final StickyElement element = stickyOutlineElementFromSymbols(
+      selection.symbols,
+    );
+    if (element.children.isEmpty) {
+      _stickyModel = null;
+      return null;
+    }
     final StickyModel model = StickyModel(
       versionId: controller.model.getVersionId(),
       languageId: controller.languageId,
       element: element,
+      outlineProviderId: selection.providerId,
     );
     _stickyModel = model;
     return model;
   }
+}
+
+/// `createCancelablePromise` / `raceCancellationError` behavior: resolves to
+/// null as soon as [token] is cancelled, even if the provider future never
+/// completes. A late provider result or error is attached to and ignored.
+Future<T?> _raceCancellation<T>(Future<T> future, CancellationToken token) {
+  if (token.isCancelled) return Future<T?>.value(null);
+  final Completer<T?> completer = Completer<T?>();
+  late final MonacoDisposable dispose;
+  dispose = token.onCancellationRequested(() {
+    if (!completer.isCompleted) completer.complete(null);
+  });
+  future.then<void>(
+    (T value) {
+      dispose();
+      if (!completer.isCompleted) completer.complete(value);
+    },
+    onError: (Object error, StackTrace stackTrace) {
+      dispose();
+      if (!completer.isCompleted) completer.completeError(error, stackTrace);
+    },
+  );
+  return completer.future;
 }
 
 /// `StickyModelFromCandidateFoldingProvider` / indentation variant: a model

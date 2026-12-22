@@ -33,7 +33,9 @@
 //     `:nth-child(2n + 1)`); the arguments node and its identifier/number
 //     terms are exposed instead;
 //   * SCSS/LESS-only nodes (variables, mixins, maps, nested properties) and
-//     upstream `SupportsCondition` wrapper nodes are not modeled.
+//     upstream `SupportsCondition` wrapper nodes are not modeled in the shared
+//     selection tree (completion uses a separate completion-only condition
+//     tree stored on `CssAtRule.supportsCondition`).
 //
 // Pure Dart: `CssParseResult`, `Position`, `Range`; no Flutter/controller.
 

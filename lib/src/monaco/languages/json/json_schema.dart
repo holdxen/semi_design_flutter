@@ -20,10 +20,22 @@
 //     `SchemaHandle.unresolvedSchema`), parsed (BOM / JSON parse errors
 //     become upstream-shaped load errors) and resolved. Without a request
 //     service the upstream "Unable to load schema ... No schema request service
-//     available" error is reported. The matched schema roots are returned with
-//     all `$ref`s resolved (local JSON pointers, `$defs`, anchors, chained
-//     references, external absolute/relative references to locally registered
-//     schemas; see `json_schema_refs.dart`) and `$ref`/load errors collected in
+//     available" error is reported. External `$ref`s inside loaded or inline
+//     schemas are resolved transitively: remote A referencing relative/remote
+//     B loads B through the same request service/cache, then B's own relative
+//     `$ref`s resolve against B's absolute handle URI (the URL it was loaded
+//     or registered under; upstream 5.3.11 uses `$id` only for `#anchor`
+//     anchors, never as a relative-ref base), nested remotes load in upstream
+//     LIFO traversal order, repeated references reuse one load, failed loads
+//     are cached and wrapped as upstream `Problems loading reference '...': ...`,
+//     and cycles terminate (the port's `_maxLinkDepth` guard bounds
+//     pathological shapes). `JsonSchemaCache` records direct
+//     `parentHandle -> target` dependencies so `resetSchema` clears a URI and
+//     its transitive dependents, like upstream `onResourceChange`. The matched
+//     schema roots are returned with all `$ref`s resolved (local JSON
+//     pointers, `$defs`, anchors, chained references, external
+//     absolute/relative references, transitive remote references; see
+//     `json_schema_refs.dart`) and `$ref`/load errors collected in
 //     `resolveErrors`. Validation reports the first error as
 //     `SchemaResolveError`;
 //     `resolveWarnings` carries the upstream single unsupported-feature warning
@@ -75,10 +87,12 @@
 // it reuses the resolved schemas from this file.
 //
 // Known limitations (documented in `json_completion.dart` / `json_hover.dart`):
-//   * external `$ref`s inside schemas still resolve only against locally
-//     registered schemas; the async resolver loads the document's `$schema`
-//     and external `fileMatch` schema bodies, not transitive remote `$ref`
-//     targets;
+//   * the synchronous `resolve` / `JsonSchemaRefResolver.resolve` entry points
+//     cannot await a host callback, so external `$ref`s there resolve only
+//     against locally registered schemas; transitive remote loading needs
+//     `resolveAsync` / `JsonSchemaRefResolver.resolveAsync` (or the
+//     `JsonLanguageService.*Async` methods / executor). `$id` is anchor-only
+//     as in upstream 5.3.11;
 //   * string `format` validation is supported in `json_schema_validation.dart`
 //     for the 5.3.11 table (`color-hex`, `date-time`, `date`, `time`,
 //     `email`, `hostname`, `ipv4`, `ipv6`, `uri`, `uri-reference`);
@@ -88,10 +102,12 @@
 //   * an empty `$schema` string is ignored and falls back to `fileMatch` (the
 //     port's existing behavior; upstream with a `workspaceContext` resolves it
 //     to the document directory);
-//   * the synchronous `resolve` entry point cannot await a host callback: it
-//     matches only inline association content and reports the no-service load
-//     error otherwise. Use `resolveAsync` (or the `JsonLanguageService.*Async`
-//     methods / executor) for remote loading.
+//   * `JsonSchemaCache.resetSchema(uri)` only knows schemas reached through the
+//     async resolver: a host-loaded schema and any schema depending on it are
+//     invalidated. Inline associations participate in the dependency graph
+//     (so a remote target they reference is still cleared) but are not load
+//     entries themselves; when no cached host load is removed `resetSchema`
+//     returns `false` even though upstream would clear the inline handle too.
 //
 // Pure Dart: no Flutter, no controller, no `Document`.
 
@@ -282,14 +298,26 @@ class JsonSchemaResolution {
 /// completions and hovers, so `loadSchema` runs once per requested URI until
 /// `onResourceChange(uri)` clears the handle. This cache stores the parsed
 /// content plus load/parse errors (failures included) under the final requested
-/// URL; repeated async service calls reuse it. [resetSchema] drops one URI and
-/// [clear] drops every entry.
+/// URL; repeated async service calls reuse it. Transitive `$ref` targets loaded
+/// through a schema share the same cache, so a remote schema referenced from
+/// several places is requested once per service.
+///
+/// Upstream also records `parentHandle.dependencies.add(targetUri)` for every
+/// resolved external link and `onResourceChange(uri)` clears the target handle
+/// plus every handle that (transitively) depends on it. This cache records the
+/// same direct dependency edges (`_recordDependency`, wired to
+/// `JsonSchemaRefResolver.resolveAsync`); [resetSchema] removes the requested
+/// URI *and* all transitive dependents' cached loads while leaving unrelated
+/// cached schemas (e.g. a target only the invalidated schema referenced)
+/// intact. [clear] drops every entry and every dependency edge.
 ///
 /// The cache is per [JsonLanguageService] instance; `JsonSchemaResolver`
 /// callers may pass their own cache to [JsonSchemaResolver.resolveAsync].
 class JsonSchemaCache {
   final Map<String, _JsonSchemaLoadResult> _loaded =
       <String, _JsonSchemaLoadResult>{};
+  final Map<String, Set<String>> _dependencies = <String, Set<String>>{};
+  final Map<String, Set<String>> _dependents = <String, Set<String>>{};
 
   /// Number of requested URIs currently cached (successes and failures).
   int get length => _loaded.length;
@@ -305,20 +333,67 @@ class JsonSchemaCache {
   /// Clears every cached load (upstream `clearExternalSchemas`-style reset).
   void clear() {
     _loaded.clear();
+    _dependencies.clear();
+    _dependents.clear();
   }
 
-  /// Drops the cached load for [uri], returning whether an entry existed.
+  /// Drops the cached load for [uri] and every cached schema that depends on it
+  /// (transitively), returning whether any cached load entry was removed.
   ///
   /// Mirrors upstream `JSONSchemaService.onResourceChange(uri)` /
-  /// `resetSchema(uri)` for the requested schema URI (the port resolves each
-  /// requested URI independently and has no dependency graph to walk).
+  /// `resetSchema(uri)`: the dependency graph is filled from each external
+  /// link's `parentHandle -> target` edge. For example, with `A -> B -> C`,
+  /// resetting `B` drops `A` and `B` (so both are requested again) and keeps
+  /// `C` cached, while resetting `C` drops all three.
   bool resetSchema(String uri) {
     final String normalized = normalizeJsonSchemaId(uri);
-    final String requestUrl = _schemaRequestUrl(normalized);
-    final bool removedNormalized = _loaded.remove(normalized) != null;
-    final bool removedRequestUrl = _loaded.remove(requestUrl) != null;
-    return removedNormalized || removedRequestUrl;
+    bool removed = false;
+    final List<String> toWalk = <String>[normalized];
+    final Set<String> seen = <String>{};
+    while (toWalk.isNotEmpty) {
+      final String key = toWalk.removeLast();
+      if (!seen.add(key)) continue;
+      if (_loaded.remove(key) != null) removed = true;
+      if (_loaded.remove(_schemaRequestUrl(key)) != null) removed = true;
+      // Upstream `clearSchema()` drops the cleared handle's own dependencies.
+      final Set<String>? targets = _dependencies.remove(key);
+      if (targets != null) {
+        for (final String target in targets) {
+          final Set<String>? parents = _dependents[target];
+          parents?.remove(key);
+          if (parents != null && parents.isEmpty) _dependents.remove(target);
+        }
+      }
+      // Every handle that directly depends on [key] (and, transitively, the
+      // handles depending on those) is cleared and walked next.
+      final Set<String>? parents = _dependents.remove(key);
+      if (parents != null) {
+        for (final String parent in parents) {
+          _dependencies[parent]?.remove(key);
+          toWalk.add(parent);
+        }
+      }
+    }
+    return removed;
   }
+
+  /// Records one direct external-link dependency (`parent` references
+  /// `target`), mirroring upstream `parentHandle.dependencies.add(uri)`.
+  void _recordDependency(String parentUri, String targetUri) {
+    final String parent = normalizeJsonSchemaId(parentUri);
+    final String target = normalizeJsonSchemaId(targetUri);
+    _dependencies.putIfAbsent(parent, () => <String>{}).add(target);
+    _dependents.putIfAbsent(target, () => <String>{}).add(parent);
+  }
+}
+
+/// One loaded (or inline) `fileMatch` branch root for [JsonSchemaResolver.resolveAsync].
+class _FileMatchBranchLoad {
+  const _FileMatchBranchLoad(this.schema, this.schemaUri, this.loadErrors);
+
+  final Map<String, Object?>? schema;
+  final String schemaUri;
+  final List<String> loadErrors;
 }
 
 /// Resolves the local schemas associated with a document.
@@ -473,11 +548,23 @@ class JsonSchemaResolver {
   ///     continues on the trimmed content); JSON parse errors report the first
   ///     `jsonc-parser`-compatible offset;
   ///   * failed loads and parse errors are cached per requested URI too, so a
-  ///     repeated call does not invoke the host again until `resetSchema`.
+  ///     repeated call does not invoke the host again until `resetSchema`;
+  ///   * external `$ref`s inside any loaded or inline schema are resolved
+  ///     transitively through [JsonSchemaRefResolver.resolveAsync]: remote
+  ///     targets use their loaded/registered absolute URI as the base for
+  ///     their own relative `$ref`s (not the document URI and not `$id`, which
+  ///     is anchor-only like upstream 5.3.11), nested remotes share the same
+  ///     [cache] and request order, failed targets are wrapped as upstream
+  ///     `Problems loading reference '...': ...`, and cycles terminate;
+  ///   * each resolved external link records a dependency in [cache], so
+  ///     [JsonSchemaCache.resetSchema] removes the URI and all cached schemas
+  ///     that transitively reference it.
   ///
-  /// With `requestService == null` this matches [resolve]. Errors are ordered
-  /// like upstream: load/parse errors before `$ref` resolution errors, and
-  /// combined `fileMatch` branches in LIFO resolution order.
+  /// With `requestService == null` root/fileMatch loading matches [resolve];
+  /// inline schemas' external `$ref`s still resolve to upstream's wrapped
+  /// no-request-service error. Errors are ordered like upstream: load/parse
+  /// errors before `$ref` resolution errors, and combined `fileMatch` branches
+  /// in LIFO resolution order.
   static Future<JsonSchemaResolution> resolveAsync({
     required JsonDocument document,
     String? uri,
@@ -502,10 +589,12 @@ class JsonSchemaResolver {
         schemas,
       );
       if (association != null && association.schema != null) {
-        return _resolveInline(
+        return _resolveInlineAsync(
           <JsonSchemaAssociation>[association],
           schemas,
           hasDollarSchema: true,
+          requestService: requestService,
+          cache: effectiveCache,
           relativePathResolver: resolvePath,
         );
       }
@@ -538,11 +627,14 @@ class JsonSchemaResolver {
           resolveErrors: <String>[_draft03UnsupportedError],
         );
       }
-      final JsonSchemaRefResolution result = _resolveSchemaRefs(
+      final JsonSchemaRefResolution result = await _resolveSchemaRefsAsync(
         normalizedId,
         loaded.schema!,
         schemas,
+        requestService: requestService,
+        cache: effectiveCache,
         relativePathResolver: resolvePath,
+        rootErrors: loaded.errors,
       );
       return JsonSchemaResolution(
         schemas: <Map<String, Object?>>[result.schema],
@@ -569,7 +661,16 @@ class JsonSchemaResolver {
         List<Map<String, Object?>?>.filled(schemaIds.length, null);
     final List<String> errors = <String>[];
     final Set<String> unsupportedFeatures = <String>{};
-    // Resolve combined fileMatch branches in upstream LIFO traversal order.
+    // First load every branch root in upstream LIFO traversal order. Upstream
+    // `createCombinedSchema` creates handles for all branches and its
+    // `{allOf: [...]}` traversal starts every branch load before nested refs
+    // are followed; loading all roots before resolving any preserves the
+    // request order when branches have transitive remotes.
+    final List<_FileMatchBranchLoad> branches =
+        List<_FileMatchBranchLoad>.filled(
+          schemaIds.length,
+          const _FileMatchBranchLoad(null, '', <String>[]),
+        );
     for (int i = schemaIds.length - 1; i >= 0; i--) {
       final String id = schemaIds[i];
       final JsonSchemaAssociation? association = _lastAssociationForId(
@@ -593,6 +694,15 @@ class JsonSchemaResolver {
           loadErrors = loaded.errors;
         }
       }
+      branches[i] = _FileMatchBranchLoad(schema, schemaUri, loadErrors);
+    }
+    // Then resolve combined fileMatch branches in upstream LIFO traversal order.
+    for (int i = schemaIds.length - 1; i >= 0; i--) {
+      final String id = schemaIds[i];
+      final _FileMatchBranchLoad branch = branches[i];
+      final Map<String, Object?>? schema = branch.schema;
+      final String schemaUri = branch.schemaUri;
+      final List<String> loadErrors = branch.loadErrors;
       // A single schema root whose own `$schema` is draft-03 is rejected by
       // upstream `resolveSchemaContent` before any refs are resolved; only the
       // draft-03 error is kept (load/parse errors recorded by `loadSchema` are
@@ -615,11 +725,14 @@ class JsonSchemaResolver {
         }
       }
       if (schema != null) {
-        final JsonSchemaRefResolution result = _resolveSchemaRefs(
+        final JsonSchemaRefResolution result = await _resolveSchemaRefsAsync(
           schemaUri,
           schema,
           schemas,
+          requestService: requestService,
+          cache: effectiveCache,
           relativePathResolver: resolvePath,
+          rootErrors: loadErrors,
         );
         resolvedById[i] = result.schema;
         errors.addAll(result.errors);
@@ -660,6 +773,55 @@ class JsonSchemaResolver {
         registry,
         relativePathResolver: relativePathResolver,
       );
+      resolved.add(result.schema);
+      errors.addAll(result.errors);
+      unsupportedFeatures.addAll(result.unsupportedFeatures);
+    }
+    return JsonSchemaResolution(
+      schemas: resolved,
+      hasDollarSchema: hasDollarSchema,
+      hasAssociatedSchema: hasAssociatedSchema,
+      resolveErrors: errors.isEmpty ? const <String>[] : errors,
+      resolveWarnings: _warningsFor(unsupportedFeatures),
+    );
+  }
+
+  /// Async [resolveInline]: same matched-association selection, but each root
+  /// is resolved through [JsonSchemaRefResolver.resolveAsync] so external
+  /// `$ref`s (including transitive remotes) are loaded. A root association
+  /// whose own `$schema` is draft-03 is still rejected like
+  /// [resolveRootSchemaRefs].
+  static Future<JsonSchemaResolution> _resolveInlineAsync(
+    List<JsonSchemaAssociation> matched,
+    List<JsonSchemaAssociation> registry, {
+    required bool hasDollarSchema,
+    required JsonSchemaRequestService? requestService,
+    required JsonSchemaCache cache,
+    bool hasAssociatedSchema = false,
+    JsonSchemaRelativePathResolver? relativePathResolver,
+  }) async {
+    final List<Map<String, Object?>> resolved = <Map<String, Object?>>[];
+    final List<String> errors = <String>[];
+    final Set<String> unsupportedFeatures = <String>{};
+    for (final JsonSchemaAssociation association in matched) {
+      final Map<String, Object?>? schema = association.schema;
+      if (schema == null) continue;
+      final JsonSchemaRefResolution result;
+      if (_isDraft03JsonSchema(schema)) {
+        result = const JsonSchemaRefResolution(
+          schema: <String, Object?>{},
+          errors: <String>[_draft03UnsupportedError],
+        );
+      } else {
+        result = await _resolveSchemaRefsAsync(
+          association.uri,
+          schema,
+          registry,
+          requestService: requestService,
+          cache: cache,
+          relativePathResolver: relativePathResolver,
+        );
+      }
       resolved.add(result.schema);
       errors.addAll(result.errors);
       unsupportedFeatures.addAll(result.unsupportedFeatures);
@@ -716,6 +878,58 @@ class JsonSchemaResolver {
       schemaUri: schemaUri,
       registry: sources,
       relativePathResolver: relativePathResolver,
+    );
+  }
+
+  /// Loops for the async `$ref` resolver: an association with inline content
+  /// is a locally registered handle (no request); anything else goes through
+  /// the host request service and the per-service [JsonSchemaCache] (so
+  /// transitive targets share the load cache and failures are cached too).
+  /// Without a request service the loader returns upstream's "No schema
+  /// request service available" load error, which the resolver wraps like a
+  /// fetched schema's errors.
+  static JsonSchemaRefLoadService _refLoadService(
+    JsonSchemaRequestService? requestService,
+    JsonSchemaCache cache,
+  ) {
+    return (String uri) async {
+      if (requestService == null) {
+        return JsonSchemaRefLoad(
+          schema: null,
+          errors: <String>[_schemaRequestUnavailable(uri)],
+        );
+      }
+      final _JsonSchemaLoadResult loaded = await _loadJsonSchema(
+        uri,
+        requestService,
+        cache,
+      );
+      return JsonSchemaRefLoad(schema: loaded.schema, errors: loaded.errors);
+    };
+  }
+
+  /// Async [resolveSchemaRefs] for transitive remote `$ref` loading.
+  static Future<JsonSchemaRefResolution> _resolveSchemaRefsAsync(
+    String schemaUri,
+    Map<String, Object?> schema,
+    List<JsonSchemaAssociation> registry, {
+    required JsonSchemaRequestService? requestService,
+    required JsonSchemaCache cache,
+    JsonSchemaRelativePathResolver? relativePathResolver,
+    List<String> rootErrors = const <String>[],
+  }) {
+    final List<JsonSchemaSource> sources = <JsonSchemaSource>[
+      for (final JsonSchemaAssociation association in registry)
+        JsonSchemaSource(uri: association.uri, schema: association.schema),
+    ];
+    return JsonSchemaRefResolver.resolveAsync(
+      schema,
+      schemaUri: schemaUri,
+      registry: sources,
+      relativePathResolver: relativePathResolver,
+      loadSchema: _refLoadService(requestService, cache),
+      onDependency: cache._recordDependency,
+      rootErrors: rootErrors,
     );
   }
 

@@ -151,14 +151,16 @@
 // (`json_schema_refs.dart`) before completion runs. `completeAsync` /
 // `JsonCompletionComputer.complete(resolution:)` use the schema resolution from
 // `JsonSchemaResolver.resolveAsync`, which loads relative/remote `$schema`
-// values and external `fileMatch` schemas through the host request callback
-// (see `json_schema_request.dart`); the synchronous `complete` path resolves
-// locally only. Schema matching includes `unevaluatedProperties` /
+// values, external `fileMatch` schemas and transitive remote `$ref` targets
+// through the host request callback (see `json_schema_request.dart` and
+// `json_schema_refs.dart`); the synchronous `complete` path resolves locally
+// only. Schema matching includes `unevaluatedProperties` /
 // `unevaluatedItems` matches for unprocessed values and `contains` items with
 // upstream's no-op collector (no item matches); see
 // `json_schema_validation.dart`. Still not supported in this slice:
-// worker/UI transport of the commands, transitive remote `$ref` loading (an
-// external `$ref` only resolves to a locally registered schema), and awaiting
+// worker/UI transport of the commands, transitive remote `$ref` loading on the
+// synchronous entry points (external `$ref`s there only resolve to a locally
+// registered schema), and awaiting
 // contribution futures on the synchronous entry points (`complete` throws a
 // [StateError] for a future; use `completeAsync`, which the executor/mode/
 // provider path already uses).
@@ -1001,10 +1003,12 @@ class JsonCompletionComputer {
   /// Monaco's JSON worker builds `vscode-json-languageservice` without any
   /// `contributions` (`jsonWorker.ts`), so in the upstream configuration this
   /// is the identity function: schema documentation is already attached while
-  /// completions are computed, and external `$ref` schemas are only resolved
-  /// when registered locally (no network), so there is nothing to resolve
-  /// asynchronously. The captured reference stores pre/post items for every
-  /// resolve fixture and they are always identical.
+  /// completions are computed (external and transitive remote `$ref` schemas
+  /// are resolved by `JsonSchemaResolver.resolveAsync` before completion when
+  /// the async path is used; the synchronous path resolves only locally), so
+  /// there is nothing left to resolve asynchronously. The captured reference
+  /// stores pre/post items for every resolve fixture and they are always
+  /// identical.
   static JsonCompletionItem resolve(
     JsonCompletionItem item, {
     List<JsonCompletionResolveContribution> contributions =

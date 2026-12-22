@@ -176,6 +176,13 @@ class TextModelTokenization extends ChangeNotifier {
   /// Subscription to [LanguageConfigurationRegistry.onDidChange].
   MonacoDisposable? _languageConfigurationSubscription;
 
+  /// The language-configuration service this part is bound to, or null (see
+  /// [bindLanguageConfigurationService]).
+  LanguageConfigurationService? _languageConfigurationService;
+
+  /// Subscription to [LanguageConfigurationService.onDidChange].
+  MonacoDisposable? _languageConfigurationServiceSubscription;
+
   final List<void Function(ModelTokensChangedEvent)> _listeners =
       <void Function(ModelTokensChangedEvent)>[];
 
@@ -332,16 +339,61 @@ class TextModelTokenization extends ChangeNotifier {
         registry.onDidChange(_handleLanguageConfigurationChanged);
   }
 
-  /// Detaches from the registry bound with [bindLanguageConfigurationRegistry].
+  /// Binds this part to [service]'s language-configuration change
+  /// notification, mirroring the exact upstream subscription
+  /// (`common/model/textModel.ts:408-411` ->
+  /// `common/model/tokens/tokenizationTextModelPart.ts:127-131`):
+  ///
+  /// ```ts
+  /// this._register(this._languageConfigurationService.onDidChange(e => {
+  ///   this._bracketPairs.handleLanguageConfigurationServiceChange(e);
+  ///   this._tokenizationTextModelPart.handleLanguageConfigurationServiceChange(e);
+  /// }));
+  ///
+  /// public handleLanguageConfigurationServiceChange(e): void {
+  ///   if (e.affects(this._languageId)) {
+  ///     this._onDidChangeLanguageConfiguration.fire({});
+  ///   }
+  /// }
+  /// ```
+  ///
+  /// Unlike [bindLanguageConfigurationRegistry], this observes the
+  /// service-level event: a global change (`languageId` null or empty; for
+  /// example an `editor.language.brackets` override) affects every language
+  /// and therefore fires this model's event, while a language-scoped change
+  /// fires only when [LanguageConfigurationServiceChangeEvent.affects] the
+  /// model's *current* language id. As above, no tokens are invalidated.
+  /// Binding itself does not fire.
+  void bindLanguageConfigurationService(LanguageConfigurationService service) {
+    if (identical(_languageConfigurationService, service)) return;
+    unbindLanguageConfigurationRegistry();
+    _languageConfigurationService = service;
+    _languageConfigurationServiceSubscription =
+        service.onDidChange(_handleLanguageConfigurationServiceChanged);
+  }
+
+  /// Detaches both the registry bound with
+  /// [bindLanguageConfigurationRegistry] and the service bound with
+  /// [bindLanguageConfigurationService]. The name is kept for existing
+  /// callers; it releases whichever language-configuration binding is active.
   void unbindLanguageConfigurationRegistry() {
     _languageConfigurationSubscription?.call();
     _languageConfigurationSubscription = null;
     _languageConfigurationRegistry = null;
+    _languageConfigurationServiceSubscription?.call();
+    _languageConfigurationServiceSubscription = null;
+    _languageConfigurationService = null;
   }
 
   void _handleLanguageConfigurationChanged(
       LanguageConfigurationChangeEvent event) {
     if (event.languageId != model.languageId) return;
+    _notifyLanguageConfigurationChanged();
+  }
+
+  void _handleLanguageConfigurationServiceChanged(
+      LanguageConfigurationServiceChangeEvent event) {
+    if (!event.affects(model.languageId)) return;
     _notifyLanguageConfigurationChanged();
   }
 

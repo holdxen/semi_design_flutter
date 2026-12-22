@@ -76,9 +76,10 @@
 //     (`structuralDiff.contribution.ts:17-33`) — it needs resource/model
 //     resolution and must be wired from `semi_code_editor.dart`/the command
 //     catalog;
-//   * registration of `StructuralDiffService` in `MonacoLanguageServiceSet` and
-//     a `monaco.languages.registerStructuralDiffProvider`-style facade (the
-//     standalone barrel has no `languages` namespace yet).
+//   * a standalone `monaco.languages.registerStructuralDiffProvider`-style
+//     facade — upstream has no such standalone API; the service is wired into
+//     `MonacoLanguageServiceSet.structuralDiff` / `MonacoLanguageRuntime`
+//     (wave125), and only the `_executeStructuralDiffProvider` command remains.
 //
 // Upstream tests: `contrib/structuralDiff/test/common/structuralDiff.test.ts`
 // (533 lines). The tests in `test/monaco/language/structural_diff_test.dart`
@@ -592,8 +593,9 @@ abstract final class StructuralDiffs {
 /// Mirrors the service shape of the other language features
 /// (`CodeLensService.registry`, `DocumentSymbolService.registry`, ...):
 /// providers are registered into [registry] with a language selector and
-/// priority. Not yet added to `MonacoLanguageServiceSet` / the standalone
-/// `languages` facade (see the file header).
+/// priority. Wired into `MonacoLanguageServiceSet.structuralDiff` and
+/// `MonacoLanguageRuntime.structuralDiff` (wave125); upstream has no standalone
+/// `languages` registration API for structural diff.
 class StructuralDiffService {
   StructuralDiffService([
     LanguageFeatureRegistry<StructuralDiffProvider>? registry,

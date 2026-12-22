@@ -46,19 +46,26 @@
 //
 // Schema `$ref` resolution (local JSON pointers, `$defs`, `$anchor`/`$id`
 // anchors, chained/recursive references, sibling-keyword merge and external
-// absolute/relative references to locally registered schemas) is ported in
-// `json_schema_refs.dart` and applied by `JsonSchemaResolver.resolve` before
-// completion/hover/colors matching and validation. Host schema loading for
-// remote/relative `$schema` values and external `fileMatch` associations is
-// ported in `json_schema_request.dart` + `JsonSchemaResolver.resolveAsync`:
+// absolute/relative references, including transitive remote schemas) is
+// ported in `json_schema_refs.dart` and applied by `JsonSchemaResolver`
+// before completion/hover/colors matching and validation. Host schema loading
+// for remote/relative `$schema` values, external `fileMatch` associations and
+// transitive remote `$ref` targets is ported in `json_schema_request.dart` +
+// `JsonSchemaResolver.resolveAsync` (`JsonSchemaRefResolver.resolveAsync`):
 // `JsonDiagnosticsOptions.schemaRequestService` (or the `JsonLanguageService`
 // constructor) supplies a `Future<String?> Function(String uri)` callback,
 // relative `$schema` values resolve against the document URI before the
-// request, file URIs display as paths in load errors, and loads are cached per
-// requested URI (`resetSchema`). The synchronous service entry points cannot
+// request, a remote schema's own relative `$ref`s resolve against that
+// schema's absolute handle URI (upstream 5.3.11 ignores `$id` as a base and
+// only uses `$id: '#anchor'` as an anchor), nested remotes/cycles/errors
+// follow upstream `resolveExternalLink`, file URIs display as paths in load
+// errors, and loads are cached per requested URI including transitive targets
+// (`resetSchema` also invalidates transitive dependents). The synchronous
+// service entry points cannot
 // await a request; `validateAsync` / `completeAsync` / `hoverAsync` /
 // `documentColorsAsync` (and the executor/mode/provider path) use it, and the
-// sync entry points keep the local-association behavior. Schema validation
+// sync entry points keep the local-association behavior (external `$ref`s
+// must point at registered schemas there). Schema validation
 // diagnostics are a focused subset in `json_schema_validation.dart`
 // (type/enum/const/required/object/array/number/string/composition keywords
 // plus resolve errors and schema-selected comment/trailing-comma allowances;
@@ -77,9 +84,8 @@
 // `unevaluatedProperties`/`unevaluatedItems` schema matches and `contains`'s
 // no-op item matching (no item matches collected) match upstream; document
 // colors filter the same matches for `format: color`/`color-hex` string nodes
-// (see `json_colors.dart`). Not in this slice: transitive
-// remote `$ref` loading (an external `$ref` must point at a registered
-// schema), bundled `http://json-schema.org/...` draft meta-schema bodies,
+// (see `json_colors.dart`). Not in this slice: bundled
+// `http://json-schema.org/...` draft meta-schema bodies,
 // tokenization (existing `json_tokenizer.dart`), a real worker/isolate
 // transport (`json_executor.dart` only defines the executor seam), on-type
 // formatting and controller/UI wiring. Completion/hover deviations and

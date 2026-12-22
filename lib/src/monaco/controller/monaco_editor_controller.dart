@@ -245,6 +245,7 @@ abstract interface class MonacoEditorController {
     Document? model,
     MonacoClipboard? clipboard,
     LanguageConfigurationRegistry? languageConfigurations,
+    LanguageConfigurationService? languageConfigurationService,
     DocumentFormattingService? formattingService,
     DocumentRangeFormattingService? rangeFormattingService,
     DocumentHighlightService? documentHighlightService,
@@ -262,6 +263,16 @@ abstract interface class MonacoEditorController {
     void Function(UnusualLineTerminatorsPrompt prompt)?
     onUnusualLineTerminatorsPrompt,
   }) {
+    if (languageConfigurationService != null &&
+        languageConfigurations != null &&
+        !identical(languageConfigurationService.registry,
+            languageConfigurations)) {
+      throw ArgumentError.value(
+        languageConfigurations,
+        'languageConfigurations',
+        'must be the registry wrapped by languageConfigurationService',
+      );
+    }
     return _MonacoEditorController(
       text: text,
       languageId: languageId,
@@ -269,6 +280,7 @@ abstract interface class MonacoEditorController {
       model: model,
       clipboard: clipboard,
       languageConfigurations: languageConfigurations,
+      languageConfigurationService: languageConfigurationService,
       formattingService: formattingService,
       rangeFormattingService: rangeFormattingService,
       documentHighlightService: documentHighlightService,
@@ -334,15 +346,33 @@ abstract interface class MonacoEditorController {
   /// Effective language configuration for [languageId], if any (M3).
   LanguageConfiguration? get languageConfiguration;
 
+  /// The service-wide language-configuration layer behind
+  /// [languageConfiguration] and [languageConfigurationRegistry].
+  ///
+  /// Upstream injects `ILanguageConfigurationService` into the `TextModel`,
+  /// the view model and the language-configuration contributions
+  /// (`viewModelImpl.ts:76,88,528-536`, `textModel.ts:408-411`,
+  /// `cursorCommon.ts:114,157-217`, `sectionHeaders.ts:55-63`). Its
+  /// `onDidChange` event carries a null language id for global changes
+  /// (`editor.language.brackets` overrides, `languageConfigurationRegistry.ts:
+  /// 80-106`) and callers filter with `e.affects(languageId)` rather than an
+  /// exact equality check; the resolved configuration is cached per language
+  /// and invalidated by the service on registry/override changes.
+  ///
+  /// Pass one to the constructor to share a single cache and event stream
+  /// between editors; otherwise the controller creates (and disposes) one
+  /// wrapping [languageConfigurationRegistry].
+  LanguageConfigurationService get languageConfigurationService;
+
   /// The language-configuration registry behind [languageConfiguration].
   ///
   /// Upstream exposes `ILanguageConfigurationService` to the model and its
   /// contributions (`viewModelImpl.ts:528-533`, `folding.ts:250`,
   /// `bracketMatching.ts:159`, `sectionHeaders.ts:55-63`). The port's
-  /// controller owns the registry; the host can register or dispose a
-  /// configuration while an editor is mounted, and the model's tokenization
-  /// part (adopted by [attachViewModel], upstream `textModel.ts:408-411`) and
-  /// the mounted view (tracked by
+  /// controller owns the registry (wrapped by [languageConfigurationService]);
+  /// the host can register or dispose a configuration while an editor is
+  /// mounted, and the model's tokenization part (adopted by [attachViewModel],
+  /// upstream `textModel.ts:408-411`) and the mounted view (tracked by
   /// [addLanguageConfigurationChangeListener]) react without a rebuild.
   LanguageConfigurationRegistry get languageConfigurationRegistry;
 
@@ -354,9 +384,10 @@ abstract interface class MonacoEditorController {
   /// `common/model/tokens/tokenizationTextModelPart.ts:127-131`) and
   /// `ICodeEditor.onDidChangeModelLanguageConfiguration`, which the
   /// `viewModelImpl`, folding, bracket-matching and section-header
-  /// contributions subscribe to. The controller filters the registry event by
+  /// contributions subscribe to. The controller filters the service event by
   /// the language it affects (`e.affects(languageId)`), so a change to another
-  /// language never reaches a listener.
+  /// language never reaches a listener while a global event (null/empty
+  /// language id) reaches every listener.
   void addLanguageConfigurationChangeListener(void Function() listener);
 
   /// Removes a listener added with [addLanguageConfigurationChangeListener].
@@ -1076,6 +1107,7 @@ class _MonacoEditorController implements MonacoEditorController {
     Document? model,
     MonacoClipboard? clipboard,
     LanguageConfigurationRegistry? languageConfigurations,
+    LanguageConfigurationService? languageConfigurationService,
     DocumentFormattingService? formattingService,
     DocumentRangeFormattingService? rangeFormattingService,
     DocumentHighlightService? documentHighlightService,
@@ -1101,8 +1133,6 @@ class _MonacoEditorController implements MonacoEditorController {
        _languageId = languageId,
        _options = options ?? MonacoEditorOptions.defaults,
        _clipboard = clipboard,
-       _languageConfigurations =
-           languageConfigurations ?? defaultLanguageConfigurations,
        _formattingService = formattingService,
        _rangeFormattingService = rangeFormattingService,
        _renameService = renameService,
@@ -1116,6 +1146,22 @@ class _MonacoEditorController implements MonacoEditorController {
        _unusualLineTerminatorsConfirmationService =
            unusualLineTerminatorsConfirmationService,
        _onUnusualLineTerminatorsPrompt = onUnusualLineTerminatorsPrompt {
+    // Upstream resolves one `ILanguageConfigurationService` per editor
+    // (`viewModelImpl.ts:76`, `textModel.ts:408-411`). Existing callers pass a
+    // raw [LanguageConfigurationRegistry]; wrap it in a controller-owned
+    // service so their registrations still propagate while the controller and
+    // its projections get the service's resolved-configuration cache and
+    // `LanguageConfigurationServiceChangeEvent.affects` semantics (global
+    // events included). An injected service stays caller-owned, like upstream's
+    // shared singleton.
+    final LanguageConfigurationService service =
+        languageConfigurationService ??
+            LanguageConfigurationService(
+              registry: languageConfigurations ?? defaultLanguageConfigurations,
+            );
+    _languageConfigurationService = service;
+    _languageConfigurations = service.registry;
+    _ownsLanguageConfigurationService = languageConfigurationService == null;
     _cursors = CursorCollection(_document);
     _lastCursorSelection = _cursors.selections;
     _lastKnownValue = _document.getValue();
@@ -1148,11 +1194,13 @@ class _MonacoEditorController implements MonacoEditorController {
     );
     // `textModel.ts:408-411`: the model subscribes to
     // `languageConfigurationService.onDidChange` for its whole lifetime and
-    // forwards the event to the tokenization part. The controller owns that
+    // forwards the event to the tokenization part (`e.affects(languageId)`,
+    // `tokenizationTextModelPart.ts:127-131`). The controller owns that
     // subscription; `attachViewModel` binds each projection's tokenization
-    // part to the same registry.
-    _languageConfigurationSubscription = _languageConfigurations.onDidChange(
-      _handleLanguageConfigurationChanged,
+    // part to the same service.
+    _languageConfigurationSubscription =
+        _languageConfigurationService.onDidChange(
+      _handleLanguageConfigurationServiceChanged,
     );
     _markerNavigation = MarkerNavigationController(
       markerService: () => _markerService,
@@ -1188,11 +1236,17 @@ class _MonacoEditorController implements MonacoEditorController {
   MonacoEditorOptions _options;
   late CursorCollection _cursors;
   final MonacoClipboard? _clipboard;
-  final LanguageConfigurationRegistry _languageConfigurations;
+  late final LanguageConfigurationService _languageConfigurationService;
+  late final LanguageConfigurationRegistry _languageConfigurations;
+
+  /// Whether [_languageConfigurationService] was created by this controller
+  /// (and therefore must be disposed with it). An injected service belongs to
+  /// its caller, like upstream's shared `ILanguageConfigurationService`.
+  late final bool _ownsLanguageConfigurationService;
   LanguageTokenizationRegistry? _tokenizationRegistry;
 
-  /// The registry subscription that forwards language-configuration changes
-  /// for the current language to [_languageConfigurationListeners].
+  /// The service subscription that forwards language-configuration changes
+  /// affecting the current language to [_languageConfigurationListeners].
   MonacoDisposable? _languageConfigurationSubscription;
 
   /// Listeners for [MonacoEditorController.addLanguageConfigurationChangeListener].
@@ -1361,7 +1415,30 @@ class _MonacoEditorController implements MonacoEditorController {
 
   @override
   LanguageConfiguration? get languageConfiguration =>
-      _languageConfigurations.get(_languageId);
+      _currentLanguageConfiguration();
+
+  /// The resolved configuration for the current language through
+  /// [_languageConfigurationService] (`cursorCommon.ts:157-217` reads the
+  /// service, not the registry).
+  ///
+  /// The service resolves an unregistered language to an empty configuration
+  /// (`languageConfigurationRegistry.ts:131-136`); the port's public
+  /// [languageConfiguration] contract has always been `null` when the language
+  /// has no registration, so that case is kept here. Any registered language
+  /// reads the service's cached [ResolvedLanguageConfiguration] (including
+  /// `editor.language.brackets` overrides).
+  LanguageConfiguration? _currentLanguageConfiguration() {
+    if (!_languageConfigurations.languageIds.contains(_languageId)) {
+      return null;
+    }
+    return _languageConfigurationService
+        .getLanguageConfiguration(_languageId)
+        .underlyingConfig;
+  }
+
+  @override
+  LanguageConfigurationService get languageConfigurationService =>
+      _languageConfigurationService;
 
   @override
   LanguageConfigurationRegistry get languageConfigurationRegistry =>
@@ -1526,13 +1603,14 @@ class _MonacoEditorController implements MonacoEditorController {
   /// Upstream `TextModel` forwards a language-configuration change affecting
   /// its language to `onDidChangeLanguageConfiguration`
   /// (`textModel.ts:408-411`, `tokenizationTextModelPart.ts:127-131`). The
-  /// registry event names exactly the language whose configuration changed, so
-  /// the model-level `e.affects(languageId)` filter is an equality check
-  /// against the current language id.
-  void _handleLanguageConfigurationChanged(
-    LanguageConfigurationChangeEvent event,
+  /// controller subscribes to `languageConfigurationService.onDidChange` and
+  /// filters with `e.affects(languageId)` (`:129`): a global event (null or
+  /// empty language id) reaches every language, a language-scoped event only
+  /// its own language.
+  void _handleLanguageConfigurationServiceChanged(
+    LanguageConfigurationServiceChangeEvent event,
   ) {
-    if (_disposed || event.languageId != _languageId) return;
+    if (_disposed || !event.affects(_languageId)) return;
     // Work on a snapshot so a listener may add/remove listeners safely.
     for (final void Function() listener
         in List<void Function()>.of(_languageConfigurationListeners)) {
@@ -1829,8 +1907,8 @@ class _MonacoEditorController implements MonacoEditorController {
     // sync it before binding so `e.affects(languageId)` matches the editor's
     // language (`TextModel.setLanguage` also resets tokens like upstream).
     viewModel.model.setLanguage(_languageId);
-    viewModel.model.tokenization.bindLanguageConfigurationRegistry(
-      _languageConfigurations,
+    viewModel.model.tokenization.bindLanguageConfigurationService(
+      _languageConfigurationService,
     );
   }
 
@@ -4759,7 +4837,7 @@ class _MonacoEditorController implements MonacoEditorController {
   bool _isWhitespace(int c) => c == 0x20 || c == 0x09;
 
   List<CharacterPair> _autoClosingPairs() =>
-      _languageConfigurations.get(_languageId)?.effectiveAutoClosingPairs ??
+      languageConfiguration?.effectiveAutoClosingPairs ??
       const <CharacterPair>[];
 
   /// Port of `CursorTypeOperations.shouldAutoClosePair` (without the token
@@ -4793,9 +4871,7 @@ class _MonacoEditorController implements MonacoEditorController {
 
   @override
   List<CharacterPair> get surroundingPairs {
-    final LanguageConfiguration? config = _languageConfigurations.get(
-      _languageId,
-    );
+    final LanguageConfiguration? config = languageConfiguration;
     if (config == null) return const <CharacterPair>[];
     return config.effectiveSurroundingPairs;
   }
@@ -5773,9 +5849,7 @@ class _MonacoEditorController implements MonacoEditorController {
   }) {
     if (_options.autoIndent != MonacoAutoIndent.full) return null;
     if (inserted.length != 1 || oldEndOffset != prefix) return null;
-    final LanguageConfiguration? config = _languageConfigurations.get(
-      _languageId,
-    );
+    final LanguageConfiguration? config = languageConfiguration;
     final IndentationRules? rules = config?.indentationRules;
     if (rules == null) return null;
     final Position position = _document.getPositionAt(prefix);
@@ -5817,9 +5891,7 @@ class _MonacoEditorController implements MonacoEditorController {
   /// `decreaseIndentPattern`. Falls back to the bracket heuristic when the
   /// language has no indentation rules.
   ({String indent, bool actionIndent}) _inheritIndentForLine(int lineNumber) {
-    final LanguageConfiguration? config = _languageConfigurations.get(
-      _languageId,
-    );
+    final LanguageConfiguration? config = languageConfiguration;
     final IndentationRules? rules = config?.indentationRules;
     final String indentUnit = insertSpaces ? ' ' * tabSize : '\t';
     for (int line = lineNumber - 1; line >= 1; line--) {
@@ -5857,9 +5929,7 @@ class _MonacoEditorController implements MonacoEditorController {
   /// (`increaseIndentPattern` from the previous non-empty line) rather than a
   /// hard-coded bracket heuristic.
   String? _goodIndentForLine(int lineNumber) {
-    final LanguageConfiguration? config = _languageConfigurations.get(
-      _languageId,
-    );
+    final LanguageConfiguration? config = languageConfiguration;
     final IndentationRules? rules = config?.indentationRules;
     final String indentUnit = insertSpaces ? ' ' * tabSize : '\t';
     for (int line = lineNumber - 1; line >= 1; line--) {
@@ -5938,9 +6008,7 @@ class _MonacoEditorController implements MonacoEditorController {
       primary.endLineNumber,
       primary.endColumn,
     );
-    final String? wordPattern = _languageConfigurations
-        .get(_languageId)
-        ?.wordPattern;
+    final String? wordPattern = languageConfiguration?.wordPattern;
     final InplaceReplaceSupportResult? result = navigateValueSetAtPosition(
       model: _document,
       range: selectionRange,
@@ -6139,9 +6207,7 @@ class _MonacoEditorController implements MonacoEditorController {
   }
 
   void _insertNewline() {
-    final LanguageConfiguration? config = _languageConfigurations.get(
-      _languageId,
-    );
+    final LanguageConfiguration? config = languageConfiguration;
     final String eol = _document.getEOL();
     final bool insertSpaces = this.insertSpaces;
     final int tabSize = this.tabSize;
@@ -8567,7 +8633,7 @@ class _MonacoEditorController implements MonacoEditorController {
     final String eol = _document.getEOL();
     final List<Selection> selections = _cursors.selections;
     final MoveLinesIndentSupport indentSupport = MoveLinesIndentSupport(
-      configuration: _languageConfigurations.get(_languageId),
+      configuration: languageConfiguration,
       autoIndent: _options.autoIndent,
       tabSize: tabSize,
       insertSpaces: insertSpaces,
@@ -9017,7 +9083,7 @@ class _MonacoEditorController implements MonacoEditorController {
   }
 
   CommentRule? _commentRule() =>
-      _languageConfigurations.get(_languageId)?.comments;
+      languageConfiguration?.comments;
 
   /// 1:1 `BlockCommentCommand._haystackHasNeedleAtOffset`: case-insensitive
   /// ASCII comparison used by the line-comment analysis.
@@ -9842,9 +9908,7 @@ class _MonacoEditorController implements MonacoEditorController {
     // `autoIndent` is not `Full`.
     if (_options.optionValue('autoIndentOnPaste') != true) return;
     if (_options.autoIndent.index < MonacoAutoIndent.full.index) return;
-    final LanguageConfiguration? configuration = _languageConfigurations.get(
-      _languageId,
-    );
+    final LanguageConfiguration? configuration = languageConfiguration;
     final IndentationRules? indentationRules = configuration?.indentationRules;
     if (indentationRules == null) return;
     if (_rangeContainsOnlyWhitespaceCharacters(range)) return;
@@ -11502,6 +11566,9 @@ class _MonacoEditorController implements MonacoEditorController {
     _smartSelectPositions = null;
     _languageConfigurationSubscription?.call();
     _languageConfigurationSubscription = null;
+    if (_ownsLanguageConfigurationService) {
+      _languageConfigurationService.dispose();
+    }
     _languageConfigurationListeners.clear();
     _viewModel?.model.tokenization.unbindLanguageConfigurationRegistry();
     _viewModel = null;

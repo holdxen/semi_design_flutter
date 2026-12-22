@@ -37,8 +37,10 @@
 // `hoverAsync`/`documentColorsAsync`, so `validate`, `publishDiagnostics`,
 // completion, hover and colors all use it; `JsonDiagnosticsPublisher.validate`
 // remains the synchronous local-only path. Transitive remote `$ref` loading
-// and bundled json-schema.org meta-schema bodies remain gaps (see
-// `json_schema.dart`). Schema validation diagnostics are a focused subset in
+// is included in that async resolution (each remote schema's relative refs
+// resolve against its own handle URI, shared cache/reset dependencies); bundled
+// json-schema.org meta-schema bodies remain a gap (see `json_schema.dart`).
+// Schema validation diagnostics are a focused subset in
 // `json_schema_validation.dart`; this mode resolves the document URI for
 // `fileMatch` associations like it does for completion/hover/colors.
 // `Document` has no URI or language id, so URI and current-language information

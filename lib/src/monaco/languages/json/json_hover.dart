@@ -27,11 +27,13 @@
 //     so branch draft declarations do not override the wrapper's draft;
 //     schema `$ref`s (local pointers,
 //     anchors, external absolute/relative references to locally registered
-//     schemas) are resolved before matching (`json_schema_refs.dart`).
+//     schemas, and transitive remote references in the async path) are
+//     resolved before matching (`json_schema_refs.dart`).
 //     `hoverAsync` / `JsonHoverComputer.hover(resolution:)` accept the schema
 //     resolution from `JsonSchemaResolver.resolveAsync`, so relative/remote
-//     `$schema` and external `fileMatch` schemas loaded by the host request
-//     callback are used; the synchronous `hover` path resolves locally only.
+//     `$schema`, external `fileMatch` schemas and transitive remote `$ref`
+//     targets loaded by the host request callback are used; the synchronous
+//     `hover` path resolves locally only.
 //
 // [JsonHover.upstreamMarkdown] keeps the upstream-compatible portion (title /
 // description / enum value description) separate from the extension lines so

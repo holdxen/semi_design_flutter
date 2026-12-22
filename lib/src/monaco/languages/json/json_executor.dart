@@ -4,7 +4,8 @@
 // pure Dart. Most feature methods are synchronous; validation, colors,
 // completion and hover also have `*Async` entry points so a host
 // `JsonSchemaRequestService` can load relative/remote `$schema` values and
-// external `fileMatch` schemas. This file wraps every worker-shaped capability
+// external `fileMatch` schemas, including transitive remote `$ref` targets.
+// This file wraps every worker-shaped capability
 // in a plain-data request and dispatches it through a small executor interface:
 //
 //   JsonLanguageRequest<T>              one request per worker method

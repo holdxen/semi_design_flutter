@@ -1,0 +1,1374 @@
+{
+  "meta": {
+    "schema": "monaco-json-schema-transitive-reference/v1",
+    "capturedWith": "vscode-json-languageservice@5.3.11 + jsonc-parser (from monaco-editor node_modules)",
+    "monacoCheckout": "MONACO_CHECKOUT env var, or ~/Documents/Code/Html/monaco-editor (local default)",
+    "monacoCommit": "85549d05",
+    "jsoncParserVersion": "3.2.1",
+    "jsonLanguageServiceVersion": "5.3.11",
+    "coordinates": "1-based lines and columns; positions are [line, column]; ranges are [startLine, startColumn, endLine, endColumn]",
+    "captureScript": "test/monaco/languages/json/tools/capture_schema_transitive.mjs",
+    "notes": [
+      "Upstream is called with ClientCapabilities.LATEST, the JSON server workspaceContext.resolveRelativePath implementation from extensions/json-language-features/server/src/jsonServer.ts, and a fake schemaRequestService that returns or throws the per-fixture request map entries.",
+      "`requests` records the URI sequence passed to schemaRequestService. For a transitive remote, nested requests are started in LIFO traversal order and awaited like upstream Promise.all(openPromises).",
+      "The `$id` fixture documents that 5.3.11 ignores `$id` as a base for relative `$ref`s: only the handle URI (the absolute URL the schema was requested/registered under) is used, and `$id`/`id` values starting with `#` are anchors.",
+      "Cycles (`A -> B -> A` through properties and at the root) terminate upstream; the Dart port keeps its `_maxLinkDepth` guard for pathological recursive shapes.",
+      "Cache steps use one configured language service; each step records the requests made during that step. resetSchema maps to upstream JSONSchemaService.onResourceChange(uri), which clears dependents transitively.",
+      "Validation diagnostics only carry the first schema resolve error (upstream JSONValidation reports one SchemaResolveError with the first resolveError); the Dart unit tests additionally assert the complete resolveErrors list."
+    ]
+  },
+  "validation": [
+    {
+      "name": "transitive_relative_chain_whole_schema",
+      "text": "{\"$schema\":\"./schemas/a.json\",\"x\":{\"thing\":123}}",
+      "uri": "file:///work/project/config.json",
+      "request": {
+        "file:///work/project/schemas/a.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"x\":{\"$ref\":\"nested/b.json\"}}}"
+        },
+        "file:///work/project/schemas/nested/b.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"thing\":{\"$ref\":\"../c.json#/definitions/leaf\"}}}"
+        },
+        "file:///work/project/schemas/c.json": {
+          "content": "{\"definitions\":{\"leaf\":{\"type\":\"string\",\"description\":\"Leaf from C\"}}}"
+        }
+      },
+      "schemas": [],
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "file:///work/project/schemas/a.json",
+        "file:///work/project/schemas/nested/b.json",
+        "file:///work/project/schemas/c.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            44,
+            1,
+            47
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"string\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "transitive_relative_chain_fragment",
+      "text": "{\"$schema\":\"./schemas/a.json\",\"x\":{\"thing\":123}}",
+      "uri": "file:///work/project/config.json",
+      "request": {
+        "file:///work/project/schemas/a.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"x\":{\"$ref\":\"nested/b.json#/definitions/root\"}}}"
+        },
+        "file:///work/project/schemas/nested/b.json": {
+          "content": "{\"definitions\":{\"root\":{\"type\":\"object\",\"properties\":{\"thing\":{\"$ref\":\"../c.json#/definitions/thing\"}}}}}"
+        },
+        "file:///work/project/schemas/c.json": {
+          "content": "{\"definitions\":{\"thing\":{\"type\":\"object\",\"description\":\"Thing from C\",\"properties\":{\"leaf\":{\"type\":\"string\",\"description\":\"Leaf from C\"},\"mode\":{\"type\":\"string\",\"enum\":[\"alpha\",\"beta\"],\"enumDescriptions\":[\"Alpha mode\",\"Beta mode\"],\"description\":\"Mode from C\"}}}}}"
+        }
+      },
+      "schemas": [],
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "file:///work/project/schemas/a.json",
+        "file:///work/project/schemas/nested/b.json",
+        "file:///work/project/schemas/c.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            44,
+            1,
+            47
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"object\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "transitive_absolute_url_ref",
+      "text": "{\"$schema\":\"https://example.com/schemas/a.json\",\"x\":{\"value\":\"no\"}}",
+      "uri": "file:///work/project/config.json",
+      "request": {
+        "https://example.com/schemas/a.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"x\":{\"$ref\":\"./b.json#/definitions/root\"}}}"
+        },
+        "https://example.com/schemas/b.json": {
+          "content": "{\"definitions\":{\"root\":{\"type\":\"object\",\"properties\":{\"value\":{\"$ref\":\"https://other.example.com/lib/c.json#/definitions/leaf\"}}}}}"
+        },
+        "https://other.example.com/lib/c.json": {
+          "content": "{\"definitions\":{\"leaf\":{\"type\":\"boolean\",\"description\":\"Boolean from C\"}}}"
+        }
+      },
+      "schemas": [],
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "https://example.com/schemas/a.json",
+        "https://example.com/schemas/b.json",
+        "https://other.example.com/lib/c.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            62,
+            1,
+            66
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"boolean\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "transitive_sibling_requests_follow_lifo_traversal",
+      "text": "{\"$schema\":\"./schemas/a.json\",\"first\":{\"b1\":1,\"b2\":\"x\"},\"second\":2}",
+      "uri": "file:///work/project/config.json",
+      "request": {
+        "file:///work/project/schemas/a.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"first\":{\"$ref\":\"b.json#/definitions/leaf1\"},\"second\":{\"$ref\":\"c.json#/definitions/leaf2\"}}}"
+        },
+        "file:///work/project/schemas/b.json": {
+          "content": "{\"definitions\":{\"leaf1\":{\"type\":\"object\",\"properties\":{\"b1\":{\"$ref\":\"d.json#/definitions/d\"},\"b2\":{\"$ref\":\"e.json#/definitions/e\"}}}}}"
+        },
+        "file:///work/project/schemas/c.json": {
+          "content": "{\"definitions\":{\"leaf2\":{\"type\":\"string\"}}}"
+        },
+        "file:///work/project/schemas/d.json": {
+          "content": "{\"definitions\":{\"d\":{\"type\":\"string\"}}}"
+        },
+        "file:///work/project/schemas/e.json": {
+          "content": "{\"definitions\":{\"e\":{\"type\":\"number\"}}}"
+        }
+      },
+      "schemas": [],
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "file:///work/project/schemas/a.json",
+        "file:///work/project/schemas/c.json",
+        "file:///work/project/schemas/b.json",
+        "file:///work/project/schemas/e.json",
+        "file:///work/project/schemas/d.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            45,
+            1,
+            46
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"string\".",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            52,
+            1,
+            55
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"number\".",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            66,
+            1,
+            67
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"string\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "transitive_b_id_is_anchor_only_not_base",
+      "text": "{\"$schema\":\"./schemas/a.json\",\"x\":{\"thing\":123}}",
+      "uri": "file:///work/project/config.json",
+      "request": {
+        "file:///work/project/schemas/a.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"x\":{\"$ref\":\"b.json\"}}}"
+        },
+        "file:///work/project/schemas/b.json": {
+          "content": "{\"$id\":\"https://example.org/base/b.json\",\"type\":\"object\",\"properties\":{\"thing\":{\"$ref\":\"../c.json#/definitions/leaf\"}}}"
+        },
+        "file:///work/project/c.json": {
+          "content": "{\"definitions\":{\"leaf\":{\"type\":\"string\"}}}"
+        },
+        "https://example.org/c.json": {
+          "content": "{\"definitions\":{\"leaf\":{\"type\":\"boolean\"}}}"
+        }
+      },
+      "schemas": [],
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "file:///work/project/schemas/a.json",
+        "file:///work/project/schemas/b.json",
+        "file:///work/project/c.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            44,
+            1,
+            47
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"string\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "transitive_property_cycle_a_b_a",
+      "text": "{\"$schema\":\"./schemas/a.json\",\"x\":{\"kind\":1}}",
+      "uri": "file:///work/project/config.json",
+      "request": {
+        "file:///work/project/schemas/a.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"x\":{\"$ref\":\"b.json\"}}}"
+        },
+        "file:///work/project/schemas/b.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"back\":{\"$ref\":\"a.json#/properties/x\"},\"kind\":{\"type\":\"string\"}}}"
+        }
+      },
+      "schemas": [],
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "file:///work/project/schemas/a.json",
+        "file:///work/project/schemas/b.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            43,
+            1,
+            44
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"string\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "transitive_root_cycle_a_b",
+      "text": "{\"$schema\":\"./schemas/a.json\",\"x\":1}",
+      "uri": "file:///work/project/config.json",
+      "request": {
+        "file:///work/project/schemas/a.json": {
+          "content": "{\"$ref\":\"b.json\"}"
+        },
+        "file:///work/project/schemas/b.json": {
+          "content": "{\"$ref\":\"a.json\"}"
+        }
+      },
+      "schemas": [],
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "file:///work/project/schemas/a.json",
+        "file:///work/project/schemas/b.json"
+      ],
+      "diagnostics": []
+    },
+    {
+      "name": "transitive_nested_missing_remote",
+      "text": "{\"$schema\":\"./schemas/a.json\",\"x\":{\"thing\":123}}",
+      "uri": "file:///work/project/config.json",
+      "request": {
+        "file:///work/project/schemas/a.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"x\":{\"$ref\":\"b.json\"}}}"
+        },
+        "file:///work/project/schemas/b.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"thing\":{\"$ref\":\"c.json#/definitions/leaf\"}}}"
+        },
+        "file:///work/project/schemas/c.json": {
+          "throwString": "HTTP 404"
+        }
+      },
+      "schemas": [],
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "file:///work/project/schemas/a.json",
+        "file:///work/project/schemas/b.json",
+        "file:///work/project/schemas/c.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            12,
+            1,
+            30
+          ],
+          "severity": "warning",
+          "message": "Problems loading reference 'file:///work/project/schemas/c.json#/definitions/leaf': Unable to load schema from '/work/project/schemas/c.json': HTTP 404.",
+          "code": 768,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "transitive_remote_b_load_failure",
+      "text": "{\"$schema\":\"./schemas/a.json\",\"x\":1}",
+      "uri": "file:///work/project/config.json",
+      "request": {
+        "file:///work/project/schemas/a.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"x\":{\"$ref\":\"b.json\"}}}"
+        },
+        "file:///work/project/schemas/b.json": {
+          "throwString": "HTTP 404"
+        }
+      },
+      "schemas": [],
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "file:///work/project/schemas/a.json",
+        "file:///work/project/schemas/b.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            12,
+            1,
+            30
+          ],
+          "severity": "warning",
+          "message": "Problems loading reference 'file:///work/project/schemas/b.json': Unable to load schema from '/work/project/schemas/b.json': HTTP 404.",
+          "code": 768,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "transitive_fragment_scope_skips_other_sections",
+      "text": "{\"$schema\":\"./schemas/a.json\",\"x\":\"nope\"}",
+      "uri": "file:///work/project/config.json",
+      "request": {
+        "file:///work/project/schemas/a.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"x\":{\"$ref\":\"b.json#/definitions/used\"}}}"
+        },
+        "file:///work/project/schemas/b.json": {
+          "content": "{\"definitions\":{\"used\":{\"type\":\"number\"},\"other\":{\"type\":\"object\",\"properties\":{\"y\":{\"$ref\":\"c.json\"}}}}}"
+        }
+      },
+      "schemas": [],
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "file:///work/project/schemas/a.json",
+        "file:///work/project/schemas/b.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            35,
+            1,
+            41
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"number\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "transitive_inline_root_association_loads_relative_remote",
+      "text": "{\"$schema\":\"./schemas/a.json\",\"x\":{\"thing\":123}}",
+      "uri": "file:///work/project/config.json",
+      "schemas": [
+        {
+          "uri": "file:///work/project/schemas/a.json",
+          "fileMatch": [],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "$ref": "b.json"
+              }
+            }
+          }
+        }
+      ],
+      "request": {
+        "file:///work/project/schemas/b.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"thing\":{\"type\":\"string\"}}}"
+        }
+      },
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "file:///work/project/schemas/b.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            44,
+            1,
+            47
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"string\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "transitive_inline_root_association_no_request_service",
+      "text": "{\"$schema\":\"./schemas/a.json\",\"x\":1}",
+      "uri": "file:///work/project/config.json",
+      "noRequestService": true,
+      "schemas": [
+        {
+          "uri": "file:///work/project/schemas/a.json",
+          "fileMatch": [],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "$ref": "b.json"
+              }
+            }
+          }
+        }
+      ],
+      "request": {},
+      "options": {},
+      "requests": [],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            12,
+            1,
+            30
+          ],
+          "severity": "warning",
+          "message": "Problems loading reference 'file:///work/project/schemas/b.json': Unable to load schema from '/work/project/schemas/b.json'. No schema request service available",
+          "code": 768,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "filematch_transitive_relative_chain",
+      "text": "{\"x\":{\"thing\":123}}",
+      "uri": "file:///work/project/fm.json",
+      "schemas": [
+        {
+          "uri": "file:///work/project/schemas/a.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        }
+      ],
+      "request": {
+        "file:///work/project/schemas/a.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"x\":{\"$ref\":\"nested/b.json\"}}}"
+        },
+        "file:///work/project/schemas/nested/b.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"thing\":{\"$ref\":\"../c.json#/definitions/leaf\"}}}"
+        },
+        "file:///work/project/schemas/c.json": {
+          "content": "{\"definitions\":{\"leaf\":{\"type\":\"string\",\"description\":\"Leaf from C\"}}}"
+        }
+      },
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "file:///work/project/schemas/a.json",
+        "file:///work/project/schemas/nested/b.json",
+        "file:///work/project/schemas/c.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            15,
+            1,
+            18
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"string\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "transitive_partial_b_parse_error_still_loads_nested",
+      "text": "{\"$schema\":\"./schemas/a.json\",\"x\":{\"thing\":123}}",
+      "uri": "file:///work/project/config.json",
+      "request": {
+        "file:///work/project/schemas/a.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"x\":{\"$ref\":\"b.json\"}}}"
+        },
+        "file:///work/project/schemas/b.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"thing\":{\"$ref\":\"c.json#/definitions/leaf\"}},}"
+        },
+        "file:///work/project/schemas/c.json": {
+          "content": "{\"definitions\":{\"leaf\":{\"type\":\"string\"}}}"
+        }
+      },
+      "schemas": [],
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "file:///work/project/schemas/a.json",
+        "file:///work/project/schemas/b.json",
+        "file:///work/project/schemas/c.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            12,
+            1,
+            30
+          ],
+          "severity": "warning",
+          "message": "Problems loading reference 'file:///work/project/schemas/b.json': Unable to parse content from '/work/project/schemas/b.json': Parse error at offset 76.",
+          "code": 768,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "transitive_repeated_ref_same_target_requested_once",
+      "text": "{\"$schema\":\"./schemas/a.json\",\"p1\":1,\"p2\":2}",
+      "uri": "file:///work/project/config.json",
+      "request": {
+        "file:///work/project/schemas/a.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"p1\":{\"$ref\":\"b.json#/definitions/leaf\"},\"p2\":{\"$ref\":\"b.json#/definitions/leaf\"}}}"
+        },
+        "file:///work/project/schemas/b.json": {
+          "content": "{\"definitions\":{\"leaf\":{\"type\":\"string\"}}}"
+        }
+      },
+      "schemas": [],
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "file:///work/project/schemas/a.json",
+        "file:///work/project/schemas/b.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            36,
+            1,
+            37
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"string\".",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            43,
+            1,
+            44
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"string\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "filematch_two_branches_transitive_request_order",
+      "text": "{\"x\":{\"bx\":1},\"y\":{\"cy\":\"no\"}}",
+      "uri": "file:///work/project/fm.json",
+      "schemas": [
+        {
+          "uri": "file:///work/project/schemas/a.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        },
+        {
+          "uri": "file:///work/project/schemas/d.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        }
+      ],
+      "request": {
+        "file:///work/project/schemas/a.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"x\":{\"$ref\":\"b.json\"}}}"
+        },
+        "file:///work/project/schemas/b.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"bx\":{\"type\":\"string\"}}}"
+        },
+        "file:///work/project/schemas/d.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"y\":{\"$ref\":\"c.json\"}}}"
+        },
+        "file:///work/project/schemas/c.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"cy\":{\"type\":\"number\"}}}"
+        }
+      },
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "file:///work/project/schemas/d.json",
+        "file:///work/project/schemas/a.json",
+        "file:///work/project/schemas/c.json",
+        "file:///work/project/schemas/b.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            12,
+            1,
+            13
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"string\".",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            25,
+            1,
+            29
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"number\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "transitive_root_parse_error_still_loads_nested",
+      "text": "{\"$schema\":\"./schemas/a.json\",\"x\":{\"bx\":1}}",
+      "uri": "file:///work/project/config.json",
+      "request": {
+        "file:///work/project/schemas/a.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"x\":{\"$ref\":\"b.json\"}},}"
+        },
+        "file:///work/project/schemas/b.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"bx\":{\"type\":\"string\"}}}"
+        }
+      },
+      "schemas": [],
+      "noRequestService": false,
+      "options": {},
+      "requests": [
+        "file:///work/project/schemas/a.json",
+        "file:///work/project/schemas/b.json"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            12,
+            1,
+            30
+          ],
+          "severity": "warning",
+          "message": "Unable to parse content from '/work/project/schemas/a.json': Parse error at offset 54.",
+          "code": 768,
+          "source": null
+        }
+      ]
+    }
+  ],
+  "cache": [
+    {
+      "name": "transitive_cache_hits_and_reset_dependencies",
+      "steps": [
+        {
+          "op": "validate",
+          "text": "{\"$schema\":\"./schemas/a.json\",\"x\":{\"thing\":123}}",
+          "uri": "file:///work/project/config.json",
+          "requests": [
+            "file:///work/project/schemas/a.json",
+            "file:///work/project/schemas/nested/b.json",
+            "file:///work/project/schemas/c.json"
+          ],
+          "diagnostics": [
+            {
+              "range": [
+                1,
+                44,
+                1,
+                47
+              ],
+              "severity": "warning",
+              "message": "Incorrect type. Expected \"string\".",
+              "code": 0,
+              "source": null
+            }
+          ]
+        },
+        {
+          "op": "validate",
+          "text": "{\"$schema\":\"./schemas/a.json\",\"x\":{\"thing\":123}}",
+          "uri": "file:///work/project/config.json",
+          "requests": [],
+          "diagnostics": [
+            {
+              "range": [
+                1,
+                44,
+                1,
+                47
+              ],
+              "severity": "warning",
+              "message": "Incorrect type. Expected \"string\".",
+              "code": 0,
+              "source": null
+            }
+          ]
+        },
+        {
+          "op": "validate",
+          "text": "{\"$schema\":\"./schemas/nested/b.json\",\"thing\":123}",
+          "uri": "file:///work/project/config.json",
+          "requests": [],
+          "diagnostics": [
+            {
+              "range": [
+                1,
+                46,
+                1,
+                49
+              ],
+              "severity": "warning",
+              "message": "Incorrect type. Expected \"string\".",
+              "code": 0,
+              "source": null
+            }
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/schemas/nested/b.json",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "validate",
+          "text": "{\"$schema\":\"./schemas/a.json\",\"x\":{\"thing\":123}}",
+          "uri": "file:///work/project/config.json",
+          "requests": [
+            "file:///work/project/schemas/a.json",
+            "file:///work/project/schemas/nested/b.json"
+          ],
+          "diagnostics": [
+            {
+              "range": [
+                1,
+                44,
+                1,
+                47
+              ],
+              "severity": "warning",
+              "message": "Incorrect type. Expected \"string\".",
+              "code": 0,
+              "source": null
+            }
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/schemas/c.json",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "validate",
+          "text": "{\"$schema\":\"./schemas/a.json\",\"x\":{\"thing\":123}}",
+          "uri": "file:///work/project/config.json",
+          "requests": [
+            "file:///work/project/schemas/a.json",
+            "file:///work/project/schemas/nested/b.json",
+            "file:///work/project/schemas/c.json"
+          ],
+          "diagnostics": [
+            {
+              "range": [
+                1,
+                44,
+                1,
+                47
+              ],
+              "severity": "warning",
+              "message": "Incorrect type. Expected \"string\".",
+              "code": 0,
+              "source": null
+            }
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/schemas/not-loaded.json",
+          "requests": [],
+          "result": false
+        }
+      ],
+      "request": {
+        "file:///work/project/schemas/a.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"x\":{\"$ref\":\"nested/b.json\"}}}"
+        },
+        "file:///work/project/schemas/nested/b.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"thing\":{\"$ref\":\"../c.json#/definitions/leaf\"}}}"
+        },
+        "file:///work/project/schemas/c.json": {
+          "content": "{\"definitions\":{\"leaf\":{\"type\":\"string\",\"description\":\"Leaf from C\"}}}"
+        }
+      },
+      "schemas": []
+    },
+    {
+      "name": "transitive_load_failure_cached",
+      "steps": [
+        {
+          "op": "validate",
+          "text": "{\"$schema\":\"./schemas/a.json\",\"x\":{\"thing\":123}}",
+          "uri": "file:///work/project/config.json",
+          "requests": [
+            "file:///work/project/schemas/a.json",
+            "file:///work/project/schemas/nested/b.json",
+            "file:///work/project/schemas/c.json"
+          ],
+          "diagnostics": [
+            {
+              "range": [
+                1,
+                12,
+                1,
+                30
+              ],
+              "severity": "warning",
+              "message": "Problems loading reference 'file:///work/project/schemas/c.json#/definitions/leaf': Unable to load schema from '/work/project/schemas/c.json': HTTP 404.",
+              "code": 768,
+              "source": null
+            }
+          ]
+        },
+        {
+          "op": "validate",
+          "text": "{\"$schema\":\"./schemas/a.json\",\"x\":{\"thing\":123}}",
+          "uri": "file:///work/project/config.json",
+          "requests": [],
+          "diagnostics": [
+            {
+              "range": [
+                1,
+                12,
+                1,
+                30
+              ],
+              "severity": "warning",
+              "message": "Problems loading reference 'file:///work/project/schemas/c.json#/definitions/leaf': Unable to load schema from '/work/project/schemas/c.json': HTTP 404.",
+              "code": 768,
+              "source": null
+            }
+          ]
+        }
+      ],
+      "request": {
+        "file:///work/project/schemas/a.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"x\":{\"$ref\":\"nested/b.json\"}}}"
+        },
+        "file:///work/project/schemas/nested/b.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"thing\":{\"$ref\":\"../c.json#/definitions/leaf\"}}}"
+        },
+        "file:///work/project/schemas/c.json": {
+          "throwString": "HTTP 404"
+        }
+      },
+      "schemas": []
+    }
+  ],
+  "completion": [
+    {
+      "name": "transitive_completion_from_c_property_in_b",
+      "text": "{\"$schema\":\"./schemas/a.json\",\"x\":{\"\"}}",
+      "position": [
+        1,
+        37
+      ],
+      "uri": "file:///work/project/config.json",
+      "languageId": "json",
+      "schemas": [],
+      "request": {
+        "file:///work/project/schemas/a.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"x\":{\"$ref\":\"nested/b.json#/definitions/root\"}}}"
+        },
+        "file:///work/project/schemas/nested/b.json": {
+          "content": "{\"definitions\":{\"root\":{\"type\":\"object\",\"properties\":{\"thing\":{\"$ref\":\"../c.json#/definitions/thing\"}}}}}"
+        },
+        "file:///work/project/schemas/c.json": {
+          "content": "{\"definitions\":{\"thing\":{\"type\":\"object\",\"description\":\"Thing from C\",\"properties\":{\"leaf\":{\"type\":\"string\",\"description\":\"Leaf from C\"},\"mode\":{\"type\":\"string\",\"enum\":[\"alpha\",\"beta\"],\"enumDescriptions\":[\"Alpha mode\",\"Beta mode\"],\"description\":\"Mode from C\"}}}}}"
+        }
+      },
+      "noRequestService": false,
+      "requests": [
+        "file:///work/project/schemas/a.json",
+        "file:///work/project/schemas/nested/b.json",
+        "file:///work/project/schemas/c.json"
+      ],
+      "result": {
+        "isIncomplete": false,
+        "items": [
+          {
+            "label": "thing",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"thing\": {$1}",
+            "filterText": "\"thing\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Thing from C"
+            },
+            "textEdit": {
+              "range": [
+                1,
+                36,
+                1,
+                38
+              ],
+              "newText": "\"thing\": {$1}"
+            },
+            "command": null,
+            "commitCharacters": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "transitive_completion_thing_keys_from_c",
+      "text": "{\"$schema\":\"./schemas/a.json\",\"x\":{\"thing\":{\"\"}}}",
+      "position": [
+        1,
+        46
+      ],
+      "uri": "file:///work/project/config.json",
+      "languageId": "json",
+      "schemas": [],
+      "request": {
+        "file:///work/project/schemas/a.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"x\":{\"$ref\":\"nested/b.json#/definitions/root\"}}}"
+        },
+        "file:///work/project/schemas/nested/b.json": {
+          "content": "{\"definitions\":{\"root\":{\"type\":\"object\",\"properties\":{\"thing\":{\"$ref\":\"../c.json#/definitions/thing\"}}}}}"
+        },
+        "file:///work/project/schemas/c.json": {
+          "content": "{\"definitions\":{\"thing\":{\"type\":\"object\",\"description\":\"Thing from C\",\"properties\":{\"leaf\":{\"type\":\"string\",\"description\":\"Leaf from C\"},\"mode\":{\"type\":\"string\",\"enum\":[\"alpha\",\"beta\"],\"enumDescriptions\":[\"Alpha mode\",\"Beta mode\"],\"description\":\"Mode from C\"}}}}}"
+        }
+      },
+      "noRequestService": false,
+      "requests": [
+        "file:///work/project/schemas/a.json",
+        "file:///work/project/schemas/nested/b.json",
+        "file:///work/project/schemas/c.json"
+      ],
+      "result": {
+        "isIncomplete": false,
+        "items": [
+          {
+            "label": "leaf",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"leaf\": \"$1\"",
+            "filterText": "\"leaf\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Leaf from C"
+            },
+            "textEdit": {
+              "range": [
+                1,
+                45,
+                1,
+                47
+              ],
+              "newText": "\"leaf\": \"$1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "mode",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"mode\": $1",
+            "filterText": "\"mode\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Mode from C"
+            },
+            "textEdit": {
+              "range": [
+                1,
+                45,
+                1,
+                47
+              ],
+              "newText": "\"mode\": $1"
+            },
+            "command": {
+              "title": "Suggest",
+              "command": "editor.action.triggerSuggest"
+            },
+            "commitCharacters": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "transitive_completion_enum_values_from_c",
+      "text": "{\"$schema\":\"./schemas/a.json\",\"x\":{\"thing\":{\"mode\":\"\"}}}",
+      "position": [
+        1,
+        53
+      ],
+      "uri": "file:///work/project/config.json",
+      "languageId": "json",
+      "schemas": [],
+      "request": {
+        "file:///work/project/schemas/a.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"x\":{\"$ref\":\"nested/b.json#/definitions/root\"}}}"
+        },
+        "file:///work/project/schemas/nested/b.json": {
+          "content": "{\"definitions\":{\"root\":{\"type\":\"object\",\"properties\":{\"thing\":{\"$ref\":\"../c.json#/definitions/thing\"}}}}}"
+        },
+        "file:///work/project/schemas/c.json": {
+          "content": "{\"definitions\":{\"thing\":{\"type\":\"object\",\"description\":\"Thing from C\",\"properties\":{\"leaf\":{\"type\":\"string\",\"description\":\"Leaf from C\"},\"mode\":{\"type\":\"string\",\"enum\":[\"alpha\",\"beta\"],\"enumDescriptions\":[\"Alpha mode\",\"Beta mode\"],\"description\":\"Mode from C\"}}}}}"
+        }
+      },
+      "noRequestService": false,
+      "requests": [
+        "file:///work/project/schemas/a.json",
+        "file:///work/project/schemas/nested/b.json",
+        "file:///work/project/schemas/c.json"
+      ],
+      "result": {
+        "isIncomplete": false,
+        "items": [
+          {
+            "label": "\"alpha\"",
+            "kind": "value",
+            "insertTextFormat": "snippet",
+            "insertText": "\"alpha\"",
+            "filterText": null,
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Alpha mode"
+            },
+            "textEdit": {
+              "range": [
+                1,
+                52,
+                1,
+                54
+              ],
+              "newText": "\"alpha\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "\"beta\"",
+            "kind": "value",
+            "insertTextFormat": "snippet",
+            "insertText": "\"beta\"",
+            "filterText": null,
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Beta mode"
+            },
+            "textEdit": {
+              "range": [
+                1,
+                52,
+                1,
+                54
+              ],
+              "newText": "\"beta\""
+            },
+            "command": null,
+            "commitCharacters": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "filematch_transitive_completion_from_c",
+      "text": "{\"x\":{\"thing\":{\"\"}}}",
+      "position": [
+        1,
+        17
+      ],
+      "uri": "file:///work/project/fm.json",
+      "languageId": "json",
+      "schemas": [
+        {
+          "uri": "file:///work/project/schemas/a.json",
+          "fileMatch": [
+            "*.json"
+          ]
+        }
+      ],
+      "request": {
+        "file:///work/project/schemas/a.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"x\":{\"$ref\":\"nested/b.json#/definitions/root\"}}}"
+        },
+        "file:///work/project/schemas/nested/b.json": {
+          "content": "{\"definitions\":{\"root\":{\"type\":\"object\",\"properties\":{\"thing\":{\"$ref\":\"../c.json#/definitions/thing\"}}}}}"
+        },
+        "file:///work/project/schemas/c.json": {
+          "content": "{\"definitions\":{\"thing\":{\"type\":\"object\",\"description\":\"Thing from C\",\"properties\":{\"leaf\":{\"type\":\"string\",\"description\":\"Leaf from C\"},\"mode\":{\"type\":\"string\",\"enum\":[\"alpha\",\"beta\"],\"enumDescriptions\":[\"Alpha mode\",\"Beta mode\"],\"description\":\"Mode from C\"}}}}}"
+        }
+      },
+      "noRequestService": false,
+      "requests": [
+        "file:///work/project/schemas/a.json",
+        "file:///work/project/schemas/nested/b.json",
+        "file:///work/project/schemas/c.json"
+      ],
+      "result": {
+        "isIncomplete": false,
+        "items": [
+          {
+            "label": "leaf",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"leaf\": \"$1\"",
+            "filterText": "\"leaf\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Leaf from C"
+            },
+            "textEdit": {
+              "range": [
+                1,
+                16,
+                1,
+                18
+              ],
+              "newText": "\"leaf\": \"$1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "mode",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"mode\": $1",
+            "filterText": "\"mode\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Mode from C"
+            },
+            "textEdit": {
+              "range": [
+                1,
+                16,
+                1,
+                18
+              ],
+              "newText": "\"mode\": $1"
+            },
+            "command": {
+              "title": "Suggest",
+              "command": "editor.action.triggerSuggest"
+            },
+            "commitCharacters": null
+          }
+        ]
+      }
+    }
+  ],
+  "hover": [
+    {
+      "name": "transitive_hover_property_from_c",
+      "text": "{\"$schema\":\"./schemas/a.json\",\"x\":{\"thing\":{\"leaf\":\"v\"}}}",
+      "position": [
+        1,
+        48
+      ],
+      "uri": "file:///work/project/config.json",
+      "languageId": "json",
+      "schemas": [],
+      "request": {
+        "file:///work/project/schemas/a.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"x\":{\"$ref\":\"nested/b.json#/definitions/root\"}}}"
+        },
+        "file:///work/project/schemas/nested/b.json": {
+          "content": "{\"definitions\":{\"root\":{\"type\":\"object\",\"properties\":{\"thing\":{\"$ref\":\"../c.json#/definitions/thing\"}}}}}"
+        },
+        "file:///work/project/schemas/c.json": {
+          "content": "{\"definitions\":{\"thing\":{\"type\":\"object\",\"description\":\"Thing from C\",\"properties\":{\"leaf\":{\"type\":\"string\",\"description\":\"Leaf from C\"},\"mode\":{\"type\":\"string\",\"enum\":[\"alpha\",\"beta\"],\"enumDescriptions\":[\"Alpha mode\",\"Beta mode\"],\"description\":\"Mode from C\"}}}}}"
+        }
+      },
+      "noRequestService": false,
+      "requests": [
+        "file:///work/project/schemas/a.json",
+        "file:///work/project/schemas/nested/b.json",
+        "file:///work/project/schemas/c.json"
+      ],
+      "hover": {
+        "contents": [
+          {
+            "kind": "plaintext",
+            "value": "Leaf from C"
+          }
+        ],
+        "range": [
+          1,
+          45,
+          1,
+          51
+        ]
+      }
+    },
+    {
+      "name": "transitive_hover_enum_value_from_c",
+      "text": "{\"$schema\":\"./schemas/a.json\",\"x\":{\"thing\":{\"mode\":\"alpha\"}}}",
+      "position": [
+        1,
+        55
+      ],
+      "uri": "file:///work/project/config.json",
+      "languageId": "json",
+      "schemas": [],
+      "request": {
+        "file:///work/project/schemas/a.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"x\":{\"$ref\":\"nested/b.json#/definitions/root\"}}}"
+        },
+        "file:///work/project/schemas/nested/b.json": {
+          "content": "{\"definitions\":{\"root\":{\"type\":\"object\",\"properties\":{\"thing\":{\"$ref\":\"../c.json#/definitions/thing\"}}}}}"
+        },
+        "file:///work/project/schemas/c.json": {
+          "content": "{\"definitions\":{\"thing\":{\"type\":\"object\",\"description\":\"Thing from C\",\"properties\":{\"leaf\":{\"type\":\"string\",\"description\":\"Leaf from C\"},\"mode\":{\"type\":\"string\",\"enum\":[\"alpha\",\"beta\"],\"enumDescriptions\":[\"Alpha mode\",\"Beta mode\"],\"description\":\"Mode from C\"}}}}}"
+        }
+      },
+      "noRequestService": false,
+      "requests": [
+        "file:///work/project/schemas/a.json",
+        "file:///work/project/schemas/nested/b.json",
+        "file:///work/project/schemas/c.json"
+      ],
+      "hover": {
+        "contents": [
+          {
+            "kind": "plaintext",
+            "value": "Mode from C\n\n`alpha`: Alpha mode"
+          }
+        ],
+        "range": [
+          1,
+          52,
+          1,
+          59
+        ]
+      }
+    }
+  ],
+  "colors": [
+    {
+      "name": "transitive_color_from_c",
+      "text": "{\"$schema\":\"./schemas/a.json\",\"x\":{\"color\":\"#ff0000\"}}",
+      "uri": "file:///work/project/config.json",
+      "schemas": [],
+      "request": {
+        "file:///work/project/schemas/a.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"x\":{\"$ref\":\"b.json\"}}}"
+        },
+        "file:///work/project/schemas/b.json": {
+          "content": "{\"type\":\"object\",\"properties\":{\"color\":{\"$ref\":\"c.json#/definitions/color\"}}}"
+        },
+        "file:///work/project/schemas/c.json": {
+          "content": "{\"definitions\":{\"color\":{\"type\":\"string\",\"format\":\"color\",\"description\":\"Color from C\"}}}"
+        }
+      },
+      "noRequestService": false,
+      "requests": [
+        "file:///work/project/schemas/a.json",
+        "file:///work/project/schemas/b.json",
+        "file:///work/project/schemas/c.json"
+      ],
+      "colors": [
+        {
+          "range": [
+            1,
+            44,
+            1,
+            53
+          ],
+          "red": 1,
+          "green": 0,
+          "blue": 0,
+          "alpha": 1
+        }
+      ]
+    }
+  ]
+}

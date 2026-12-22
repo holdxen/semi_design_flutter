@@ -15,6 +15,13 @@
 //     argument lists and `!important` are child nodes.
 //   * AtRule: `@name` .. block/semicolon end; media/supports preludes are
 //     parsed into query/feature nodes; `@keyframes` bodies into keyframe rules.
+//   * `@supports` at-rules also carry a completion-only upstream-shaped
+//     `SupportsCondition` tree (`atRule.supportsCondition`: nested condition
+//     groups with `lParent`/`rParent` offsets and `Declaration` children,
+//     including declarations without a value). It is intentionally kept out of
+//     the shared `children` list so selection ranges and navigation keep the
+//     documented prelude shape; completion swaps it in for the prelude subtree
+//     (see `css_completion.dart`). Building it never emits diagnostics.
 //
 // Errors mirror upstream `parser/cssErrors.js` codes, messages and token
 // ranges (`css-rcurlyexpected`, `css-colonexpected`, ...). Extensions required
@@ -58,6 +65,7 @@ enum CssNodeType {
   keyframeRule,
   keyframeSelector,
   prelude,
+  supportsCondition,
 }
 
 /// Base class for all CSS AST nodes. Offsets are UTF-16, `end` exclusive.
@@ -266,6 +274,13 @@ class CssAtRule extends CssNode {
   /// prelude).
   CssNode? prelude;
 
+  /// Upstream-shaped `@supports` condition AST (nested `SupportsCondition`
+  /// nodes with `lParent`/`rParent` parenthesized ranges and `Declaration`
+  /// children). Used only by completion (`getCompletionsForSupports*`); it is
+  /// deliberately kept out of [children] so selection ranges and navigation
+  /// keep their documented prelude shape.
+  CssSupportsCondition? supportsCondition;
+
   /// `@keyframes <name>` identifier range (used as symbol selection range).
   CssNode? keyframeIdentifier;
   int? semicolonOffset;
@@ -273,6 +288,28 @@ class CssAtRule extends CssNode {
   List<CssKeyframeRule> get keyframes =>
       block?.children.whereType<CssKeyframeRule>().toList() ??
       const <CssKeyframeRule>[];
+}
+
+/// Upstream `SupportsCondition` node: a `@supports` condition (negation,
+/// conjunction, disjunction or parenthesized group). Only the children
+/// upstream attaches are modelled:
+///
+///   * a top-level condition's [children] are the `SupportsConditionInParens`
+///     operands (`not (...)`, `(...)`, or an `and`/`or` chain);
+///   * a parenthesized operand stores its `lParent`/`rParent` offsets and a
+///     [CssDeclaration] child when the parenthesis holds a declaration;
+///   * nested parenthesized conditions are parsed but discarded (upstream
+///     parses them inside `_parseSupportsConditionInParens` without attaching
+///     them), so inner declarations are not completion-visible.
+class CssSupportsCondition extends CssNode {
+  CssSupportsCondition(int start)
+    : super(CssNodeType.supportsCondition, start, start);
+
+  /// Offset of the opening `(` (null for `not`/functional conditions).
+  int? lParent;
+
+  /// Offset of the closing `)` (null while unclosed).
+  int? rParent;
 }
 
 class CssKeyframeRule extends CssNode {
@@ -343,8 +380,11 @@ class CssParser {
   late List<CssToken> _allTokens;
   int _index = 0;
   int _lastEnd = 0;
+  CssToken? _prevToken;
   final List<CssParseError> _errors = <CssParseError>[];
   final Set<int> _errorTokens = <int>{};
+  bool _suppressErrors = false;
+  bool _stopAtParenR = false;
 
   static const Map<String, String> _messages = <String, String>{
     CssErrorCode.ruleOrSelectorExpected: 'at-rule or selector expected',
@@ -451,6 +491,7 @@ class CssParser {
   CssToken _advance() {
     final CssToken token = _current;
     if (token.type != CssTokenType.eof) {
+      _prevToken = token;
       _index++;
       if (token.end > _lastEnd) _lastEnd = token.end;
     }
@@ -458,6 +499,7 @@ class CssParser {
   }
 
   void _emitError(String code, CssToken token, {String? message}) {
+    if (_suppressErrors) return;
     if (_errorTokens.contains(token.start)) return;
     _errorTokens.add(token.start);
     _errors.add(
@@ -955,6 +997,15 @@ class CssParser {
       kind: kind,
     );
 
+    // Completion-only upstream condition tree for `@supports` (see
+    // `_parseSupportsConditionPrelude`); parsing here re-reads the prelude
+    // tokens without touching the shared prelude/nav shape below.
+    if (kind == CssAtRuleKind.supports) {
+      atRule.supportsCondition = _parseSupportsConditionPrelude(
+        preludeStartIndex,
+      );
+    }
+
     // Parse the prelude into selection-friendly nodes.
     switch (kind) {
       case CssAtRuleKind.media:
@@ -1188,6 +1239,180 @@ class CssParser {
     );
     _parseFeaturePrelude(condition, tokens);
     return condition;
+  }
+
+  /// Parses the upstream-shaped `@supports` condition tree used by completion
+  /// (`getCompletionsForSupports` / `getCompletionsForSupportsCondition`).
+  ///
+  /// Mirrors `cssParser.js` `_parseSupports`, `_parseSupportsCondition` and
+  /// `_parseSupportsConditionInParens`, including the upstream behaviour that
+  /// nested parenthesized conditions are parsed but not attached as children,
+  /// and that declarations inside parentheses exist even without a value
+  /// (`(display: )` keeps the declaration with `colonOffset`). Diagnostics are
+  /// suppressed: this tree is completion-only and must not change validation.
+  CssSupportsCondition _parseSupportsConditionPrelude(int startIndex) {
+    final int savedIndex = _index;
+    final int savedLastEnd = _lastEnd;
+    final CssToken? savedPrev = _prevToken;
+    final bool savedSuppressErrors = _suppressErrors;
+    final bool savedStopAtParenR = _stopAtParenR;
+    _index = startIndex;
+    _prevToken = startIndex > 0 ? _tokens[startIndex - 1] : null;
+    _suppressErrors = true;
+    _stopAtParenR = true;
+    final CssSupportsCondition condition = _parseSupportsConditionNode();
+    _index = savedIndex;
+    _lastEnd = savedLastEnd;
+    _prevToken = savedPrev;
+    _suppressErrors = savedSuppressErrors;
+    _stopAtParenR = savedStopAtParenR;
+    return condition;
+  }
+
+  void _finishSupportsNode(CssNode node) {
+    final int prevEnd = _prevToken?.end ?? 0;
+    node.end = prevEnd > node.start ? prevEnd : node.start;
+  }
+
+  bool _condAccept(CssTokenType type) {
+    if (_current.type == type) {
+      _advance();
+      return true;
+    }
+    return false;
+  }
+
+  bool _condAcceptIdent(String lowerText) {
+    if (_current.type == CssTokenType.ident &&
+        _current.text.toLowerCase() == lowerText) {
+      _advance();
+      return true;
+    }
+    return false;
+  }
+
+  /// Upstream `resync([ParenthesisR], [])`: the scanner skips tokens without
+  /// updating `prevToken` until a `)` is consumed or EOF is reached.
+  void _condResyncToParenR() {
+    while (true) {
+      if (_current.type == CssTokenType.parenR) {
+        _advance();
+        return;
+      }
+      if (_current.type == CssTokenType.eof) return;
+      _index++;
+    }
+  }
+
+  /// Upstream `_parseSupportsCondition`: `not` negation, or one
+  /// `supports_condition_in_parens` followed by `and`/`or` operands.
+  CssSupportsCondition _parseSupportsConditionNode() {
+    final CssSupportsCondition node = CssSupportsCondition(_current.start);
+    if (_condAcceptIdent('not')) {
+      node.addChild(_parseSupportsConditionInParens());
+    } else {
+      node.addChild(_parseSupportsConditionInParens());
+      if (_current.type == CssTokenType.ident) {
+        final String operator = _current.text.toLowerCase();
+        if (operator == 'and' || operator == 'or') {
+          while (_condAcceptIdent(operator)) {
+            node.addChild(_parseSupportsConditionInParens());
+          }
+        }
+      }
+    }
+    _finishSupportsNode(node);
+    return node;
+  }
+
+  /// Upstream `_parseSupportsConditionInParens`: `( declaration )`,
+  /// `( supports_condition )` (parsed but not attached as a child), or a
+  /// functional `general_enclosed` group `ident(...)`.
+  CssSupportsCondition _parseSupportsConditionInParens() {
+    final CssSupportsCondition node = CssSupportsCondition(_current.start);
+    if (_condAccept(CssTokenType.parenL)) {
+      node.lParent = _prevToken!.start;
+      final CssDeclaration? declaration = _tryParseSupportsDeclaration();
+      if (declaration != null) {
+        node.addChild(declaration);
+      } else {
+        _parseSupportsConditionNode();
+      }
+      if (!_condAccept(CssTokenType.parenR)) {
+        _condResyncToParenR();
+        _finishSupportsNode(node);
+        return node;
+      }
+      node.rParent = _prevToken!.start;
+      _finishSupportsNode(node);
+      return node;
+    }
+    if (_current.type == CssTokenType.ident) {
+      final int mark = _index;
+      final CssToken? markPrev = _prevToken;
+      final CssToken ident = _advance();
+      if (_prevToken == ident &&
+          _current.start == ident.end &&
+          _condAccept(CssTokenType.parenL)) {
+        int openParentCount = 1;
+        while (_current.type != CssTokenType.eof && openParentCount != 0) {
+          if (_current.type == CssTokenType.parenL) {
+            openParentCount++;
+          } else if (_current.type == CssTokenType.parenR) {
+            openParentCount--;
+          }
+          _advance();
+        }
+        _finishSupportsNode(node);
+        return node;
+      }
+      _index = mark;
+      _prevToken = markPrev;
+    }
+    _finishSupportsNode(node);
+    return node;
+  }
+
+  /// Upstream `_tryToParseDeclaration([ParenthesisR])` inside a parenthesized
+  /// condition: only a declaration when `property` is immediately followed by
+  /// `:`, otherwise the tokens belong to a nested condition and nothing is
+  /// attached.
+  CssDeclaration? _tryParseSupportsDeclaration() {
+    if (_current.type != CssTokenType.ident ||
+        _peek(1).type != CssTokenType.colon) {
+      return null;
+    }
+    final CssToken propertyToken = _advance();
+    final CssToken colon = _advance();
+    final CssProperty property = CssProperty(
+      propertyToken.start,
+      propertyToken.end,
+      propertyToken.text,
+    );
+    CssValueExpression? value;
+    CssPriority? priority;
+    final CssTokenType next = _current.type;
+    if (next != CssTokenType.parenR &&
+        next != CssTokenType.eof &&
+        next != CssTokenType.curlyL &&
+        next != CssTokenType.curlyR &&
+        next != CssTokenType.semicolon) {
+      value = _parseValue();
+      priority = _parsePriority();
+    }
+    final int end = priority?.end ?? value?.end ?? colon.end;
+    final CssDeclaration declaration = CssDeclaration(
+      start: property.start,
+      end: end,
+      property: property,
+      value: value,
+      priority: priority,
+      colonOffset: colon.start,
+    );
+    declaration.addChild(property);
+    if (value != null) declaration.addChild(value);
+    if (priority != null) declaration.addChild(priority);
+    return declaration;
   }
 
   /// Adds ident terms and parenthesized feature/declaration nodes to [parent].
@@ -1510,6 +1735,7 @@ class CssParser {
     final CssValueExpression expression = CssValueExpression(start, start);
     while (!_atEnd) {
       final CssToken token = _current;
+      if (_stopAtParenR && token.type == CssTokenType.parenR) break;
       if (token.type == CssTokenType.semicolon ||
           token.type == CssTokenType.curlyR ||
           token.type == CssTokenType.curlyL ||

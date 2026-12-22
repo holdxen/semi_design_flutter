@@ -30,10 +30,50 @@
 //     not a variable proposal: upstream only returns the regular CSS property
 //     list there (see `getPropertyProposals`).
 //
+// CSS `@supports` condition completion (upstream `getCompletionsForSupports` /
+// `getCompletionsForSupportsCondition`, `doComplete` dispatch L147-151):
+//   * `@supports (|)` (and `and`/`or` operands, `not (...)` and nested
+//     parenthesized groups as upstream attaches them) proposes the property
+//     list with a null declaration (`name: $0;`, retrigger command);
+//   * a parenthesized condition holding a declaration completes the property
+//     before/at the colon and the declaration value after it, using the same
+//     declaration-value rules as regular declarations (value enums, colors,
+//     units, CSS-wide keywords, `var()` proposals, collected values/colors,
+//     document custom-property symbols);
+//   * upstream parses nested parenthesized conditions without attaching them
+//     as children (`_parseSupportsConditionInParens` discards the parsed
+//     condition), so an offset inside `@supports ((display: |))` still
+//     proposes the property list from the outer group; the Dart completion
+//     tree mirrors that attached shape;
+//   * upstream's declaration/value/color collectors also visit declarations
+//     inside `@supports` conditions (condition declarations register custom
+//     properties document-globally and contribute collected values/colors);
+//   * an offset at the condition's `{` follows the upstream declarations /
+//     stylesheet fallback (empty, or the top-level at-rule/selector list when
+//     reached after the block) and an offset after a closed condition before
+//     the block still routes through the last declaration child.
+//
+// `@media` feature completion: vscode-css-languageservice 6.2.14 has no
+// media-feature proposals (`cssCompletion.js` never inspects `MediaFeature`).
+// Offsets inside `@media` preludes (`@media (|)`, `@media (min-|)`,
+// `@media screen and (|)`, feature values or range syntax) fall through to the
+// top-level at-rule/selector list, `@media` bodies complete declarations
+// normally, and a nested `@media` inside an enclosing block is empty (the
+// enclosing declarations handler finalizes). Prelude `name: value` code units
+// are never treated as declaration values (`@media (width: 10|)` proposes the
+// top-level list, not width units).
+//
 // Upstream references (vscode-css-languageservice 6.2.14, in the Monaco
 // checkout's node_modules): `services/cssCompletion.js` `doComplete` (78),
 // `getVariableProposals` (407, called at 345), `getVariableProposalsForCSSVarFunction`
 // (431), `getCompletionsForFunctionArgument` (831), `VariableCollector` (1046);
+// `getCompletionsForDeclarationValue` (278), `getCompletionsForStylesheet`
+// (644), `getCompletionsForDeclarations` (768), `getCompletionsForSupports`
+// (909), `getCompletionsForSupportsCondition` (889);
+// `parser/cssParser.js` `_parseSupports` (841), `_parseSupportsCondition`
+// (860), `_parseSupportsConditionInParens` (883), `_tryToParseDeclaration`
+// (575), `_parseDeclaration` (416); `parser/cssNodes.js` `SupportsCondition`
+// (1024), `MediaFeature` (1015), `getNodeAtOffset`/`getNodePath` (150);
 // `parser/cssSymbolScope.js` `ScopeBuilder.visitCustomPropertyDeclarationNode`
 // (190) and `Symbols.findSymbolsAtOffset` (207); `languageFacts/colors.js`
 // `isColorString` (342); `utils/strings.js` `getLimitedString` (87).
@@ -76,10 +116,6 @@
 //     `Identifier.matches('var')`. Custom-property *sets* (`--x: { ... }`) are
 //     parsed as nested rules by the Dart parser, so they do not register as
 //     variable symbols here;
-//   * `getCompletionsForSupportsCondition` / media-feature completion
-//     (`@supports (|)` / `@media (|)`) is not ported: the Dart parser keeps
-//     those as prelude nodes without a `Declarations` ancestor, so completion
-//     inside a condition returns the at-rule/block-level result only;
 //   * completion participants (`onCssProperty`, `onCssPropertyValue`,
 //     `onCssURILiteralValue`, ...) and `doComplete2` path completion (file
 //     system provider) are out of scope;
@@ -399,9 +435,19 @@ class _CssCompletionRun {
   }
 
   CssCompletionList run() {
-    final List<CssNode> nodePath = _nodePath(parsed.stylesheet, offset);
+    final List<CssNode> nodePath = _supportsConditionPath(
+      _nodePath(parsed.stylesheet, offset),
+    );
     for (int i = nodePath.length - 1; i >= 0; i--) {
       final CssNode node = nodePath[i];
+      // At-rule preludes (`@media` queries/features, generic preludes) are
+      // not declarations upstream; their ident/number nodes are unhandled and
+      // the walk falls through to the enclosing at-rule/stylesheet. The shared
+      // parser does parse media-feature `name: value` pairs into declarations,
+      // so skip those prelude nodes here instead of completing them as
+      // declaration values (`@media (width: 10|)` must propose the top-level
+      // list, not width units).
+      if (_isInAtRulePrelude(node)) continue;
       bool handled = true;
       switch (node.type) {
         case CssNodeType.property:
@@ -423,6 +469,16 @@ class _CssCompletionRun {
           break;
         case CssNodeType.ruleSet:
           _getCompletionsForRuleSet(node as CssRuleSet);
+          break;
+        case CssNodeType.supportsCondition:
+          _getCompletionsForSupportsCondition(node as CssSupportsCondition);
+          break;
+        case CssNodeType.atRule:
+          if (node is CssAtRule && node.kind == CssAtRuleKind.supports) {
+            _getCompletionsForSupports(node);
+          } else {
+            handled = false;
+          }
           break;
         default:
           if (node.parent == null) {
@@ -492,10 +548,9 @@ class _CssCompletionRun {
       return;
     }
     if (node is CssAtRule && node.kind == CssAtRuleKind.supports) {
-      // Upstream `getCompletionsForSupports`; only reached after the
-      // condition/declarations, which upstream also maps to top-level
-      // completions.
-      _getCompletionForTopLevel();
+      // Upstream `getCompletionsForStylesheet` → `getCompletionsForSupports`
+      // for a `@supports` node that is the last child before the offset.
+      _getCompletionsForSupports(node);
       return;
     }
     // Other at-rules (media/keyframes/font-face/...) contribute nothing here
@@ -556,6 +611,64 @@ class _CssCompletionRun {
     }
     // Upstream then checks `ExtendsReference` (SCSS only) and otherwise
     // returns the empty result.
+  }
+
+  // -------------------------------------------------------------------------
+  // `@supports` condition proposals.
+  // -------------------------------------------------------------------------
+
+  /// Upstream `getCompletionsForSupports`: inside the condition (offsets up to
+  /// the block's `{`) delegate to the child `SupportsCondition`;
+  /// inside/after the body upstream calls `getCompletionForTopLevel`.
+  void _getCompletionsForSupports(CssAtRule supports) {
+    final CssDeclarations? declarations = supports.block;
+    final bool inInCondition =
+        declarations == null || offset <= declarations.start;
+    if (inInCondition) {
+      // Upstream `supports.findFirstChildBeforeOffset(offset)`: the Supports
+      // children are `[SupportsCondition, Declarations]`; a block starting at
+      // or before the offset wins (and is not a SupportsCondition).
+      if (declarations != null && declarations.start <= offset) return;
+      final CssSupportsCondition? condition = supports.supportsCondition;
+      if (condition != null && condition.start <= offset) {
+        _getCompletionsForSupportsCondition(condition);
+      }
+      return;
+    }
+    _getCompletionForTopLevel();
+  }
+
+  /// Upstream `getCompletionsForSupportsCondition`:
+  ///   * a declaration child completes properties before/at the colon and
+  ///     values after it (even when the cursor is past the closing `)`);
+  ///   * a nested `SupportsCondition` child recurses;
+  ///   * otherwise an offset strictly inside `( ... )` (or after the open
+  ///     paren while the group is unclosed) proposes properties with a null
+  ///     declaration.
+  void _getCompletionsForSupportsCondition(CssSupportsCondition condition) {
+    final CssNode? child = _findFirstChildBeforeOffset(condition);
+    if (child != null) {
+      if (child is CssDeclaration) {
+        final int? colon = child.colonOffset;
+        if (colon == null || offset <= colon) {
+          _getPropertyProposals(child);
+        } else {
+          _getCompletionsForDeclarationValue(child);
+        }
+        return;
+      }
+      if (child is CssSupportsCondition) {
+        _getCompletionsForSupportsCondition(child);
+        return;
+      }
+    }
+    final int? lParent = condition.lParent;
+    final int? rParent = condition.rParent;
+    if (lParent != null &&
+        offset > lParent &&
+        (rParent == null || offset <= rParent)) {
+      _getPropertyProposals(null);
+    }
   }
 
   void _getCompletionsForExpression(CssValueExpression expression) {
@@ -824,7 +937,7 @@ class _CssCompletionRun {
   /// `sortText` is emitted.
   void _getVariableProposalsForCSSVarFunction() {
     final Set<String> allReferencedVariables = <String>{};
-    void visit(CssNode node) {
+    _visitStylesheet((CssNode node) {
       String? name;
       if (node is CssProperty && node.name.startsWith('--')) {
         name = node.name;
@@ -836,12 +949,7 @@ class _CssCompletionRun {
       if (name != null && (offset < node.start || node.end < offset)) {
         allReferencedVariables.add(name);
       }
-      for (final CssNode child in node.children) {
-        visit(child);
-      }
-    }
-
-    visit(parsed.stylesheet);
+    });
 
     for (final _CssVariableSymbol symbol in _customPropertySymbols()) {
       if (!symbol.name.startsWith('--')) continue;
@@ -884,7 +992,7 @@ class _CssCompletionRun {
   List<_CssVariableSymbol> _customPropertySymbols() {
     final List<_CssVariableSymbol> symbols = <_CssVariableSymbol>[];
     final Set<String> names = <String>{};
-    parsed.stylesheet.walk((CssNode node) {
+    _visitStylesheet((CssNode node) {
       if (node is! CssDeclaration) return;
       final String name = node.property.name;
       if (!name.startsWith('--') || !names.add(name)) return;
@@ -1325,6 +1433,30 @@ class _CssCompletionRun {
         parentType == CssNodeType.attributeSelector;
   }
 
+  /// Whether [node] belongs to an at-rule prelude subtree (`prelude`,
+  /// `mediaQueryList`, `mediaQuery`, `mediaFeature`, `preludeTerm`), i.e. it
+  /// sits before the at-rule's block and is not a declaration in the upstream
+  /// AST. `@supports` condition nodes are not prelude nodes: completion swaps
+  /// in the upstream-shaped `CssSupportsCondition` path for those.
+  bool _isInAtRulePrelude(CssNode node) {
+    CssNode? current = node;
+    while (current != null) {
+      if (current is CssAtRule) return false;
+      switch (current.type) {
+        case CssNodeType.prelude:
+        case CssNodeType.preludeTerm:
+        case CssNodeType.mediaQueryList:
+        case CssNodeType.mediaQuery:
+        case CssNodeType.mediaFeature:
+          return true;
+        default:
+          break;
+      }
+      current = current.parent;
+    }
+    return false;
+  }
+
   CssRuleSet? _enclosingRuleSet(CssNode node) {
     CssNode? current = node.parent;
     while (current != null) {
@@ -1341,7 +1473,7 @@ class _CssCompletionRun {
     String propertyName,
   ) {
     final Set<String> entries = <String>{};
-    void visit(CssNode node) {
+    _visitStylesheet((CssNode node) {
       if (node is CssDeclaration &&
           !identical(node, declaration) &&
           node.property.name == propertyName) {
@@ -1358,12 +1490,7 @@ class _CssCompletionRun {
           });
         }
       }
-      for (final CssNode child in node.children) {
-        visit(child);
-      }
-    }
-
-    visit(parsed.stylesheet);
+    });
     return entries.toList(growable: false);
   }
 
@@ -1371,7 +1498,7 @@ class _CssCompletionRun {
   /// function calls before/after the request offset.
   List<String> _collectColorValues() {
     final Set<String> entries = <String>{};
-    parsed.stylesheet.walk((CssNode node) {
+    _visitStylesheet((CssNode node) {
       String? text;
       if (node is CssTerm && node.kind == CssTermKind.hash) {
         if (_hexColorPattern.hasMatch(node.value)) text = node.value;
@@ -1413,6 +1540,31 @@ class _CssCompletionRun {
     return selectors.toList(growable: false);
   }
 
+  /// Walks the stylesheet in upstream AST order, including the completion-only
+  /// `@supports` condition trees (upstream these are children of the Supports
+  /// node: condition first, then the body's declarations). The shared parser's
+  /// prelude nodes are skipped for `@supports` at-rules so a condition
+  /// declaration is not visited twice.
+  void _visitStylesheet(void Function(CssNode node) visit) {
+    void walk(CssNode node) {
+      visit(node);
+      if (node is CssAtRule && node.kind == CssAtRuleKind.supports) {
+        final CssSupportsCondition? condition = node.supportsCondition;
+        if (condition != null) walk(condition);
+        for (final CssNode child in node.children) {
+          if (identical(child, node.prelude)) continue;
+          walk(child);
+        }
+        return;
+      }
+      for (final CssNode child in node.children) {
+        walk(child);
+      }
+    }
+
+    walk(parsed.stylesheet);
+  }
+
   List<CssNode> _nodePath(CssNode root, int targetOffset) {
     CssNode? candidate;
     void visit(CssNode node) {
@@ -1436,6 +1588,36 @@ class _CssCompletionRun {
       current = current.parent;
     }
     return path;
+  }
+
+  /// Replaces the generic prelude subtree below an enclosing `@supports`
+  /// at-rule with its upstream-shaped `CssSupportsCondition` path when the
+  /// offset is inside the at-rule's condition (before its block's `{`).
+  ///
+  /// The shared parser keeps a selection/navigation-friendly prelude
+  /// (`prelude` → `mediaFeature` → `declaration`) while completion needs the
+  /// upstream node chain (`SupportsCondition` groups and its declarations,
+  /// which exist even for empty values and carry full expression/function
+  /// children). Nodes outside the supports condition keep the generic path.
+  List<CssNode> _supportsConditionPath(List<CssNode> nodePath) {
+    CssAtRule? supports;
+    int supportsIndex = -1;
+    for (int i = nodePath.length - 1; i >= 0; i--) {
+      final CssNode node = nodePath[i];
+      if (node is CssAtRule && node.kind == CssAtRuleKind.supports) {
+        supports = node;
+        supportsIndex = i;
+        break;
+      }
+    }
+    if (supports == null) return nodePath;
+    final CssDeclarations? block = supports.block;
+    if (block != null && offset >= block.start) return nodePath;
+    final CssSupportsCondition? condition = supports.supportsCondition;
+    if (condition == null) return nodePath;
+    final List<CssNode> result = nodePath.sublist(0, supportsIndex + 1);
+    result.addAll(_nodePath(condition, offset));
+    return result;
   }
 
   CssCompletionDocumentation? _entryDocumentation(CssDataEntry entry) {
