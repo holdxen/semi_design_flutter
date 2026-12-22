@@ -1006,6 +1006,46 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('refresh called with parent setState reads the new treeData', (
+      tester,
+    ) async {
+      var nodes = <SemiTreeDefaultNode>[
+        SemiTreeDefaultNode(key: 'root', label: 'Root', isLeaf: true),
+      ];
+      final controller = SemiTreeController();
+      late StateSetter update;
+      await pumpHost(
+        tester,
+        StatefulBuilder(
+          builder: (context, setState) {
+            update = setState;
+            return SemiTree<SemiTreeDefaultNode>(
+              treeData: nodes,
+              controller: controller,
+              defaultExpandedKeys: {'root'},
+            );
+          },
+        ),
+      );
+      expect(find.text('Child'), findsNothing);
+
+      update(() {
+        nodes = [
+          SemiTreeDefaultNode(
+            key: 'root',
+            label: 'Root',
+            children: [
+              SemiTreeDefaultNode(key: 'child', label: 'Child', isLeaf: true),
+            ],
+          ),
+        ];
+        controller.refresh();
+      });
+      await tester.pump();
+      expect(find.text('Child'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('controller search filters without onSearch callback', (
       tester,
     ) async {
@@ -1084,6 +1124,36 @@ void main() {
       // 双击模式下第二次点击不重复选择（首次已选）。
       expect(changes, ['a']);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('mouse click on a title does not trigger the parent tap', (
+      tester,
+    ) async {
+      final changes = <Object?>[];
+      var parentTaps = 0;
+      const parentKey = ValueKey('tree-parent');
+      await pumpTree(
+        tester,
+        GestureDetector(
+          key: parentKey,
+          behavior: HitTestBehavior.opaque,
+          onTap: () => parentTaps++,
+          child: SemiTree(treeData: data, onChange: changes.add),
+        ),
+      );
+
+      await tester.tap(find.text('A'), kind: ui.PointerDeviceKind.mouse);
+      await tester.pumpAndSettle();
+      expect(changes, ['a']);
+      expect(parentTaps, 0);
+
+      // 空白区域仍归外层处理，只拦截树节点本身的点击。
+      await tester.tapAt(
+        tester.getBottomRight(find.byKey(parentKey)) - const Offset(10, 10),
+        kind: ui.PointerDeviceKind.mouse,
+      );
+      expect(parentTaps, 1);
+      expect(changes, ['a']);
     });
 
     testWidgets('checkbox tap does not double-fire the row select', (

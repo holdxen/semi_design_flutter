@@ -18,7 +18,7 @@ treeData `List<T>`（由 `SemiTree<T>` 推断；可原地修改节点字段及 c
 
 ### 原地更新节点数据
 
-节点模型字段与构造函数现在可变/非 const。修改 `node.children`、`label`、`isLeaf` 等字段后调用 `controller.refresh()`，使 SemiTree 重建实体和可见行；只修改字段而不调用 refresh，不会触发这次同步。单选（foundation.ts:589-607）：点击 → `onSelect(key, true, node)`（★恒 true quirk）+ `onChange(value ?? key)`；已选中再点不重复 onChange。多选（foundation.ts:662-694）：related → 勾选级联后代、祖先逐级判满/半选（`calcCheckedKeysForChecked/Unchecked`），载荷经 `autoMergeValue`（去祖先）/`leafOnly`（只留叶子）规整；unRelated → 独立切换。受控 `value` 下只回调不改态（父级改 props 才更新）。行点击与 checkbox 都走同一多选逻辑（checkbox 点击不额外触发行选择）。expandAction：click → 行点击同时展开；doubleClick → 300ms 内二次点击识别为双击（补发 onDoubleClick；展开）；none → 单击只选择。
+节点模型字段与构造函数现在可变/非 const。原地修改 `node.children`、`label`、`isLeaf` 等字段后调用 `controller.refresh()`，树会在下一次 build 中重新建立实体和可见行；因此也可以在更新父级 state 的同一个 `setState` 回调里调用 `refresh()`，它会等新 `treeData` props 到达后再同步。只修改字段而不调用 refresh，不会触发这次同步。单选（foundation.ts:589-607）：点击 → `onSelect(key, true, node)`（★恒 true quirk）+ `onChange(value ?? key)`；已选中再点不重复 onChange。多选（foundation.ts:662-694）：related → 勾选级联后代、祖先逐级判满/半选（`calcCheckedKeysForChecked/Unchecked`），载荷经 `autoMergeValue`（去祖先）/`leafOnly`（只留叶子）规整；unRelated → 独立切换。受控 `value` 下只回调不改态（父级改 props 才更新）。行点击与 checkbox 都走同一多选逻辑（checkbox 点击不额外触发行选择）。expandAction：click → 行点击同时展开；doubleClick → 300ms 内二次点击识别为双击（补发 onDoubleClick；展开）；none → 单击只选择。
 
 ### 过滤
 

@@ -607,6 +607,7 @@ class _SemiTreeState<T extends SemiTreeNodeData<T>> extends State<SemiTree<T>> {
 
   /// 供 `SemiTreeController.scrollTo` 使用（虚拟化/普通列表共用）。
   final ScrollController _listScrollController = ScrollController();
+  bool _refreshPending = false;
   late Set<String> _filteredExpanded = <String>{};
   late Set<String> _filteredKeys = <String>{};
   late Set<String> _filteredShownKeys = <String>{};
@@ -751,39 +752,44 @@ class _SemiTreeState<T extends SemiTreeNodeData<T>> extends State<SemiTree<T>> {
 
   /// Synchronizes the tree after the caller mutates node fields/children.
   void _controllerRefresh() {
-    setState(() {
-      _lastTreeData = widget.treeData;
-      _rebuildEntities();
-      if (widget.expandedKeys != null) {
-        _expanded = _calcExpandedKeys(
-          widget.expandedKeys!,
-          autoExpandParent: widget.autoExpandParent,
-        );
-      } else {
-        _expanded = _expanded.where(_entities.containsKey).toSet();
-      }
-      _expanded = _findAncestorKeys(_expanded, self: true);
-      _filteredExpanded = _filteredExpanded
-          .where(_entities.containsKey)
-          .toSet();
-      _cachedFlatten = null;
-      _motionKeys = <String>{};
-      _motionType = '';
-      if (widget.value != null) {
-        _syncSelectionFromValue();
-      } else if (_selectionMode == SemiTreeSelectionMode.checkbox &&
-          widget.checkRelation == SemiTreeCheckRelation.related) {
-        final checkedKeys = _realChecked.isNotEmpty ? _realChecked : _checked;
-        final result = _calcCheckedKeysFrom(checkedKeys);
-        _checked = result.$1;
-        _halfChecked = result.$2;
-      }
-      if (_searching && _filterable) {
-        _applyFilter();
-      } else {
-        _refreshFlatten();
-      }
-    });
+    if (!mounted) return;
+    // Defer reading widget.treeData until this State rebuilds. If the owner does
+    // `setState(() { data = next; controller.refresh(); })`, parent build and
+    // didUpdateWidget must run first or this would refresh the previous props.
+    setState(() => _refreshPending = true);
+  }
+
+  void _refreshMutatedData() {
+    _refreshPending = false;
+    _lastTreeData = widget.treeData;
+    _rebuildEntities();
+    if (widget.expandedKeys != null) {
+      _expanded = _calcExpandedKeys(
+        widget.expandedKeys!,
+        autoExpandParent: widget.autoExpandParent,
+      );
+    } else {
+      _expanded = _expanded.where(_entities.containsKey).toSet();
+    }
+    _expanded = _findAncestorKeys(_expanded, self: true);
+    _filteredExpanded = _filteredExpanded.where(_entities.containsKey).toSet();
+    _cachedFlatten = null;
+    _motionKeys = <String>{};
+    _motionType = '';
+    if (widget.value != null) {
+      _syncSelectionFromValue();
+    } else if (_selectionMode == SemiTreeSelectionMode.checkbox &&
+        widget.checkRelation == SemiTreeCheckRelation.related) {
+      final checkedKeys = _realChecked.isNotEmpty ? _realChecked : _checked;
+      final result = _calcCheckedKeysFrom(checkedKeys);
+      _checked = result.$1;
+      _halfChecked = result.$2;
+    }
+    if (_searching && _filterable) {
+      _applyFilter();
+    } else {
+      _refreshFlatten();
+    }
   }
 
   /// 展开单个节点。
@@ -1592,6 +1598,7 @@ class _SemiTreeState<T extends SemiTreeNodeData<T>> extends State<SemiTree<T>> {
 
   @override
   Widget build(BuildContext context) {
+    if (_refreshPending) _refreshMutatedData();
     final t = SemiTreeTheme.resolve(context);
     final global = SemiTheme.of(context);
     final rtl = Directionality.of(context) == TextDirection.rtl;
@@ -2179,6 +2186,7 @@ class _TreeRowState extends State<_TreeRow> {
   bool _childClaimed = false;
   bool _rowCandidate = false;
   Duration? _lastTapAt;
+  Duration? _rowTapAt;
   Offset? _downPosition;
 
   /// 水平滚动背景 painter 需要行/标题的 RenderBox 矩形（标题可自定义 widget）。
@@ -2303,6 +2311,7 @@ class _TreeRowState extends State<_TreeRow> {
       child: Listener(
         behavior: HitTestBehavior.opaque,
         onPointerDown: (event) {
+          _rowTapAt = null;
           // 子槽 Listener 先于行 Listener 收到 down（命中链叶子先）——它把
           // `_childClaimed` 置 true 后，行不再把这次按下当作行点击。
           _rowCandidate = !_childClaimed;
@@ -2338,11 +2347,12 @@ class _TreeRowState extends State<_TreeRow> {
           _downPosition = null;
           setState(() => _pressed = false);
           if (event.buttons == 0) {
-            _handleRowTap(event.timeStamp);
+            _rowTapAt = event.timeStamp;
           }
         },
         onPointerCancel: (_) {
           _rowCandidate = false;
+          _rowTapAt = null;
           _downPosition = null;
           setState(() => _pressed = false);
         },
@@ -2356,6 +2366,18 @@ class _TreeRowState extends State<_TreeRow> {
           horizontal: widget.horizontal,
         ),
       ),
+    );
+    body = GestureDetector(
+      // Listener 只记录指针状态；行赢得手势后才选中，避免外层也响应同一次点击。
+      excludeFromSemantics: true,
+      onTap: () {
+        final timeStamp = _rowTapAt;
+        _rowTapAt = null;
+        if (timeStamp != null) {
+          _handleRowTap(timeStamp);
+        }
+      },
+      child: body,
     );
     body = Transform.scale(
       scaleX: t.transformScaleTreeOption.scaleX,
