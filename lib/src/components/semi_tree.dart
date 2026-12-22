@@ -113,7 +113,7 @@ class SemiTreeNodeData {
   /// 值（`onChange` 回传 `value ?? key`；`value` 也可作为受控 `value` 输入）。
   final Object? value;
 
-  /// 节点禁用（点击/勾选不响应；★箭头仍可展开——上游 quirk 照抄）。
+  /// 供 `SemiTreeSelect` 使用的节点禁用标记。`SemiTree` 使用 [SemiTree.disabledKeys]。
   final bool disabled;
 
   /// 叶子标记（false 强制非叶子；null 按 children 推断）。
@@ -295,6 +295,7 @@ class SemiTree extends StatefulWidget {
     this.autoMergeValue = true,
     this.onChangeWithObject = false,
     this.disabled = false,
+    this.disabledKeys = const <String>{},
     this.directory = false,
     this.icon,
     this.blockNode = true,
@@ -396,8 +397,12 @@ class SemiTree extends StatefulWidget {
   /// onChange 回传数据对象（否则回传 value ?? key）。
   final bool onChangeWithObject;
 
-  /// 整树禁用（节点交互全部关闭；★箭头展开仍可用 quirk）。
+  /// 禁用整棵树的节点选择与勾选；展开箭头仍可用。
   final bool disabled;
+
+  /// 禁用指定节点的选择与勾选；展开箭头仍可用。
+  /// [SemiTreeNodeData.disabled] 不参与 SemiTree 判断。
+  final Set<String> disabledKeys;
 
   /// 目录模式图标（folder/folder-open/file 兜底）。
   final bool directory;
@@ -1305,7 +1310,7 @@ class _SemiTreeState extends State<SemiTree> {
   }
 
   bool _isDisabled(_TreeEntity entity) =>
-      widget.disabled || entity.data.disabled;
+      widget.disabled || widget.disabledKeys.contains(entity.key);
 
   // -- interactions (foundation.ts:569-787) ---------------------------------
 

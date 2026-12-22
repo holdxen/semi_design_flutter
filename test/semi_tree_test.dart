@@ -566,26 +566,63 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('disabled node cannot select but still expands; tree-level '
-        'disabled keeps expansion', (tester) async {
+    testWidgets('disabledKeys controls selection independently of node data', (
+      tester,
+    ) async {
       final changes = <Object?>[];
+      var keys = <String>{'b', 'c'};
+      late StateSetter update;
       await pumpHost(
         tester,
-        SemiTree(
-          treeData: data,
-          defaultExpandedKeys: const ['a'],
-          onChange: changes.add,
+        StatefulBuilder(
+          builder: (context, setState) {
+            update = setState;
+            return SemiTree(
+              treeData: data,
+              disabledKeys: keys,
+              defaultExpandedKeys: const ['a'],
+              onChange: changes.add,
+            );
+          },
         ),
       );
-      await tester.pump();
+      await tester.tap(find.text('B'));
       await tester.tap(find.text('C'));
       await tester.pump();
       expect(changes, isEmpty);
-      await pumpHost(tester, const SemiTree(treeData: data, disabled: true));
+
+      // Reusing the same treeData: C can be selected despite its data flag.
+      update(() => keys = <String>{});
       await tester.pump();
+      await tester.tap(find.text('C'));
+      await tester.pump();
+      expect(changes, ['c']);
+    });
+
+    testWidgets('disabledKeys and tree-level disabled keep expansion', (
+      tester,
+    ) async {
+      final changes = <Object?>[];
+      await pumpHost(
+        tester,
+        SemiTree(treeData: data, disabledKeys: const {'a'}),
+      );
       await tester.tap(expandArrow('a'));
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
       expect(find.text('B'), findsOneWidget);
+      await pumpHost(
+        tester,
+        SemiTree(treeData: data, disabled: true, onChange: changes.add),
+      );
+      await tester.tap(expandArrow('a'));
+      await tester.pumpAndSettle();
+      expect(find.text('B'), findsOneWidget);
+      await tester.tap(find.text('B'));
+      await tester.pump();
+      expect(changes, isEmpty);
+      await tester.tap(expandArrow('a'));
+      await tester.pumpAndSettle();
+      expect(find.text('B'), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
@@ -646,6 +683,7 @@ void main() {
         tester,
         SemiTree(
           treeData: data,
+          disabledKeys: const {'c'},
           defaultExpandedKeys: const ['a'],
           multiple: true,
           onChange: changes.add,
@@ -1314,7 +1352,7 @@ void main() {
         await tapRow(tester, 'B');
         expect(selected.last, <String>{'b'});
 
-        // Ctrl 点击：切换（追加）。fixture 里 C 是 disabled，点它不响应。
+        // Ctrl 点击：切换（追加）。
         await tapRow(tester, 'D', control: true);
         expect(selected.last, <String>{'b', 'd'});
 

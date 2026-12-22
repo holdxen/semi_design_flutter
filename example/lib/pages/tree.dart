@@ -40,7 +40,7 @@ class _TreePageState extends State<TreePage> {
           label: '子节点 B',
           icon: SemiIcon(SemiIcons.file),
         ),
-        SemiTreeNodeData(key: 'child-3', label: '子节点 C（禁用）', disabled: true),
+        SemiTreeNodeData(key: 'child-3', label: '子节点 C（禁用）'),
       ],
     ),
     SemiTreeNodeData(
@@ -50,6 +50,8 @@ class _TreePageState extends State<TreePage> {
       icon: SemiIcon(SemiIcons.file),
     ),
   ];
+
+  static const _basicDisabledKeys = <String>{'child-3'};
 
   static const List<SemiTreeNodeData> _directoryData = [
     SemiTreeNodeData(
@@ -164,6 +166,7 @@ class _TreePageState extends State<TreePage> {
                 child: SemiTree(
                   key: const ValueKey('tree-basic'),
                   treeData: _basicData,
+                  disabledKeys: _basicDisabledKeys,
                   defaultExpandedKeys: const ['parent'],
                   onSelect: (key, selected, node) =>
                       _push('onSelect $key/$selected'),
@@ -184,6 +187,7 @@ class _TreePageState extends State<TreePage> {
                       child: SemiTree(
                         key: ValueKey('tree-click-expand'),
                         treeData: _basicData,
+                        disabledKeys: _basicDisabledKeys,
                         expandAction: SemiTreeExpandAction.click,
                       ),
                     ),
@@ -195,6 +199,7 @@ class _TreePageState extends State<TreePage> {
                       child: SemiTree(
                         key: ValueKey('tree-double-expand'),
                         treeData: _basicData,
+                        disabledKeys: _basicDisabledKeys,
                         expandAction: SemiTreeExpandAction.doubleClick,
                       ),
                     ),
@@ -243,6 +248,7 @@ class _TreePageState extends State<TreePage> {
                 child: SemiTree(
                   key: const ValueKey('tree-multiple'),
                   treeData: _basicData,
+                  disabledKeys: _basicDisabledKeys,
                   defaultExpandedKeys: const ['parent'],
                   multiple: true,
                   leafOnly: true,
@@ -334,6 +340,7 @@ class _TreePageState extends State<TreePage> {
                 child: SemiTree(
                   key: const ValueKey('tree-custom-render'),
                   treeData: _basicData,
+                  disabledKeys: _basicDisabledKeys,
                   defaultExpandedKeys: const ['parent'],
                   icon: (node) => const SemiIcon(SemiIcons.component),
                   renderLabel: (label, node, word) =>

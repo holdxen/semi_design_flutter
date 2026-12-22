@@ -704,7 +704,6 @@ class _SemiTransferState extends State<SemiTransfer> {
             key: entity.internalKey,
             label: item.label,
             value: item.value ?? entity.internalKey,
-            disabled: item.disabled,
             isLeaf: item.isLeaf ??
                 (widget.treeProps?.loadData != null &&
                         !_treeLoadedKeys.contains(item.key)
@@ -1285,6 +1284,10 @@ class _SemiTransferState extends State<SemiTransfer> {
         autoMergeValue: props.autoMergeValue,
         onChangeWithObject: props.onChangeWithObject,
         disabled: widget.disabled,
+        disabledKeys: {
+          for (final entity in _treeEntities.values)
+            if (entity.item.disabled) entity.internalKey,
+        },
         defaultExpandAll: true,
         expandedKeys: props.expandedKeys?.map(_treeKey).toList(),
         defaultExpandedKeys: props.defaultExpandedKeys?.map(_treeKey).toList(),
