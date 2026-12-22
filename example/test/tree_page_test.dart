@@ -250,7 +250,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('lazy demo shows a spin then fills children and logs onLoad', (
+  testWidgets('lazy demo shows a spin then fills children', (
     tester,
   ) async {
     await start(tester);
@@ -264,7 +264,7 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 600));
     await settle(tester);
-    expect(statusContaining('onLoad remote'), findsOneWidget);
+    expect(statusContaining('加载 remote 完成'), findsOneWidget);
     expect(nameOf('tree-lazy', '加载子一'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

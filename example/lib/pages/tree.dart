@@ -284,8 +284,7 @@ class _TreePageState extends State<TreePage> {
           const SizedBox(height: 32),
           _section('异步加载 / 空态', [
             _demo(
-              'loadData — 未加载节点展开时该行显示 Spin；加载完成回填 children + '
-              'onLoad(loadedKeys, node)',
+              'loadingKeys — 通过 onExpand 发起请求，加载中显示 Spin，完成后回填 children',
               SizedBox(height: 220, child: _LazyTreeDemo(onEvent: _push)),
             ),
             _demo(
@@ -482,7 +481,7 @@ class _TreePageState extends State<TreePage> {
   }
 }
 
-/// loadData 演示：加载完成后把 children 回填到树数据（模拟上游受控 loadData）。
+/// 调用方管理加载状态和子节点数据。
 class _LazyTreeDemo extends StatefulWidget {
   const _LazyTreeDemo({required this.onEvent});
 
@@ -493,18 +492,22 @@ class _LazyTreeDemo extends StatefulWidget {
 }
 
 class _LazyTreeDemoState extends State<_LazyTreeDemo> {
+  Set<String> _loadingKeys = const <String>{};
   List<SemiTreeNodeData> _data = const [
-    SemiTreeNodeData(key: 'remote', label: '远程节点'),
+    SemiTreeNodeData(key: 'remote', label: '远程节点', isLeaf: false),
     SemiTreeNodeData(key: 'local', label: '本地叶子', isLeaf: true),
   ];
 
   Future<void> _load(SemiTreeNodeData node) async {
-    widget.onEvent('loadData ${node.key} 开始');
+    if (node.children != null || _loadingKeys.contains(node.key)) return;
+    setState(() => _loadingKeys = {..._loadingKeys, node.key});
+    widget.onEvent('加载 ${node.key} 开始');
     await Future<void>.delayed(const Duration(milliseconds: 500));
     if (!mounted) {
       return;
     }
     setState(() {
+      _loadingKeys = {..._loadingKeys}..remove(node.key);
       _data = [
         SemiTreeNodeData(
           key: node.key,
@@ -517,7 +520,7 @@ class _LazyTreeDemoState extends State<_LazyTreeDemo> {
         _data.last,
       ];
     });
-    widget.onEvent('loadData ${node.key} 完成');
+    widget.onEvent('加载 ${node.key} 完成');
   }
 
   @override
@@ -525,9 +528,10 @@ class _LazyTreeDemoState extends State<_LazyTreeDemo> {
     return SemiTree(
       key: const ValueKey('tree-lazy'),
       treeData: _data,
-      loadData: _load,
-      onLoad: (loadedKeys, node) =>
-          widget.onEvent('onLoad ${loadedKeys.join(',')}'),
+      loadingKeys: _loadingKeys,
+      onExpand: (_, expanded, node) {
+        if (expanded && node.key == 'remote') _load(node);
+      },
       onChange: (value) => widget.onEvent('onChange $value'),
     );
   }

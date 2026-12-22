@@ -861,33 +861,29 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('loadData shows a spin, records loadedKeys and calls onLoad', (
+    testWidgets('loadingKeys shows a spin until the caller removes the key', (
       tester,
     ) async {
-      var loads = 0;
-      final loaded = <String>{};
       final treeData = <SemiTreeNodeData>[
-        const SemiTreeNodeData(key: 'lazy', label: 'Lazy'),
+        const SemiTreeNodeData(
+          key: 'lazy',
+          label: 'Lazy',
+          isLeaf: false,
+          children: <SemiTreeNodeData>[
+            SemiTreeNodeData(key: 'child', label: 'Child'),
+          ],
+        ),
       ];
       await pumpHost(
         tester,
         SemiTree(
           treeData: treeData,
-          loadData: (node) async {
-            loads++;
-            await Future<void>.delayed(const Duration(milliseconds: 20));
-          },
-          onLoad: (keys, node) => loaded.addAll(keys),
+          loadingKeys: const <String>{'lazy'},
         ),
       );
       await tester.pump();
-      await tester.tap(expandArrow('lazy'));
-      await tester.pump();
       expect(find.byType(SemiSpin), findsOneWidget);
-      await tester.pump(const Duration(milliseconds: 40));
-      await tester.pump();
-      expect(loads, 1);
-      expect(loaded, {'lazy'});
+      await pumpHost(tester, SemiTree(treeData: treeData));
       expect(find.byType(SemiSpin), findsNothing);
       expect(tester.takeException(), isNull);
     });

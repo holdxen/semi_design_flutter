@@ -488,6 +488,8 @@ class _SemiTransferState extends State<SemiTransfer> {
   late Map<Object, _TransferTreeEntity> _treeEntities;
   late List<SemiTreeNodeData> _treeNodes;
   final SemiTreeController _treeController = SemiTreeController();
+  Set<Object> _treeLoadedKeys = <Object>{};
+  final Set<String> _treeLoadingKeys = <String>{};
   String _inputValue = '';
   Set<Object> _searchResult = <Object>{};
   int _leftCurrentPage = 1;
@@ -569,6 +571,7 @@ class _SemiTransferState extends State<SemiTransfer> {
   void initState() {
     super.initState();
     _entries = _flatten();
+    _treeLoadedKeys = widget.treeProps?.loadedKeys?.toSet() ?? <Object>{};
     _rebuildTree();
     _leftCurrentPage =
         widget.pagination?.currentPage ??
@@ -592,6 +595,8 @@ class _SemiTransferState extends State<SemiTransfer> {
     }
     final oldEntries = _entries;
     _entries = _flatten();
+    final loadedKeys = widget.treeProps?.loadedKeys;
+    if (loadedKeys != null) _treeLoadedKeys = loadedKeys.toSet();
     _rebuildTree();
     // 上游 getDerivedStateFromProps：受控（value 非空）时每次渲染重derive选中
     //（数据变化时未匹配项被静默丢弃）；非受控保留内部状态（defaultValue 引用
@@ -700,7 +705,11 @@ class _SemiTransferState extends State<SemiTransfer> {
             label: item.label,
             value: item.value ?? entity.internalKey,
             disabled: item.disabled,
-            isLeaf: item.isLeaf,
+            isLeaf: item.isLeaf ??
+                (widget.treeProps?.loadData != null &&
+                        !_treeLoadedKeys.contains(item.key)
+                    ? false
+                    : null),
             children: children,
           ),
         );
@@ -869,6 +878,35 @@ class _SemiTransferState extends State<SemiTransfer> {
 
   void _handleTreeSelect(List<Object> keys) {
     _handleTreeChanged(keys);
+  }
+
+  Future<void> _loadTreeItem(SemiTransferItem item) async {
+    final loadData = widget.treeProps?.loadData;
+    if (loadData == null) return;
+    final key = _treeKey(item.key);
+    if (_treeLoadedKeys.contains(item.key) || _treeLoadingKeys.contains(key)) {
+      return;
+    }
+    setState(() {
+      _treeLoadingKeys.add(key);
+    });
+    try {
+      await loadData(item);
+      if (!mounted) return;
+      final props = widget.treeProps;
+      final loaded = <Object>{..._treeLoadedKeys, item.key};
+      setState(() {
+        if (props?.loadedKeys == null) _treeLoadedKeys = loaded;
+        _rebuildTree();
+      });
+      props?.onLoad?.call(loaded, item);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _treeLoadingKeys.remove(key);
+        });
+      }
+    }
   }
 
   void _toggle(SemiTransferItem item) {
@@ -1236,7 +1274,6 @@ class _SemiTransferState extends State<SemiTransfer> {
     final selectedValues = <Object?>[
       for (final item in _selected.values) item.value ?? item.key,
     ];
-    final loadedKeys = props.loadedKeys?.map(_treeKey).toList();
     return KeyedSubtree(
       key: SemiTransfer.leftListKey,
       child: SemiTree(
@@ -1256,40 +1293,14 @@ class _SemiTransferState extends State<SemiTransfer> {
         showFilteredOnly: props.showFilteredOnly,
         showSearch: false,
         controller: _treeController,
-        loadedKeys: loadedKeys,
-        loadData: props.loadData == null
-            ? null
-            : (node) async {
-                final item = _treeItemFromNode(node);
-                if (item != null) {
-                  await props.loadData!(item);
-                  if (mounted) {
-                    setState(() {
-                      _rebuildTree();
-                    });
-                  }
-                }
-              },
-        onLoad: props.onLoad == null
-            ? null
-            : (loaded, node) {
-                final item = _treeItemFromNode(node);
-                if (item != null) {
-                  props.onLoad!(
-                    loaded
-                        .map((key) => key.replaceFirst('String:', ''))
-                        .toSet(),
-                    item,
-                  );
-                }
-              },
+        loadingKeys: Set<String>.unmodifiable(_treeLoadingKeys),
         onChange: _handleTreeChanged,
-        onExpand: props.onExpand == null
+        onExpand: props.onExpand == null && props.loadData == null
             ? null
             : (keys, expanded, node) {
                 final item = _treeItemFromNode(node);
                 if (item != null) {
-                  props.onExpand!(
+                  props.onExpand?.call(
                     [
                       for (final key in keys)
                         for (final candidate in _treeItems)
@@ -1298,6 +1309,11 @@ class _SemiTransferState extends State<SemiTransfer> {
                     expanded,
                     item,
                   );
+                  if (expanded &&
+                      props.loadData != null &&
+                      item.isLeaf != true) {
+                    _loadTreeItem(item);
+                  }
                 }
               },
       ),

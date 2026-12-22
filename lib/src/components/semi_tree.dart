@@ -116,7 +116,7 @@ class SemiTreeNodeData {
   /// 节点禁用（点击/勾选不响应；★箭头仍可展开——上游 quirk 照抄）。
   final bool disabled;
 
-  /// 叶子标记（false 强制非叶子；null 按 children/loadData 推断）。
+  /// 叶子标记（false 强制非叶子；null 按 children 推断）。
   final bool? isLeaf;
 
   /// 子节点。
@@ -208,7 +208,7 @@ class SemiTreeRowState {
   /// 是否禁用（节点自身或整棵树）。
   final bool disabled;
 
-  /// 是否有子节点（含尚未加载的：`loadData` 存在且未加载时按「有可能」处理）。
+  /// 是否为可包含子节点的非叶节点（含显式标记为非叶的空节点）。
   final bool hasChildren;
 }
 
@@ -232,16 +232,13 @@ class SemiTreeController {
     _state?._controllerSearch(value);
   }
 
-  /// 展开所有**已知道**的节点。
-  ///
-  /// 配合 `loadData` 时不递归预加载：只会展开当前 `treeData` 里已有的节点，
-  /// 需要逐层加载时由调用方自己按层调用 [expand]。
+  /// 展开当前 treeData 中的非叶节点，不发起加载。
   void expandAll() => _state?._controllerExpandAll();
 
   /// 折叠所有节点。
   void collapseAll() => _state?._controllerCollapseAll();
 
-  /// 展开某个节点（`loadData` 存在时会触发加载）。
+  /// 展开某个节点并通知 [SemiTree.onExpand]。
   void expand(String key) => _state?._controllerExpand(key);
 
   /// 折叠某个节点。
@@ -274,8 +271,8 @@ class SemiTreeController {
 /// 过滤（foundation.ts:526-567）：命中节点 + 祖先展开（`filteredExpandedKeys`）
 /// + 命中/祖先/后代可见集（`filteredShownKeys`，`showFilteredOnly` 才裁剪）；
 /// String 标题走 [SemiHighlight]（`-highlight` 类：bold + primary + 背景继承）。
-/// 异步加载（foundation.ts:754-787）：展开时 `loadData` 未加载节点显示 Spin，
-/// 完成后记 `loadedKeys` 并回调 `onLoad`。运动（tree.scss:1 `animation.scss`）：
+/// 异步加载由调用方管理：`loadingKeys` 中的节点显示 Spin，调用方通过 `onExpand`
+/// 发起加载并更新 treeData。运动（tree.scss:1 `animation.scss`）：
 /// 展开/收起插入块 200ms 高度+fade（`duration={200}`；虚拟化模式上游不播动画）。
 /// ★未移植：draggable 拖拽、renderFullLabel、treeDataSimpleJson、keyMaps、
 /// disableStrictly、scrollTo/preventScroll、searchRender 样式类、className/style
@@ -318,9 +315,7 @@ class SemiTree extends StatefulWidget {
     this.selectionMode,
     this.selectedKeys,
     this.onSelectionChange,
-    this.loadData,
-    this.loadedKeys,
-    this.onLoad,
+    this.loadingKeys = const <String>{},
     this.controller,
     this.showSearch = true,
     this.virtualize,
@@ -471,14 +466,8 @@ class SemiTree extends StatefulWidget {
   /// 选中集合变化回调（本移植新增）。
   final ValueChanged<Set<String>>? onSelectionChange;
 
-  /// 异步加载（展开未加载节点时调用；完成后记入 loadedKeys）。
-  final Future<void> Function(SemiTreeNodeData data)? loadData;
-
-  /// 已加载键（非 null 即受控）。
-  final List<String>? loadedKeys;
-
-  /// 加载完成回调（上游 onLoad(loadedKeys, node)）。
-  final void Function(Set<String> loadedKeys, SemiTreeNodeData data)? onLoad;
+  /// 外部控制的加载中节点键。此集合只控制加载指示，不会发起请求。
+  final Set<String> loadingKeys;
 
   /// Imperative search handle.
   final SemiTreeController? controller;
@@ -561,7 +550,6 @@ class _NodeProps {
     required this.checked,
     required this.halfChecked,
     required this.loading,
-    required this.loaded,
     required this.filtered,
   });
 
@@ -570,7 +558,6 @@ class _NodeProps {
   final bool checked;
   final bool halfChecked;
   final bool loading;
-  final bool loaded;
   final bool filtered;
 }
 
@@ -603,8 +590,6 @@ class _SemiTreeState extends State<SemiTree> {
   late Set<String> _checked = <String>{};
   late Set<String> _halfChecked = <String>{};
   late Set<String> _realChecked = <String>{};
-  late Set<String> _loaded = <String>{};
-  Set<String> _loading = <String>{};
   String _inputValue = '';
   Set<String> _motionKeys = <String>{};
   String _motionType = '';
@@ -631,8 +616,6 @@ class _SemiTreeState extends State<SemiTree> {
 
   bool get _valueControlled => widget.value != null;
 
-  bool get _loadControlled => widget.loadedKeys != null;
-
   bool get _labelEllipsis =>
       widget.labelEllipsis ?? (widget.virtualize != null);
 
@@ -644,7 +627,6 @@ class _SemiTreeState extends State<SemiTree> {
     super.initState();
     _lastTreeData = widget.treeData;
     _rebuildEntities();
-    _loaded = widget.loadedKeys?.toSet() ?? <String>{};
     _initialExpanded();
     _syncSelectionFromValue(initial: true);
     // 受控 `selectedKeys` 优先于 `value`（两者都为空时保持默认空选中）。
@@ -699,10 +681,6 @@ class _SemiTreeState extends State<SemiTree> {
     } else if (dataChanged && widget.value != null) {
       _syncSelectionFromValue();
     }
-    if (widget.loadedKeys != null &&
-        !_listEquals(widget.loadedKeys, oldWidget.loadedKeys)) {
-      _loaded = widget.loadedKeys!.toSet();
-    }
     if (dataChanged && _searching && _filterable) {
       _applyFilter();
     } else if (dataChanged || _searching) {
@@ -720,15 +698,12 @@ class _SemiTreeState extends State<SemiTree> {
 
   // -- controller ------------------------------------------------------------
 
-  /// 展开所有已知的非叶节点（`loadData` 存在的节点会触发一次加载）。
+  /// 展开所有已知的非叶节点。
   void _controllerExpandAll() {
     final next = <String>{..._visibleExpanded};
     for (final entity in _entities.values) {
       if (!_isLeaf(entity)) {
         next.add(entity.key);
-        if (widget.loadData != null) {
-          _loadNode(entity);
-        }
       }
     }
     _applyExpanded(next);
@@ -1315,8 +1290,7 @@ class _SemiTreeState extends State<SemiTree> {
       selected: _selectedKeys.contains(key),
       checked: related ? _checked.contains(key) : _realChecked.contains(key),
       halfChecked: related && _halfChecked.contains(key),
-      loading: _loading.contains(key) && !_loaded.contains(key),
-      loaded: _loaded.contains(key),
+      loading: widget.loadingKeys.contains(key),
       filtered: _filteredKeys.contains(key),
     );
   }
@@ -1326,10 +1300,6 @@ class _SemiTreeState extends State<SemiTree> {
     final hasChildren = data.children?.isNotEmpty == true;
     if (data.isLeaf == false) {
       return false;
-    }
-    if (widget.loadData != null) {
-      return data.isLeaf == true ||
-          (_loaded.contains(entity.key) && !hasChildren);
     }
     return data.isLeaf == true || !hasChildren;
   }
@@ -1473,9 +1443,8 @@ class _SemiTreeState extends State<SemiTree> {
   }
 
   void _toggleExpand(_TreeEntity entity) {
-    final hasChildren = entity.data.children?.isNotEmpty == true;
-    // foundation.ts:742-746：无 loadData 且无子节点 → 不响应。
-    if (widget.loadData == null && !hasChildren) {
+    // 无子节点且未显式标记为非叶节点时，不响应展开。
+    if (_isLeaf(entity)) {
       return;
     }
     final expandedKeys = <String>{..._visibleExpanded};
@@ -1515,34 +1484,6 @@ class _SemiTreeState extends State<SemiTree> {
       });
     }
     widget.onExpand?.call(expandedKeys.toList(), !wasExpanded, entity.data);
-    if (!wasExpanded && widget.loadData != null) {
-      _loadNode(entity);
-    }
-  }
-
-  Future<void> _loadNode(_TreeEntity entity) async {
-    final loadData = widget.loadData;
-    if (loadData == null ||
-        _loaded.contains(entity.key) ||
-        _loading.contains(entity.key)) {
-      return;
-    }
-    setState(() => _loading = <String>{..._loading, entity.key});
-    try {
-      await loadData(entity.data);
-    } finally {
-      if (mounted) {
-        final loaded = <String>{..._loaded, entity.key};
-        // foundation.ts:768-770：onLoad 先于内部状态更新（避免重复 loadData）。
-        widget.onLoad?.call(loaded, entity.data);
-        setState(() {
-          _loading = <String>{..._loading}..remove(entity.key);
-          if (!_loadControlled) {
-            _loaded = loaded;
-          }
-        });
-      }
-    }
   }
 
   void _handleCheck(_TreeEntity entity) {
