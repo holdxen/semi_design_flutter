@@ -90,7 +90,7 @@ class SemiTreeHorizontalScroll {
 }
 
 /// 树节点（上游 `TreeNodeData`；key 收敛 String——上游 `key?: string`）。
-class SemiTreeNodeData<T> {
+class SemiTreeNodeData<T extends SemiTreeNodeData<T>> {
   const SemiTreeNodeData({
     required this.key,
     this.label,
@@ -121,6 +121,19 @@ class SemiTreeNodeData<T> {
 
   /// 子节点。
   final List<T>? children;
+}
+
+/// Built-in node type for callers that do not need custom node fields.
+class SemiTreeDefaultNode extends SemiTreeNodeData<SemiTreeDefaultNode> {
+  const SemiTreeDefaultNode({
+    required super.key,
+    super.label,
+    super.icon,
+    super.value,
+    super.disabled,
+    super.isLeaf,
+    super.children,
+  });
 }
 
 /// 搜索框渲染参数（上游 `SearchRenderProps`；`searchRender` 自定义时回传）。
@@ -281,7 +294,7 @@ class SemiTreeController {
 /// disableStrictly、scrollTo/preventScroll、searchRender 样式类、className/style
 /// （见 docs/semi_tree.md 差异清单）。★本移植新增：可选 [horizontalScroll]
 /// （默认 null 不横向滚动，保持上游 `overflow-x: hidden`；背景按可见区间重绘）。
-class SemiTree<T extends SemiTreeNodeData<dynamic>> extends StatefulWidget {
+class SemiTree<T extends SemiTreeNodeData<T>> extends StatefulWidget {
   const SemiTree({
     super.key,
     this.treeData = const [],
@@ -404,7 +417,7 @@ class SemiTree<T extends SemiTreeNodeData<dynamic>> extends StatefulWidget {
   final bool disabled;
 
   /// 禁用指定节点的选择与勾选；展开箭头仍可用。
-  /// [SemiTreeNodeData<dynamic>.disabled] 不参与 SemiTree 判断。
+  /// [SemiTreeDefaultNode.disabled] 不参与 SemiTree 判断。
   final Set<String> disabledKeys;
 
   /// 目录模式图标（folder/folder-open/file 兜底）。
@@ -530,7 +543,7 @@ class _TreeEntity {
   });
 
   final String key;
-  final SemiTreeNodeData<dynamic> data;
+  final SemiTreeNodeData data;
   final int level;
   final String pos;
   final _TreeEntity? parent;
@@ -564,8 +577,7 @@ class _NodeProps {
   final bool filtered;
 }
 
-class _SemiTreeState<T extends SemiTreeNodeData<dynamic>>
-    extends State<SemiTree<T>> {
+class _SemiTreeState<T extends SemiTreeNodeData<T>> extends State<SemiTree<T>> {
   late List<_TreeEntity> _roots = <_TreeEntity>[];
   late Map<String, _TreeEntity> _entities = <String, _TreeEntity>{};
   late Map<String, String> _valueEntities = <String, String>{};
@@ -813,7 +825,7 @@ class _SemiTreeState<T extends SemiTreeNodeData<dynamic>>
     final valueEntities = <String, String>{};
 
     void walk(
-      List<SemiTreeNodeData<dynamic>> list,
+      List<SemiTreeNodeData> list,
       _TreeEntity? parent,
       String parentPos,
       int level,
@@ -838,7 +850,7 @@ class _SemiTreeState<T extends SemiTreeNodeData<dynamic>>
         }
         if (data.children != null && data.children!.isNotEmpty) {
           walk(
-            data.children!.cast<SemiTreeNodeData<dynamic>>(),
+            data.children!.cast<SemiTreeNodeData>(),
             entity,
             entity.pos,
             level + 1,
@@ -847,7 +859,7 @@ class _SemiTreeState<T extends SemiTreeNodeData<dynamic>>
       }
     }
 
-    walk(widget.treeData, null, '0', 0);
+    walk(widget.treeData.cast<SemiTreeNodeData>(), null, '0', 0);
     _roots = roots;
     _entities = entities;
     _valueEntities = valueEntities;
@@ -893,7 +905,7 @@ class _SemiTreeState<T extends SemiTreeNodeData<dynamic>>
       if (item == null) {
         continue;
       }
-      if (item is SemiTreeNodeData<dynamic>) {
+      if (item is SemiTreeDefaultNode) {
         result.add(item.key);
         continue;
       }
@@ -963,7 +975,7 @@ class _SemiTreeState<T extends SemiTreeNodeData<dynamic>>
   List<SemiTreeNodeData<dynamic>> _dataForKeys(List<String> keys) => [
     for (final key in keys)
       _entities[key]?.data ??
-          SemiTreeNodeData<dynamic>(key: key, label: key, value: key),
+          SemiTreeDefaultNode(key: key, label: key, value: key),
   ];
 
   Object? _payloadForKeys(List<String> keys) {
@@ -1197,7 +1209,7 @@ class _SemiTreeState<T extends SemiTreeNodeData<dynamic>>
 
   // -- filtering (foundation.ts:526-567) -------------------------------------
 
-  bool _matches(String input, SemiTreeNodeData<dynamic> data) {
+  bool _matches(String input, SemiTreeNodeData data) {
     final filter = widget.filterTreeNode;
     if (filter == null || filter == false) {
       return true;
@@ -1800,8 +1812,10 @@ class _SemiTreeState<T extends SemiTreeNodeData<dynamic>>
     final props = _nodeProps(entity);
     final treeIconBuilder = widget.icon;
     final Widget Function(SemiTreeNodeData<dynamic>)? adaptedTreeIcon =
-        treeIconBuilder is Widget Function(T)
-        ? (data) => treeIconBuilder(_typedNode(data))
+        treeIconBuilder is Function
+        ? (data) =>
+              Function.apply(treeIconBuilder, <Object?>[_typedNode(data)])
+                  as Widget
         : null;
     return _TreeRow(
       key: ValueKey(entity.key),

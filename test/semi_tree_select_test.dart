@@ -56,16 +56,16 @@ Future<TestGesture> startMouse(WidgetTester tester) async {
 }
 
 /// 2-level fixture: A [B, C(disabled)] + D(leaf).
-const data = <SemiTreeNodeData<SemiTreeNodeData>>[
-  SemiTreeNodeData<SemiTreeNodeData>(
+const data = <SemiTreeDefaultNode>[
+  SemiTreeDefaultNode(
     key: 'a',
     label: 'A',
     children: [
-      SemiTreeNodeData<SemiTreeNodeData>(key: 'b', label: 'B'),
-      SemiTreeNodeData<SemiTreeNodeData>(key: 'c', label: 'C', disabled: true),
+      SemiTreeDefaultNode(key: 'b', label: 'B'),
+      SemiTreeDefaultNode(key: 'c', label: 'C', disabled: true),
     ],
   ),
-  SemiTreeNodeData<SemiTreeNodeData>(key: 'd', label: 'D', isLeaf: true),
+  SemiTreeDefaultNode(key: 'd', label: 'D', isLeaf: true),
 ];
 
 Finder expandArrow(String key) =>
@@ -967,7 +967,7 @@ void main() {
     testWidgets('filter expands ancestors, highlights and reports filtered '
         'nodes; showFilteredOnly prunes', (tester) async {
       final searches = <String>[];
-      List<SemiTreeNodeData<dynamic>>? nodes;
+      List<SemiTreeDefaultNode>? nodes;
       await pumpHost(
         tester,
         SemiTreeSelect(
@@ -1128,9 +1128,7 @@ void main() {
       await pumpHost(
         tester,
         SemiTreeSelect(
-          treeData: const [
-            SemiTreeNodeData<SemiTreeNodeData>(key: 'p', label: 'P'),
-          ],
+          treeData: const [SemiTreeDefaultNode(key: 'p', label: 'P')],
           motion: false,
           loadData: (_) => gate.future,
           onLoad: (keys, node) => loaded.add(node.key),

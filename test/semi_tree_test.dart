@@ -57,16 +57,16 @@ Future<TestGesture> startMouse(WidgetTester tester) async {
 }
 
 /// 2-level fixture: A [B, C(disabled)] + D(leaf).
-const data = <SemiTreeNodeData<SemiTreeNodeData>>[
-  SemiTreeNodeData<SemiTreeNodeData>(
+const data = <SemiTreeDefaultNode>[
+  SemiTreeDefaultNode(
     key: 'a',
     label: 'A',
     children: [
-      SemiTreeNodeData<SemiTreeNodeData>(key: 'b', label: 'B'),
-      SemiTreeNodeData<SemiTreeNodeData>(key: 'c', label: 'C', disabled: true),
+      SemiTreeDefaultNode(key: 'b', label: 'B'),
+      SemiTreeDefaultNode(key: 'c', label: 'C', disabled: true),
     ],
   ),
-  SemiTreeNodeData<SemiTreeNodeData>(key: 'd', label: 'D', isLeaf: true),
+  SemiTreeDefaultNode(key: 'd', label: 'D', isLeaf: true),
 ];
 
 class _CustomTreeNode extends SemiTreeNodeData<_CustomTreeNode> {
@@ -951,13 +951,13 @@ void main() {
     testWidgets('loadingKeys shows a spin until the caller removes the key', (
       tester,
     ) async {
-      final treeData = <SemiTreeNodeData<SemiTreeNodeData>>[
-        const SemiTreeNodeData<SemiTreeNodeData>(
+      final treeData = <SemiTreeDefaultNode>[
+        const SemiTreeDefaultNode(
           key: 'lazy',
           label: 'Lazy',
           isLeaf: false,
-          children: <SemiTreeNodeData<SemiTreeNodeData>>[
-            SemiTreeNodeData<SemiTreeNodeData>(key: 'child', label: 'Child'),
+          children: <SemiTreeDefaultNode>[
+            SemiTreeDefaultNode(key: 'child', label: 'Child'),
           ],
         ),
       ];
@@ -1000,17 +1000,15 @@ void main() {
     testWidgets('empty state honors emptyContent', (tester) async {
       await pumpHost(
         tester,
-        const SemiTree<SemiTreeNodeData<SemiTreeNodeData>>(
-          treeData: <SemiTreeNodeData<SemiTreeNodeData>>[],
-        ),
+        const SemiTree<SemiTreeDefaultNode>(treeData: <SemiTreeDefaultNode>[]),
       );
       await tester.pump();
       expect(find.byKey(SemiTree.emptyKey), findsOneWidget);
       expect(find.text('暂无数据'), findsOneWidget);
       await pumpHost(
         tester,
-        const SemiTree<SemiTreeNodeData<SemiTreeNodeData>>(
-          treeData: <SemiTreeNodeData<SemiTreeNodeData>>[],
+        const SemiTree<SemiTreeDefaultNode>(
+          treeData: <SemiTreeDefaultNode>[],
           emptyContent: '空',
         ),
       );
@@ -1146,13 +1144,9 @@ void main() {
       return data;
     }
 
-    List<SemiTreeNodeData<SemiTreeNodeData>> longData([int length = 200]) =>
-        <SemiTreeNodeData<SemiTreeNodeData>>[
-          SemiTreeNodeData<SemiTreeNodeData>(
-            key: 'x',
-            label: 'L' * length,
-            isLeaf: true,
-          ),
+    List<SemiTreeDefaultNode> longData([int length = 200]) =>
+        <SemiTreeDefaultNode>[
+          SemiTreeDefaultNode(key: 'x', label: 'L' * length, isLeaf: true),
         ];
 
     // host 的 SizedBox(400x600) 是 tight 约束，内层 SizedBox 必须经 Align
@@ -1290,9 +1284,9 @@ void main() {
     ) async {
       final controller = ScrollController();
       addTearDown(controller.dispose);
-      final treeData = List<SemiTreeNodeData<SemiTreeNodeData>>.generate(
+      final treeData = List<SemiTreeDefaultNode>.generate(
         30,
-        (i) => SemiTreeNodeData<SemiTreeNodeData>(
+        (i) => SemiTreeDefaultNode(
           key: 'n$i',
           label: 'Node $i ${'L' * 40}',
           isLeaf: true,
@@ -1382,7 +1376,9 @@ void main() {
         narrow(
           160,
           100,
-          const SemiTree(horizontalScroll: SemiTreeHorizontalScroll()),
+          const SemiTree<SemiTreeDefaultNode>(
+            horizontalScroll: SemiTreeHorizontalScroll(),
+          ),
         ),
       );
       await tester.pump();
@@ -1534,7 +1530,7 @@ void main() {
         await pumpTree(
           tester,
           const SemiTree(
-            treeData: <SemiTreeNodeData<SemiTreeNodeData>>[],
+            treeData: <SemiTreeDefaultNode>[],
             virtualize: SemiTreeVirtualize(itemSize: 30),
             emptyContent: SizedBox(key: ValueKey('empty-probe'), height: 200),
           ),

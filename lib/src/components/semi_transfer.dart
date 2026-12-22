@@ -486,7 +486,7 @@ class _SemiTransferState extends State<SemiTransfer> {
   late Map<Object, SemiTransferItem> _selected;
   late List<SemiTransferItem> _treeItems;
   late Map<Object, _TransferTreeEntity> _treeEntities;
-  late List<SemiTreeNodeData<SemiTreeNodeData>> _treeNodes;
+  late List<SemiTreeDefaultNode> _treeNodes;
   final SemiTreeController _treeController = SemiTreeController();
   Set<Object> _treeLoadedKeys = <Object>{};
   final Set<String> _treeLoadingKeys = <String>{};
@@ -671,16 +671,16 @@ class _SemiTransferState extends State<SemiTransfer> {
     if (!_isTree) {
       _treeItems = const <SemiTransferItem>[];
       _treeEntities = <Object, _TransferTreeEntity>{};
-      _treeNodes = const <SemiTreeNodeData<SemiTreeNodeData>>[];
+      _treeNodes = const <SemiTreeDefaultNode>[];
       return;
     }
     final entities = <Object, _TransferTreeEntity>{};
-    final nodes = <SemiTreeNodeData<SemiTreeNodeData>>[];
+    final nodes = <SemiTreeDefaultNode>[];
     void walk(
       List<SemiTransferItem> items,
       _TransferTreeEntity? parent,
       List<SemiTransferItem> parentPath,
-      List<SemiTreeNodeData<SemiTreeNodeData>> output,
+      List<SemiTreeDefaultNode> output,
     ) {
       for (final item in items) {
         final path = [...parentPath, item];
@@ -691,7 +691,7 @@ class _SemiTransferState extends State<SemiTransfer> {
           internalKey: _treeKey(item.key),
         );
         entities[item.key] = entity;
-        final children = <SemiTreeNodeData<SemiTreeNodeData>>[];
+        final children = <SemiTreeDefaultNode>[];
         if (item.children != null && item.children!.isNotEmpty) {
           walk(item.children!, entity, path, children);
         }
@@ -700,7 +700,7 @@ class _SemiTransferState extends State<SemiTransfer> {
             entities[child.key]!,
         ]);
         output.add(
-          SemiTreeNodeData<SemiTreeNodeData>(
+          SemiTreeDefaultNode(
             key: entity.internalKey,
             label: item.label,
             value: item.value ?? entity.internalKey,
@@ -746,7 +746,7 @@ class _SemiTransferState extends State<SemiTransfer> {
     return entries.sublist(start, end);
   }
 
-  SemiTransferItem? _treeItemFromNode(SemiTreeNodeData<SemiTreeNodeData> node) {
+  SemiTransferItem? _treeItemFromNode(SemiTreeDefaultNode node) {
     final prefix = '${node.key.runtimeType}:';
     final raw = node.key.toString().startsWith(prefix)
         ? node.key.toString().substring(prefix.length)
@@ -854,7 +854,7 @@ class _SemiTransferState extends State<SemiTransfer> {
     };
     final keys = <Object>{};
     for (final raw in value) {
-      if (raw is SemiTreeNodeData<SemiTreeNodeData>) {
+      if (raw is SemiTreeDefaultNode) {
         final item = _treeItemFromNode(raw);
         if (item != null) keys.add(item.key);
       } else {
@@ -1276,7 +1276,7 @@ class _SemiTransferState extends State<SemiTransfer> {
     ];
     return KeyedSubtree(
       key: SemiTransfer.leftListKey,
-      child: SemiTree<SemiTreeNodeData<SemiTreeNodeData>>(
+      child: SemiTree<SemiTreeDefaultNode>(
         treeData: _treeNodes,
         value: selectedValues,
         multiple: true,
