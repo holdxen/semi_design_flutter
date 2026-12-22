@@ -60,14 +60,14 @@ typedef SemiTreeSelectSearchBuilder = Widget Function(
 /// TreeSelect 专属（treeSelect foundation.ts）。
 ///
 /// ★未移植：disableStrictly、keyMaps/treeNodeLabelProp（固定 `key`/`label`
-/// 域——[SemiTreeNodeData] 强类型）、renderFullLabel、triggerRender、
+/// 域——[SemiTreeNodeData<dynamic>] 强类型）、renderFullLabel、triggerRender、
 /// treeDataSimpleJson、dropdownStyle/optionListStyle/dropdownClassName、
 /// getPopupContainer、stopPropagation、preventScroll（见 docs/semi_tree_select.md
 /// 差异清单）。
 class SemiTreeSelect extends StatefulWidget {
   const SemiTreeSelect({
     super.key,
-    this.treeData = const <SemiTreeNodeData>[],
+    this.treeData = const <SemiTreeNodeData<dynamic>>[],
     this.value,
     this.defaultValue,
     this.multiple = false,
@@ -160,10 +160,10 @@ class SemiTreeSelect extends StatefulWidget {
   /// Key of the empty row.
   static const Key emptyKey = Key('SemiTreeSelect.empty');
 
-  /// 树数据（`List<SemiTreeNodeData>`；引用变化触发实体重建——建议 const/稳定引用）。
-  final List<SemiTreeNodeData> treeData;
+  /// 树数据（`List<SemiTreeNodeData<dynamic>>`；引用变化触发实体重建——建议 const/稳定引用）。
+  final List<SemiTreeNodeData<dynamic>> treeData;
 
-  /// 选中值（单选用 key/value/[SemiTreeNodeData]；多选用 List；非 null 即受控
+  /// 选中值（单选用 key/value/[SemiTreeNodeData<dynamic>]；多选用 List；非 null 即受控
   /// ——交互只回调。上游 `'value' in props` 口径的 Flutter 约定变体，见 docs）。
   final Object? value;
 
@@ -248,8 +248,8 @@ class SemiTreeSelect extends StatefulWidget {
   /// 标题渲染器（[SemiTreeLabelBuilder]）。
   final SemiTreeLabelBuilder? renderLabel;
 
-  /// 选中项回填自定义。单选 `Widget Function(SemiTreeNodeData)`；多选
-  /// `Widget Function(SemiTreeNodeData, {int index, bool disabled, VoidCallback
+  /// 选中项回填自定义。单选 `Widget Function(SemiTreeNodeData<dynamic>)`；多选
+  /// `Widget Function(SemiTreeNodeData<dynamic>, {int index, bool disabled, VoidCallback
   /// onClose})`。★上游多选返回 `{isRenderInTag, content}`——照 select 先例拍平
   /// （结果按原样渲染，onClose 自接），见 docs。
   final Object? renderSelectedItem;
@@ -262,13 +262,14 @@ class SemiTreeSelect extends StatefulWidget {
   final SemiTreeVirtualize? virtualize;
 
   /// 异步加载（展开未加载节点时调用；完成后记入 loadedKeys）。
-  final Future<void> Function(SemiTreeNodeData data)? loadData;
+  final Future<void> Function(SemiTreeNodeData<dynamic> data)? loadData;
 
   /// 已加载键（非 null 即受控）。
   final List<String>? loadedKeys;
 
   /// 加载完成回调（上游 onLoad(loadedKeys, node)）。
-  final void Function(Set<String> loadedKeys, SemiTreeNodeData data)? onLoad;
+  final void Function(Set<String> loadedKeys, SemiTreeNodeData<dynamic> data)?
+  onLoad;
 
   /// 占位文案（无选中时回显）。
   final String? placeholder;
@@ -356,14 +357,18 @@ class SemiTreeSelect extends StatefulWidget {
   final ValueChanged<Object?>? onChange;
 
   /// 选择回调（上游 `onSelect(selectedKey, selected, node)`；★单选恒 true quirk）。
-  final void Function(String selectedKey, bool selected, SemiTreeNodeData node)?
+  final void Function(
+    String selectedKey,
+    bool selected,
+    SemiTreeNodeData<dynamic> node,
+  )?
   onSelect;
 
   /// 展开回调（上游 `onExpand(expandedKeys, {expanded, node})`）。
   final void Function(
     List<String> expandedKeys,
     bool expanded,
-    SemiTreeNodeData node,
+    SemiTreeNodeData<dynamic> node,
   )?
   onExpand;
 
@@ -372,7 +377,7 @@ class SemiTreeSelect extends StatefulWidget {
   final void Function(
     String input,
     List<String> filteredExpandedKeys,
-    List<SemiTreeNodeData> filteredNodes,
+    List<SemiTreeNodeData<dynamic>> filteredNodes,
   )?
   onSearch;
 
@@ -406,7 +411,7 @@ class _TreeEntity {
   });
 
   final String key;
-  final SemiTreeNodeData data;
+  final SemiTreeNodeData<dynamic> data;
   final int level;
   final String pos;
   final _TreeEntity? parent;
@@ -615,7 +620,7 @@ class _SemiTreeSelectState extends State<SemiTreeSelect> {
     final valueEntities = <String, String>{};
 
     void walk(
-      List<SemiTreeNodeData> list,
+      List<SemiTreeNodeData<dynamic>> list,
       _TreeEntity? parent,
       String parentPos,
       int level,
@@ -639,7 +644,12 @@ class _SemiTreeSelectState extends State<SemiTreeSelect> {
           valueEntities[data.value.toString()] = entity.key;
         }
         if (data.children != null && data.children!.isNotEmpty) {
-          walk(data.children!, entity, entity.pos, level + 1);
+          walk(
+            data.children!.cast<SemiTreeNodeData<dynamic>>(),
+            entity,
+            entity.pos,
+            level + 1,
+          );
         }
       }
     }
@@ -668,7 +678,7 @@ class _SemiTreeSelectState extends State<SemiTreeSelect> {
   // -- value / selection -----------------------------------------------------
 
   /// treeUtil.ts:199-224 `findKeysForValues`（value 先查 valueEntities，缺失按
-  /// key 处理；[SemiTreeNodeData] 取 key）。
+  /// key 处理；[SemiTreeNodeData<dynamic>] 取 key）。
   List<String> _findKeysForValues(Object? value, {required bool multiple}) {
     if (value == null) {
       return <String>[];
@@ -682,7 +692,7 @@ class _SemiTreeSelectState extends State<SemiTreeSelect> {
       if (item == null) {
         continue;
       }
-      if (item is SemiTreeNodeData) {
+      if (item is SemiTreeNodeData<dynamic>) {
         result.add(item.key);
         continue;
       }
@@ -767,18 +777,20 @@ class _SemiTreeSelectState extends State<SemiTreeSelect> {
     }
   }
 
-  Object? _getValueOrKey(SemiTreeNodeData data) => data.value ?? data.key;
+  Object? _getValueOrKey(SemiTreeNodeData<dynamic> data) =>
+      data.value ?? data.key;
 
-  List<SemiTreeNodeData> _dataForKeys(List<String> keys) => [
+  List<SemiTreeNodeData<dynamic>> _dataForKeys(List<String> keys) => [
     for (final key in keys)
       _entities[key]?.data ??
           // foundation.ts:294-302 `constructDataForValue`（key 缺失兜底）。
-          SemiTreeNodeData(key: key, label: key, value: key),
+          SemiTreeNodeData<dynamic>(key: key, label: key, value: key),
   ];
 
   /// foundation.ts:279-292 `findDataForValue` + :304-311
   /// `getDataForKeyNotInKeyEntities`。
-  SemiTreeNodeData _dataForKey(String key) => _dataForKeys([key]).first;
+  SemiTreeNodeData<dynamic> _dataForKey(String key) =>
+      _dataForKeys([key]).first;
 
   Object? _payloadForKeys(List<String> keys) {
     if (widget.onChangeWithObject) {
@@ -1019,7 +1031,7 @@ class _SemiTreeSelectState extends State<SemiTreeSelect> {
 
   // -- filtering (foundation.ts:628-676) -------------------------------------
 
-  bool _matches(String input, SemiTreeNodeData data) {
+  bool _matches(String input, SemiTreeNodeData<dynamic> data) {
     final filter = widget.filterTreeNode;
     if (filter == null || filter == false) {
       return true;
@@ -1042,7 +1054,7 @@ class _SemiTreeSelectState extends State<SemiTreeSelect> {
 
   void _applyFilter() {
     final matched = <String>[];
-    final matchedData = <SemiTreeNodeData>[];
+    final matchedData = <SemiTreeNodeData<dynamic>>[];
     for (final entity in _entities.values) {
       if (_matches(_inputValue, entity.data)) {
         matched.add(entity.key);
@@ -1067,7 +1079,8 @@ class _SemiTreeSelectState extends State<SemiTreeSelect> {
     );
   }
 
-  List<SemiTreeNodeData> _lastFilteredNodes = <SemiTreeNodeData>[];
+  List<SemiTreeNodeData<dynamic>> _lastFilteredNodes =
+      <SemiTreeNodeData<dynamic>>[];
 
   /// foundation.ts:628-676 `handleInputChange`（remote 只回调不本地过滤）。
   void _handleSearch(String value) {
@@ -1092,7 +1105,7 @@ class _SemiTreeSelectState extends State<SemiTreeSelect> {
         _filteredKeys = <String>{};
         _filteredExpanded = selectedAncestors;
         _filteredShownKeys = <String>{};
-        _lastFilteredNodes = <SemiTreeNodeData>[];
+        _lastFilteredNodes = <SemiTreeNodeData<dynamic>>[];
         _motionKeys = <String>{};
         _motionType = '';
         _cachedFlatten = null;
@@ -1121,7 +1134,7 @@ class _SemiTreeSelectState extends State<SemiTreeSelect> {
       _filteredKeys = <String>{};
       _filteredExpanded = <String>{};
       _filteredShownKeys = <String>{};
-      _lastFilteredNodes = <SemiTreeNodeData>[];
+      _lastFilteredNodes = <SemiTreeNodeData<dynamic>>[];
       _motionKeys = <String>{};
       _motionType = '';
       _cachedFlatten = null;
@@ -1463,7 +1476,7 @@ class _SemiTreeSelectState extends State<SemiTreeSelect> {
     }
     final item = _dataForKey(_selectedKeys.first);
     final custom = widget.renderSelectedItem;
-    if (custom is Widget Function(SemiTreeNodeData)) {
+    if (custom is Widget Function(SemiTreeNodeData<dynamic>)) {
       return custom(item);
     }
     return item.label;
@@ -2087,7 +2100,7 @@ class _SemiTreeSelectState extends State<SemiTreeSelect> {
     final custom = widget.renderSelectedItem;
     if (custom
         is Widget Function(
-          SemiTreeNodeData, {
+          SemiTreeNodeData<dynamic>, {
           int index,
           bool disabled,
           VoidCallback onClose,
@@ -2697,7 +2710,7 @@ class _TreeRow extends StatefulWidget {
   });
 
   final String eventKey;
-  final SemiTreeNodeData data;
+  final SemiTreeNodeData<dynamic> data;
   final SemiResolvedTreeThemeData t;
   final SemiThemeData global;
   final int level;

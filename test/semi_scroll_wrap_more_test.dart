@@ -291,7 +291,7 @@ void main() {
             placeholder: 'pick',
             treeData: [
               for (var i = 0; i < 40; i++)
-                SemiTreeNodeData(key: 'n$i', label: 'node $i'),
+                SemiTreeNodeData<SemiTreeNodeData>(key: 'n$i', label: 'node $i'),
             ],
           ),
         ),

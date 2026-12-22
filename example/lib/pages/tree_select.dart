@@ -25,31 +25,50 @@ class _TreeSelectPageState extends State<TreeSelectPage> {
 
   // ---- 基础数据（const——treeData 引用稳定） ----
 
-  static const List<SemiTreeNodeData> _basicData = [
-    SemiTreeNodeData(
+  static const List<SemiTreeNodeData<SemiTreeNodeData>> _basicData = [
+    SemiTreeNodeData<SemiTreeNodeData>(
       key: 'a',
       label: '研发',
       children: [
-        SemiTreeNodeData(key: 'a-1', label: '前端', value: 'fe'),
-        SemiTreeNodeData(key: 'a-2', label: '后端', value: 'be'),
-        SemiTreeNodeData(key: 'a-3', label: '测试（禁用）', disabled: true),
+        SemiTreeNodeData<SemiTreeNodeData>(
+          key: 'a-1',
+          label: '前端',
+          value: 'fe',
+        ),
+        SemiTreeNodeData<SemiTreeNodeData>(
+          key: 'a-2',
+          label: '后端',
+          value: 'be',
+        ),
+        SemiTreeNodeData<SemiTreeNodeData>(
+          key: 'a-3',
+          label: '测试（禁用）',
+          disabled: true,
+        ),
       ],
     ),
-    SemiTreeNodeData(
+    SemiTreeNodeData<SemiTreeNodeData>(
       key: 'b',
       label: '设计',
       children: [
-        SemiTreeNodeData(key: 'b-1', label: '视觉'),
-        SemiTreeNodeData(key: 'b-2', label: '交互'),
+        SemiTreeNodeData<SemiTreeNodeData>(key: 'b-1', label: '视觉'),
+        SemiTreeNodeData<SemiTreeNodeData>(key: 'b-2', label: '交互'),
       ],
     ),
-    SemiTreeNodeData(key: 'c', label: '运营', isLeaf: true),
-    SemiTreeNodeData(key: 'd', label: '行政', isLeaf: true),
+    SemiTreeNodeData<SemiTreeNodeData>(key: 'c', label: '运营', isLeaf: true),
+    SemiTreeNodeData<SemiTreeNodeData>(key: 'd', label: '行政', isLeaf: true),
   ];
 
-  static final List<SemiTreeNodeData> _lazyData = [
-    const SemiTreeNodeData(key: 'lazy-root', label: '部门（懒加载）'),
-    const SemiTreeNodeData(key: 'lazy-done', label: '已加载', isLeaf: true),
+  static final List<SemiTreeNodeData<SemiTreeNodeData>> _lazyData = [
+    const SemiTreeNodeData<SemiTreeNodeData>(
+      key: 'lazy-root',
+      label: '部门（懒加载）',
+    ),
+    const SemiTreeNodeData<SemiTreeNodeData>(
+      key: 'lazy-done',
+      label: '已加载',
+      isLeaf: true,
+    ),
   ];
 
   Widget _section(String title, List<Widget> children) => Column(

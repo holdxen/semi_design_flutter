@@ -24,26 +24,26 @@ class _TreePageState extends State<TreePage> {
 
   // ---- 基础数据（const——treeData 引用稳定） ----
 
-  static const List<SemiTreeNodeData> _basicData = [
-    SemiTreeNodeData(
+  static const List<SemiTreeNodeData<SemiTreeNodeData>> _basicData = [
+    SemiTreeNodeData<SemiTreeNodeData>(
       key: 'parent',
       label: '父节点',
       icon: SemiIcon(SemiIcons.folder),
       children: [
-        SemiTreeNodeData(
+        SemiTreeNodeData<SemiTreeNodeData>(
           key: 'child-1',
           label: '子节点 A',
           icon: SemiIcon(SemiIcons.file),
         ),
-        SemiTreeNodeData(
+        SemiTreeNodeData<SemiTreeNodeData>(
           key: 'child-2',
           label: '子节点 B',
           icon: SemiIcon(SemiIcons.file),
         ),
-        SemiTreeNodeData(key: 'child-3', label: '子节点 C（禁用）'),
+        SemiTreeNodeData<SemiTreeNodeData>(key: 'child-3', label: '子节点 C（禁用）'),
       ],
     ),
-    SemiTreeNodeData(
+    SemiTreeNodeData<SemiTreeNodeData>(
       key: 'leaf',
       label: '叶子节点',
       isLeaf: true,
@@ -53,69 +53,85 @@ class _TreePageState extends State<TreePage> {
 
   static const _basicDisabledKeys = <String>{'child-3'};
 
-  static const List<SemiTreeNodeData> _directoryData = [
-    SemiTreeNodeData(
+  static const List<SemiTreeNodeData<SemiTreeNodeData>> _directoryData = [
+    SemiTreeNodeData<SemiTreeNodeData>(
       key: 'docs',
       label: '文档',
       children: [
-        SemiTreeNodeData(
+        SemiTreeNodeData<SemiTreeNodeData>(
           key: 'docs-spec',
           label: '规范',
           children: [
-            SemiTreeNodeData(
+            SemiTreeNodeData<SemiTreeNodeData>(
               key: 'docs-spec-api',
               label: 'API.md',
               isLeaf: true,
             ),
-            SemiTreeNodeData(
+            SemiTreeNodeData<SemiTreeNodeData>(
               key: 'docs-spec-design',
               label: 'Design.md',
               isLeaf: true,
             ),
           ],
         ),
-        SemiTreeNodeData(key: 'docs-readme', label: 'README.md', isLeaf: true),
+        SemiTreeNodeData<SemiTreeNodeData>(
+          key: 'docs-readme',
+          label: 'README.md',
+          isLeaf: true,
+        ),
       ],
     ),
-    SemiTreeNodeData(
+    SemiTreeNodeData<SemiTreeNodeData>(
       key: 'src',
       label: '源码',
       children: [
-        SemiTreeNodeData(key: 'src-tree', label: 'tree.dart', isLeaf: true),
+        SemiTreeNodeData<SemiTreeNodeData>(
+          key: 'src-tree',
+          label: 'tree.dart',
+          isLeaf: true,
+        ),
       ],
     ),
   ];
 
-  static const List<SemiTreeNodeData> _controlledData = [
-    SemiTreeNodeData(
+  static const List<SemiTreeNodeData<SemiTreeNodeData>> _controlledData = [
+    SemiTreeNodeData<SemiTreeNodeData>(
       key: 'c1',
       label: '受控父级',
       children: [
-        SemiTreeNodeData(key: 'c1-1', label: '受控子一'),
-        SemiTreeNodeData(key: 'c1-2', label: '受控子二'),
+        SemiTreeNodeData<SemiTreeNodeData>(key: 'c1-1', label: '受控子一'),
+        SemiTreeNodeData<SemiTreeNodeData>(key: 'c1-2', label: '受控子二'),
       ],
     ),
-    SemiTreeNodeData(key: 'c2', label: '受控叶子', isLeaf: true),
+    SemiTreeNodeData<SemiTreeNodeData>(key: 'c2', label: '受控叶子', isLeaf: true),
   ];
 
-  static List<SemiTreeNodeData> _virtualData(int count) => [
+  static List<SemiTreeNodeData<SemiTreeNodeData>> _virtualData(int count) => [
     for (var i = 1; i <= count; i++)
-      SemiTreeNodeData(key: 'v$i', label: '虚拟行 $i', isLeaf: true),
+      SemiTreeNodeData<SemiTreeNodeData>(
+        key: 'v$i',
+        label: '虚拟行 $i',
+        isLeaf: true,
+      ),
   ];
 
-  static const List<SemiTreeNodeData> _longLabelData = [
-    SemiTreeNodeData(
+  static const List<SemiTreeNodeData<SemiTreeNodeData>> _longLabelData = [
+    SemiTreeNodeData<SemiTreeNodeData>(
       key: 'h-root',
       label: '这是一个非常非常长的目录节点标题，用来演示水平滚动查看超出视口的内容',
       children: [
-        SemiTreeNodeData(
+        SemiTreeNodeData<SemiTreeNodeData>(
           key: 'h-child-1',
           label: '子节点：同样很长的路径 / 名称 / 说明文字，需要横向滚动才能看全',
         ),
-        SemiTreeNodeData(key: 'h-child-2', label: '子节点二：short', isLeaf: true),
+        SemiTreeNodeData<SemiTreeNodeData>(
+          key: 'h-child-2',
+          label: '子节点二：short',
+          isLeaf: true,
+        ),
       ],
     ),
-    SemiTreeNodeData(
+    SemiTreeNodeData<SemiTreeNodeData>(
       key: 'h-leaf',
       label: '另一个很长很长的叶子节点标题，用于验证横向滚动与选中背景圆角',
       isLeaf: true,
@@ -500,12 +516,20 @@ class _LazyTreeDemo extends StatefulWidget {
 
 class _LazyTreeDemoState extends State<_LazyTreeDemo> {
   Set<String> _loadingKeys = const <String>{};
-  List<SemiTreeNodeData> _data = const [
-    SemiTreeNodeData(key: 'remote', label: '远程节点', isLeaf: false),
-    SemiTreeNodeData(key: 'local', label: '本地叶子', isLeaf: true),
+  List<SemiTreeNodeData<SemiTreeNodeData>> _data = const [
+    SemiTreeNodeData<SemiTreeNodeData>(
+      key: 'remote',
+      label: '远程节点',
+      isLeaf: false,
+    ),
+    SemiTreeNodeData<SemiTreeNodeData>(
+      key: 'local',
+      label: '本地叶子',
+      isLeaf: true,
+    ),
   ];
 
-  Future<void> _load(SemiTreeNodeData node) async {
+  Future<void> _load(SemiTreeNodeData<SemiTreeNodeData> node) async {
     if (node.children != null || _loadingKeys.contains(node.key)) return;
     setState(() => _loadingKeys = {..._loadingKeys, node.key});
     widget.onEvent('加载 ${node.key} 开始');
@@ -516,12 +540,20 @@ class _LazyTreeDemoState extends State<_LazyTreeDemo> {
     setState(() {
       _loadingKeys = {..._loadingKeys}..remove(node.key);
       _data = [
-        SemiTreeNodeData(
+        SemiTreeNodeData<SemiTreeNodeData>(
           key: node.key,
           label: node.label,
           children: const [
-            SemiTreeNodeData(key: 'remote-1', label: '加载子一', isLeaf: true),
-            SemiTreeNodeData(key: 'remote-2', label: '加载子二', isLeaf: true),
+            SemiTreeNodeData<SemiTreeNodeData>(
+              key: 'remote-1',
+              label: '加载子一',
+              isLeaf: true,
+            ),
+            SemiTreeNodeData<SemiTreeNodeData>(
+              key: 'remote-2',
+              label: '加载子二',
+              isLeaf: true,
+            ),
           ],
         ),
         _data.last,

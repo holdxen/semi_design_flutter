@@ -90,7 +90,7 @@ class SemiTreeHorizontalScroll {
 }
 
 /// 树节点（上游 `TreeNodeData`；key 收敛 String——上游 `key?: string`）。
-class SemiTreeNodeData {
+class SemiTreeNodeData<T> {
   const SemiTreeNodeData({
     required this.key,
     this.label,
@@ -120,7 +120,7 @@ class SemiTreeNodeData {
   final bool? isLeaf;
 
   /// 子节点。
-  final List<SemiTreeNodeData>? children;
+  final List<T>? children;
 }
 
 /// 搜索框渲染参数（上游 `SearchRenderProps`；`searchRender` 自定义时回传）。
@@ -142,7 +142,7 @@ class SemiTreeSearchProps {
 typedef SemiTreeFilter = bool Function(
   String inputValue,
   String nodeString,
-  SemiTreeNodeData data,
+  SemiTreeNodeData<dynamic> data,
 );
 
 /// 展开图标构建器（上游 `expandIcon` 函数形态：`{ onClick, expanded }`）。
@@ -152,12 +152,12 @@ typedef SemiTreeExpandIconBuilder = Widget Function(
 );
 
 /// 树级图标构建器（上游 `icon: (props: TreeNodeProps) => ReactNode`）。
-typedef SemiTreeIconBuilder = Widget Function(SemiTreeNodeData data);
+typedef SemiTreeIconBuilder = Widget Function(SemiTreeNodeData<dynamic> data);
 
 /// 标题渲染器（上游 `renderLabel(label, treeNode, searchWord)`）。
 typedef SemiTreeLabelBuilder = Widget Function(
   Object? label,
-  SemiTreeNodeData data,
+  SemiTreeNodeData<dynamic> data,
   String searchWord,
 );
 
@@ -218,7 +218,7 @@ class SemiTreeRowState {
 /// 一整行做成自定义组件（图标 + 文本 + 徽标）。两者同时给时本构建器优先。
 typedef SemiTreeStatefulLabelBuilder = Widget Function(
   SemiTreeRowState state,
-  SemiTreeNodeData data,
+  SemiTreeNodeData<dynamic> data,
 );
 
 /// Imperative handle for tree search / expand / selection.
@@ -281,7 +281,7 @@ class SemiTreeController {
 /// disableStrictly、scrollTo/preventScroll、searchRender 样式类、className/style
 /// （见 docs/semi_tree.md 差异清单）。★本移植新增：可选 [horizontalScroll]
 /// （默认 null 不横向滚动，保持上游 `overflow-x: hidden`；背景按可见区间重绘）。
-class SemiTree<T extends SemiTreeNodeData> extends StatefulWidget {
+class SemiTree<T extends SemiTreeNodeData<dynamic>> extends StatefulWidget {
   const SemiTree({
     super.key,
     this.treeData = const [],
@@ -404,7 +404,7 @@ class SemiTree<T extends SemiTreeNodeData> extends StatefulWidget {
   final bool disabled;
 
   /// 禁用指定节点的选择与勾选；展开箭头仍可用。
-  /// [SemiTreeNodeData.disabled] 不参与 SemiTree 判断。
+  /// [SemiTreeNodeData<dynamic>.disabled] 不参与 SemiTree 判断。
   final Set<String> disabledKeys;
 
   /// 目录模式图标（folder/folder-open/file 兜底）。
@@ -530,7 +530,7 @@ class _TreeEntity {
   });
 
   final String key;
-  final SemiTreeNodeData data;
+  final SemiTreeNodeData<dynamic> data;
   final int level;
   final String pos;
   final _TreeEntity? parent;
@@ -564,7 +564,8 @@ class _NodeProps {
   final bool filtered;
 }
 
-class _SemiTreeState<T extends SemiTreeNodeData> extends State<SemiTree<T>> {
+class _SemiTreeState<T extends SemiTreeNodeData<dynamic>>
+    extends State<SemiTree<T>> {
   late List<_TreeEntity> _roots = <_TreeEntity>[];
   late Map<String, _TreeEntity> _entities = <String, _TreeEntity>{};
   late Map<String, String> _valueEntities = <String, String>{};
@@ -812,7 +813,7 @@ class _SemiTreeState<T extends SemiTreeNodeData> extends State<SemiTree<T>> {
     final valueEntities = <String, String>{};
 
     void walk(
-      List<SemiTreeNodeData> list,
+      List<SemiTreeNodeData<dynamic>> list,
       _TreeEntity? parent,
       String parentPos,
       int level,
@@ -836,7 +837,12 @@ class _SemiTreeState<T extends SemiTreeNodeData> extends State<SemiTree<T>> {
           valueEntities[data.value.toString()] = entity.key;
         }
         if (data.children != null && data.children!.isNotEmpty) {
-          walk(data.children!, entity, entity.pos, level + 1);
+          walk(
+            data.children!.cast<SemiTreeNodeData<dynamic>>(),
+            entity,
+            entity.pos,
+            level + 1,
+          );
         }
       }
     }
@@ -847,7 +853,7 @@ class _SemiTreeState<T extends SemiTreeNodeData> extends State<SemiTree<T>> {
     _valueEntities = valueEntities;
   }
 
-  T _typedNode(SemiTreeNodeData data) {
+  T _typedNode(SemiTreeNodeData<dynamic> data) {
     if (data is T) return data;
     throw FlutterError(
       'SemiTree<$T> expects every tree node (including descendants) to be '
@@ -887,7 +893,7 @@ class _SemiTreeState<T extends SemiTreeNodeData> extends State<SemiTree<T>> {
       if (item == null) {
         continue;
       }
-      if (item is SemiTreeNodeData) {
+      if (item is SemiTreeNodeData<dynamic>) {
         result.add(item.key);
         continue;
       }
@@ -951,12 +957,13 @@ class _SemiTreeState<T extends SemiTreeNodeData> extends State<SemiTree<T>> {
     }
   }
 
-  Object? _getValueOrKey(SemiTreeNodeData data) => data.value ?? data.key;
+  Object? _getValueOrKey(SemiTreeNodeData<dynamic> data) =>
+      data.value ?? data.key;
 
-  List<SemiTreeNodeData> _dataForKeys(List<String> keys) => [
+  List<SemiTreeNodeData<dynamic>> _dataForKeys(List<String> keys) => [
     for (final key in keys)
       _entities[key]?.data ??
-          SemiTreeNodeData(key: key, label: key, value: key),
+          SemiTreeNodeData<dynamic>(key: key, label: key, value: key),
   ];
 
   Object? _payloadForKeys(List<String> keys) {
@@ -1190,7 +1197,7 @@ class _SemiTreeState<T extends SemiTreeNodeData> extends State<SemiTree<T>> {
 
   // -- filtering (foundation.ts:526-567) -------------------------------------
 
-  bool _matches(String input, SemiTreeNodeData data) {
+  bool _matches(String input, SemiTreeNodeData<dynamic> data) {
     final filter = widget.filterTreeNode;
     if (filter == null || filter == false) {
       return true;
@@ -1792,7 +1799,7 @@ class _SemiTreeState<T extends SemiTreeNodeData> extends State<SemiTree<T>> {
     final entity = flat.entity;
     final props = _nodeProps(entity);
     final treeIconBuilder = widget.icon;
-    final Widget Function(SemiTreeNodeData)? adaptedTreeIcon =
+    final Widget Function(SemiTreeNodeData<dynamic>)? adaptedTreeIcon =
         treeIconBuilder is Widget Function(T)
         ? (data) => treeIconBuilder(_typedNode(data))
         : null;
@@ -2065,7 +2072,7 @@ class _TreeRow extends StatefulWidget {
   });
 
   final String eventKey;
-  final SemiTreeNodeData data;
+  final SemiTreeNodeData<dynamic> data;
   final SemiResolvedTreeThemeData t;
   final SemiThemeData global;
   final int level;

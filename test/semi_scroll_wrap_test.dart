@@ -78,7 +78,7 @@ void main() {
   group('scrollWrap is called with the internal scrollable', () {
     testWidgets('SemiTree (virtual list, own controller)', (tester) async {
       final nodes = [
-        for (var i = 0; i < 60; i++) SemiTreeNodeData(key: '$i', label: 'n$i'),
+        for (var i = 0; i < 60; i++) SemiTreeNodeData<SemiTreeNodeData>(key: '$i', label: 'n$i'),
       ];
       await pump(
         tester,
@@ -298,7 +298,7 @@ void main() {
         child: SemiTree(
           treeData: [
             for (var i = 0; i < 60; i++)
-              SemiTreeNodeData(key: '$i', label: 'n$i'),
+              SemiTreeNodeData<SemiTreeNodeData>(key: '$i', label: 'n$i'),
           ],
           virtualize: const SemiTreeVirtualize(itemSize: 32),
         ),
@@ -327,7 +327,7 @@ void main() {
         child: SemiTree(
           treeData: [
             for (var i = 0; i < 60; i++)
-              SemiTreeNodeData(key: '$i', label: 'n$i'),
+              SemiTreeNodeData<SemiTreeNodeData>(key: '$i', label: 'n$i'),
           ],
           virtualize: const SemiTreeVirtualize(itemSize: 32),
           scrollWrap: (s, c) {

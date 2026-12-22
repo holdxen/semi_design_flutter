@@ -56,19 +56,20 @@ Future<TestGesture> startMouse(WidgetTester tester) async {
 }
 
 /// 2-level fixture: A [B, C(disabled)] + D(leaf).
-const data = <SemiTreeNodeData>[
-  SemiTreeNodeData(
+const data = <SemiTreeNodeData<SemiTreeNodeData>>[
+  SemiTreeNodeData<SemiTreeNodeData>(
     key: 'a',
     label: 'A',
     children: [
-      SemiTreeNodeData(key: 'b', label: 'B'),
-      SemiTreeNodeData(key: 'c', label: 'C', disabled: true),
+      SemiTreeNodeData<SemiTreeNodeData>(key: 'b', label: 'B'),
+      SemiTreeNodeData<SemiTreeNodeData>(key: 'c', label: 'C', disabled: true),
     ],
   ),
-  SemiTreeNodeData(key: 'd', label: 'D', isLeaf: true),
+  SemiTreeNodeData<SemiTreeNodeData>(key: 'd', label: 'D', isLeaf: true),
 ];
 
-Finder expandArrow(String key) => find.byKey(ValueKey('treeSelect-expand-$key'));
+Finder expandArrow(String key) =>
+    find.byKey(ValueKey('treeSelect-expand-$key'));
 
 /// 弹层内文本（避开触发器回填/标签的同名文本）。
 Finder rowText(String text) => find.descendant(
@@ -112,16 +113,18 @@ final List<(String, Object, _Patch, _Read, _Expected)> fields = [
   (
     r'$color-treeSelect_default-border-default: transparent',
     const Color(0xFF000005),
-    (v) =>
-        SemiTreeSelectThemeData(colorTreeSelectDefaultBorderDefault: v as Color),
+    (v) => SemiTreeSelectThemeData(
+      colorTreeSelectDefaultBorderDefault: v as Color,
+    ),
     (d) => d.colorTreeSelectDefaultBorderDefault,
     (t) => const Color(0x00000000),
   ),
   (
     r'$color-treeSelect_selection-text-default: var(--semi-color-text-0)',
     const Color(0xFF000006),
-    (v) =>
-        SemiTreeSelectThemeData(colorTreeSelectSelectionTextDefault: v as Color),
+    (v) => SemiTreeSelectThemeData(
+      colorTreeSelectSelectionTextDefault: v as Color,
+    ),
     (d) => d.colorTreeSelectSelectionTextDefault,
     (t) => t.colors.colorText0,
   ),
@@ -136,8 +139,7 @@ final List<(String, Object, _Patch, _Read, _Expected)> fields = [
   (
     r'$color-treeSelect_default-icon-hover: var(--semi-color-primary-hover)',
     const Color(0xFF000008),
-    (v) =>
-        SemiTreeSelectThemeData(colorTreeSelectDefaultIconHover: v as Color),
+    (v) => SemiTreeSelectThemeData(colorTreeSelectDefaultIconHover: v as Color),
     (d) => d.colorTreeSelectDefaultIconHover,
     (t) => t.colors.colorPrimaryHover,
   ),
@@ -176,8 +178,9 @@ final List<(String, Object, _Patch, _Read, _Expected)> fields = [
   (
     r'$color-treeSelect_tag_disabled-bg-default: transparent',
     const Color(0xFF00000D),
-    (v) =>
-        SemiTreeSelectThemeData(colorTreeSelectTagDisabledBgDefault: v as Color),
+    (v) => SemiTreeSelectThemeData(
+      colorTreeSelectTagDisabledBgDefault: v as Color,
+    ),
     (d) => d.colorTreeSelectTagDisabledBgDefault,
     (t) => const Color(0x00000000),
   ),
@@ -236,8 +239,9 @@ final List<(String, Object, _Patch, _Read, _Expected)> fields = [
   (
     r'$color-treeSelect_warning-border-default: var(--semi-color-warning-light-default)',
     const Color(0xFF000014),
-    (v) =>
-        SemiTreeSelectThemeData(colorTreeSelectWarningBorderDefault: v as Color),
+    (v) => SemiTreeSelectThemeData(
+      colorTreeSelectWarningBorderDefault: v as Color,
+    ),
     (d) => d.colorTreeSelectWarningBorderDefault,
     (t) => t.colors.colorWarningLightDefault,
   ),
@@ -363,8 +367,9 @@ final List<(String, Object, _Patch, _Read, _Expected)> fields = [
   (
     r'$width-treeSelect_search_wrapper-border: 1px',
     103.0,
-    (v) =>
-        SemiTreeSelectThemeData(widthTreeSelectSearchWrapperBorder: v as double),
+    (v) => SemiTreeSelectThemeData(
+      widthTreeSelectSearchWrapperBorder: v as double,
+    ),
     (d) => d.widthTreeSelectSearchWrapperBorder,
     (t) => 1.0,
   ),
@@ -487,8 +492,9 @@ final List<(String, Object, _Patch, _Read, _Expected)> fields = [
   (
     r'$spacing-treeSelect_selection-paddingLeft: $spacing-base-tight',
     117.0,
-    (v) =>
-        SemiTreeSelectThemeData(spacingTreeSelectSelectionPaddingLeft: v as double),
+    (v) => SemiTreeSelectThemeData(
+      spacingTreeSelectSelectionPaddingLeft: v as double,
+    ),
     (d) => d.spacingTreeSelectSelectionPaddingLeft,
     (t) => 12.0,
   ),
@@ -527,28 +533,36 @@ final List<(String, Object, _Patch, _Read, _Expected)> fields = [
   (
     r'$spacing-treeSelect_prefix_text-marginY: 0px',
     122.0,
-    (v) => SemiTreeSelectThemeData(spacingTreeSelectPrefixTextMarginY: v as double),
+    (v) => SemiTreeSelectThemeData(
+      spacingTreeSelectPrefixTextMarginY: v as double,
+    ),
     (d) => d.spacingTreeSelectPrefixTextMarginY,
     (t) => 0.0,
   ),
   (
     r'$spacing-treeSelect_prefix_text-marginX: $spacing-base-tight',
     123.0,
-    (v) => SemiTreeSelectThemeData(spacingTreeSelectPrefixTextMarginX: v as double),
+    (v) => SemiTreeSelectThemeData(
+      spacingTreeSelectPrefixTextMarginX: v as double,
+    ),
     (d) => d.spacingTreeSelectPrefixTextMarginX,
     (t) => 12.0,
   ),
   (
     r'$spacing-treeSelect_prefix_icon-marginY: 0px',
     124.0,
-    (v) => SemiTreeSelectThemeData(spacingTreeSelectPrefixIconMarginY: v as double),
+    (v) => SemiTreeSelectThemeData(
+      spacingTreeSelectPrefixIconMarginY: v as double,
+    ),
     (d) => d.spacingTreeSelectPrefixIconMarginY,
     (t) => 0.0,
   ),
   (
     r'$spacing-treeSelect_prefix_icon-marginX: $spacing-tight',
     125.0,
-    (v) => SemiTreeSelectThemeData(spacingTreeSelectPrefixIconMarginX: v as double),
+    (v) => SemiTreeSelectThemeData(
+      spacingTreeSelectPrefixIconMarginX: v as double,
+    ),
     (d) => d.spacingTreeSelectPrefixIconMarginX,
     (t) => 8.0,
   ),
@@ -564,16 +578,18 @@ final List<(String, Object, _Patch, _Read, _Expected)> fields = [
   (
     r'$spacing-treeSelect_search_wrapper-paddingX: 12px',
     127.0,
-    (v) =>
-        SemiTreeSelectThemeData(spacingTreeSelectSearchWrapperPaddingX: v as double),
+    (v) => SemiTreeSelectThemeData(
+      spacingTreeSelectSearchWrapperPaddingX: v as double,
+    ),
     (d) => d.spacingTreeSelectSearchWrapperPaddingX,
     (t) => 12.0,
   ),
   (
     r'$spacing-treeSelect_search_wrapper-paddingY: 8px',
     128.0,
-    (v) =>
-        SemiTreeSelectThemeData(spacingTreeSelectSearchWrapperPaddingY: v as double),
+    (v) => SemiTreeSelectThemeData(
+      spacingTreeSelectSearchWrapperPaddingY: v as double,
+    ),
     (d) => d.spacingTreeSelectSearchWrapperPaddingY,
     (t) => 8.0,
   ),
@@ -598,8 +614,9 @@ final List<(String, Object, _Patch, _Read, _Expected)> fields = [
   (
     r'$color-treeSelect_inputTrigger-bg-default: transparent',
     const Color(0xFF000025),
-    (v) =>
-        SemiTreeSelectThemeData(colorTreeSelectInputTriggerBgDefault: v as Color),
+    (v) => SemiTreeSelectThemeData(
+      colorTreeSelectInputTriggerBgDefault: v as Color,
+    ),
     (d) => d.colorTreeSelectInputTriggerBgDefault,
     (t) => const Color(0x00000000),
   ),
@@ -668,7 +685,11 @@ void main() {
       expect(fields, hasLength(74));
       for (final (sass, value, make, read, expected) in fields) {
         final patch = make(value);
-        expect(const SemiTreeSelectThemeData().merge(patch), patch, reason: sass);
+        expect(
+          const SemiTreeSelectThemeData().merge(patch),
+          patch,
+          reason: sass,
+        );
         expect(patch.copyWith(), patch, reason: sass);
         expect(patch.copyWith().hashCode, patch.hashCode, reason: sass);
         expect(patch.merge(null), patch, reason: sass);
@@ -804,7 +825,8 @@ void main() {
           treeData: data,
           motion: false,
           placeholder: '请选择',
-          onSelect: (key, selected, node) => events.add('select:$key:$selected'),
+          onSelect: (key, selected, node) =>
+              events.add('select:$key:$selected'),
           onChange: (value) => events.add('change:$value'),
           onVisibleChange: (open) => events.add('visible:$open'),
         ),
@@ -898,7 +920,8 @@ void main() {
           multiple: true,
           defaultValue: const ['b'],
           motion: false,
-          onSelect: (key, selected, node) => events.add('select:$key:$selected'),
+          onSelect: (key, selected, node) =>
+              events.add('select:$key:$selected'),
           onChange: (value) => last = value,
         ),
       );
@@ -944,7 +967,7 @@ void main() {
     testWidgets('filter expands ancestors, highlights and reports filtered '
         'nodes; showFilteredOnly prunes', (tester) async {
       final searches = <String>[];
-      List<SemiTreeNodeData>? nodes;
+      List<SemiTreeNodeData<dynamic>>? nodes;
       await pumpHost(
         tester,
         SemiTreeSelect(
@@ -960,10 +983,7 @@ void main() {
       );
       await tester.tap(find.byType(SemiTreeSelect));
       await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(SemiTreeSelect.searchInputKey),
-        'b',
-      );
+      await tester.enterText(find.byKey(SemiTreeSelect.searchInputKey), 'b');
       await tester.pumpAndSettle();
       expect(searches, ['b']);
       expect(nodes!.map((e) => e.key), ['b']);
@@ -993,18 +1013,15 @@ void main() {
       );
       await tester.tap(find.byType(SemiTreeSelect));
       await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(SemiTreeSelect.searchInputKey),
-        'x',
-      );
+      await tester.enterText(find.byKey(SemiTreeSelect.searchInputKey), 'x');
       await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(SemiTreeSelect.searchInputKey),
-        '',
-      );
+      await tester.enterText(find.byKey(SemiTreeSelect.searchInputKey), '');
       await tester.pumpAndSettle();
       expect(inputs, ['x', '']);
-      expect(expandedArgs, [isEmpty, ['a']]);
+      expect(expandedArgs, [
+        isEmpty,
+        ['a'],
+      ]);
     });
 
     testWidgets('remote skips local filtering and reports empty filter keys', (
@@ -1023,10 +1040,7 @@ void main() {
       );
       await tester.tap(find.byType(SemiTreeSelect));
       await tester.pumpAndSettle();
-      await tester.enterText(
-        find.byKey(SemiTreeSelect.searchInputKey),
-        'x',
-      );
+      await tester.enterText(find.byKey(SemiTreeSelect.searchInputKey), 'x');
       await tester.pumpAndSettle();
       expect(searches, [('x', 0)]);
       // 本地列表未被过滤。
@@ -1115,7 +1129,7 @@ void main() {
         tester,
         SemiTreeSelect(
           treeData: const [
-            SemiTreeNodeData(key: 'p', label: 'P'),
+            SemiTreeNodeData<SemiTreeNodeData>(key: 'p', label: 'P'),
           ],
           motion: false,
           loadData: (_) => gate.future,
@@ -1177,10 +1191,7 @@ void main() {
     testWidgets('empty state honors emptyContent and locale default', (
       tester,
     ) async {
-      await pumpHost(
-        tester,
-        const SemiTreeSelect(treeData: [], motion: false),
-      );
+      await pumpHost(tester, const SemiTreeSelect(treeData: [], motion: false));
       await tester.tap(find.byType(SemiTreeSelect));
       await tester.pumpAndSettle();
       expect(find.byKey(SemiTreeSelect.emptyKey), findsOneWidget);
@@ -1188,11 +1199,7 @@ void main() {
 
       await pumpHost(
         tester,
-        const SemiTreeSelect(
-          treeData: [],
-          motion: false,
-          emptyContent: '空空如也',
-        ),
+        const SemiTreeSelect(treeData: [], motion: false, emptyContent: '空空如也'),
       );
       await tester.tap(find.byType(SemiTreeSelect));
       await tester.pumpAndSettle();
@@ -1256,20 +1263,28 @@ void main() {
             break;
           }
         }
-        expect(triggerHeight, isNotNull,
-            reason: 'no trigger SizedBox(height: $height) found');
+        expect(
+          triggerHeight,
+          isNotNull,
+          reason: 'no trigger SizedBox(height: $height) found',
+        );
       }
     });
 
     testWidgets('validateStatus warning/danger paint the status border; '
         'borderless resting paints nothing', (tester) async {
-      BoxDecoration decoration(WidgetTester tester) => tester
-          .widget<DecoratedBox>(
-            find
-                .ancestor(of: find.text('x'), matching: find.byType(DecoratedBox))
-                .first,
-          )
-          .decoration as BoxDecoration;
+      BoxDecoration decoration(WidgetTester tester) =>
+          tester
+                  .widget<DecoratedBox>(
+                    find
+                        .ancestor(
+                          of: find.text('x'),
+                          matching: find.byType(DecoratedBox),
+                        )
+                        .first,
+                  )
+                  .decoration
+              as BoxDecoration;
 
       await pumpHost(
         tester,
@@ -1322,11 +1337,7 @@ void main() {
     testWidgets('defaultOpen mounts the panel open', (tester) async {
       await pumpHost(
         tester,
-        const SemiTreeSelect(
-          treeData: data,
-          motion: false,
-          defaultOpen: true,
-        ),
+        const SemiTreeSelect(treeData: data, motion: false, defaultOpen: true),
       );
       await tester.pumpAndSettle();
       expect(rowText('D'), findsOneWidget);
