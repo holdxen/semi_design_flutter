@@ -1064,7 +1064,7 @@ void main() {
       expect(mask, findsNothing);
     });
 
-    testWidgets('region mask fades in with the mask motion (no pop-in)', (
+    testWidgets('region entrance survives a long gap after mounting', (
       tester,
     ) async {
       await pumpHost(tester);
@@ -1078,15 +1078,36 @@ void main() {
           ),
         ),
       );
-      await pumpOpen(tester);
       final mask = find.byKey(const ValueKey('semi-modal-region-mask'));
       expect(mask, findsOneWidget);
       final fade = find.ancestor(of: mask, matching: find.byType(Opacity));
-      expect(fade, findsOneWidget);
-      // 入场首帧蒙层透明（90ms fade 起点）。
-      expect(tester.widget<Opacity>(fade).opacity, 0);
-      await tester.pump(const Duration(milliseconds: 100));
-      expect(tester.widget<Opacity>(fade).opacity, 1);
+      final content = find.byKey(const ValueKey('semi-modal-content-opacity'));
+      final scale = find.byKey(const ValueKey('semi-modal-content-scale'));
+      double opacity(Finder finder) => tester.widget<Opacity>(finder).opacity;
+      double contentScale() =>
+          tester.widget<Transform>(scale).transform.entry(0, 0);
+
+      expect(opacity(content), 0);
+      expect(opacity(fade), 0);
+      expect(contentScale(), 0.7);
+      // 挂载后下一帧来迟，不应把这段时间算进入场动效。
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(opacity(content), 0);
+      expect(opacity(fade), 0);
+      expect(contentScale(), 0.7);
+
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(opacity(content), allOf(greaterThan(0), lessThan(1)));
+      expect(opacity(fade), allOf(greaterThan(0), lessThan(1)));
+      expect(contentScale(), allOf(greaterThan(0.7), lessThan(1)));
+
+      // 蒙层仍按独立的 90ms 时长结束，内容按 120ms 时长结束。
+      await tester.pump(const Duration(milliseconds: 84));
+      expect(opacity(fade), 1);
+      expect(opacity(content), lessThan(1));
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(opacity(content), 1);
+      expect(contentScale(), 1);
 
       await setModal(
         tester,

@@ -987,13 +987,19 @@ class _RegionModalLayerState extends State<_RegionModalLayer>
     vsync: this,
     duration: widget.theme.animationDurationModalMaskShow,
   );
+  bool _closing = false;
 
   @override
   void initState() {
     super.initState();
     if (widget.motion) {
-      _controller.forward();
-      _maskController.forward();
+      // 在 build 中启动会用挂载帧的时间戳计时，下一帧来迟时可能跳过整个入场。
+      // 在 post-frame 启动，让两个 ticker 都从第一次 tick 开始计时。
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _closing) return;
+        unawaited(_controller.forward());
+        unawaited(_maskController.forward());
+      });
     } else {
       _controller.value = 1;
       _maskController.value = 1;
@@ -1014,6 +1020,7 @@ class _RegionModalLayerState extends State<_RegionModalLayer>
 
   Future<void> _animateOut() async {
     if (!widget.motion || !mounted) return;
+    _closing = true;
     // 蒙层与内容各自消费 hide 时长 token（同时反放；层在内容结束后卸载）。
     _maskController.duration = widget.theme.animationDurationModalMaskHide;
     _controller.duration = widget.theme.animationDurationModalHide;
