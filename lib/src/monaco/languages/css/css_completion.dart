@@ -153,6 +153,45 @@
 //     completed: an empty `$` or `#{...}` argument yields no items; upstream
 //     throws on a complete variable argument (`@content($x|)`), the port
 //     returns an empty list instead of reproducing that crash.
+//   * CSS/SCSS/LESS `@import "path"` string literals and `@import url(...)`
+//     URI literals (`getCompletionForImportPath` /
+//     `getCompletionForUriLiteralValue`): both handlers only forward to
+//     completion participants and Monaco's CSS worker registers none, so a
+//     cursor inside the literal yields an empty list (no built-in file/path
+//     suggestions). `@import |;` and a cursor in the media/supports preamble
+//     or after the literal fall back to the top-level list. CSS/LESS parse
+//     only the first literal (no comma list); SCSS parses comma-separated
+//     literals, so its second string is also an empty import path while
+//     `@import "a", |;` is top-level. The CSS parser keeps its generic prelude
+//     nodes for navigation and attaches the literal as a completion-only
+//     `stringLiteral` child (url literals share that node type; `_nodePath`
+//     is adjusted to reach it inside the prelude);
+//   * SCSS `@include module.mixin` (`_parseMixinReference` module accessor):
+//     the first identifier is re-purposed as a `Module` identifier
+//     (`ReferenceType.Module`) and dropped from completion; the proposals are
+//     the *in-scope Mixin symbols* regardless of the qualifier, replacing the
+//     current word including `m.` (`m.|`, `m.f|`, `m.foo|`). `m.|` fails the
+//     second identifier with `css-identifierexpected` and resyncs to the next
+//     `}`/EOF while still keeping the dot inside the `MixinReference`.
+//     Whitespace around the dot disables the module accessor; a second dot
+//     (`m.n.|`) ends the reference before the cursor. There is no upstream
+//     module/namespace membership completion (`@use ... as m` registers no
+//     symbol);
+//   * interpolation inside arbitrary identifiers (`foo-#{$x}`): SCSS value,
+//     selector and property-name identifiers carry the `Interpolation`
+//     (`Expression` -> `getVariableProposals(null)` inside `#{$x|}`, fallback
+//     to the surrounding value/selector/property list for `#{$|}`); a plain
+//     prefixed property such as `foo-#{$p|}: 1px` replaces only the variable
+//     word. LESS selector identifiers with embedded `@{...}` / `${...}`
+//     (`prefix-@{x}`, `@{x}`) are plain selector-name nodes (no
+//     `Interpolation` instance, so selector completions, not variables) with
+//     the whole class/name node as replace range;
+//   * `%placeholder` selectors register Rule symbols whose name is the raw
+//     placeholder text (`%ph`) and are proposed by `@extend` (single-part
+//     selectors only, like other rules). `@extend` replaces the current word
+//     (`.base`, `%ph`, `%`, or zero-width after `@extend `), not the whole
+//     `@extend ...` statement, and placeholder-position `%ph|` yields the
+//     normal selector list (placeholders are not suggested as selectors).
 //
 // SCSS/LESS remaining gaps (documented deviations from upstream):
 //   * validation/diagnostics are only a contained slice for SCSS/LESS (the
@@ -162,14 +201,19 @@
 //     colors, hover and navigation for `languageId` scss/less still run the
 //     CSS surface (or are not claimed);
 //   * the SCSS/LESS parser is completion-oriented, not a full port. Still not
-//     modelled: SCSS `module.mixin` namespace qualification is parsed as a
-//     two-part reference with the module dropped (no module/namespace
-//     symbols or completion), LESS detached rulesets / guards / lookups /
-//     `~`-`e()` escapes, interpolation inside arbitrary identifiers
-//     (`foo-#{$x}`) / placeholder selectors, and `@import` string-literal
-//     paths (CSS import-path completion is participant-only upstream, and
-//     the SCSS parser's `@import` falls through to the generic at-rule).
-//     `@content(...)` arguments are not parsed as a `MixinContentReference`.
+//     modelled: LESS detached rulesets / guards / lookups / `~`-`e()`
+//     escapes; LESS identifier interpolation in *declaration values*
+//     (`width: foo-@{x|}` is parsed as a trailing property-interpolation
+//     declaration here, so the cursor proposes the property list while
+//     upstream's expression ends at `foo-` and proposes the value list; LESS
+//     selector / property-name interpolation is modelled);
+//     `@content(...)` arguments are not parsed as a `MixinContentReference`
+//     (the empty `$`/`#{}`/`(...)` arguments and the upstream TypeError for a
+//     complete variable/literal argument are captured in
+//     `reference/upstream_css_reference.json` `scssCompletionThrows`; the port
+//     returns an empty list instead of throwing). CSS/SCSS/LESS `@import`
+//     path completion is participant-only upstream (empty list); no file
+//     system/import addon completion exists in the port either.
 //     Malformed control-flow prelude recovery differs: upstream `finish`
 //     resyncs past the block while the port still parses the body, so e.g.
 //     `@for $i 1 through 3 { a { color: $| } }` yields value proposals here
@@ -854,8 +898,9 @@ class _CssCompletionRun {
     final List<CssNode> nodePath = _supportsConditionPath(
       _nodePath(parsed.stylesheet, offset),
     );
-    for (int i = nodePath.length - 1; i >= 0; i--) {
-      final CssNode node = nodePath[i];
+    final List<CssNode> importAdjustedPath = _importPathNodePath(nodePath);
+    for (int i = importAdjustedPath.length - 1; i >= 0; i--) {
+      final CssNode node = importAdjustedPath[i];
       // At-rule preludes (`@media` queries/features, generic preludes) are
       // not declarations upstream; their ident/number nodes are unhandled and
       // the walk falls through to the enclosing at-rule/stylesheet. The shared
@@ -905,7 +950,14 @@ class _CssCompletionRun {
           _getCompletionsForMixinReference(node as CssMixinReference);
           break;
         case CssNodeType.extendsReference:
-          _getCompletionsForExtendsReference(node);
+          // Upstream passes the `SimpleSelector` under the cursor (or `null`
+          // when the selector is missing/complete), never the whole
+          // `ExtendsReference`: the replace range is the current word
+          // (`.base`, `%ph`, `%` or zero-width after `@extend `), not the
+          // whole `@extend ...` statement. The SCSS/LESS parser does not keep
+          // selector children on `ExtendsReference`, so use the default word
+          // range; rule symbols are position-independent.
+          _getCompletionsForExtendsReference(null);
           break;
         case CssNodeType.stringLiteral:
           // SCSS `@use` / `@forward` import path (`getCompletionForImportPath`
@@ -2187,28 +2239,41 @@ class _CssCompletionRun {
   /// `Forward` string literal (`isImportPathParent` includes those node
   /// types): propose the seven `sass:*` built-in modules as `kind: module`
   /// items with a single-quoted `textEdit` that replaces the whole literal
-  /// node range (including its quotes). The base implementation only forwards
-  /// to completion participants (not ported), so there is nothing else to add.
+  /// node range (including its quotes).
+  ///
+  /// CSS `@import`, SCSS `@import` and LESS `@import` / `@import-once` string
+  /// literals (plus the `url(...)` `URILiteral` form, which the CSS/SCSS/LESS
+  /// parsers surface as the same `CssNodeType.stringLiteral` import-path
+  /// child) hit upstream `isImportPathParent(Import)` /
+  /// `getCompletionsForUriLiteralValue`. Both only forward to completion
+  /// participants, and Monaco's CSS worker registers none, so upstream
+  /// returns an empty list: no built-in file/path/module suggestions exist
+  /// for `@import`. Return `true` so the `StringLiteral` branch short-circuits
+  /// the walk instead of falling through to the top-level at-rule list.
   bool _getCompletionForImportPath(CssNode importPathNode) {
     final CssNode? parent = importPathNode.parent;
-    if (parent is CssAtRule &&
-        (parent.lowerName == 'use' || parent.lowerName == 'forward')) {
-      for (final CssScssModule module in cssScssModuleBuiltIns) {
-        items.add(
-          CssCompletionItem(
-            label: module.label,
-            documentation: CssCompletionDocumentation.markdown(
-              module.documentation,
+    if (parent is CssAtRule) {
+      if (parent.lowerName == 'use' || parent.lowerName == 'forward') {
+        for (final CssScssModule module in cssScssModuleBuiltIns) {
+          items.add(
+            CssCompletionItem(
+              label: module.label,
+              documentation: CssCompletionDocumentation.markdown(
+                module.documentation,
+              ),
+              textEdit: CssTextEdit(
+                range: _completionRange(importPathNode),
+                newText: "'${module.label}'",
+              ),
+              kind: CssCompletionItemKind.module,
             ),
-            textEdit: CssTextEdit(
-              range: _completionRange(importPathNode),
-              newText: "'${module.label}'",
-            ),
-            kind: CssCompletionItemKind.module,
-          ),
-        );
+          );
+        }
+        return true;
       }
-      return true;
+      if (parent.lowerName == 'import' || parent.lowerName == 'import-once') {
+        return true;
+      }
     }
     return false;
   }
@@ -2521,6 +2586,43 @@ class _CssCompletionRun {
       current = current.parent;
     }
     return path;
+  }
+
+  /// CSS `@import` keeps the generic at-rule prelude (`prelude` -> `term`
+  /// children, used by navigation) alongside the import-path
+  /// `StringLiteral` child. The prelude's inner argument term is shorter than
+  /// the literal span, so it wins `_nodePath`, is skipped as a prelude node,
+  /// and completion would fall back to the top-level list. Upstream's
+  /// `URILiteral` has its own argument child and dispatches the literal
+  /// handler. When the offset lies inside an `@import` literal child, replace
+  /// the prelude segment with `[.., atRule, literal]` so the import-path
+  /// handler short-circuits to the upstream empty list.
+  List<CssNode> _importPathNodePath(List<CssNode> nodePath) {
+    CssAtRule? importRule;
+    int importIndex = -1;
+    for (int i = nodePath.length - 1; i >= 0; i--) {
+      final CssNode node = nodePath[i];
+      if (node is CssAtRule &&
+          (node.lowerName == 'import' || node.lowerName == 'import-once')) {
+        importRule = node;
+        importIndex = i;
+        break;
+      }
+    }
+    if (importRule == null) return nodePath;
+    CssNode? literal;
+    for (final CssNode child in importRule.children) {
+      if (child.type == CssNodeType.stringLiteral &&
+          child.start <= offset &&
+          offset <= child.end) {
+        literal = child;
+        break;
+      }
+    }
+    if (literal == null) return nodePath;
+    final List<CssNode> result = nodePath.sublist(0, importIndex + 1);
+    result.add(literal);
+    return result;
   }
 
   /// Replaces the generic prelude subtree below an enclosing `@supports`

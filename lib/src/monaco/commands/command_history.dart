@@ -8,13 +8,18 @@
 //  * `push`/`peek`/`remove`/`clear` and `peek` returning the counter so the
 //    palette can sort "more recently used" first;
 //  * the serialized cache shape `{usesLRU: true, entries: [{key, value}]}`
-//    plus a persisted counter, saved through a storage service on shutdown.
+//    plus a persisted counter.
 //
-// The Flutter port cannot hook workbench shutdown, so serialization is exposed
-// through [save] (called by the widget when it is disposed or swapped) and
-// [CommandsHistory.storage]; an injected history lets the host persist across
-// editors/sessions. Without storage the history lives in memory, exactly like
-// upstream's LRU cache before the first state save.
+// Upstream mirrors this state in a static cache, loads it on construction and
+// only writes it on `onWillSaveState` with `WillSaveStateReason.SHUTDOWN`
+// (`registerListeners`: "Commands history is very dynamic and so we limit
+// impact on storage to only save on shutdown"). The Flutter port cannot hook
+// workbench shutdown, so [push], [remove] and [clear] persist through
+// [CommandsHistory.storage] as the state changes (the caller-facing counterpart
+// of that shutdown save) and the constructor loads state on creation; [save]
+// stays available for explicit saves and is idempotent via [hasChanges].
+// Without storage the history lives in memory, exactly like upstream's LRU
+// cache before the first state save.
 //
 // Pure Dart: no Flutter dependency.
 
@@ -98,16 +103,22 @@ class CommandsHistory {
   int? peek(String commandId) => _cache[commandId];
 
   /// Marks [commandId] as the most recently used command.
+  ///
+  /// Upstream sets the cache entry and marks the held state dirty; the port
+  /// additionally persists through [storage] right away because it has no
+  /// shutdown hook (see the file header).
   void push(String commandId) {
     _cache[commandId] = _counter++;
     _hasChanges = true;
     _evictLeastRecentlyUsed();
+    save();
   }
 
   /// Removes [commandId] (upstream's "Remove from Recently Used" button).
   void remove(String commandId) {
     if (_cache.remove(commandId) == null) return;
     _hasChanges = true;
+    save();
   }
 
   /// Forgets every command, keeping the counter behaviour of upstream
@@ -116,6 +127,7 @@ class CommandsHistory {
     _cache.clear();
     _counter = 1;
     _hasChanges = true;
+    save();
   }
 
   /// Recently used ids, most recent first.
@@ -176,14 +188,23 @@ class CommandsHistory {
       0,
       (int max, int value) => value > max ? value : max,
     );
+    // The stored counter is the next value to hand out (`counter++` after
+    // every push), so it must stay above every restored entry. Upstream trusts
+    // the stored number; the port also clamps corrupt/stale values so a new
+    // push is always the most recent entry. `clear` persists `1`, so a cleared
+    // history reloads with the same next counter as before the reload.
     _counter = counter ?? (maxCounter + 1);
-    if (_counter < 2) _counter = 2;
+    if (_counter <= maxCounter) _counter = maxCounter + 1;
+    if (_counter < 1) _counter = 1;
     _hasChanges = false;
   }
 
   /// Persists the cache and counter through [storage], if any.
   ///
-  /// Mirrors upstream `saveState`, including the `hasChanges` guard.
+  /// Mirrors upstream `saveState`, including the `hasChanges` guard. It is
+  /// called by [push]/[remove]/[clear] after each mutation; because [save]
+  /// clears [hasChanges], an explicit call (or the widget's dispose) after a
+  /// mutation that already persisted does not write again.
   void save() {
     final CommandsHistoryStorage? storage = this.storage;
     if (storage == null || !_hasChanges) return;

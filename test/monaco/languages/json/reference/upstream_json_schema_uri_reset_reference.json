@@ -1,0 +1,2010 @@
+{
+  "upstream": "vscode-json-languageservice@5.3.11 + vscode-uri@3.0.8",
+  "description": "Upstream oracle for JSON Schema URI normalization (normalizeId / normalizeResourceForMatching / workspaceContext.resolveRelativePath) and resetSchema (JSONSchemaService.onResourceChange) handle clearing, including inline association handles and dependency clearing.",
+  "notes": [
+    "normalizeCases record URI.parse(id).toString(true) — the exact expression in jsonSchemaService.js normalizeId — or the raw id when URI.parse throws (leading-space / invalid scheme inputs). Scheme case is preserved, the host is lowercased, path/query are percent-decoded once and re-emit only # and ? encoded, fragments are emitted raw, trailing empty # is dropped, dot segments are NOT collapsed.",
+    "resourceCases record URI.parse(resource).with({fragment: null, query: null}).toString(true) — normalizeResourceForMatching, used for document URI fileMatch matching.",
+    "relativeCases record workspaceContext.resolveRelativePath(relativePath, resource): Utils.resolvePath(URI.parse(base), relativePath).toString() followed by normalizeId. relativePath is a literal POSIX path: ? and # become %3F/%23, a literal %XX is double-encoded once and survives normalizeId as a canonical %XX, dot segments collapse before normalization.",
+    "resolutionCases validate one document; requests lists schemaRequestService calls in order; diagnostics are the upstream message strings (missing request entries throw HTTP 404).",
+    "sequenceCases replay one configured service; each step records the requests it made, and either diagnostics (validate) or the boolean resetSchema result. resetSchema maps to upstream JSONSchemaService.onResourceChange(uri), which clears handles whose uri equals the normalized argument or whose dependencies transitively include it; handles with unresolvedSchema (loaded or inline association content, and the bundled draft-04/draft-07 contribution schemas) make it return true. Clearing an inline handle removes its content, so the next validation loads that URI through schemaRequestService."
+  ],
+  "normalizeCases": [
+    {
+      "id": "HTTP://EXAMPLE.COM/Path",
+      "normalized": "HTTP://example.com/Path"
+    },
+    {
+      "id": "http://Example.Com/Path",
+      "normalized": "http://example.com/Path"
+    },
+    {
+      "id": "HTTPS://Example.COM:8080/A/B",
+      "normalized": "HTTPS://example.com:8080/A/B"
+    },
+    {
+      "id": "http://example.com",
+      "normalized": "http://example.com/"
+    },
+    {
+      "id": "http://example.com:8080",
+      "normalized": "http://example.com:8080/"
+    },
+    {
+      "id": "https://example.com?x=1",
+      "normalized": "https://example.com/?x=1"
+    },
+    {
+      "id": "file://host",
+      "normalized": "file://host/"
+    },
+    {
+      "id": "foo://host",
+      "normalized": "foo://host"
+    },
+    {
+      "id": "http:foo",
+      "normalized": "http:/foo"
+    },
+    {
+      "id": "schemaservice://combinedSchema",
+      "normalized": "schemaservice://combinedschema"
+    },
+    {
+      "id": "http://user:Pass@Example.COM/Path",
+      "normalized": "http://user:Pass@example.com/Path"
+    },
+    {
+      "id": "http://user@Example.COM:8080/Path",
+      "normalized": "http://user@example.com:8080/Path"
+    },
+    {
+      "id": "file://Server/Share/Path.JSON",
+      "normalized": "file://server/Share/Path.JSON"
+    },
+    {
+      "id": "FILE://LOCALHOST/C:/Schema.json",
+      "normalized": "FILE://localhost/c:/Schema.json"
+    },
+    {
+      "id": "file:///C:/Users/Test/My%20Schema.json",
+      "normalized": "file:///c:/Users/Test/My Schema.json"
+    },
+    {
+      "id": "file:///c:/Users/Test/My%20Schema.json",
+      "normalized": "file:///c:/Users/Test/My Schema.json"
+    },
+    {
+      "id": "file:///work/a%20b/c%2Fd.json",
+      "normalized": "file:///work/a b/c/d.json"
+    },
+    {
+      "id": "http://example.com/a%2Fb/c.json",
+      "normalized": "http://example.com/a/b/c.json"
+    },
+    {
+      "id": "http://example.com/a%41b.json",
+      "normalized": "http://example.com/aAb.json"
+    },
+    {
+      "id": "http://example.com/a%23b%3Fc.json",
+      "normalized": "http://example.com/a%23b%3Fc.json"
+    },
+    {
+      "id": "http://example.com/a%25b.json",
+      "normalized": "http://example.com/a%b.json"
+    },
+    {
+      "id": "http://example.com/a%7Eb.json",
+      "normalized": "http://example.com/a~b.json"
+    },
+    {
+      "id": "http://example.com/a%5Cb.json",
+      "normalized": "http://example.com/a\\b.json"
+    },
+    {
+      "id": "http://example.com/a%2fb",
+      "normalized": "http://example.com/a/b"
+    },
+    {
+      "id": "http://example.com/Path%20with%20space/File.json",
+      "normalized": "http://example.com/Path with space/File.json"
+    },
+    {
+      "id": "http://example.com/a%C3%A9.json",
+      "normalized": "http://example.com/aé.json"
+    },
+    {
+      "id": "http://example.com/a%C3",
+      "normalized": "http://example.com/a%C3"
+    },
+    {
+      "id": "http://example.com/a%4G",
+      "normalized": "http://example.com/a%4G"
+    },
+    {
+      "id": "http://example.com/a%41%ZZ",
+      "normalized": "http://example.com/a%41%ZZ"
+    },
+    {
+      "id": "HTTP://example.com/%48%45%4c%4c%4f?q=%57#%46",
+      "normalized": "HTTP://example.com/HELLO?q=W#F"
+    },
+    {
+      "id": "http://example.com/a/../b.json",
+      "normalized": "http://example.com/a/../b.json"
+    },
+    {
+      "id": "http://example.com/./a/b.json",
+      "normalized": "http://example.com/./a/b.json"
+    },
+    {
+      "id": "http://example.com/a/%2E%2E/b.json",
+      "normalized": "http://example.com/a/../b.json"
+    },
+    {
+      "id": "http://example.com/a/b/..",
+      "normalized": "http://example.com/a/b/.."
+    },
+    {
+      "id": "http://example.com/a/b/",
+      "normalized": "http://example.com/a/b/"
+    },
+    {
+      "id": "http://EXAMPLE.com/Path?Key=Value&Enc=%2F%20%41",
+      "normalized": "http://example.com/Path?Key=Value&Enc=/ A"
+    },
+    {
+      "id": "http://example.com/Path?q=a b",
+      "normalized": "http://example.com/Path?q=a b"
+    },
+    {
+      "id": "http://example.com/Path?q=a%23b",
+      "normalized": "http://example.com/Path?q=a%23b"
+    },
+    {
+      "id": "http://example.com/Path?q=a?b",
+      "normalized": "http://example.com/Path?q=a%3Fb"
+    },
+    {
+      "id": "http://example.com/Path?",
+      "normalized": "http://example.com/Path"
+    },
+    {
+      "id": "http://example.com/Path?q=1#",
+      "normalized": "http://example.com/Path?q=1"
+    },
+    {
+      "id": "http://example.com/Path#Frag%20Ment",
+      "normalized": "http://example.com/Path#Frag Ment"
+    },
+    {
+      "id": "http://example.com/Path#Frag#More",
+      "normalized": "http://example.com/Path#Frag#More"
+    },
+    {
+      "id": "http://example.com/Path#A%23B",
+      "normalized": "http://example.com/Path#A#B"
+    },
+    {
+      "id": "http://example.com/Path#a?b",
+      "normalized": "http://example.com/Path#a?b"
+    },
+    {
+      "id": "http://example.com/Path#",
+      "normalized": "http://example.com/Path"
+    },
+    {
+      "id": "http://example.com/Path##",
+      "normalized": "http://example.com/Path##"
+    },
+    {
+      "id": "http://json-schema.org/draft-07/schema#",
+      "normalized": "http://json-schema.org/draft-07/schema"
+    },
+    {
+      "id": "http://json-schema.org/draft-07/schema",
+      "normalized": "http://json-schema.org/draft-07/schema"
+    },
+    {
+      "id": "foo/bar.json",
+      "normalized": "file:///foo/bar.json"
+    },
+    {
+      "id": "./a.json",
+      "normalized": "file:///./a.json"
+    },
+    {
+      "id": "../a.json",
+      "normalized": "file:///../a.json"
+    },
+    {
+      "id": "a.json",
+      "normalized": "file:///a.json"
+    },
+    {
+      "id": "/abs/path.json",
+      "normalized": "file:///abs/path.json"
+    },
+    {
+      "id": "C:\\foo\\bar.json",
+      "normalized": "C:\\foo\\bar.json"
+    },
+    {
+      "id": "//host/path.json",
+      "normalized": "file://host/path.json"
+    },
+    {
+      "id": "urn:example:Animal:Ferret%20Nose",
+      "normalized": "urn:example:Animal:Ferret Nose"
+    },
+    {
+      "id": "foo:bar#baz",
+      "normalized": "foo:bar#baz"
+    },
+    {
+      "id": "schemaservice://combinedSchema/a%2Fb",
+      "normalized": "schemaservice://combinedschema/a/b"
+    },
+    {
+      "id": "schemaservice://combinedSchema/http%3A%2F%2Fexample.com%2Fa",
+      "normalized": "schemaservice://combinedschema/http://example.com/a"
+    },
+    {
+      "id": "vscode-json-languageservice://schemas/x.json",
+      "normalized": "vscode-json-languageservice://schemas/x.json"
+    },
+    {
+      "id": " http://example.com/a ",
+      "normalized": " http://example.com/a "
+    },
+    {
+      "id": "http://exa mple.com/a",
+      "normalized": "http://exa mple.com/a"
+    },
+    {
+      "id": "",
+      "normalized": "file:///"
+    }
+  ],
+  "resourceCases": [
+    {
+      "uri": "file:///work/project/item.json",
+      "normalized": "file:///work/project/item.json"
+    },
+    {
+      "uri": "file:///work/project/item.json?v=1#x",
+      "normalized": "file:///work/project/item.json"
+    },
+    {
+      "uri": "HTTP://Example.COM/a%20b/Item.JSON?q=1#f",
+      "normalized": "HTTP://example.com/a b/Item.JSON"
+    },
+    {
+      "uri": "file:///work/My%20Docs/../item.json#/foo",
+      "normalized": "file:///work/My Docs/../item.json"
+    },
+    {
+      "uri": "item.json?v=1",
+      "normalized": "file:///item.json"
+    },
+    {
+      "uri": "file:///C:/Item.json",
+      "normalized": "file:///c:/Item.json"
+    },
+    {
+      "uri": "http://example.com/a%2Fb",
+      "normalized": "http://example.com/a/b"
+    },
+    {
+      "uri": "http://example.com/a/../item.json?x=1#y",
+      "normalized": "http://example.com/a/../item.json"
+    },
+    {
+      "uri": "file:///work/%E2%9C%93/item.json#frag",
+      "normalized": "file:///work/✓/item.json"
+    },
+    {
+      "uri": " http://example.com/a ",
+      "normalized": " http://example.com/a "
+    }
+  ],
+  "relativeCases": [
+    {
+      "relativePath": "./schema.json",
+      "resource": "file:///work/project/config.json",
+      "resolved": "file:///work/project/schema.json",
+      "normalized": "file:///work/project/schema.json"
+    },
+    {
+      "relativePath": "../shared/schema.json",
+      "resource": "file:///work/project/config.json",
+      "resolved": "file:///work/shared/schema.json",
+      "normalized": "file:///work/shared/schema.json"
+    },
+    {
+      "relativePath": "schema.json",
+      "resource": "file:///work/project/config.json",
+      "resolved": "file:///work/project/schema.json",
+      "normalized": "file:///work/project/schema.json"
+    },
+    {
+      "relativePath": "/root-schema.json",
+      "resource": "file:///work/project/config.json",
+      "resolved": "file:///root-schema.json",
+      "normalized": "file:///root-schema.json"
+    },
+    {
+      "relativePath": "a/./b/../c.json",
+      "resource": "file:///work/project/config.json",
+      "resolved": "file:///work/project/a/c.json",
+      "normalized": "file:///work/project/a/c.json"
+    },
+    {
+      "relativePath": "./schema.json?x=1",
+      "resource": "file:///work/project/config.json",
+      "resolved": "file:///work/project/schema.json%3Fx%3D1",
+      "normalized": "file:///work/project/schema.json%3Fx=1"
+    },
+    {
+      "relativePath": "./schema.json#frag",
+      "resource": "file:///work/project/config.json",
+      "resolved": "file:///work/project/schema.json%23frag",
+      "normalized": "file:///work/project/schema.json%23frag"
+    },
+    {
+      "relativePath": "my schema.json",
+      "resource": "file:///work/project/config.json",
+      "resolved": "file:///work/project/my%20schema.json",
+      "normalized": "file:///work/project/my schema.json"
+    },
+    {
+      "relativePath": "Schema%20A.json",
+      "resource": "file:///work/project/config.json",
+      "resolved": "file:///work/project/Schema%2520A.json",
+      "normalized": "file:///work/project/Schema%20A.json"
+    },
+    {
+      "relativePath": "./a%2Fb.json",
+      "resource": "file:///work/project/config.json",
+      "resolved": "file:///work/project/a%252Fb.json",
+      "normalized": "file:///work/project/a%2Fb.json"
+    },
+    {
+      "relativePath": "./a%41.json",
+      "resource": "file:///work/project/config.json",
+      "resolved": "file:///work/project/a%2541.json",
+      "normalized": "file:///work/project/a%41.json"
+    },
+    {
+      "relativePath": "//host/path.json",
+      "resource": "file:///work/project/config.json",
+      "resolved": "file:///host/path.json",
+      "normalized": "file:///host/path.json"
+    },
+    {
+      "relativePath": "./x/../y.json",
+      "resource": "file:///work/project/config.json",
+      "resolved": "file:///work/project/y.json",
+      "normalized": "file:///work/project/y.json"
+    },
+    {
+      "relativePath": "../x.json",
+      "resource": "file:///work/project/config.json",
+      "resolved": "file:///work/x.json",
+      "normalized": "file:///work/x.json"
+    },
+    {
+      "relativePath": "./a/b/",
+      "resource": "file:///work/project/config.json",
+      "resolved": "file:///work/project/a/b",
+      "normalized": "file:///work/project/a/b"
+    },
+    {
+      "relativePath": "./.hidden.json",
+      "resource": "file:///work/project/config.json",
+      "resolved": "file:///work/project/.hidden.json",
+      "normalized": "file:///work/project/.hidden.json"
+    },
+    {
+      "relativePath": "./a//b.json",
+      "resource": "file:///work/project/config.json",
+      "resolved": "file:///work/project/a/b.json",
+      "normalized": "file:///work/project/a/b.json"
+    },
+    {
+      "relativePath": "./caf%C3%A9.json",
+      "resource": "file:///work/project/config.json",
+      "resolved": "file:///work/project/caf%25C3%25A9.json",
+      "normalized": "file:///work/project/caf%C3%A9.json"
+    },
+    {
+      "relativePath": "./café.json",
+      "resource": "file:///work/project/config.json",
+      "resolved": "file:///work/project/caf%C3%A9.json",
+      "normalized": "file:///work/project/café.json"
+    },
+    {
+      "relativePath": "",
+      "resource": "file:///work/project/config.json",
+      "resolved": "file:///work/project",
+      "normalized": "file:///work/project"
+    },
+    {
+      "relativePath": "./schema.json",
+      "resource": "http://example.com/dir/a.json",
+      "resolved": "http://example.com/dir/schema.json",
+      "normalized": "http://example.com/dir/schema.json"
+    },
+    {
+      "relativePath": "../shared/schema.json",
+      "resource": "http://example.com/dir/a.json",
+      "resolved": "http://example.com/shared/schema.json",
+      "normalized": "http://example.com/shared/schema.json"
+    },
+    {
+      "relativePath": "schema.json",
+      "resource": "http://example.com/dir/a.json",
+      "resolved": "http://example.com/dir/schema.json",
+      "normalized": "http://example.com/dir/schema.json"
+    },
+    {
+      "relativePath": "/root-schema.json",
+      "resource": "http://example.com/dir/a.json",
+      "resolved": "http://example.com/root-schema.json",
+      "normalized": "http://example.com/root-schema.json"
+    },
+    {
+      "relativePath": "a/./b/../c.json",
+      "resource": "http://example.com/dir/a.json",
+      "resolved": "http://example.com/dir/a/c.json",
+      "normalized": "http://example.com/dir/a/c.json"
+    },
+    {
+      "relativePath": "./schema.json?x=1",
+      "resource": "http://example.com/dir/a.json",
+      "resolved": "http://example.com/dir/schema.json%3Fx%3D1",
+      "normalized": "http://example.com/dir/schema.json%3Fx=1"
+    },
+    {
+      "relativePath": "./schema.json#frag",
+      "resource": "http://example.com/dir/a.json",
+      "resolved": "http://example.com/dir/schema.json%23frag",
+      "normalized": "http://example.com/dir/schema.json%23frag"
+    },
+    {
+      "relativePath": "my schema.json",
+      "resource": "http://example.com/dir/a.json",
+      "resolved": "http://example.com/dir/my%20schema.json",
+      "normalized": "http://example.com/dir/my schema.json"
+    },
+    {
+      "relativePath": "Schema%20A.json",
+      "resource": "http://example.com/dir/a.json",
+      "resolved": "http://example.com/dir/Schema%2520A.json",
+      "normalized": "http://example.com/dir/Schema%20A.json"
+    },
+    {
+      "relativePath": "./a%2Fb.json",
+      "resource": "http://example.com/dir/a.json",
+      "resolved": "http://example.com/dir/a%252Fb.json",
+      "normalized": "http://example.com/dir/a%2Fb.json"
+    },
+    {
+      "relativePath": "./a%41.json",
+      "resource": "http://example.com/dir/a.json",
+      "resolved": "http://example.com/dir/a%2541.json",
+      "normalized": "http://example.com/dir/a%41.json"
+    },
+    {
+      "relativePath": "//host/path.json",
+      "resource": "http://example.com/dir/a.json",
+      "resolved": "http://example.com/host/path.json",
+      "normalized": "http://example.com/host/path.json"
+    },
+    {
+      "relativePath": "./x/../y.json",
+      "resource": "http://example.com/dir/a.json",
+      "resolved": "http://example.com/dir/y.json",
+      "normalized": "http://example.com/dir/y.json"
+    },
+    {
+      "relativePath": "../x.json",
+      "resource": "http://example.com/dir/a.json",
+      "resolved": "http://example.com/x.json",
+      "normalized": "http://example.com/x.json"
+    },
+    {
+      "relativePath": "./a/b/",
+      "resource": "http://example.com/dir/a.json",
+      "resolved": "http://example.com/dir/a/b",
+      "normalized": "http://example.com/dir/a/b"
+    },
+    {
+      "relativePath": "./.hidden.json",
+      "resource": "http://example.com/dir/a.json",
+      "resolved": "http://example.com/dir/.hidden.json",
+      "normalized": "http://example.com/dir/.hidden.json"
+    },
+    {
+      "relativePath": "./a//b.json",
+      "resource": "http://example.com/dir/a.json",
+      "resolved": "http://example.com/dir/a/b.json",
+      "normalized": "http://example.com/dir/a/b.json"
+    },
+    {
+      "relativePath": "./caf%C3%A9.json",
+      "resource": "http://example.com/dir/a.json",
+      "resolved": "http://example.com/dir/caf%25C3%25A9.json",
+      "normalized": "http://example.com/dir/caf%C3%A9.json"
+    },
+    {
+      "relativePath": "./café.json",
+      "resource": "http://example.com/dir/a.json",
+      "resolved": "http://example.com/dir/caf%C3%A9.json",
+      "normalized": "http://example.com/dir/café.json"
+    },
+    {
+      "relativePath": "",
+      "resource": "http://example.com/dir/a.json",
+      "resolved": "http://example.com/dir",
+      "normalized": "http://example.com/dir"
+    }
+  ],
+  "resolutionCases": [
+    {
+      "name": "inline_matches_uppercase_scheme_host_percent_space",
+      "schemas": [
+        {
+          "uri": "HTTP://Example.COM/Schema%20A.json",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"$schema\":\"HTTP://Example.COM/Schema%20A.json\",\"a\":\"x\"}",
+      "uri": "file:///work/project/config.json",
+      "requests": [],
+      "diagnostics": [
+        "Incorrect type. Expected \"number\"."
+      ]
+    },
+    {
+      "name": "inline_matches_host_case_and_percent_decoded_space",
+      "schemas": [
+        {
+          "uri": "HTTP://Example.COM/Schema%20A.json",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"$schema\":\"HTTP://example.com/Schema A.json\",\"a\":\"x\"}",
+      "uri": "file:///work/project/config.json",
+      "requests": [],
+      "diagnostics": [
+        "Incorrect type. Expected \"number\"."
+      ]
+    },
+    {
+      "name": "inline_scheme_case_is_significant",
+      "schemas": [
+        {
+          "uri": "HTTP://Example.COM/Schema%20A.json",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"$schema\":\"http://example.com/Schema A.json\",\"a\":\"x\"}",
+      "uri": "file:///work/project/config.json",
+      "requests": [
+        "http://example.com/Schema A.json"
+      ],
+      "diagnostics": [
+        "Unable to load schema from 'http://example.com/Schema A.json': HTTP 404."
+      ]
+    },
+    {
+      "name": "inline_matches_relative_after_percent_decoding",
+      "schemas": [
+        {
+          "uri": "file:///work/project/schema%41.json",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"$schema\":\"./schemaA.json\",\"a\":\"x\"}",
+      "uri": "file:///work/project/config.json",
+      "requests": [],
+      "diagnostics": [
+        "Incorrect type. Expected \"number\"."
+      ]
+    },
+    {
+      "name": "inline_matches_percent_encoded_slash",
+      "schemas": [
+        {
+          "uri": "http://example.com/a%2Fb.json",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"$schema\":\"http://example.com/a/b.json\",\"a\":\"x\"}",
+      "uri": "file:///work/project/config.json",
+      "requests": [],
+      "diagnostics": [
+        "Incorrect type. Expected \"number\"."
+      ]
+    },
+    {
+      "name": "inline_dot_segments_literal_match",
+      "schemas": [
+        {
+          "uri": "http://example.com/a/../b.json",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"$schema\":\"http://example.com/a/../b.json\",\"a\":\"x\"}",
+      "uri": "file:///work/project/config.json",
+      "requests": [],
+      "diagnostics": [
+        "Incorrect type. Expected \"number\"."
+      ]
+    },
+    {
+      "name": "inline_dot_segments_are_not_resolved",
+      "schemas": [
+        {
+          "uri": "http://example.com/a/../b.json",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"$schema\":\"http://example.com/b.json\",\"a\":\"x\"}",
+      "uri": "file:///work/project/config.json",
+      "requests": [
+        "http://example.com/b.json"
+      ],
+      "diagnostics": [
+        "Unable to load schema from 'http://example.com/b.json': HTTP 404."
+      ]
+    },
+    {
+      "name": "inline_percent_encoded_dots_canonicalize",
+      "schemas": [
+        {
+          "uri": "http://example.com/a/%2E%2E/b.json",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"$schema\":\"http://example.com/a/../b.json\",\"a\":\"x\"}",
+      "uri": "file:///work/project/config.json",
+      "requests": [],
+      "diagnostics": [
+        "Incorrect type. Expected \"number\"."
+      ]
+    },
+    {
+      "name": "inline_query_is_part_of_handle_key",
+      "schemas": [
+        {
+          "uri": "http://example.com/schema.json?v=1",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"$schema\":\"http://EXAMPLE.COM/schema.json?v=1\",\"a\":\"x\"}",
+      "uri": "file:///work/project/config.json",
+      "requests": [],
+      "diagnostics": [
+        "Incorrect type. Expected \"number\"."
+      ]
+    },
+    {
+      "name": "inline_query_uppercase_scheme_is_distinct",
+      "schemas": [
+        {
+          "uri": "http://example.com/schema.json?v=1",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"$schema\":\"HTTP://EXAMPLE.COM/schema.json?v=1\",\"a\":\"x\"}",
+      "uri": "file:///work/project/config.json",
+      "requests": [
+        "HTTP://example.com/schema.json?v=1"
+      ],
+      "diagnostics": [
+        "Unable to load schema from 'HTTP://example.com/schema.json?v=1': HTTP 404."
+      ]
+    },
+    {
+      "name": "inline_query_mismatch_loads",
+      "schemas": [
+        {
+          "uri": "http://example.com/schema.json?v=1",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"$schema\":\"http://example.com/schema.json?v=2\",\"a\":\"x\"}",
+      "uri": "file:///work/project/config.json",
+      "requests": [
+        "http://example.com/schema.json?v=2"
+      ],
+      "diagnostics": [
+        "Unable to load schema from 'http://example.com/schema.json?v=2': HTTP 404."
+      ]
+    },
+    {
+      "name": "inline_fragment_is_part_of_handle_key",
+      "schemas": [
+        {
+          "uri": "http://example.com/frag.json#frag",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"$schema\":\"http://example.com/frag.json#frag\",\"a\":\"x\"}",
+      "uri": "file:///work/project/config.json",
+      "requests": [],
+      "diagnostics": [
+        "Incorrect type. Expected \"number\"."
+      ]
+    },
+    {
+      "name": "inline_fragment_mismatch_loads",
+      "schemas": [
+        {
+          "uri": "http://example.com/frag.json#frag",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"$schema\":\"http://example.com/frag.json\",\"a\":\"x\"}",
+      "uri": "file:///work/project/config.json",
+      "requests": [
+        "http://example.com/frag.json"
+      ],
+      "diagnostics": [
+        "Unable to load schema from 'http://example.com/frag.json': HTTP 404."
+      ]
+    },
+    {
+      "name": "inline_trailing_hash_is_dropped_on_association",
+      "schemas": [
+        {
+          "uri": "http://example.com/trail.json#",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"$schema\":\"http://example.com/trail.json\",\"a\":\"x\"}",
+      "uri": "file:///work/project/config.json",
+      "requests": [],
+      "diagnostics": [
+        "Incorrect type. Expected \"number\"."
+      ]
+    },
+    {
+      "name": "inline_trailing_hash_is_dropped_on_schema_value",
+      "schemas": [
+        {
+          "uri": "http://example.com/trail.json",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"$schema\":\"http://example.com/trail.json#\",\"a\":\"x\"}",
+      "uri": "file:///work/project/config.json",
+      "requests": [],
+      "diagnostics": [
+        "Incorrect type. Expected \"number\"."
+      ]
+    },
+    {
+      "name": "inline_file_drive_letter_case_insensitive",
+      "schemas": [
+        {
+          "uri": "file:///C:/Schemas/Item.json",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"$schema\":\"file:///c:/Schemas/Item.json\",\"a\":\"x\"}",
+      "uri": "file:///work/project/config.json",
+      "requests": [],
+      "diagnostics": [
+        "Incorrect type. Expected \"number\"."
+      ]
+    },
+    {
+      "name": "inline_file_authority_case_insensitive",
+      "schemas": [
+        {
+          "uri": "file://Server/Share/Item.json",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"$schema\":\"file://server/Share/Item.json\",\"a\":\"x\"}",
+      "uri": "file:///work/project/config.json",
+      "requests": [],
+      "diagnostics": [
+        "Incorrect type. Expected \"number\"."
+      ]
+    },
+    {
+      "name": "relative_schema_query_becomes_path_escape",
+      "schemas": [],
+      "request": {
+        "file:///work/project/schema.json%3Fx=1": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"number\"}},\"required\":[\"a\"]}"
+      },
+      "text": "{\"$schema\":\"./schema.json?x=1\",\"a\":\"x\"}",
+      "uri": "file:///work/project/config.json",
+      "requests": [
+        "file:///work/project/schema.json%3Fx=1"
+      ],
+      "diagnostics": [
+        "Incorrect type. Expected \"number\"."
+      ]
+    },
+    {
+      "name": "relative_schema_query_does_not_match_query_association",
+      "schemas": [
+        {
+          "uri": "file:///work/project/schema.json?x=1",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"$schema\":\"./schema.json?x=1\",\"a\":\"x\"}",
+      "uri": "file:///work/project/config.json",
+      "requests": [
+        "file:///work/project/schema.json%3Fx=1"
+      ],
+      "diagnostics": [
+        "Unable to load schema from '/work/project/schema.json?x=1': HTTP 404."
+      ]
+    },
+    {
+      "name": "relative_schema_fragment_does_not_match_fragment_association",
+      "schemas": [
+        {
+          "uri": "file:///work/project/schema.json#frag",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"$schema\":\"./schema.json#frag\",\"a\":\"x\"}",
+      "uri": "file:///work/project/config.json",
+      "requests": [
+        "file:///work/project/schema.json%23frag"
+      ],
+      "diagnostics": [
+        "Unable to load schema from '/work/project/schema.json#frag': HTTP 404."
+      ]
+    },
+    {
+      "name": "absolute_schema_fragment_matches_fragment_association",
+      "schemas": [
+        {
+          "uri": "file:///work/project/schema.json#frag",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"$schema\":\"file:///work/project/schema.json#frag\",\"a\":\"x\"}",
+      "uri": "file:///work/project/config.json",
+      "requests": [],
+      "diagnostics": [
+        "Incorrect type. Expected \"number\"."
+      ]
+    },
+    {
+      "name": "relative_schema_percent_encoding_is_not_double_decoded",
+      "schemas": [
+        {
+          "uri": "file:///work/project/Schema%20A.json",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"$schema\":\"./Schema%20A.json\",\"a\":\"x\"}",
+      "uri": "file:///work/project/config.json",
+      "requests": [
+        "file:///work/project/Schema%20A.json"
+      ],
+      "diagnostics": [
+        "Unable to load schema from '/work/project/Schema A.json': HTTP 404."
+      ]
+    },
+    {
+      "name": "relative_schema_literal_space_matches_percent_association",
+      "schemas": [
+        {
+          "uri": "file:///work/project/Schema%20A.json",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"$schema\":\"./Schema A.json\",\"a\":\"x\"}",
+      "uri": "file:///work/project/config.json",
+      "requests": [],
+      "diagnostics": [
+        "Incorrect type. Expected \"number\"."
+      ]
+    },
+    {
+      "name": "relative_schema_dot_segments_collapse",
+      "schemas": [
+        {
+          "uri": "file:///work/project/schema.json",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"$schema\":\"./a/../schema.json\",\"a\":\"x\"}",
+      "uri": "file:///work/project/config.json",
+      "requests": [],
+      "diagnostics": [
+        "Incorrect type. Expected \"number\"."
+      ]
+    },
+    {
+      "name": "absolute_schema_dot_segments_are_not_collapsed",
+      "schemas": [
+        {
+          "uri": "file:///work/project/schema.json",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"$schema\":\"file:///work/project/a/../schema.json\",\"a\":\"x\"}",
+      "uri": "file:///work/project/config.json",
+      "requests": [
+        "file:///work/project/a/../schema.json"
+      ],
+      "diagnostics": [
+        "Unable to load schema from '/work/project/a/../schema.json': HTTP 404."
+      ]
+    },
+    {
+      "name": "external_ref_to_fragment_handle_base_loads_and_fails",
+      "schemas": [
+        {
+          "uri": "http://example.com/root.json",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "$ref": "http://example.com/frag.json#frag"
+              }
+            }
+          }
+        },
+        {
+          "uri": "http://example.com/frag.json#frag",
+          "schema": {
+            "definitions": {
+              "leaf": {
+                "type": "number"
+              }
+            }
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"$schema\":\"http://example.com/root.json\",\"x\":1}",
+      "uri": "file:///work/project/config.json",
+      "requests": [
+        "http://example.com/frag.json"
+      ],
+      "diagnostics": [
+        "Problems loading reference 'http://example.com/frag.json#frag': Unable to load schema from 'http://example.com/frag.json': HTTP 404."
+      ]
+    },
+    {
+      "name": "external_ref_to_other_query_handle_loads_and_fails",
+      "schemas": [
+        {
+          "uri": "http://example.com/root.json",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "$ref": "http://example.com/schema.json?v=2"
+              }
+            }
+          }
+        },
+        {
+          "uri": "http://example.com/schema.json?v=1",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"$schema\":\"http://example.com/root.json\",\"x\":\"s\"}",
+      "uri": "file:///work/project/config.json",
+      "requests": [
+        "http://example.com/schema.json?v=2"
+      ],
+      "diagnostics": [
+        "Problems loading reference 'http://example.com/schema.json?v=2': Unable to load schema from 'http://example.com/schema.json?v=2': HTTP 404."
+      ]
+    },
+    {
+      "name": "external_ref_host_case_matches_inline_leaf_handle",
+      "schemas": [
+        {
+          "uri": "http://example.com/root.json",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "$ref": "http://EXAMPLE.COM/leaf.json"
+              }
+            }
+          }
+        },
+        {
+          "uri": "http://example.com/leaf.json",
+          "schema": {
+            "type": "number"
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"$schema\":\"http://example.com/root.json\",\"x\":\"s\"}",
+      "uri": "file:///work/project/config.json",
+      "requests": [],
+      "diagnostics": [
+        "Incorrect type. Expected \"number\"."
+      ]
+    },
+    {
+      "name": "external_ref_scheme_case_is_a_distinct_handle",
+      "schemas": [
+        {
+          "uri": "http://example.com/root.json",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "$ref": "HTTP://example.com/leaf.json"
+              }
+            }
+          }
+        },
+        {
+          "uri": "http://example.com/leaf.json",
+          "schema": {
+            "type": "number"
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"$schema\":\"http://example.com/root.json\",\"x\":\"s\"}",
+      "uri": "file:///work/project/config.json",
+      "requests": [
+        "HTTP://example.com/leaf.json"
+      ],
+      "diagnostics": [
+        "Problems loading reference 'HTTP://example.com/leaf.json': Unable to load schema from 'HTTP://example.com/leaf.json': HTTP 404."
+      ]
+    },
+    {
+      "name": "external_ref_query_matches_inline_leaf_handle",
+      "schemas": [
+        {
+          "uri": "http://example.com/root.json",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "$ref": "http://example.com/leaf.json?v=1"
+              }
+            }
+          }
+        },
+        {
+          "uri": "http://example.com/leaf.json?v=1",
+          "schema": {
+            "type": "number"
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"$schema\":\"http://example.com/root.json\",\"x\":\"s\"}",
+      "uri": "file:///work/project/config.json",
+      "requests": [],
+      "diagnostics": [
+        "Incorrect type. Expected \"number\"."
+      ]
+    },
+    {
+      "name": "relative_ref_query_becomes_path_escape",
+      "schemas": [],
+      "request": {
+        "file:///work/project/root.json": "{\"type\":\"object\",\"properties\":{\"x\":{\"$ref\":\"b.json?v=1\"}}}",
+        "file:///work/project/b.json%3Fv=1": "{\"type\":\"number\"}"
+      },
+      "text": "{\"$schema\":\"./root.json\",\"x\":\"s\"}",
+      "uri": "file:///work/project/config.json",
+      "requests": [
+        "file:///work/project/root.json",
+        "file:///work/project/b.json%3Fv=1"
+      ],
+      "diagnostics": [
+        "Incorrect type. Expected \"number\"."
+      ]
+    },
+    {
+      "name": "relative_ref_percent_name_is_not_double_decoded",
+      "schemas": [],
+      "request": {
+        "file:///work/project/root.json": "{\"type\":\"object\",\"properties\":{\"x\":{\"$ref\":\"Schema%20A.json\"}}}",
+        "file:///work/project/Schema%20A.json": "{\"type\":\"number\"}"
+      },
+      "text": "{\"$schema\":\"./root.json\",\"x\":\"s\"}",
+      "uri": "file:///work/project/config.json",
+      "requests": [
+        "file:///work/project/root.json",
+        "file:///work/project/Schema%20A.json"
+      ],
+      "diagnostics": [
+        "Incorrect type. Expected \"number\"."
+      ]
+    },
+    {
+      "name": "relative_ref_literal_space_name_requests_decoded_space",
+      "schemas": [],
+      "request": {
+        "file:///work/project/root.json": "{\"type\":\"object\",\"properties\":{\"x\":{\"$ref\":\"Schema A.json\"}}}",
+        "file:///work/project/Schema A.json": "{\"type\":\"number\"}"
+      },
+      "text": "{\"$schema\":\"./root.json\",\"x\":\"s\"}",
+      "uri": "file:///work/project/config.json",
+      "requests": [
+        "file:///work/project/root.json",
+        "file:///work/project/Schema A.json"
+      ],
+      "diagnostics": [
+        "Incorrect type. Expected \"number\"."
+      ]
+    },
+    {
+      "name": "filematch_resource_percent_and_query_normalize",
+      "schemas": [
+        {
+          "uri": "file:///work/project/fm-schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"a\":\"x\"}",
+      "uri": "file:///work/My%20Docs/item.json?v=1#frag",
+      "requests": [],
+      "diagnostics": [
+        "Incorrect type. Expected \"number\"."
+      ]
+    },
+    {
+      "name": "filematch_resource_host_case_and_scheme_case",
+      "schemas": [
+        {
+          "uri": "http://example.com/fm-schema.json",
+          "fileMatch": [
+            "*.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "request": {},
+      "text": "{\"a\":\"x\"}",
+      "uri": "HTTP://EXAMPLE.COM/item.json?v=1",
+      "requests": [],
+      "diagnostics": [
+        "Incorrect type. Expected \"number\"."
+      ]
+    }
+  ],
+  "sequenceCases": [
+    {
+      "name": "inline_only_reset_is_true_then_reloads_from_host",
+      "schemas": [
+        {
+          "uri": "file:///work/project/inline-schema.json",
+          "fileMatch": [
+            "item.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "file:///work/project/inline-schema.json": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"number\"}},\"required\":[\"a\"]}"
+      },
+      "steps": [
+        {
+          "op": "validate",
+          "text": "{\"a\":\"x\"}",
+          "uri": "file:///work/project/item.json",
+          "requests": [],
+          "diagnostics": [
+            "Incorrect type. Expected \"number\"."
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/inline-schema.json",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/inline-schema.json",
+          "requests": [],
+          "result": false
+        },
+        {
+          "op": "validate",
+          "text": "{\"a\":\"x\"}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            "file:///work/project/inline-schema.json"
+          ],
+          "diagnostics": [
+            "Incorrect type. Expected \"number\"."
+          ]
+        },
+        {
+          "op": "validate",
+          "text": "{\"a\":\"x\"}",
+          "uri": "file:///work/project/item.json",
+          "requests": [],
+          "diagnostics": [
+            "Incorrect type. Expected \"number\"."
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/inline-schema.json",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "validate",
+          "text": "{\"a\":\"x\"}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            "file:///work/project/inline-schema.json"
+          ],
+          "diagnostics": [
+            "Incorrect type. Expected \"number\"."
+          ]
+        }
+      ]
+    },
+    {
+      "name": "configured_inline_handle_resets_before_any_validation",
+      "schemas": [
+        {
+          "uri": "file:///work/project/inline-schema.json",
+          "fileMatch": [
+            "item.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "file:///work/project/inline-schema.json": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"number\"}},\"required\":[\"a\"]}"
+      },
+      "steps": [
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/inline-schema.json",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/inline-schema.json",
+          "requests": [],
+          "result": false
+        },
+        {
+          "op": "validate",
+          "text": "{\"a\":\"x\"}",
+          "uri": "file:///work/project/item.json",
+          "requests": [
+            "file:///work/project/inline-schema.json"
+          ],
+          "diagnostics": [
+            "Incorrect type. Expected \"number\"."
+          ]
+        }
+      ]
+    },
+    {
+      "name": "never_matched_inline_association_is_still_a_handle",
+      "schemas": [
+        {
+          "uri": "file:///work/project/inline-schema.json",
+          "fileMatch": [
+            "item.json"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "a"
+            ]
+          }
+        },
+        {
+          "uri": "file:///work/project/never-matched.json",
+          "fileMatch": [
+            "*.txt"
+          ],
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "request": {},
+      "steps": [
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/never-matched.json",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/never-matched.json",
+          "requests": [],
+          "result": false
+        },
+        {
+          "op": "validate",
+          "text": "{\"a\":\"x\"}",
+          "uri": "file:///work/project/item.json",
+          "requests": [],
+          "diagnostics": [
+            "Incorrect type. Expected \"number\"."
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/inline-schema.json",
+          "requests": [],
+          "result": true
+        }
+      ]
+    },
+    {
+      "name": "reset_uri_normalization_equivalence",
+      "schemas": [
+        {
+          "uri": "HTTP://Example.COM/Schema%20A.json",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "request": {},
+      "steps": [
+        {
+          "op": "resetSchema",
+          "uri": "http://example.com/Schema A.json",
+          "requests": [],
+          "result": false
+        },
+        {
+          "op": "resetSchema",
+          "uri": "HTTP://example.com/Schema A.json",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "resetSchema",
+          "uri": "HTTP://example.com/Schema%20A.json",
+          "requests": [],
+          "result": false
+        }
+      ]
+    },
+    {
+      "name": "reset_inline_fragment_query_handle_keys",
+      "schemas": [
+        {
+          "uri": "http://example.com/frag.json#frag",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "a"
+            ]
+          }
+        },
+        {
+          "uri": "http://example.com/q.json?v=1",
+          "schema": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "a"
+            ]
+          }
+        }
+      ],
+      "request": {},
+      "steps": [
+        {
+          "op": "resetSchema",
+          "uri": "HTTP://EXAMPLE.COM/frag.json#frag",
+          "requests": [],
+          "result": false
+        },
+        {
+          "op": "resetSchema",
+          "uri": "http://example.com/frag.json",
+          "requests": [],
+          "result": false
+        },
+        {
+          "op": "resetSchema",
+          "uri": "http://example.com/frag.json#frag",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "resetSchema",
+          "uri": "http://example.com/frag.json#frag",
+          "requests": [],
+          "result": false
+        },
+        {
+          "op": "resetSchema",
+          "uri": "http://example.com/q.json?v=2",
+          "requests": [],
+          "result": false
+        },
+        {
+          "op": "resetSchema",
+          "uri": "http://example.com/q.json?v=1",
+          "requests": [],
+          "result": true
+        }
+      ]
+    },
+    {
+      "name": "reset_draft_contribution_and_unknown_handles",
+      "schemas": [],
+      "request": {},
+      "steps": [
+        {
+          "op": "resetSchema",
+          "uri": "http://json-schema.org/draft-04/schema",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "resetSchema",
+          "uri": "http://json-schema.org/draft-04/schema",
+          "requests": [],
+          "result": false
+        },
+        {
+          "op": "resetSchema",
+          "uri": "http://json-schema.org/draft-07/schema#",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "resetSchema",
+          "uri": "http://json-schema.org/draft-04/schema#",
+          "requests": [],
+          "result": false
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///no/handle.json",
+          "requests": [],
+          "result": false
+        },
+        {
+          "op": "resetSchema",
+          "uri": "",
+          "requests": [],
+          "result": false
+        }
+      ]
+    },
+    {
+      "name": "reset_loaded_handle_by_normalized_equivalence",
+      "schemas": [],
+      "request": {
+        "HTTP://example.com/Schema A.json": "{\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"number\"}},\"required\":[\"a\"]}"
+      },
+      "steps": [
+        {
+          "op": "validate",
+          "text": "{\"$schema\":\"HTTP://Example.COM/Schema%20A.json\",\"a\":\"x\"}",
+          "uri": "file:///work/project/config.json",
+          "requests": [
+            "HTTP://example.com/Schema A.json"
+          ],
+          "diagnostics": [
+            "Incorrect type. Expected \"number\"."
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "http://example.com/Schema A.json",
+          "requests": [],
+          "result": false
+        },
+        {
+          "op": "resetSchema",
+          "uri": "HTTP://Example.COM/Schema%20A.json",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "validate",
+          "text": "{\"$schema\":\"HTTP://Example.COM/Schema%20A.json\",\"a\":\"x\"}",
+          "uri": "file:///work/project/config.json",
+          "requests": [
+            "HTTP://example.com/Schema A.json"
+          ],
+          "diagnostics": [
+            "Incorrect type. Expected \"number\"."
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "HTTP://example.com/Schema A.json",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "resetSchema",
+          "uri": "HTTP://example.com/Schema A.json",
+          "requests": [],
+          "result": false
+        }
+      ]
+    },
+    {
+      "name": "reset_dependencies_with_inline_root_clears_transitively",
+      "schemas": [
+        {
+          "uri": "file:///work/project/schemas/a.json",
+          "schema": {
+            "type": "object",
+            "required": [
+              "a"
+            ],
+            "properties": {
+              "a": {
+                "$ref": "nested/b.json#/definitions/thing"
+              }
+            }
+          }
+        }
+      ],
+      "request": {
+        "file:///work/project/schemas/a.json": "{\"type\":\"object\",\"required\":[\"a\"],\"properties\":{\"a\":{\"$ref\":\"nested/b.json#/definitions/thing\"}}}",
+        "file:///work/project/schemas/nested/b.json": "{\"definitions\":{\"thing\":{\"$ref\":\"../c.json#/definitions/num\"}}}",
+        "file:///work/project/schemas/c.json": "{\"definitions\":{\"num\":{\"type\":\"number\"}}}"
+      },
+      "steps": [
+        {
+          "op": "validate",
+          "text": "{\"$schema\":\"./schemas/a.json\",\"a\":\"x\"}",
+          "uri": "file:///work/project/config.json",
+          "requests": [
+            "file:///work/project/schemas/nested/b.json",
+            "file:///work/project/schemas/c.json"
+          ],
+          "diagnostics": [
+            "Incorrect type. Expected \"number\"."
+          ]
+        },
+        {
+          "op": "validate",
+          "text": "{\"$schema\":\"./schemas/a.json\",\"a\":\"x\"}",
+          "uri": "file:///work/project/config.json",
+          "requests": [],
+          "diagnostics": [
+            "Incorrect type. Expected \"number\"."
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/schemas/c.json",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "validate",
+          "text": "{\"$schema\":\"./schemas/a.json\",\"a\":\"x\"}",
+          "uri": "file:///work/project/config.json",
+          "requests": [
+            "file:///work/project/schemas/a.json",
+            "file:///work/project/schemas/nested/b.json",
+            "file:///work/project/schemas/c.json"
+          ],
+          "diagnostics": [
+            "Incorrect type. Expected \"number\"."
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/schemas/nested/b.json",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "validate",
+          "text": "{\"$schema\":\"./schemas/a.json\",\"a\":\"x\"}",
+          "uri": "file:///work/project/config.json",
+          "requests": [
+            "file:///work/project/schemas/a.json",
+            "file:///work/project/schemas/nested/b.json"
+          ],
+          "diagnostics": [
+            "Incorrect type. Expected \"number\"."
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/schemas/a.json",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "validate",
+          "text": "{\"$schema\":\"./schemas/a.json\",\"a\":\"x\"}",
+          "uri": "file:///work/project/config.json",
+          "requests": [
+            "file:///work/project/schemas/a.json"
+          ],
+          "diagnostics": [
+            "Incorrect type. Expected \"number\"."
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/schemas/a.json",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "resetSchema",
+          "uri": "file:///work/project/schemas/unknown.json",
+          "requests": [],
+          "result": false
+        }
+      ]
+    }
+  ]
+}

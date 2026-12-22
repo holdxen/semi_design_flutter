@@ -4,6 +4,8 @@
 // provider, commands come from the editor's supported actions, Enter runs the
 // selected command, Escape closes). The Dart port adapts the quick-input UI to
 // the editor's own overlay pattern and exposes commands as controller metadata.
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart'
@@ -13,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/commands/command_catalog.dart';
 import 'package:semi_design_flutter/src/monaco/commands/command_history.dart';
 import 'package:semi_design_flutter/src/monaco/commands/keybinding.dart';
+import 'package:semi_design_flutter/src/monaco/commands/quick_command_dialog.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/quick_command.dart';
 import 'package:semi_design_flutter/src/monaco/editor_view/semi_code_editor.dart';
@@ -48,10 +51,18 @@ Future<({MonacoEditorController controller, FocusNode focus})> _pumpEditor(
   Widget? trailing,
   CommandsHistory? commandHistory,
   Set<String>? suggestedCommandIds,
+  bool? suggestCommands,
+  QuickCommandErrorDialogHandler? onShowErrorDialog,
+  Map<String, Object?>? extraOptions,
 }) async {
   final MonacoEditorController controller = MonacoEditorController(text: text);
   if (readOnly) {
     controller.options = controller.options.copyWith(readOnly: true);
+  }
+  if (extraOptions != null) {
+    controller.options = controller.options.copyWith(
+      extraOptions: extraOptions,
+    );
   }
   final FocusNode focus = FocusNode();
   addTearDown(controller.dispose);
@@ -71,6 +82,8 @@ Future<({MonacoEditorController controller, FocusNode focus})> _pumpEditor(
                 extraKeybindings: extraKeybindings,
                 commandHistory: commandHistory,
                 suggestedCommandIds: suggestedCommandIds,
+                suggestCommands: suggestCommands,
+                onShowErrorDialog: onShowErrorDialog,
               ),
             ),
             ?trailing,
@@ -107,6 +120,8 @@ void _testLinux(String description, Future<void> Function(WidgetTester) body) {
 
 class _FakeHistoryStorage implements CommandsHistoryStorage {
   final Map<String, Object?> values = <String, Object?>{};
+  int stringWrites = 0;
+  int numberWrites = 0;
 
   @override
   String? readString(String key) {
@@ -115,7 +130,10 @@ class _FakeHistoryStorage implements CommandsHistoryStorage {
   }
 
   @override
-  void writeString(String key, String value) => values[key] = value;
+  void writeString(String key, String value) {
+    stringWrites++;
+    values[key] = value;
+  }
 
   @override
   int? readNumber(String key) {
@@ -124,7 +142,10 @@ class _FakeHistoryStorage implements CommandsHistoryStorage {
   }
 
   @override
-  void writeNumber(String key, int value) => values[key] = value;
+  void writeNumber(String key, int value) {
+    numberWrites++;
+    values[key] = value;
+  }
 }
 
 void main() {
@@ -748,13 +769,83 @@ void main() {
     expect(editor.controller.value, 'abc');
     expect(history.peek('undo'), isNotNull);
 
-    // Upstream saves the command history on shutdown; the widget's dispose
-    // performs that save for its MRU service.
+    // Upstream saves the command history on shutdown; the port's
+    // `CommandsHistory.push` already persisted when the command ran, so the
+    // cache is present by the time the widget is disposed (the dispose-time
+    // `save()` is a no-op).
     await tester.pumpWidget(const SizedBox.shrink());
     expect(
       storage.readString(CommandsHistory.prefKeyCache),
       contains('"key":"undo"'),
     );
+  });
+
+  _testLinux(
+    'MRU writes through storage when a command runs; dispose does not rewrite',
+    (WidgetTester tester) async {
+      final _FakeHistoryStorage storage = _FakeHistoryStorage();
+      final CommandsHistory history = CommandsHistory(storage: storage);
+      final ({MonacoEditorController controller, FocusNode focus}) editor =
+          await _pumpEditor(tester, text: 'abc', commandHistory: history);
+      editor.controller.applyTextInput(
+        'abcd',
+        selectionAnchorOffset: 4,
+        selectionExtentOffset: 4,
+        closeUndoGroup: true,
+      );
+      await tester.pump();
+      expect(storage.stringWrites, 0);
+
+      await _openQuickCommand(tester);
+      await tester.enterText(find.byKey(_commandInput), '撤销');
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(editor.controller.value, 'abc');
+      expect(history.peek('undo'), isNotNull);
+
+      // `CommandsHistory.push` persists immediately (upstream saves on
+      // shutdown, which a Flutter widget cannot observe): the cache is already
+      // on storage before the widget is disposed and can be reloaded by a new
+      // instance.
+      expect(storage.stringWrites, 1);
+      expect(storage.numberWrites, 1);
+      expect(
+        storage.readString(CommandsHistory.prefKeyCache),
+        contains('"key":"undo"'),
+      );
+      expect(CommandsHistory(storage: storage).recentIds, <String>['undo']);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      // The dispose-time `save()` is a no-op because the mutation already
+      // cleared `hasChanges`; no double/extra write happens.
+      expect(storage.stringWrites, 1);
+      expect(storage.numberWrites, 1);
+    },
+  );
+
+  _testLinux('removing a recently used command persists immediately', (
+    WidgetTester tester,
+  ) async {
+    final _FakeHistoryStorage storage = _FakeHistoryStorage();
+    final CommandsHistory history = CommandsHistory(storage: storage)
+      ..push('undo');
+    expect(storage.stringWrites, 1);
+    await _pumpEditor(tester, text: 'abc', commandHistory: history);
+    await _openQuickCommand(tester);
+    expect(find.byKey(quickCommandRemoveButtonKey('undo')), findsOneWidget);
+
+    await tester.tap(find.byKey(quickCommandRemoveButtonKey('undo')));
+    await tester.pump();
+    expect(history.peek('undo'), isNull);
+    // `CommandsHistory.remove` persists the deletion right away.
+    expect(storage.stringWrites, 2);
+    expect(storage.numberWrites, 2);
+    expect(CommandsHistory(storage: storage).peek('undo'), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    expect(storage.stringWrites, 2);
+    expect(storage.numberWrites, 2);
   });
 
   _testLinux('recently used rows show a Remove from Recently Used button', (
@@ -943,6 +1034,293 @@ void main() {
     expect(find.text('最近使用'), findsOneWidget);
     expect(find.text('其他命令'), findsOneWidget);
   });
+
+  _testLinux(
+    'experimental.suggestCommands=false hides the commonly used group',
+    (WidgetTester tester) async {
+      await _pumpEditor(
+        tester,
+        text: 'abc',
+        suggestedCommandIds: <String>{'cursorUndo'},
+        extraOptions: <String, Object?>{'experimental.suggestCommands': false},
+      );
+      await _openQuickCommand(tester);
+      // Filter to the two `撤销` rows so both are laid out in the lazy list.
+      await tester.enterText(find.byKey(_commandInput), '撤销');
+      await tester.pump();
+
+      // Upstream `updateOptions` only fills `suggestedCommandIds` when
+      // `config.experimental.suggestCommands` is true; with the switch off the
+      // palette must fall back to the plain grouping even when ids are given.
+      expect(find.text('常用命令'), findsNothing);
+      expect(_item('undo'), findsOneWidget);
+      expect(_item('cursorUndo'), findsOneWidget);
+      // Plain label sort wins again: `撤销` precedes `撤销光标更改`. With the
+      // suggestion active `cursorUndo` would sort before `undo`.
+      expect(
+        tester.getTopLeft(_item('undo')).dy,
+        lessThan(tester.getTopLeft(_item('cursorUndo')).dy),
+      );
+    },
+  );
+
+  _testLinux(
+    'experimental.suggestCommands=true shows the commonly used group',
+    (WidgetTester tester) async {
+      await _pumpEditor(
+        tester,
+        text: 'abc',
+        suggestedCommandIds: <String>{'undo'},
+        extraOptions: <String, Object?>{'experimental.suggestCommands': true},
+      );
+      await _openQuickCommand(tester);
+      await tester.pump();
+
+      expect(find.text('常用命令'), findsOneWidget);
+      expect(find.text('其他命令'), findsOneWidget);
+      expect(
+        tester.getTopLeft(_item('undo')).dy,
+        greaterThan(tester.getTopLeft(find.text('常用命令')).dy),
+      );
+      expect(
+        tester.getTopLeft(_item('undo')).dy,
+        lessThan(tester.getTopLeft(find.text('其他命令')).dy),
+      );
+    },
+  );
+
+  _testLinux(
+    'the full upstream suggestCommands key and live option changes gate the group',
+    (WidgetTester tester) async {
+      final ({MonacoEditorController controller, FocusNode focus}) editor =
+          await _pumpEditor(
+            tester,
+            text: 'abc',
+            suggestedCommandIds: <String>{'undo'},
+            extraOptions: <String, Object?>{
+              'workbench.commandPalette.experimental.suggestCommands': false,
+            },
+          );
+      await _openQuickCommand(tester);
+      await tester.enterText(find.byKey(_commandInput), '撤销');
+      await tester.pump();
+      expect(find.text('常用命令'), findsNothing);
+
+      // `CommandsQuickAccessProvider.updateOptions` reacts to configuration
+      // changes; the port's option surface is the live `controller.options`.
+      editor.controller.options = editor.controller.options.copyWith(
+        extraOptions: <String, Object?>{
+          'workbench.commandPalette.experimental.suggestCommands': true,
+        },
+      );
+      await tester.pump();
+      expect(find.text('常用命令'), findsOneWidget);
+      expect(_item('undo'), findsOneWidget);
+
+      editor.controller.options = editor.controller.options.copyWith(
+        extraOptions: <String, Object?>{'experimental.suggestCommands': false},
+      );
+      await tester.pump();
+      expect(find.text('常用命令'), findsNothing);
+      expect(_item('undo'), findsOneWidget);
+    },
+  );
+
+  _testLinux('widget suggestCommands parameter gates the group', (
+    WidgetTester tester,
+  ) async {
+    await _pumpEditor(
+      tester,
+      text: 'abc',
+      suggestedCommandIds: <String>{'cursorUndo'},
+      suggestCommands: false,
+      extraOptions: <String, Object?>{'experimental.suggestCommands': true},
+    );
+    await _openQuickCommand(tester);
+    await tester.enterText(find.byKey(_commandInput), '撤销');
+    await tester.pump();
+    // The explicit widget parameter wins over the extraOptions switch.
+    expect(find.text('常用命令'), findsNothing);
+    expect(_item('cursorUndo'), findsOneWidget);
+    expect(
+      tester.getTopLeft(_item('undo')).dy,
+      lessThan(tester.getTopLeft(_item('cursorUndo')).dy),
+    );
+  });
+
+  _testLinux(
+    'suggestCommands without a product list does not derive ids from history',
+    (WidgetTester tester) async {
+      final CommandsHistory history = CommandsHistory()..push('undo');
+      await _pumpEditor(
+        tester,
+        text: 'abc',
+        commandHistory: history,
+        suggestCommands: true,
+      );
+      await _openQuickCommand(tester);
+      await tester.pump();
+
+      // Upstream takes the suggested ids from
+      // `productService.commandPaletteSuggestedCommandIds`, never from MRU
+      // usage; with no host-supplied ids there is no "commonly used" group,
+      // only the recently-used one.
+      expect(find.text('最近使用'), findsOneWidget);
+      expect(find.text('常用命令'), findsNothing);
+      expect(_item('undo'), findsOneWidget);
+    },
+  );
+
+  _testLinux('suggestCommands=true with an empty id set adds no group', (
+    WidgetTester tester,
+  ) async {
+    await _pumpEditor(
+      tester,
+      text: 'abc',
+      suggestedCommandIds: <String>{},
+      suggestCommands: true,
+    );
+    await _openQuickCommand(tester);
+    await tester.enterText(find.byKey(_commandInput), '撤销');
+    await tester.pump();
+    // Upstream requires `commandPaletteSuggestedCommandIds?.length`.
+    expect(find.text('常用命令'), findsNothing);
+    expect(_item('undo'), findsOneWidget);
+  });
+
+  _testLinux('a host error dialog handler replaces the self-drawn modal', (
+    WidgetTester tester,
+  ) async {
+    final List<({String message, String? detail})> calls =
+        <({String message, String? detail})>[];
+    final ({MonacoEditorController controller, FocusNode focus}) editor =
+        await _pumpEditor(
+          tester,
+          text: 'abc',
+          readOnly: true,
+          onShowErrorDialog: (String message, String? detail) {
+            calls.add((message: message, detail: detail));
+          },
+        );
+    editor.controller.registerCommand(
+      'custom.blocked',
+      (Object? argument) {},
+      allowReadOnly: false,
+      metadata: const MonacoCommandMetadata(
+        id: 'custom.blocked',
+        title: '自定义阻塞命令',
+        category: '扩展',
+      ),
+    );
+    await tester.pump();
+
+    await _openQuickCommand(tester);
+    await tester.enterText(find.byKey(_commandInput), '自定义阻塞');
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+
+    // Upstream `dialogService.error(localize('canNotRun'), toErrorMessage)`
+    // is replaced by the host hook with the same (message, detail) pair.
+    expect(calls, hasLength(1));
+    expect(calls.single.message, contains('执行失败'));
+    expect(calls.single.message, contains('自定义阻塞命令'));
+    expect(calls.single.detail, isNotNull);
+    expect(find.byKey(quickCommandErrorDialogKey), findsNothing);
+    // The palette stays open behind the host dialog, like upstream.
+    expect(find.byKey(_commandOverlay), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey<String>('monaco-quick-access-error')),
+      findsOneWidget,
+    );
+
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(find.byKey(_commandOverlay), findsNothing);
+    expect(editor.focus.hasFocus, isTrue);
+  });
+
+  _testLinux(
+    'a pending host dialog keeps the palette alive and restores filter focus',
+    (WidgetTester tester) async {
+      final Completer<void> hostDialog = Completer<void>();
+      int calls = 0;
+      final FocusNode otherFocus = FocusNode();
+      addTearDown(otherFocus.dispose);
+      final ({MonacoEditorController controller, FocusNode focus}) editor =
+          await _pumpEditor(
+            tester,
+            text: 'abc',
+            readOnly: true,
+            trailing: Focus(
+              focusNode: otherFocus,
+              child: const SizedBox(width: 20, height: 20),
+            ),
+            onShowErrorDialog: (String message, String? detail) {
+              calls++;
+              return hostDialog.future;
+            },
+          );
+      editor.controller.registerCommand(
+        'custom.blocked',
+        (Object? argument) {},
+        allowReadOnly: false,
+        metadata: const MonacoCommandMetadata(
+          id: 'custom.blocked',
+          title: '自定义阻塞命令',
+          category: '扩展',
+        ),
+      );
+      await tester.pump();
+
+      await _openQuickCommand(tester);
+      await tester.enterText(find.byKey(_commandInput), '自定义阻塞');
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+      expect(calls, 1);
+      expect(find.byKey(quickCommandErrorDialogKey), findsNothing);
+      expect(find.byKey(_commandOverlay), findsOneWidget);
+      expect(
+        tester
+            .widget<EditableText>(find.byKey(_commandInput))
+            .focusNode
+            .hasFocus,
+        isTrue,
+      );
+
+      // While the host dialog's future is pending, palette shortcuts are inert
+      // (upstream's dialog is modal over the picker).
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(find.byKey(_commandOverlay), findsOneWidget);
+
+      // Losing focus (the host dialog taking focus) must not close the picker
+      // behind the modal host dialog.
+      otherFocus.requestFocus();
+      await tester.pump();
+      expect(otherFocus.hasFocus, isTrue);
+      expect(find.byKey(_commandOverlay), findsOneWidget);
+
+      hostDialog.complete();
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(_commandOverlay), findsOneWidget);
+      expect(
+        tester
+            .widget<EditableText>(find.byKey(_commandInput))
+            .focusNode
+            .hasFocus,
+        isTrue,
+      );
+
+      // The palette is usable again once the host dialog closed.
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      expect(find.byKey(_commandOverlay), findsNothing);
+      expect(editor.focus.hasFocus, isTrue);
+    },
+  );
 
   _testLinux('a failing command shows a modal error dialog', (
     WidgetTester tester,

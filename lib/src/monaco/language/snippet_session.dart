@@ -128,10 +128,12 @@
 //    resolver in `createEditsAndSnippetsFromEdits` (`snippetSession.ts:636-647`
 //    -> `:554-575`). That is the seam for `CURSOR_INDEX`/`CURSOR_NUMBER`,
 //    `TM_SELECTED_TEXT`/`TM_LINE_NUMBER` and clipboard spread values.
-//    The built-in model/selection/clipboard/comment/workspace/random
-//    resolvers of `snippetVariables.ts` are still not auto-derived from editor
-//    state here; the host supplies their values through the map/resolver or
-//    the factory instead.
+//    This file stays editor-agnostic: the controller's
+//    `snippetVariableResolverFactory` auto-derives the selection, model/path,
+//    clipboard, comment, time, workspace and random resolvers of
+//    `snippetVariables.ts` from the controller and each context, while the
+//    host still supplies explicit values through the map/resolver or a factory
+//    of its own.
 //
 // Ported here: `SnippetSession.adjustWhitespace` (multi-line indentation
 // normalization, upstream `snippetSession.ts:427-478`) through the static
@@ -168,11 +170,11 @@ export 'snippet.dart'
 /// (`createEditsAndSnippetsFromSelections`, `snippetSession.ts:554-575`).
 /// Each composite mixes context-free resolvers (model/time/workspace/random)
 /// with context-sensitive ones (clipboard/selection/comment) that receive the
-/// edit's or selection's caller-supplied index and the batch size. The port
-/// does not auto-derive those built-ins; the host builds them from this
-/// context through a [SnippetVariableResolverFactory], which is called once
-/// for every edit (in `SnippetSession.applyEdits`) or selection (in
-/// `SnippetSession.merge`).
+/// edit's or selection's caller-supplied index and the batch size. This file
+/// does not auto-derive those built-ins; the controller's
+/// `snippetVariableResolverFactory` builds the upstream composite from this
+/// context, and is called once for every edit (in `SnippetSession.applyEdits`)
+/// or selection (in `SnippetSession.merge`).
 class SnippetVariableContext {
   const SnippetVariableContext({
     required this.controller,
@@ -217,12 +219,12 @@ class SnippetVariableContext {
 /// `createEditsAndSnippetsFromEdits` (`snippetSession.ts:636-647`) and
 /// `createEditsAndSnippetsFromSelections` (`snippetSession.ts:554-575`).
 ///
-/// The host composes the built-in resolvers of `snippetVariables.ts`
-/// (model/selection/clipboard/comment/time/workspace/random, or values derived
-/// from [SnippetVariableContext]) from the context. Explicit `variables` map
-/// entries always win over a resolver; a shared `resolver` passed to
-/// `SnippetSession.applyEdits` / `SnippetSession.merge` is consulted after
-/// this factory's resolver.
+/// The controller's `snippetVariableResolverFactory` composes the built-in
+/// resolvers of `snippetVariables.ts` (model/selection/clipboard/comment/
+/// time/workspace/random) from the context; a host can also compose its own.
+/// Explicit `variables` map entries always win over a resolver; a shared
+/// `resolver` passed to `SnippetSession.applyEdits` / `SnippetSession.merge`
+/// is consulted after this factory's resolver.
 typedef SnippetVariableResolverFactory = SnippetVariableResolver Function(
   SnippetVariableContext context,
 );

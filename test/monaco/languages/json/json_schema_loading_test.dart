@@ -311,17 +311,21 @@ void main() {
     });
 
     test(
-      'a relative \$schema without a document URI is requested unresolved',
+      'a relative \$schema without a document URI is normalized, not resolved',
       () async {
         final _FakeHost host = _FakeHost(<String, Object?>{
-          './schema.json': _schemaText,
+          'file:///./schema.json': _schemaText,
         });
         final JsonSchemaResolution resolution =
             await JsonSchemaResolver.resolveAsync(
               document: _parse('{"\$schema": "./schema.json"}'),
               requestService: host.call,
             );
-        expect(host.requests, <String>['./schema.json']);
+        // Without a document URI there is no base to resolve the relative
+        // `$schema` against; upstream `getSchemaForResource` applies
+        // `normalizeId` and requests the canonical handle id, where a
+        // scheme-less path becomes a `file:` URI (no dot-segment collapse).
+        expect(host.requests, <String>['file:///./schema.json']);
         expect(resolution.resolveErrors, isEmpty);
       },
     );

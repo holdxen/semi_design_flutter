@@ -87,6 +87,7 @@
 import 'dart:async';
 import 'dart:collection';
 
+import '../controller/clipboard.dart';
 import '../controller/inline_progress.dart';
 import '../controller/monaco_editor_controller.dart';
 import '../language/formatting.dart' show MonacoTextEdit;
@@ -96,7 +97,7 @@ import '../language/language_features.dart'
         CancellationTokenSource,
         LanguageSelector,
         MonacoDisposable;
-import '../language/snippet.dart' show SnippetParser;
+import '../language/snippet.dart' show SnippetParser, SnippetVariableResolver;
 import '../language/snippet_session.dart';
 import '../language/workspace_edit.dart';
 import '../textbuffer/document.dart';
@@ -1442,6 +1443,7 @@ class DropIntoEditorController {
     this.editorResource = '',
     this.modelForResource,
     this.fileOperationHost,
+    this.snippetVariableResolver,
   }) {
     if (includeDefaultProviders) {
       final DefaultTextPasteOrDropEditProvider textProvider =
@@ -1518,6 +1520,15 @@ class DropIntoEditorController {
   ///
   /// Only needed when an edit's `additionalEdit` contains file edits.
   WorkspaceFileOperationHost? fileOperationHost;
+
+  /// Optional host snippet-variable resolver consulted after the controller's
+  /// built-in variables for the snippet edits of [dropAt] / [pasteInto]
+  /// combined edits (the port of upstream `SnippetController2.apply`).
+  /// Built-ins win; the host resolver fills variables the controller cannot
+  /// derive (for example `CURRENT_TIMEZONE_NAME` without a host timezone, or
+  /// `CLIPBOARD` when no clipboard text is readable). Mirrors the `resolver`
+  /// argument of `MonacoEditorController.insertSnippet`.
+  SnippetVariableResolver? snippetVariableResolver;
 
   final DropEditProviderRegistry<DocumentDropEditProvider> _dropProviders =
       DropEditProviderRegistry<DocumentDropEditProvider>();
@@ -2813,6 +2824,20 @@ class DropIntoEditorController {
   /// to the end of each inserted text, with the offsets mapped through every
   /// editor-side edit of the combined workspace edit (additional text edits
   /// included).
+  ///
+  /// `$CLIPBOARD` in a snippet template: `SnippetSession` resolves variables
+  /// synchronously, so before applying the combined edit the method inspects
+  /// the raw snippet edits (`insertTextSnippet` and `insertAsSnippet`
+  /// `additionalEdit` operations, not escaped plain text) and, when one
+  /// references `$CLIPBOARD`, awaits [MonacoClipboard.readText] on
+  /// `controller.clipboard` and passes the snapshot to
+  /// `snippetVariableResolverFactory(readClipboardText: ...)` (the same
+  /// pre-read pattern as upstream `suggestModel.ts:600-602`, extended to the
+  /// bulk-edit path whose synchronous `SnippetController2.apply` cannot await).
+  /// Without an injected clipboard service the controller's synchronous
+  /// `readClipboardText` seam applies; the optional
+  /// [snippetVariableResolver] fills built-ins left unresolved, and
+  /// null/empty clipboard text keeps `$CLIPBOARD` unresolved.
   Future<bool> _applyEdit(
     MonacoEditorController controller, {
     required List<Range> ranges,
@@ -2870,6 +2895,45 @@ class DropIntoEditorController {
       ...?additionalEdit?.edits,
     ];
     if (operations.isEmpty) return false;
+
+    // `$CLIPBOARD` in a snippet edit (`upstream ClipboardBasedVariableResolver`)
+    // needs an already-awaited clipboard snapshot because `SnippetSession`
+    // resolves variables synchronously. Upstream's suggestion path pre-reads
+    // `clipboardService.readText()` when a snippet needs the clipboard
+    // (`suggestModel.ts:600-602`); do the same here before the synchronous
+    // `applySnippetEditsToEditor` callback. When the controller has no
+    // injected clipboard service the override stays null, so the controller's
+    // synchronous `readClipboardText` seam (then [snippetVariableResolver])
+    // still applies. A read error/empty text leaves `$CLIPBOARD` unresolved,
+    // like upstream `BrowserClipboardService.readText` returning `''`.
+    // Only real snippet templates can resolve `$CLIPBOARD`: a plain-string
+    // `insertText` was escaped above (`$` -> `\$`), so a `$CLIPBOARD` in it is
+    // literal text and must not trigger the read (testing the escaped
+    // `insertTemplate` would false-positive on `\$CLIPBOARD`). The per-range
+    // inserts are the raw `snippetText`; `additionalEdit` snippet edits are
+    // raw too.
+    final bool needsClipboard =
+        (snippetText != null &&
+            _snippetTemplateNeedsClipboard(snippetText)) ||
+        (additionalEdit?.edits ?? const <WorkspaceEditOperation>[]).any(
+          (WorkspaceEditOperation operation) =>
+              operation is WorkspaceTextEdit &&
+              (operation.insertAsSnippet ?? false) &&
+              _snippetTemplateNeedsClipboard(operation.textEdit.newText),
+        );
+    final String? Function()? readClipboardText;
+    final MonacoClipboard? clipboard = controller.clipboard;
+    if (needsClipboard && clipboard != null) {
+      String? snapshot;
+      try {
+        snapshot = await clipboard.readText();
+      } catch (_) {
+        snapshot = null;
+      }
+      readClipboardText = () => snapshot;
+    } else {
+      readClipboardText = null;
+    }
 
     // A new combined edit replaces the snippet session started by a previous
     // drop/paste (upstream `SnippetController2` would cancel/replace its
@@ -2929,7 +2993,10 @@ class DropIntoEditorController {
             // (`snippetSession.ts:636-647`); the context carries the edit's
             // caller-supplied order/count and its LTR range so
             // `$CURSOR_INDEX`/`$TM_*` resolve per inserted range.
-            resolverFactory: snippetVariableResolverFactory(),
+            resolverFactory: snippetVariableResolverFactory(
+              hostResolver: snippetVariableResolver,
+              readClipboardText: readClipboardText,
+            ),
           );
           if (session == null) {
             throw StateError('snippet edits could not be applied');
@@ -3229,6 +3296,12 @@ class DropIntoEditorController {
   static DropOrPasteEditResult _failure(String reason) =>
       DropOrPasteEditResult(applied: false, reason: reason);
 }
+
+/// Upstream `SnippetParser.guessNeedsClipboard` (`snippetParser.ts:662-664`):
+/// `/\${?CLIPBOARD/`. Used to decide whether the asynchronous clipboard
+/// service has to be read before a synchronous snippet edit is applied.
+bool _snippetTemplateNeedsClipboard(String template) =>
+    RegExp(r'\$\{?CLIPBOARD').hasMatch(template);
 
 /// Races [future] against [cancelFuture]; resolves to null when cancelled.
 ///

@@ -61,6 +61,7 @@ import '../commands/default_keybindings.dart';
 import '../commands/keybinding.dart';
 import '../commands/keybinding_label.dart';
 import '../commands/quick_access.dart';
+import '../commands/quick_command_dialog.dart';
 import '../codicon/codicon_modifier.dart';
 import '../codicon/codicon_widget.dart';
 import '../controller/clipboard.dart';
@@ -657,6 +658,13 @@ class SemiCodeEditor extends StatefulWidget {
     this.text,
     this.languageId = 'plaintext',
     this.options,
+    this.documentName,
+    this.documentUri,
+    this.workspaceFolder,
+    this.workspaceName,
+    this.timezoneName,
+    this.readClipboardText,
+    this.snippetVariableResolver,
     this.theme,
     this.highlighter,
     this.focusNode,
@@ -708,6 +716,8 @@ class SemiCodeEditor extends StatefulWidget {
     this.colorPickerHost,
     this.commandHistory,
     this.suggestedCommandIds,
+    this.suggestCommands,
+    this.onShowErrorDialog,
     this.codeLensService,
     this.foldingRangeService,
     this.onCodeLensCommand,
@@ -755,6 +765,73 @@ class SemiCodeEditor extends StatefulWidget {
   /// Initial/updated options for the internally owned controller. With an
   /// external controller, edit `controller.options` instead.
   final MonacoEditorOptions? options;
+
+  /// Document name (workspace-relative or absolute path / URI) for the
+  /// internally owned controller's `MonacoEditorController.documentName`: the
+  /// fallback `$TM_FILENAME` / `$TM_FILEPATH` / `$TM_DIRECTORY` values and
+  /// marker titles derive from when no [documentUri] is given. Ignored with an
+  /// external [controller].
+  ///
+  /// The host identity fields ([documentName], [documentUri],
+  /// [workspaceFolder], [workspaceName], [timezoneName], [readClipboardText])
+  /// are constructor-time inputs of the owned controller, like the
+  /// `MonacoEditorController` constructor parameters they forward to:
+  /// changing one on an existing widget does not recreate the controller
+  /// (supply a new [controller] or rebuild the widget with a new key). A host
+  /// using `MonacoLanguageRuntime.createController` gets the runtime-resolved
+  /// URI and workspace automatically; a widget-owned controller gets them
+  /// through these fields.
+  final String? documentName;
+
+  /// Resource URI (for example `file:///work/lib/main.dart`) for the
+  /// internally owned controller, upstream `model.uri`: wins over
+  /// [documentName] for `$TM_FILEPATH` / `$TM_DIRECTORY` /
+  /// `$RELATIVE_FILEPATH` and gives reference/marker navigation the document's
+  /// identity. Ignored with an external [controller].
+  final String? documentUri;
+
+  /// Workspace root (a file-system path or `file://` URI) for the internally
+  /// owned controller: upstream `IWorkspaceContextService`'s single folder for
+  /// `$WORKSPACE_NAME`, `$WORKSPACE_FOLDER` and `$RELATIVE_FILEPATH`. Ignored
+  /// with an external [controller].
+  final String? workspaceFolder;
+
+  /// Overrides the workspace name derived from [workspaceFolder]'s basename
+  /// (multi-root `.code-workspace` config name), like
+  /// `MonacoEditorController.workspaceName`. Ignored with an external
+  /// [controller].
+  final String? workspaceName;
+
+  /// The host's IANA timezone name (for example `Asia/Shanghai`) for the
+  /// snippet variable `$CURRENT_TIMEZONE_NAME`; Dart has no IANA timezone
+  /// lookup, so without it the variable stays unresolved. Ignored with an
+  /// external [controller].
+  final String? timezoneName;
+
+  /// Optional synchronous `CLIPBOARD` snapshot seam for the internally owned
+  /// controller (upstream `ISnippetSessionInsertOptions.clipboardText`).
+  ///
+  /// The widget's snippet completion accept and drop/paste paths pre-read the
+  /// controller's asynchronous clipboard (`MonacoClipboard.readText`, upstream
+  /// `suggestModel.ts:600-602`) when a snippet template references
+  /// `$CLIPBOARD` and pass that fresh snapshot to the resolver; this callback
+  /// covers synchronous paths that cannot await (`editor.action.insertSnippet`
+  /// and merging into an active snippet session). Null/empty still leaves
+  /// `$CLIPBOARD` unresolved. Ignored with an external [controller].
+  final String? Function()? readClipboardText;
+
+  /// Optional host snippet-variable resolver consulted after the controller's
+  /// built-in variables for snippet completion accept and for drop/paste
+  /// combined edits owned by this widget. Built-ins (including the pre-read
+  /// `$CLIPBOARD` snapshot) win; the host resolver fills variables the
+  /// controller cannot derive (for example `CURRENT_TIMEZONE_NAME` without
+  /// [timezoneName]). Mirrors the `resolver` argument of
+  /// `MonacoEditorController.insertSnippet`.
+  ///
+  /// Forwarded to the widget-owned `DropIntoEditorController`; an external
+  /// [dropIntoEditor] configures its own
+  /// `DropIntoEditorController.snippetVariableResolver`.
+  final SnippetVariableResolver? snippetVariableResolver;
 
   final SemiCodeTheme? theme;
 
@@ -981,21 +1058,53 @@ class SemiCodeEditor extends StatefulWidget {
   /// Optional command palette MRU history (`CommandsHistory`, upstream
   /// `CommandsHistory`). When supplied the host owns persistence
   /// (`CommandsHistory.storage`) and the same history is shared by several
-  /// editors; otherwise the widget keeps an in-memory one that is saved on
-  /// dispose when a storage was attached.
+  /// editors; otherwise the widget keeps an in-memory one that persists
+  /// through the history's storage as commands run (upstream saves on
+  /// shutdown, which a Flutter widget cannot observe).
   final CommandsHistory? commandHistory;
 
   /// Command ids to present as "commonly used" in the command palette.
   ///
   /// Mirrors upstream `ICommandsQuickAccessOptions.suggestedCommandIds`
   /// (`src/vs/platform/quickinput/browser/commandsQuickAccess.ts`), which the
-  /// workbench fills from `commandPaletteSuggestedCommandIds` when
-  /// `experimental.suggestCommands` is on. The standalone Monaco provider is
-  /// constructed without that option, so the default (`null`) keeps the plain
-  /// command list; a host can opt in by supplying ids the palette sorts first
-  /// and groups under the "commonly used" separator (upstream
-  /// `localize('commonlyUsed', "commonly used")`).
+  /// workbench fills from `productService.commandPaletteSuggestedCommandIds`
+  /// (`src/vs/workbench/contrib/quickaccess/browser/commandsQuickAccess.ts`
+  /// `updateOptions`) when `workbench.commandPalette.experimental.
+  /// suggestCommands` is on and the product list is non-empty. Upstream does
+  /// not derive this list from MRU history or usage frequency; it is
+  /// product-supplied, so the port keeps it host-supplied. The standalone
+  /// Monaco provider is constructed without that option, so the default
+  /// (`null`) keeps the plain command list; a host can opt in by supplying ids
+  /// the palette sorts first and groups under the "commonly used" separator
+  /// (upstream `localize('commonlyUsed', "commonly used")`), gated by
+  /// [suggestCommands].
   final Set<String>? suggestedCommandIds;
+
+  /// Gate for [suggestedCommandIds], mirroring upstream
+  /// `workbench.commandPalette.experimental.suggestCommands`
+  /// (`src/vs/workbench/browser/workbench.contribution.ts`, default `false`;
+  /// `CommandsQuickAccessProvider.updateOptions` only sets
+  /// `options.suggestedCommandIds` when it is true and the product list is
+  /// non-empty).
+  ///
+  /// `false` removes the "commonly used" group even when ids are supplied;
+  /// `true` shows it when ids are supplied; `null` (default) keeps the port's
+  /// existing opt-in-by-supplying-ids behaviour and otherwise reads
+  /// `extraOptions['experimental.suggestCommands']` (or the full upstream key
+  /// `extraOptions['workbench.commandPalette.experimental.suggestCommands']`).
+  /// A non-null value here wins over the `extraOptions` keys.
+  final bool? suggestCommands;
+
+  /// Optional host dialog hook replacing the self-drawn command-error modal.
+  ///
+  /// Upstream `toCommandPick.accept` reports a failed command through
+  /// `IDialogService.error(message, detail)`. When this callback is supplied
+  /// the widget calls it with the same two values instead of rendering
+  /// [QuickCommandErrorDialog]; with no callback the default modal stays in
+  /// place. A returned [Future] marks the host dialog as open: focus loss is
+  /// ignored so the palette survives behind it, and filter focus is restored
+  /// when the future completes.
+  final QuickCommandErrorDialogHandler? onShowErrorDialog;
 
   /// Optional code-lens service; lenses are drawn at line starts (M10).
   final CodeLensService? codeLensService;
@@ -1278,6 +1387,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       options: options ?? MonacoEditorOptions(),
       clipboard: const FlutterMonacoClipboard(),
       languageConfigurationService: service,
+      // Host identity/inputs for the built-in snippet variables, forwarded
+      // from the widget fields (the controller keeps them for its lifetime;
+      // see [SemiCodeEditor.documentName]).
+      documentName: widget.documentName,
+      documentUri: widget.documentUri,
+      workspaceFolder: widget.workspaceFolder,
+      workspaceName: widget.workspaceName,
+      timezoneName: widget.timezoneName,
+      readClipboardText: widget.readClipboardText,
       documentHighlightService: documentHighlightService,
       linkedEditingRangeService: linkedEditingRangeService,
       renameService: renameService,
@@ -1307,7 +1425,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// widget's paste-as commands; defaults to a lazily created one.
   DropIntoEditorController get _dropController =>
       widget.dropIntoEditor ??
-      (_ownedDropController ??= DropIntoEditorController());
+      (_ownedDropController ??= DropIntoEditorController(
+        snippetVariableResolver: widget.snippetVariableResolver,
+      ));
 
   // `contrib/inlineProgress` managers created by upstream's built-in
   // contributions: `dropIntoEditorController.ts` owns
@@ -1610,6 +1730,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// shift additional edits on the same line by the columns typed since the
   /// request (`suggestController.ts:354-369`).
   Position? _suggestRequestPosition;
+  /// Upstream `CompletionModel.clipboardText` (`suggestModel.ts:600-602,
+  /// 674-682`): the clipboard snapshot read asynchronously when the current
+  /// suggestion list contains a snippet template that references
+  /// `$CLIPBOARD`. Captured when the list is installed and passed to the
+  /// snippet resolver on accept (`suggestController.ts:450`
+  /// `clipboardText: event.model.clipboardText`); cleared when the list hides.
+  String? _suggestClipboardText;
   bool _acceptingSuggest = false;
   final ScrollController _suggestScrollController = ScrollController();
 
@@ -1947,6 +2074,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// Modal error shown for a command that rejected (`dialogService.error` in
   /// upstream `toCommandPick.accept`); `null` when nothing failed.
   ({String message, String? detail})? _quickAccessErrorDialog;
+
+  /// Whether [SemiCodeEditor.onShowErrorDialog] returned a pending [Future]
+  /// (the host dialog is open). While true the palette is modal-behind-dialog:
+  /// focus loss does not close it and palette keys stay inert.
+  bool _quickAccessHostDialogOpen = false;
+
+  /// Identifies the current host-dialog request; closing/reopening the palette
+  /// invalidates a pending dialog's completion so it cannot steal focus for a
+  /// newer palette session.
+  int _quickAccessHostDialogRequest = 0;
 
   /// Recently-used command ids whose row button was pressed in the current
   /// palette session. Upstream `TriggerAction.REMOVE_ITEM` drops the pick from
@@ -4509,6 +4646,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       if (mounted) {
         setState(() => _dropPasteSelector = _dropController.selector);
       }
+    }
+    if (!identical(
+      oldWidget.snippetVariableResolver,
+      widget.snippetVariableResolver,
+    )) {
+      // Only the widget-owned drop controller forwards the host resolver; an
+      // external `dropIntoEditor` configures its own.
+      _ownedDropController?.snippetVariableResolver =
+          widget.snippetVariableResolver;
     }
     if (!identical(oldWidget.handle, widget.handle)) {
       oldWidget.handle?._detach(this);
@@ -9586,6 +9732,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (_contextMenuPosition != null) _closeContextMenu();
     _hideSuggest();
     _hideSignatureHelp();
+    _resetQuickAccessHostDialog();
     setState(() {
       _quickAccessMode = _QuickAccessMode.command;
       _quickAccessVisible = true;
@@ -9605,6 +9752,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (_contextMenuPosition != null) _closeContextMenu();
     _hideSuggest();
     _hideSignatureHelp();
+    _resetQuickAccessHostDialog();
     setState(() {
       _quickAccessMode = _QuickAccessMode.help;
       _quickAccessVisible = true;
@@ -9634,6 +9782,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// Closes the overlay. `restoreFocus` is false when the close is caused by
   /// focus moving elsewhere, so the overlay does not steal focus back.
   void _closeQuickAccess({bool restoreFocus = true}) {
+    _resetQuickAccessHostDialog();
     if (_quickAccessVisible) {
       setState(() {
         _quickAccessVisible = false;
@@ -9663,8 +9812,51 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// `commandService.executeCommand` call and calls
   /// `dialogService.error(localize('canNotRun', ...), toErrorMessage(error))`;
   /// the dialog is modal (the picker keeps its state behind it) and the port
-  /// mirrors that inside the editor overlay.
+  /// mirrors that inside the editor overlay, unless the host supplied
+  /// [SemiCodeEditor.onShowErrorDialog] to show its own dialog service.
   void _showQuickAccessErrorDialog(String message, String? detail) {
+    final QuickCommandErrorDialogHandler? hostDialog =
+        widget.onShowErrorDialog;
+    if (hostDialog != null) {
+      final int request = ++_quickAccessHostDialogRequest;
+      final FutureOr<void> shown = hostDialog(message, detail);
+      if (shown is Future) {
+        // The host dialog owns the screen until it closes: keep the palette
+        // alive behind it (upstream's dialog is modal) and hand focus back to
+        // the filter when the dialog's future completes.
+        _quickAccessHostDialogOpen = true;
+        unawaited(
+          shown
+              .then<void>(
+                (Object? _) {},
+                onError: (Object error, StackTrace stackTrace) {
+                  // The host owns its dialog's errors; still treat the dialog
+                  // as closed so the palette cannot stay stuck behind it.
+                },
+              )
+              .whenComplete(() {
+                if (!mounted || request != _quickAccessHostDialogRequest) {
+                  return;
+                }
+                _quickAccessHostDialogOpen = false;
+                if (!_quickAccessVisible ||
+                    _quickAccessErrorDialog != null) {
+                  return;
+                }
+                WidgetsBinding.instance.addPostFrameCallback((_) {
+                  if (!mounted ||
+                      !_quickAccessVisible ||
+                      _quickAccessErrorDialog != null ||
+                      _quickAccessHostDialogOpen) {
+                    return;
+                  }
+                  _quickAccessFocus.requestFocus();
+                });
+              }),
+        );
+      }
+      return;
+    }
     setState(() {
       _quickAccessErrorDialog = (message: message, detail: detail);
     });
@@ -9688,11 +9880,20 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     });
   }
 
+  /// Invalidates any pending host error dialog for the current palette
+  /// session (upstream closes its dialog together with the picker).
+  void _resetQuickAccessHostDialog() {
+    _quickAccessHostDialogRequest++;
+    _quickAccessHostDialogOpen = false;
+  }
+
   void _onQuickAccessFocusChanged() {
     if (!mounted || !_quickAccessVisible) return;
     // The modal error report owns focus while it is open; losing the filter
     // focus to it is not a picker dismissal.
     if (_quickAccessErrorDialog != null) return;
+    // A host dialog shown through `onShowErrorDialog` is modal too.
+    if (_quickAccessHostDialogOpen) return;
     if (_quickAccessFocus.hasFocus) return;
     // Focus moved to the editor or another widget: close like a Monaco quick
     // input. If the tap landed on a non-focusable area, primary focus falls
@@ -9831,6 +10032,45 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     return all;
   }
 
+  /// `workbench.commandPalette.experimental.suggestCommands` gate value.
+  ///
+  /// Upstream `CommandsQuickAccessProvider.updateOptions`
+  /// (`src/vs/workbench/contrib/quickaccess/browser/commandsQuickAccess.ts`)
+  /// reads it from the workbench configuration; the standalone port has no
+  /// configuration service, so the host sets it through
+  /// `MonacoEditorOptions.extraOptions` (like `inlineSuggest.edits.
+  /// showCollapsed`). Both the short port key and the full upstream key are
+  /// accepted. `null` means "not configured".
+  bool? get _suggestCommandsOptionValue {
+    final Map<String, Object?> extra = _options.extraOptions;
+    for (final String key in const <String>[
+      'experimental.suggestCommands',
+      'workbench.commandPalette.experimental.suggestCommands',
+    ]) {
+      final Object? value = extra[key];
+      if (value is bool) return value;
+    }
+    return null;
+  }
+
+  /// Effective `ICommandsQuickAccessOptions.suggestedCommandIds`.
+  ///
+  /// Upstream only fills the set (`productService.commandPaletteSuggested
+  /// CommandIds`) when `experimental.suggestCommands` is true and the list is
+  /// non-empty; it never derives the set from MRU history (`commandsHistory`
+  /// is only used for sorting/grouping). The port keeps the ids host-supplied
+  /// via [SemiCodeEditor.suggestedCommandIds], gates them with
+  /// [SemiCodeEditor.suggestCommands] (then the extraOptions switch), and
+  /// treats an absent switch as on when the host supplied ids (the previous
+  /// opt-in-by-supplying-ids API). An empty set behaves like absent.
+  Set<String>? get _quickAccessSuggestedCommandIds {
+    final Set<String>? ids = widget.suggestedCommandIds;
+    if (ids == null || ids.isEmpty) return null;
+    final bool enabled =
+        widget.suggestCommands ?? _suggestCommandsOptionValue ?? true;
+    return enabled ? ids : null;
+  }
+
   /// Rows of the command provider (including upstream's group separators).
   List<MonacoCommandQuickPick> _quickAccessCommandPicks() {
     final Set<String> availableIds = <String>{
@@ -9848,7 +10088,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           _quickAccessFilterText,
           candidates: candidates,
           history: _commandHistory,
-          suggestedCommandIds: widget.suggestedCommandIds,
+          suggestedCommandIds: _quickAccessSuggestedCommandIds,
         );
     // Upstream `TriggerAction.REMOVE_ITEM` takes the triggered pick out of the
     // open picker; the port rebuilds the rows on every frame, so removed ids
@@ -10004,6 +10244,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     }
     // Upstream `AbstractCommandsQuickAccessProvider.toCommandPick.accept`
     // pushes the MRU entry before running the command, whichever path runs it.
+    // The port's `CommandsHistory.push` writes through the injected storage
+    // immediately (upstream defers to shutdown), so the run is persisted now.
     _commandHistory.push(id);
     if (_runEditorUiAction(id)) {
       _announceCommand(id);
@@ -10045,7 +10287,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   ///
   /// Upstream removes the MRU entry (`commandsHistory.remove`) and returns
   /// `TriggerAction.REMOVE_ITEM`, so the command is not run and the row
-  /// disappears from the open picker.
+  /// disappears from the open picker. `remove` persists immediately.
   void _removeQuickAccessRecentlyUsed(String commandId) {
     _commandHistory.remove(commandId);
     setState(() {
@@ -10342,6 +10584,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       }
       return KeyEventResult.handled;
     }
+    // A host error dialog is modal: its own UI owns keys until its future
+    // completes, so palette shortcuts must not act behind it.
+    if (_quickAccessHostDialogOpen) return KeyEventResult.handled;
     if (event.logicalKey == LogicalKeyboardKey.escape) {
       _closeQuickAccess();
       return KeyEventResult.handled;
@@ -12675,10 +12920,15 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// `shouldIncludeLocationLink(sourceUri)`.
   ///
   /// Upstream uses `model.uri`; the port's `MonacoEditorController` carries a
-  /// `documentName`, so a `file://` uri is synthesised from it. Without a name
-  /// the uri is empty, which makes `nearestReference` fall back to the nearest
-  /// offset and disables the scheme filter (documented port difference).
+  /// `documentUri` when the host supplied one (or the runtime resolved one for
+  /// `MonacoLanguageRuntime.createController` / `SemiCodeEditor.documentUri`),
+  /// and otherwise synthesises a `file://` uri from the controller's
+  /// `documentName`/basename. Without either the uri is empty, which makes
+  /// `nearestReference` fall back to the nearest offset and disables the scheme
+  /// filter (documented port difference).
   String get _documentUri {
+    final String? uri = _controller.documentUri;
+    if (uri != null && uri.isNotEmpty) return uri;
     final String name = _controller.documentBaseName;
     if (name.isEmpty || name == 'Untitled') return '';
     return name.contains('://') ? name : 'file:///$name';
@@ -17323,6 +17573,48 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     return line.substring(index, end);
   }
 
+  /// Upstream `SnippetParser.guessNeedsClipboard` (`snippetParser.ts:662-664`):
+  /// `/\${?CLIPBOARD/`. `provideSuggestionItems` sets `CompletionList.needsClipboard`
+  /// when an item's `insertTextRules` include `InsertAsSnippet`
+  /// (`suggest.ts:254-255`); the port also treats a `CompletionItemKind.snippet`
+  /// item without the rule as a snippet template (see `_acceptSuggestion`), so
+  /// those count too.
+  bool _completionNeedsClipboard(CompletionItem item) {
+    final bool snippet =
+        item.kind == CompletionItemKind.snippet || item.insertAsSnippet;
+    if (!snippet) return false;
+    return RegExp(r'\$\{?CLIPBOARD').hasMatch(item.insertText ?? item.label);
+  }
+
+  /// Upstream `SuggestModel._onNewModel` (`suggestModel.ts:600-602`):
+  /// `clipboardText = await this._clipboardService.readText()` when the
+  /// completions need the clipboard, before the completion model is installed
+  /// (and before any snippet can be accepted). A missing clipboard service or
+  /// a read error yields no snapshot (upstream `BrowserClipboardService.readText`
+  /// swallows access errors and returns `''`), leaving `$CLIPBOARD` unresolved
+  /// unless the controller's synchronous `readClipboardText` seam applies.
+  Future<String?> _readSnippetClipboard() async {
+    final MonacoClipboard? clipboard = _controller.clipboard;
+    if (clipboard == null) return null;
+    try {
+      return await clipboard.readText();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// The synchronous `readClipboardText` override for an accepted suggestion's
+  /// snippet resolver. When the controller has a clipboard service, the
+  /// pre-read snapshot is authoritative (null/empty means the variable stays
+  /// unresolved, even if a synchronous seam exists); without one, null keeps
+  /// the controller's own `readClipboardText` seam in place. The optional
+  /// [SemiCodeEditor.snippetVariableResolver] is composed after the built-ins
+  /// by `snippetVariableResolverFactory`.
+  String? Function()? _snippetReadClipboardText(String? snapshot) {
+    if (_controller.clipboard == null) return null;
+    return () => snapshot;
+  }
+
   /// Requests and filters suggestions.
   ///
   /// [triggerCharacter] is set when the request came from a trigger
@@ -17373,6 +17665,19 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     );
     if (!mounted || request != _suggestRequest || tokenSource.isCancelled) {
       return;
+    }
+    // `suggestModel.ts:600-602`: when the completions need the clipboard,
+    // read `clipboardService.readText()` asynchronously before the completion
+    // model is installed, so an accepted snippet can resolve `$CLIPBOARD`
+    // synchronously. A newer request/hide/accept advances `_suggestRequest`
+    // while the read is pending; re-check the same guard, like upstream's
+    // `this._triggerState === undefined` check after its await.
+    String? suggestClipboardText;
+    if (result != null && result.items.any(_completionNeedsClipboard)) {
+      suggestClipboardText = await _readSnippetClipboard();
+      if (!mounted || request != _suggestRequest || tokenSource.isCancelled) {
+        return;
+      }
     }
     // `showSuggestions` cancels the current focus resolve before it installs
     // the new model (`suggestWidget.ts:557-558`).
@@ -17563,6 +17868,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         isIncomplete: result.isIncomplete,
       );
       _suggestRequestPosition = position;
+      _suggestClipboardText = suggestClipboardText;
       _suggestIndex = selectedIndex;
       _suggestMatches = matches;
       _suggestVisible = true;
@@ -17788,6 +18094,7 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _suggestEmpty = false;
     _suggestFrozen = false;
     _suggestRequestPosition = null;
+    _suggestClipboardText = null;
     // `SuggestModel.cancel`: drop the in-flight request so a late provider
     // result cannot re-open the widget.
     _suggestRequest++;
@@ -17810,6 +18117,14 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   }) {
     if (_acceptingSuggest) return;
     _acceptingSuggest = true;
+    // Upstream `suggestController.ts:450` `_insertSuggestion(..., {
+    // clipboardText: event.model.clipboardText })`: the snapshot
+    // `SuggestModel` pre-read when the list was installed
+    // (`suggestModel.ts:600-602`). Capture it before `_hideSuggest` clears the
+    // list state below.
+    final String? suggestClipboardText = _suggestClipboardText;
+    final String? Function()? snippetReadClipboardText =
+        _snippetReadClipboardText(suggestClipboardText);
     // A newer accept cancels the late `additionalTextEdits` of the previous
     // one (`suggestController.ts:511` in the alternative-suggestion path).
     _cancelPendingAcceptedResolves();
@@ -18040,7 +18355,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
             // The main snippet edit is resolved with its edit context
             // (`$TM_LINE_NUMBER`, `$TM_SELECTED_TEXT`, ...; upstream
             // `createEditsAndSnippetsFromEdits`, `snippetSession.ts:636-647`).
-            resolverFactory: snippetVariableResolverFactory(),
+            resolverFactory: snippetVariableResolverFactory(
+              hostResolver: widget.snippetVariableResolver,
+              readClipboardText: snippetReadClipboardText,
+            ),
           );
         } finally {
           _suppressSuggest = false;
@@ -18253,7 +18571,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
           controller: _controller,
           snippet: SnippetParser.parse(
             insert,
-            resolver: snippetVariableResolverForContext(snippetContext),
+            resolver: snippetVariableResolverForContext(
+              snippetContext,
+              hostResolver: widget.snippetVariableResolver,
+              readClipboardText: snippetReadClipboardText,
+            ),
           ),
           // `adjustWhitespace: !(insertTextRules & KeepWhitespace)`
           // (`suggestController.ts:444-450`).

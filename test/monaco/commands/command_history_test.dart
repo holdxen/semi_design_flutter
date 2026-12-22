@@ -9,6 +9,8 @@ import 'package:semi_design_flutter/src/monaco/commands/command_history.dart';
 
 class _FakeStorage implements CommandsHistoryStorage {
   final Map<String, Object?> values = <String, Object?>{};
+  int stringWrites = 0;
+  int numberWrites = 0;
 
   @override
   String? readString(String key) {
@@ -17,7 +19,10 @@ class _FakeStorage implements CommandsHistoryStorage {
   }
 
   @override
-  void writeString(String key, String value) => values[key] = value;
+  void writeString(String key, String value) {
+    stringWrites++;
+    values[key] = value;
+  }
 
   @override
   int? readNumber(String key) {
@@ -26,7 +31,10 @@ class _FakeStorage implements CommandsHistoryStorage {
   }
 
   @override
-  void writeNumber(String key, int value) => values[key] = value;
+  void writeNumber(String key, int value) {
+    numberWrites++;
+    values[key] = value;
+  }
 }
 
 void main() {
@@ -76,9 +84,7 @@ void main() {
     history.save();
     expect(history.hasChanges, isFalse);
 
-    final String serialized = storage.readString(
-      CommandsHistory.prefKeyCache,
-    )!;
+    final String serialized = storage.readString(CommandsHistory.prefKeyCache)!;
     expect(serialized, contains('"usesLRU":true'));
     expect(serialized, contains('"key":"undo"'));
     expect(serialized, contains('"key":"redo"'));
@@ -89,10 +95,7 @@ void main() {
     expect(restored.recentIds, <String>['redo', 'undo']);
     restored.push('paste');
     expect(restored.recentIds, <String>['paste', 'redo', 'undo']);
-    expect(
-      restored.peek('paste')! > restored.peek('redo')!,
-      isTrue,
-    );
+    expect(restored.peek('paste')! > restored.peek('redo')!, isTrue);
   });
 
   test('save is a no-op without storage or changes', () {
@@ -127,5 +130,141 @@ void main() {
       ],
     });
     expect(history.recentIds, <String>['valid']);
+  });
+
+  test('push persists immediately and reloads across instances', () {
+    final _FakeStorage storage = _FakeStorage();
+    final CommandsHistory history = CommandsHistory(storage: storage);
+    expect(storage.stringWrites, 0);
+    expect(storage.numberWrites, 0);
+
+    // Upstream marks the cache dirty in `push` and only serializes on
+    // shutdown; the port writes through storage at the mutation instead.
+    history.push('undo');
+    expect(storage.stringWrites, 1);
+    expect(storage.numberWrites, 1);
+    expect(
+      storage.readString(CommandsHistory.prefKeyCache),
+      contains('"key":"undo"'),
+    );
+    expect(storage.readNumber(CommandsHistory.prefKeyCounter), 2);
+    expect(history.hasChanges, isFalse);
+
+    // A new instance created from the same storage loads the persisted MRU
+    // state and continues the counter.
+    final CommandsHistory restored = CommandsHistory(storage: storage);
+    expect(restored.recentIds, <String>['undo']);
+    expect(restored.peek('undo'), history.peek('undo'));
+    restored.push('redo');
+    expect(storage.stringWrites, 2);
+    expect(restored.recentIds, <String>['redo', 'undo']);
+
+    final CommandsHistory third = CommandsHistory(storage: storage);
+    expect(third.recentIds, <String>['redo', 'undo']);
+    expect(third.peek('redo')! > third.peek('undo')!, isTrue);
+  });
+
+  test('remove/clear persist immediately; save adds no duplicate writes', () {
+    final _FakeStorage storage = _FakeStorage();
+    final CommandsHistory history = CommandsHistory(storage: storage);
+    history.push('a');
+    history.push('b');
+    expect(storage.stringWrites, 2);
+    expect(storage.numberWrites, 2);
+
+    history.remove('missing');
+    expect(storage.stringWrites, 2);
+    history.remove('a');
+    expect(storage.stringWrites, 3);
+    expect(storage.numberWrites, 3);
+    final CommandsHistory afterRemove = CommandsHistory(storage: storage);
+    expect(afterRemove.recentIds, <String>['b']);
+
+    // The explicit save (what the widget does on dispose/swap) is a no-op
+    // after the mutation already persisted.
+    afterRemove.save();
+    expect(storage.stringWrites, 3);
+    expect(storage.numberWrites, 3);
+
+    afterRemove.remove('b');
+    expect(storage.stringWrites, 4);
+    expect(storage.numberWrites, 4);
+    afterRemove.clear();
+    expect(storage.stringWrites, 5);
+    expect(storage.numberWrites, 5);
+    expect(
+      storage.readString(CommandsHistory.prefKeyCache),
+      contains('"entries":[]'),
+    );
+    // Clearing resets the counter to upstream's `1` (next push uses 1, then
+    // persists 2 as the next value).
+    expect(storage.readNumber(CommandsHistory.prefKeyCounter), 1);
+    final CommandsHistory afterClear = CommandsHistory(storage: storage);
+    expect(afterClear.size, 0);
+    afterClear.push('new');
+    expect(afterClear.peek('new'), 1);
+    expect(storage.readNumber(CommandsHistory.prefKeyCounter), 2);
+  });
+
+  test(
+    'corrupt JSON storage is tolerated and overwritten by the next push',
+    () {
+      final _FakeStorage storage = _FakeStorage();
+      storage.values[CommandsHistory.prefKeyCache] = '{not json';
+      storage.values[CommandsHistory.prefKeyCounter] = 5;
+
+      final CommandsHistory history = CommandsHistory(storage: storage);
+      expect(history.size, 0);
+      expect(history.hasChanges, isFalse);
+      expect(storage.stringWrites, 0);
+
+      // The saved counter is still used; the first push writes a clean cache
+      // that a later instance can load.
+      history.push('undo');
+      expect(history.peek('undo'), 5);
+      expect(storage.stringWrites, 1);
+      final CommandsHistory restored = CommandsHistory(storage: storage);
+      expect(restored.recentIds, <String>['undo']);
+      expect(restored.peek('undo'), 5);
+    },
+  );
+
+  test('valid JSON with a corrupt shape loads empty and recovers', () {
+    for (final String corrupt in <String>[
+      '[]',
+      '"text"',
+      'null',
+      '{"usesLRU":true,"entries":"oops"}',
+      '{"entries":[{"key":42,"value":2},{"key":"bad","value":"x"}]}',
+    ]) {
+      final _FakeStorage storage = _FakeStorage();
+      storage.values[CommandsHistory.prefKeyCache] = corrupt;
+      final CommandsHistory history = CommandsHistory(storage: storage);
+      expect(history.size, 0, reason: corrupt);
+      expect(history.hasChanges, isFalse, reason: corrupt);
+      history.push('recovered');
+      expect(CommandsHistory(storage: storage).recentIds, <String>[
+        'recovered',
+      ], reason: corrupt);
+    }
+  });
+
+  test('a stale stored counter is clamped above restored entries', () {
+    final _FakeStorage storage = _FakeStorage();
+    storage.values[CommandsHistory.prefKeyCache] =
+        '{"usesLRU":true,"entries":[{"key":"undo","value":10}]}';
+    // Counter smaller than an existing entry (corrupt/partial storage).
+    storage.values[CommandsHistory.prefKeyCounter] = 4;
+
+    final CommandsHistory history = CommandsHistory(storage: storage);
+    expect(history.peek('undo'), 10);
+    history.push('paste');
+    // The new push is still the most recent entry.
+    expect(history.peek('paste')! > history.peek('undo')!, isTrue);
+    expect(history.recentIds, <String>['paste', 'undo']);
+    expect(CommandsHistory(storage: storage).recentIds, <String>[
+      'paste',
+      'undo',
+    ]);
   });
 }

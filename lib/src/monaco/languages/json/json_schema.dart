@@ -31,7 +31,11 @@
 //     and cycles terminate (the port's `_maxLinkDepth` guard bounds
 //     pathological shapes). `JsonSchemaCache` records direct
 //     `parentHandle -> target` dependencies so `resetSchema` clears a URI and
-//     its transitive dependents, like upstream `onResourceChange`. The matched
+//     its transitive dependents, like upstream `onResourceChange`; configured
+//     inline association handles (and the bundled draft meta-schema contribution
+//     handles from `bundled_meta_schemas.dart`) are tracked as handles too, so
+//     clearing an inline-only handle returns `true` and drops its inline content
+//     before a host reload. The matched
 //     schema roots are returned with all `$ref`s resolved (local JSON
 //     pointers, `$defs`, anchors, chained references, external
 //     absolute/relative references, transitive remote references; see
@@ -102,24 +106,69 @@
 //   * an empty `$schema` string is ignored and falls back to `fileMatch` (the
 //     port's existing behavior; upstream with a `workspaceContext` resolves it
 //     to the document directory);
-//   * `JsonSchemaCache.resetSchema(uri)` only knows schemas reached through the
-//     async resolver: a host-loaded schema and any schema depending on it are
-//     invalidated. Inline associations participate in the dependency graph
-//     (so a remote target they reference is still cleared) but are not load
-//     entries themselves; when no cached host load is removed `resetSchema`
-//     returns `false` even though upstream would clear the inline handle too.
+//   * `JsonSchemaCache.resetSchema(uri)` mirrors upstream `onResourceChange`
+//     for loaded handles, configured inline association handles (matched or
+//     never matched) and the bundled draft meta-schema contribution ids:
+//     clearing any handle with content returns `true`, inline content is
+//     dropped (the next async resolve loads that URI from the host) and
+//     dependents are cleared transitively. Upstream's synthetic
+//     `schemaservice://combinedSchema/...` handles created for multi-`fileMatch`
+//     documents are not materialized, so resetting exactly such a synthetic id
+//     still returns `false`; the synchronous `resolve` entry point has no cache
+//     and keeps using configured inline associations after a reset. A
+//     *no-request-service* load failure is not stored as a cached handle:
+//     upstream `loadSchema` resolves an `UnresolvedSchema` holding the error
+//     into the handle, so a later `resetSchema` reports `true` again, whereas
+//     the port reports the same 768 error but leaves the handle cleared
+//     (`resetSchema` returns `false`). Host load failures (404/parse errors)
+//     are cached and reset-able like upstream.
+//   * the bundled draft-04/draft-07 meta-schema bodies are ported verbatim
+//     (`bundled_meta_schemas.dart`, upstream `configuration.js`
+//     `schemaContributions.schemas`), so a root `$schema` naming
+//     `http://json-schema.org/draft-04/schema#` or
+//     `http://json-schema.org/draft-07/schema#` resolves locally without a
+//     host request (`resolve` and `resolveAsync`), including a `fileMatch`
+//     association registered for a bundled id without inline content and
+//     external `$ref`s to a bundled id. `normalizeId` drops the trailing `#`
+//     (so both spellings select the same handle); https draft ids are not
+//     bundled (upstream only registers the http ids) and still load through
+//     the host. Configuration inline content registered under a bundled id
+//     overrides the bundled body (upstream `registerExternalSchema` replaces
+//     the contribution handle in `schemasById`); after `resetSchema` the
+//     bundled body is cleared too and loads from the host, returning `true`
+//     once then `false`, and `clear()`/`resetSchemas()` restore the bundled
+//     contributions (upstream `clearExternalSchemas` restores the
+//     contribution handles).
+//   * URI ids use the full `vscode-uri` `URI.parse(id).toString(true)`
+//     canonicalization (`normalizeJsonSchemaId` in `json_schema_request.dart`:
+//     scheme case preserved, host lowercased, percent escapes decoded once and
+//     `#`/`?` re-encoded in path/query, fragment raw, trailing `#` dropped, dot
+//     segments untouched, implicit `file` scheme, drive-letter case lowered);
+//     `fileMatch` resources use `normalizeResourceForMatching` (query/fragment
+//     stripped) and relative paths follow `Utils.resolvePath` literal-path
+//     semantics (`./schema.json?x=1` is a path escape, not a query).
+//     `jsonSchemaDisplayUri` follows `toDisplayString`/`fsPath` with POSIX
+//     separators (no Windows backslash conversion).
 //
 // Pure Dart: no Flutter, no controller, no `Document`.
 
 import 'dart:async';
 
 import '../../textbuffer/position.dart';
+import 'bundled_meta_schemas.dart';
 import 'json_diagnostics.dart';
 import 'json_parser.dart';
 import 'json_schema_request.dart';
 import 'json_schema_refs.dart';
 import 'json_schema_validation.dart';
 import 'json_text_document.dart';
+
+export 'json_schema_request.dart'
+    show
+        jsonSchemaDisplayUri,
+        normalizeJsonSchemaId,
+        normalizeJsonSchemaResourceForMatching,
+        resolveJsonSchemaRelativePath;
 
 /// Converts a JSON-decoded schema node to a string-keyed map, or `null` when it
 /// is not an object (boolean schemas, arrays, scalars).
@@ -167,15 +216,6 @@ RegExp? tryJsonSchemaRegex(String pattern) {
   }
 }
 
-/// Removes a trailing `#` from a schema id (upstream `normalizeId`).
-String normalizeJsonSchemaId(String id) {
-  String value = id.trim();
-  while (value.endsWith('#')) {
-    value = value.substring(0, value.length - 1);
-  }
-  return value;
-}
-
 /// Upstream `resolveSchemaContent` draft-03 rejection (normalized `$schema`).
 const String _draft03UnsupportedError = 'Draft-03 schemas are not supported.';
 
@@ -195,22 +235,6 @@ String _unsupportedFeaturesWarning(Iterable<String> features) =>
 List<String> _warningsFor(Iterable<String> features) => features.isEmpty
     ? const <String>[]
     : <String>[_unsupportedFeaturesWarning(features)];
-
-/// Upstream `toDisplayString`: `file:` URIs are shown as a filesystem path,
-/// other URIs stay as-is. Used in schema load error messages.
-String jsonSchemaDisplayUri(String uri) {
-  try {
-    final Uri parsed = Uri.parse(uri);
-    if (parsed.scheme == 'file') {
-      // Upstream `toDisplayString` uses `URI.fsPath`, which ignores query and
-      // fragment; Dart's `toFilePath` rejects them, so drop them first.
-      return parsed.replace(query: '', fragment: '').toFilePath();
-    }
-  } catch (_) {
-    // Fall through to the raw URI.
-  }
-  return uri;
-}
 
 /// A schema association, mirroring the `json.schemas` entries registered via
 /// upstream `LanguageService.configure({ schemas })`.
@@ -313,11 +337,42 @@ class JsonSchemaResolution {
 ///
 /// The cache is per [JsonLanguageService] instance; `JsonSchemaResolver`
 /// callers may pass their own cache to [JsonSchemaResolver.resolveAsync].
+///
+/// Inline association handles are tracked too, like upstream
+/// `SchemaHandle`s created from `json.schemas[].schema` content (or the
+/// bundled draft contributions) whose `unresolvedSchema` is already present.
+/// [resetSchema] therefore returns `true` when it clears only inline handles;
+/// clearing removes the inline content so a later `resolveAsync` loads that
+/// URI through the host callback, exactly like upstream
+/// `onResourceChange` → `clearSchema()` → `getUnresolvedSchema()` →
+/// `loadSchema`.
 class JsonSchemaCache {
+  /// Upstream bundled draft meta-schema contribution ids
+  /// (`configuration.js` `schemaContributions.schemas`, trailing `#` removed
+  /// by `normalizeId`). Their bodies live in `bundled_meta_schemas.dart`; the
+  /// ids are tracked as inline-content handles so `resetSchema` reports
+  /// clearing them like upstream `onResourceChange` (`clearSchema()` →
+  /// `!!unresolvedSchema`) and so a cleared contribution stops resolving
+  /// locally until the cache is restored with [clear].
+  static const List<String> _contributionSchemaIds = bundledJsonSchemaIds;
+
+  JsonSchemaCache() {
+    _resetInlineHandlesToContributions();
+  }
+
   final Map<String, _JsonSchemaLoadResult> _loaded =
       <String, _JsonSchemaLoadResult>{};
   final Map<String, Set<String>> _dependencies = <String, Set<String>>{};
   final Map<String, Set<String>> _dependents = <String, Set<String>>{};
+  // Inline association handles that still carry their inline schema content
+  // (upstream `SchemaHandle.unresolvedSchema` present).
+  final Set<String> _inlineHandles = <String>{};
+  // Inline association ids registered since the last [clear]. Upstream
+  // `onResourceChange` clears a handle's `unresolvedSchema` but leaves the
+  // handle registered, so later configuration passes must not put cleared
+  // inline content back; this set keeps [registerInlineSchemaAssociations]
+  // idempotent across a [resetSchema].
+  final Set<String> _registeredInlineHandles = <String>{};
 
   /// Number of requested URIs currently cached (successes and failures).
   int get length => _loaded.length;
@@ -330,21 +385,86 @@ class JsonSchemaCache {
     return _loaded.containsKey(normalized) || _loaded.containsKey(requestUrl);
   }
 
-  /// Clears every cached load (upstream `clearExternalSchemas`-style reset).
+  /// Registers the inline-schema associations in [schemas] as handles (upstream
+  /// `setSchemaContributions` / `registerExternalSchema` calling
+  /// `addSchemaHandle(id, schema)`): every association with a non-null
+  /// [JsonSchemaAssociation.schema] has an unresolved schema immediately, so
+  /// even an association never matched by a document is a handle that
+  /// [resetSchema] clears (and reports `true` for).
+  ///
+  /// Called by `JsonLanguageService` when it is constructed and by
+  /// [JsonSchemaResolver.resolveAsync] for every call's association list.
+  /// Idempotent per [clear]: an id registered before stays registered after
+  /// [resetSchema] cleared its inline content (upstream keeps the handle in
+  /// `schemasById` with `unresolvedSchema = undefined`).
+  void registerInlineSchemaAssociations(
+    Iterable<JsonSchemaAssociation> schemas,
+  ) {
+    for (final JsonSchemaAssociation association in schemas) {
+      if (association.schema == null) continue;
+      final String id = normalizeJsonSchemaId(association.uri);
+      if (_registeredInlineHandles.add(id)) {
+        _inlineHandles.add(id);
+      }
+    }
+  }
+
+  /// Whether the inline association handle identified by the *already
+  /// normalized* [normalizedUri] still has its inline content.
+  bool _isInlineHandleActive(String normalizedUri) =>
+      _inlineHandles.contains(normalizedUri);
+
+  /// The bundled draft meta-schema body registered for [uri], or `null` when
+  /// the id is not a bundled contribution (or its handle was cleared by
+  /// [resetSchema] and not yet restored by [clear]).
+  ///
+  /// Mirrors upstream `JSONSchemaService.schemasById[id]` holding the
+  /// `setSchemaContributions` handle with its `unresolvedSchema` present:
+  /// the body is local content, never a host load. [uri] may carry the
+  /// trailing `#` or be the normalized handle id.
+  Map<String, Object?>? bundledContributionSchema(String uri) {
+    final String normalized = normalizeJsonSchemaId(uri);
+    if (!_inlineHandles.contains(normalized)) return null;
+    return bundledJsonSchemaBody(normalized);
+  }
+
+  void _resetInlineHandlesToContributions() {
+    _inlineHandles
+      ..clear()
+      ..addAll(_contributionSchemaIds);
+    _registeredInlineHandles
+      ..clear()
+      ..addAll(_contributionSchemaIds);
+  }
+
+  /// Clears every cached load, dependency edge and inline-handle registration
+  /// state (upstream `clearExternalSchemas`-style reset). Configured inline
+  /// associations become available again when they are registered by the next
+  /// [registerInlineSchemaAssociations] call.
   void clear() {
     _loaded.clear();
     _dependencies.clear();
     _dependents.clear();
+    // Upstream `clearExternalSchemas` restores the contribution handles.
+    _resetInlineHandlesToContributions();
   }
 
-  /// Drops the cached load for [uri] and every cached schema that depends on it
-  /// (transitively), returning whether any cached load entry was removed.
+  /// Drops the handle for [uri] and every handle that depends on it
+  /// (transitively), returning whether any handle with content was cleared.
   ///
   /// Mirrors upstream `JSONSchemaService.onResourceChange(uri)` /
   /// `resetSchema(uri)`: the dependency graph is filled from each external
   /// link's `parentHandle -> target` edge. For example, with `A -> B -> C`,
   /// resetting `B` drops `A` and `B` (so both are requested again) and keeps
   /// `C` cached, while resetting `C` drops all three.
+  ///
+  /// Both loaded handles and inline association handles have content in
+  /// upstream's `SchemaHandle` (`unresolvedSchema`), so clearing either
+  /// returns `true`; clearing an unknown URI, a registered association that
+  /// was never loaded and has no inline content, or an already-cleared handle
+  /// returns `false`. Clearing an inline handle drops its inline content
+  /// (its dependencies are dropped too), so the next `resolveAsync` loads the
+  /// URI from the host like upstream.
   bool resetSchema(String uri) {
     final String normalized = normalizeJsonSchemaId(uri);
     bool removed = false;
@@ -355,6 +475,7 @@ class JsonSchemaCache {
       if (!seen.add(key)) continue;
       if (_loaded.remove(key) != null) removed = true;
       if (_loaded.remove(_schemaRequestUrl(key)) != null) removed = true;
+      if (_inlineHandles.remove(key)) removed = true;
       // Upstream `clearSchema()` drops the cleared handle's own dependencies.
       final Set<String>? targets = _dependencies.remove(key);
       if (targets != null) {
@@ -379,11 +500,15 @@ class JsonSchemaCache {
 
   /// Records one direct external-link dependency (`parent` references
   /// `target`), mirroring upstream `parentHandle.dependencies.add(uri)`.
+  ///
+  /// Both arguments are canonical handle ids already (the parent handle's
+  /// normalized URI and the normalized target URI), so they are stored as-is:
+  /// normalizing again would decode a canonical `%XX` a second time (e.g. a
+  /// relative `./Schema%20A.json` reference canonicalizes to a key containing
+  /// `%20`), unlike upstream.
   void _recordDependency(String parentUri, String targetUri) {
-    final String parent = normalizeJsonSchemaId(parentUri);
-    final String target = normalizeJsonSchemaId(targetUri);
-    _dependencies.putIfAbsent(parent, () => <String>{}).add(target);
-    _dependents.putIfAbsent(target, () => <String>{}).add(parent);
+    _dependencies.putIfAbsent(parentUri, () => <String>{}).add(targetUri);
+    _dependents.putIfAbsent(targetUri, () => <String>{}).add(parentUri);
   }
 }
 
@@ -457,6 +582,22 @@ class JsonSchemaResolver {
           hasDollarSchema: true,
         );
       }
+      // Bundled draft-04/draft-07 contribution handle (`configuration.js`
+      // `schemaContributions.schemas`): the body is already present in
+      // upstream's `schemasById`, so `getResolvedSchema()` resolves it
+      // locally without `loadSchema`. A configured inline association for the
+      // same id was handled above and takes precedence (upstream
+      // `registerExternalSchema` replaces the contribution handle).
+      final Map<String, Object?>? bundled = bundledJsonSchemaBody(normalizedId);
+      if (bundled != null) {
+        return _resolveInline(
+          <JsonSchemaAssociation>[
+            JsonSchemaAssociation(uri: normalizedId, schema: bundled),
+          ],
+          schemas,
+          hasDollarSchema: true,
+        );
+      }
       // Upstream `getOrAddSchemaHandle(id).getResolvedSchema()` resolves to an
       // empty schema with `loadSchema`'s error, which JSONValidation reports at
       // the `$schema` value (or root start) as SchemaResolveError.
@@ -494,18 +635,22 @@ class JsonSchemaResolver {
         id,
         schemas,
       );
-      if (association != null && association.schema != null) {
+      final Map<String, Object?>? inlineSchema = association?.schema;
+      // A matched fileMatch association without inline content still resolves
+      // a bundled contribution id from the contribution handle (upstream
+      // `getOrAddSchemaHandle(id)` returns the `setSchemaContributions` handle
+      // already in `schemasById`, no host load).
+      final Map<String, Object?>? content =
+          inlineSchema ?? bundledJsonSchemaBody(id);
+      if (content != null) {
+        final String schemaUri = association?.uri ?? id;
         // A single fileMatch schema is resolved as the root (draft-03 is
         // rejected); several branches are merged into upstream's synthetic
         // `{allOf: [...]}` root, whose own `$schema` is unset, so a draft-03
         // branch is not rejected there.
         final JsonSchemaRefResolution result = schemaIds.length == 1
-            ? _resolveRootSchemaRefs(
-                association.uri,
-                association.schema!,
-                schemas,
-              )
-            : _resolveSchemaRefs(association.uri, association.schema!, schemas);
+            ? _resolveRootSchemaRefs(schemaUri, content, schemas)
+            : _resolveSchemaRefs(schemaUri, content, schemas);
         resolvedById[i] = result.schema;
         errors.addAll(result.errors);
         unsupportedFeatures.addAll(result.unsupportedFeatures);
@@ -576,6 +721,11 @@ class JsonSchemaResolver {
     final JsonSchemaRelativePathResolver resolvePath =
         relativePathResolver ?? resolveJsonSchemaRelativePath;
     final JsonSchemaCache effectiveCache = cache ?? JsonSchemaCache();
+    // Every inline association is a registered handle, whether or not this
+    // document matches it (upstream `registerExternalSchema` runs at
+    // configuration time). Idempotent, so a handle cleared by `resetSchema`
+    // is not re-activated.
+    effectiveCache.registerInlineSchemaAssociations(schemas);
     final String? rawSchemaId = _rootDollarSchema(document);
 
     if (rawSchemaId != null && rawSchemaId.isNotEmpty) {
@@ -588,9 +738,30 @@ class JsonSchemaResolver {
         normalizedId,
         schemas,
       );
-      if (association != null && association.schema != null) {
+      if (association != null &&
+          association.schema != null &&
+          effectiveCache._isInlineHandleActive(normalizedId)) {
         return _resolveInlineAsync(
           <JsonSchemaAssociation>[association],
+          schemas,
+          hasDollarSchema: true,
+          requestService: requestService,
+          cache: effectiveCache,
+          relativePathResolver: resolvePath,
+        );
+      }
+      // Bundled draft-04/draft-07 contribution body: local content in
+      // upstream's `schemasById`, so no host request is made. A cleared
+      // contribution handle (`resetSchema`) returns `null` here and falls
+      // through to `loadSchema` / the no-service error, like upstream
+      // `clearSchema()` leaving `unresolvedSchema` undefined.
+      final Map<String, Object?>? bundled = effectiveCache
+          .bundledContributionSchema(normalizedId);
+      if (bundled != null) {
+        return _resolveInlineAsync(
+          <JsonSchemaAssociation>[
+            JsonSchemaAssociation(uri: normalizedId, schema: bundled),
+          ],
           schemas,
           hasDollarSchema: true,
           requestService: requestService,
@@ -628,7 +799,10 @@ class JsonSchemaResolver {
         );
       }
       final JsonSchemaRefResolution result = await _resolveSchemaRefsAsync(
-        normalizedId,
+        // Pass the pre-normalization id: the ref resolver normalizes its root
+        // URI exactly once (`normalizeId` is not idempotent for canonical
+        // keys containing `%XX`, e.g. from `%25` escapes or relative paths).
+        schemaId,
         loaded.schema!,
         schemas,
         requestService: requestService,
@@ -677,11 +851,27 @@ class JsonSchemaResolver {
         id,
         schemas,
       );
-      Map<String, Object?>? schema = association?.schema;
+      // A cleared inline handle has lost its content (upstream
+      // `clearSchema()` sets `unresolvedSchema = undefined`), so the branch
+      // loads the URI from the host instead of using the association schema.
+      final bool inlineActive =
+          association != null &&
+          association.schema != null &&
+          effectiveCache._isInlineHandleActive(id);
+      Map<String, Object?>? schema = inlineActive ? association.schema : null;
       String schemaUri = association?.uri ?? id;
       List<String> loadErrors = const <String>[];
       if (schema == null) {
-        if (requestService == null) {
+        // A matched association without inline content for a bundled
+        // contribution id resolves the contribution handle in upstream
+        // `schemasById` (`getOrAddSchemaHandle(id)`), no host load. If the
+        // contribution handle was cleared, fall through to `loadSchema`.
+        final Map<String, Object?>? bundled = effectiveCache
+            .bundledContributionSchema(id);
+        if (bundled != null) {
+          schema = bundled;
+          schemaUri = id;
+        } else if (requestService == null) {
           loadErrors = <String>[_schemaRequestUnavailable(id)];
         } else {
           final _JsonSchemaLoadResult loaded = await _loadJsonSchema(
@@ -690,7 +880,6 @@ class JsonSchemaResolver {
             effectiveCache,
           );
           schema = loaded.schema;
-          schemaUri = id;
           loadErrors = loaded.errors;
         }
       }
@@ -872,6 +1061,13 @@ class JsonSchemaResolver {
     final List<JsonSchemaSource> sources = <JsonSchemaSource>[
       for (final JsonSchemaAssociation association in registry)
         JsonSchemaSource(uri: association.uri, schema: association.schema),
+      // Bundled draft contribution handles live in upstream `schemasById`
+      // alongside configured schemas, so a `$ref` to one resolves locally.
+      // Association sources come first: a configured inline schema for the
+      // same id overrides the contribution body (upstream
+      // `registerExternalSchema` replaces the handle).
+      for (final String id in bundledJsonSchemaIds)
+        JsonSchemaSource(uri: id, schema: bundledJsonSchemaBody(id)),
     ];
     return JsonSchemaRefResolver.resolve(
       schema,
@@ -893,6 +1089,16 @@ class JsonSchemaResolver {
     JsonSchemaCache cache,
   ) {
     return (String uri) async {
+      // A `$ref` to a bundled contribution id resolves the contribution handle
+      // already in upstream `schemasById` (`getOrAddSchemaHandle`), no host
+      // request. A cleared handle falls through to the request service / the
+      // no-service error.
+      final Map<String, Object?>? bundled = cache.bundledContributionSchema(
+        uri,
+      );
+      if (bundled != null) {
+        return JsonSchemaRefLoad(schema: bundled);
+      }
       if (requestService == null) {
         return JsonSchemaRefLoad(
           schema: null,
@@ -920,7 +1126,19 @@ class JsonSchemaResolver {
   }) {
     final List<JsonSchemaSource> sources = <JsonSchemaSource>[
       for (final JsonSchemaAssociation association in registry)
-        JsonSchemaSource(uri: association.uri, schema: association.schema),
+        // A cleared inline handle no longer has content in upstream
+        // `schemasById`: an external `$ref` to it goes through
+        // `getOrAddSchemaHandle` → `getUnresolvedSchema` → `loadSchema`, so
+        // omit it from the local registry and let the async loader fetch it.
+        if (association.schema == null ||
+            cache._isInlineHandleActive(normalizeJsonSchemaId(association.uri)))
+          JsonSchemaSource(uri: association.uri, schema: association.schema),
+      // Bundled draft contribution handles still carrying content (an
+      // association for the same id above takes precedence; a cleared
+      // contribution is omitted so its `$ref` loads from the host).
+      for (final String id in bundledJsonSchemaIds)
+        if (cache._isInlineHandleActive(id))
+          JsonSchemaSource(uri: id, schema: bundledJsonSchemaBody(id)),
     ];
     return JsonSchemaRefResolver.resolveAsync(
       schema,
@@ -947,7 +1165,10 @@ class JsonSchemaResolver {
       if (association.fileMatch.isEmpty) continue;
       if (!_matchesAny(association.fileMatch, normalizedResource)) continue;
       final String id = normalizeJsonSchemaId(association.uri);
-      if (id.isEmpty || ids.contains(id)) continue;
+      // Upstream normalizes association URIs once at registration; even an
+      // empty URI becomes the `file:///` handle (and no id is special-cased as
+      // "empty" after `normalizeId`).
+      if (ids.contains(id)) continue;
       ids.add(id);
     }
     return ids;
@@ -968,8 +1189,9 @@ class JsonSchemaResolver {
       ids.add(normalized);
     }
 
-    add('http://json-schema.org/draft-04/schema');
-    add('http://json-schema.org/draft-07/schema');
+    for (final String id in bundledJsonSchemaIds) {
+      add(id);
+    }
     for (final JsonSchemaAssociation association in schemas) {
       final String id = association.uri.trim();
       if (id.startsWith('http://') || id.startsWith('https://')) {
@@ -980,19 +1202,7 @@ class JsonSchemaResolver {
   }
 
   static String _normalizeResource(String uri) {
-    String value = uri;
-    final int hashIndex = value.indexOf('#');
-    if (hashIndex >= 0) value = value.substring(0, hashIndex);
-    final int queryIndex = value.indexOf('?');
-    if (queryIndex >= 0) value = value.substring(0, queryIndex);
-    final int schemeEnd = value.indexOf('://');
-    if (schemeEnd < 0) return value;
-    final String scheme = value.substring(0, schemeEnd).toLowerCase();
-    final String rest = value.substring(schemeEnd + 3);
-    final int slash = rest.indexOf('/');
-    if (slash < 0) return '$scheme://${rest.toLowerCase()}/';
-    final String authority = rest.substring(0, slash).toLowerCase();
-    return '$scheme://$authority${rest.substring(slash)}';
+    return normalizeJsonSchemaResourceForMatching(uri);
   }
 
   static String _pathOf(String normalizedResource) {
@@ -1119,12 +1329,15 @@ String _schemaRequestUnavailable(String uri) {
 
 /// The URL actually sent to the host callback: normalized id, with upstream's
 /// `http://json-schema.org/` -> https rewrite (`jsonSchemaService.js:280-282`).
-String _schemaRequestUrl(String uri) {
-  final String normalized = normalizeJsonSchemaId(uri);
-  if (normalized.startsWith('http://json-schema.org/')) {
-    return 'https${normalized.substring(4)}';
+String _schemaRequestUrl(String normalizedUri) {
+  // [normalizedUri] is already a canonical handle id (`normalizeJsonSchemaId`);
+  // upstream `loadSchema(url)` receives the normalized handle URI and only
+  // applies the rewrite. Normalizing again would decode a canonical `%XX` a
+  // second time, unlike upstream.
+  if (normalizedUri.startsWith('http://json-schema.org/')) {
+    return 'https${normalizedUri.substring(4)}';
   }
-  return normalized;
+  return normalizedUri;
 }
 
 /// Upstream `JSONSchemaService.loadSchema(url)`.

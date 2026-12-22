@@ -143,27 +143,83 @@ typedef MonacoEditorListener = void Function(MonacoEditorChange change);
 typedef MonacoEditorCommandHandler = void Function(Object? argument);
 
 /// Built-in snippet variables derived from a per-edit / per-selection
-/// [SnippetVariableContext], mirroring the selection- and model-based
-/// resolvers of upstream `snippetVariables.ts:79-210`:
-/// `SelectionBasedVariableResolver` (`SELECTION`/`TM_SELECTED_TEXT`,
-/// `TM_CURRENT_LINE`, `TM_CURRENT_WORD`, `TM_LINE_INDEX`, `TM_LINE_NUMBER`,
-/// `CURSOR_INDEX`, `CURSOR_NUMBER`) and `ModelBasedVariableResolver`
-/// (`TM_FILENAME`, `TM_FILENAME_BASE`).
+/// [SnippetVariableContext], mirroring the resolvers upstream
+/// `SnippetSession` composes for every selection / edit
+/// (`snippetSession.ts:554-575,636-650`, `snippetVariables.ts:79-393`):
+///
+///  * `SelectionBasedVariableResolver` (`snippetVariables.ts:79-159`):
+///    `SELECTION`/`TM_SELECTED_TEXT`, `TM_CURRENT_LINE`, `TM_CURRENT_WORD`,
+///    `TM_LINE_INDEX`, `TM_LINE_NUMBER`, `CURSOR_INDEX`, `CURSOR_NUMBER`
+///    from the selection's active end and the caller-supplied input order;
+///  * `ModelBasedVariableResolver` (`:161-206`): `TM_FILENAME`,
+///    `TM_FILENAME_BASE`, `TM_DIRECTORY`, `TM_DIRECTORY_BASE`,
+///    `TM_FILEPATH`, `RELATIVE_FILEPATH` from the controller's
+///    [MonacoEditorController.documentUri] (or its `documentName` fallback)
+///    and [MonacoEditorController.workspaceFolder];
+///  * `ClipboardBasedVariableResolver` (`:212-244`): `CLIPBOARD` from the
+///    synchronous host snapshot, including `multiCursorPaste == spread` line
+///    distribution;
+///  * `CommentBasedVariableResolver` (`:245-269`): `LINE_COMMENT`,
+///    `BLOCK_COMMENT_START`, `BLOCK_COMMENT_END` from the resolved language
+///    configuration's comment rule (`cursorConfiguration.comments`);
+///  * `TimeBasedVariableResolver` (`:270-327`): every `CURRENT_*` variable
+///    from one clock snapshot per resolver (see
+///    [SnippetTimeVariableResolver]);
+///  * `WorkspaceBasedVariableResolver` (`:329-377`): `WORKSPACE_NAME` and
+///    `WORKSPACE_FOLDER` from the host-supplied single-folder workspace (or
+///    the multi-root `workspaceName` override);
+///  * `RandomBasedVariableResolver` (`:379-393`): `RANDOM` (six decimal
+///    digits), `RANDOM_HEX` (six lowercase hex digits) and `UUID`
+///    (version-4 UUID, variant bits set), drawn from the injected random
+///    source (`Random.secure()` by default).
+///
+/// Port difference: upstream `CommentBasedVariableResolver` reads the
+/// language id at the selection's start position; the port's model carries a
+/// single language (`controller.languageId`), so the comment tokens come from
+/// that language's configuration.
 ///
 /// Wave124's `SnippetSession.applyEdits` / `SnippetSession.merge` build one
-/// context per edit / selection and call the host factory with it, so the
+/// context per edit / selection and call the factory with it, so the
 /// caller-supplied input order (`index`, `count`) and the edit/selection
 /// `selection` (its `position*` is the active end, like upstream) drive the
-/// values. Built-ins that need state this port does not expose to the
-/// synchronous snippet pipeline (clipboard, comment tokens, workspace,
-/// random, time, the directory/file-path model variables and the overtyping
-/// capturer) remain host-supplied through the explicit `variables` map or an
-/// optional resolver.
+/// selection and clipboard values. State this port does not own (the
+/// overtyping capturer, a synchronous clipboard snapshot, the IANA timezone
+/// name, the workspace root, the document URI and a test clock/RNG) is
+/// injected through the controller constructor or the resolver/factory
+/// parameters; when it is absent the variable stays unresolved, so the
+/// optional host resolver or a default can still supply it.
 class SnippetContextVariableResolver implements SnippetVariableResolver {
-  const SnippetContextVariableResolver(this.context);
+  SnippetContextVariableResolver(
+    this.context, {
+    DateTime? now,
+    DateTime Function()? clock,
+    math.Random? random,
+    String? timezoneName,
+    String? Function()? readClipboardText,
+  }) : _time = SnippetTimeVariableResolver(
+         now ?? (clock ?? context.controller.clock ?? DateTime.now)(),
+         timezoneName: timezoneName ?? context.controller.timezoneName,
+       ),
+       _random = random ?? context.controller.random ?? math.Random.secure(),
+       _readClipboardText =
+           readClipboardText ?? context.controller.readClipboardText;
 
   /// The context the session built for the edit or selection being resolved.
   final SnippetVariableContext context;
+
+  /// `TimeBasedVariableResolver`: one instant for every `CURRENT_*` value of
+  /// this resolver, like upstream's `_date = new Date()` captured at
+  /// construction.
+  final SnippetTimeVariableResolver _time;
+
+  /// `RandomBasedVariableResolver`'s source. Upstream uses `Math.random()`
+  /// for `RANDOM`/`RANDOM_HEX` and `crypto.randomUUID()` for `UUID`; the port
+  /// draws all three from this injected source (secure by default).
+  final math.Random _random;
+
+  /// Synchronous `CLIPBOARD` snapshot (upstream `readClipboardText`, the
+  /// already-awaited `clipboardText` of `ISnippetSessionInsertOptions`).
+  final String? Function()? _readClipboardText;
 
   @override
   String? resolve(String name) {
@@ -196,15 +252,142 @@ class SnippetContextVariableResolver implements SnippetVariableResolver {
       case 'CURSOR_NUMBER':
         return '${ctx.index + 1}';
       case 'TM_FILENAME':
-        return ctx.controller.documentBaseName;
+        // Upstream `path.basename(model.uri.fsPath)`; the controller's
+        // `documentPath` is the URI fs path (or `documentName` without one).
+        final String? path = ctx.controller.documentPath;
+        if (path == null || path.isEmpty) {
+          return ctx.controller.documentBaseName;
+        }
+        return _snippetBasename(path);
       case 'TM_FILENAME_BASE':
         // Upstream: `name.lastIndexOf('.')`; a leading dot (".git") or no dot
         // keeps the whole name.
-        final String base = ctx.controller.documentBaseName;
+        final String? path = ctx.controller.documentPath;
+        final String base = (path == null || path.isEmpty)
+            ? ctx.controller.documentBaseName
+            : _snippetBasename(path);
         final int dot = base.lastIndexOf('.');
         return dot <= 0 ? base : base.substring(0, dot);
+      case 'TM_DIRECTORY':
+        // Upstream `ModelBasedVariableResolver`: `dirname(fsPath) === '.'`
+        // yields an empty string; otherwise the fs path of the directory.
+        final String? path = ctx.controller.documentPath;
+        if (path == null || path.isEmpty) return null;
+        final String directory = _snippetDirname(path);
+        return directory == '.' ? '' : directory;
+      case 'TM_DIRECTORY_BASE':
+        final String? path = ctx.controller.documentPath;
+        if (path == null || path.isEmpty) return null;
+        final String directory = _snippetDirname(path);
+        return directory == '.' ? '' : _snippetBasename(directory);
+      case 'TM_FILEPATH':
+        final String? path = ctx.controller.documentPath;
+        return (path == null || path.isEmpty) ? null : path;
+      case 'RELATIVE_FILEPATH':
+        // Upstream `labelService.getUriLabel(uri, {relative: true,
+        // noPrefix: true})`: relative to the workspace root when the file is
+        // inside it, the full fs path otherwise (and with no workspace).
+        final String? path = ctx.controller.documentPath;
+        if (path == null || path.isEmpty) return null;
+        return _snippetRelativeFilePath(path, ctx.controller.workspaceFolder);
+      case 'LINE_COMMENT':
+      case 'BLOCK_COMMENT_START':
+      case 'BLOCK_COMMENT_END':
+        // Upstream `CommentBasedVariableResolver` reads
+        // `getLanguageConfiguration(langId).comments`; the port's cached
+        // cursor configuration carries the same resolved `CommentRule`.
+        // An empty token is falsy upstream (`|| undefined`), so it stays
+        // unresolved.
+        final CommentRule? comments =
+            ctx.controller.cursorConfiguration.comments;
+        if (comments == null) return null;
+        final String? token = switch (name) {
+          'LINE_COMMENT' => comments.lineComment,
+          'BLOCK_COMMENT_START' => comments.blockComment?.start,
+          'BLOCK_COMMENT_END' => comments.blockComment?.end,
+          _ => null,
+        };
+        return (token == null || token.isEmpty) ? null : token;
+      case 'WORKSPACE_NAME':
+        // Upstream `_resolveWorkspaceName`: single-folder basename, or the
+        // `.code-workspace` config basename without its extension (the host
+        // passes it as [MonacoEditorController.workspaceName]).
+        final String? name = ctx.controller.workspaceName;
+        if (name != null) return name;
+        final String? folder = ctx.controller.workspaceFolder;
+        if (folder == null || folder.isEmpty) return null;
+        return _snippetBasename(
+          _snippetTrimTrailingSeparators(_snippetFsPathFromResource(folder)),
+        );
+      case 'WORKSPACE_FOLDER':
+        // Upstream `_resoveWorkspacePath`: the single-folder fs path (drive
+        // letter normalized), or the multi-root config's directory.
+        final String? folder = ctx.controller.workspaceFolder;
+        if (folder == null || folder.isEmpty) return null;
+        return _snippetNormalizeDriveLetter(
+          _snippetTrimTrailingSeparators(_snippetFsPathFromResource(folder)),
+        );
+      case 'CLIPBOARD':
+        // Upstream `ClipboardBasedVariableResolver`. The snippet pipeline is
+        // synchronous, so the host provides an already-read snapshot.
+        final String? text = _readClipboardText?.call();
+        if (text == null || text.isEmpty) return null;
+        if (ctx.controller.cursorConfiguration.multiCursorPaste ==
+            MonacoMultiCursorPaste.spread) {
+          // `spread` assigned each cursor a line when the non-blank line
+          // count equals the cursor/edit count.
+          final List<String> lines = text
+              .split(RegExp(r'\r\n|\n|\r'))
+              .where((String line) => line.trim().isNotEmpty)
+              .toList(growable: false);
+          if (lines.length == ctx.count &&
+              ctx.index >= 0 &&
+              ctx.index < lines.length) {
+            return lines[ctx.index];
+          }
+        }
+        return text;
+      case 'RANDOM':
+        // Upstream `Math.random().toString().slice(-6)` / docs: six decimal
+        // digits. Drawn digit-by-digit here so the result is always six
+        // digits (the JS slice can return fewer or include "0."/"e-").
+        final StringBuffer digits = StringBuffer();
+        for (int i = 0; i < 6; i++) {
+          digits.write(_random.nextInt(10));
+        }
+        return digits.toString();
+      case 'RANDOM_HEX':
+        // Upstream `Math.random().toString(16).slice(-6)`: six lowercase
+        // hexadecimal digits (drawn nibble-by-nibble for the same reason).
+        final StringBuffer hex = StringBuffer();
+        for (int i = 0; i < 6; i++) {
+          hex.write(_random.nextInt(16).toRadixString(16));
+        }
+        return hex.toString();
+      case 'UUID':
+        // Upstream fallback `generateUuid()` (`base/common/uuid.ts:40-76`):
+        // 16 random bytes, version 4 in byte 6, RFC 4122 variant in byte 8,
+        // lowercase 8-4-4-4-12.
+        final List<int> bytes = List<int>.generate(
+          16,
+          (_) => _random.nextInt(256),
+        );
+        bytes[6] = (bytes[6] & 0x0f) | 0x40;
+        bytes[8] = (bytes[8] & 0x3f) | 0x80;
+        String hex(int start, int length) {
+          final StringBuffer buffer = StringBuffer();
+          for (int i = start; i < start + length; i++) {
+            buffer.write(bytes[i].toRadixString(16).padLeft(2, '0'));
+          }
+          return buffer.toString();
+        }
+
+        return '${hex(0, 4)}-${hex(4, 2)}-${hex(6, 2)}-${hex(8, 2)}-${hex(10, 6)}';
     }
-    return null;
+    // `TimeBasedVariableResolver` (`snippetVariables.ts:270-327`): all
+    // `CURRENT_*` names, including `CURRENT_TIMEZONE_OFFSET` and the
+    // host-supplied `CURRENT_TIMEZONE_NAME`.
+    return _time.resolve(name);
   }
 }
 
@@ -215,13 +398,26 @@ class SnippetContextVariableResolver implements SnippetVariableResolver {
 /// This follows wave124's `_variableResolverFor` precedence: explicit
 /// `variables` map entries win over every resolver, the factory's
 /// (built-in) resolver is consulted before a shared host resolver. A host that
-/// must override a built-in value passes it in the `variables` map.
+/// must override a built-in value passes it in the `variables` map; the host
+/// resolver still fills a built-in the controller cannot derive (for example
+/// `CLIPBOARD` without a synchronous snapshot, or `CURRENT_TIMEZONE_NAME`
+/// without a host IANA zone).
 SnippetVariableResolver snippetVariableResolverForContext(
   SnippetVariableContext context, {
   SnippetVariableResolver? hostResolver,
+  DateTime? now,
+  DateTime Function()? clock,
+  math.Random? random,
+  String? timezoneName,
+  String? Function()? readClipboardText,
 }) {
   final SnippetVariableResolver builtIn = SnippetContextVariableResolver(
     context,
+    now: now,
+    clock: clock,
+    random: random,
+    timezoneName: timezoneName,
+    readClipboardText: readClipboardText,
   );
   if (hostResolver == null) return builtIn;
   return CompositeSnippetVariableResolver(<SnippetVariableResolver>[
@@ -234,11 +430,199 @@ SnippetVariableResolver snippetVariableResolverForContext(
 /// (snippet completion accept, drop/paste combined edits and
 /// `MonacoEditorController.insertSnippet`): builds
 /// [snippetVariableResolverForContext] for every edit / selection context the
-/// session passes.
+/// session passes, with all built-ins of [SnippetContextVariableResolver].
+///
+/// [clock] / [random] / [timezoneName] / [readClipboardText] override the
+/// controller-level host inputs for this factory. Like upstream
+/// `createEditsAndSnippetsFromEdits` sharing one `TimeBasedVariableResolver`
+/// across the edits of a batch (`snippetSession.ts:602`), the clock is read
+/// once, on the first context, so every edit/selection of the factory sees
+/// the same `CURRENT_*` instant.
 SnippetVariableResolverFactory snippetVariableResolverFactory({
   SnippetVariableResolver? hostResolver,
-}) => (SnippetVariableContext context) =>
-    snippetVariableResolverForContext(context, hostResolver: hostResolver);
+  DateTime Function()? clock,
+  math.Random? random,
+  String? timezoneName,
+  String? Function()? readClipboardText,
+}) {
+  DateTime? capturedNow;
+  math.Random? capturedRandom;
+  return (SnippetVariableContext context) {
+    final DateTime now = capturedNow ??=
+        (clock ?? context.controller.clock ?? DateTime.now)();
+    // Upstream's `RandomBasedVariableResolver` draws from one process-wide
+    // `Math.random()`/`crypto` stream; one source per factory keeps a batch's
+    // edit/selection contexts drawing distinct values from the same stream.
+    math.Random? rng = random;
+    rng ??= capturedRandom ??=
+        context.controller.random ?? math.Random.secure();
+    return snippetVariableResolverForContext(
+      context,
+      hostResolver: hostResolver,
+      now: now,
+      random: rng,
+      timezoneName: timezoneName,
+      readClipboardText: readClipboardText,
+    );
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Snippet variable path helpers (upstream `ModelBasedVariableResolver` uses
+// `base/common/path` on `model.uri.fsPath`; the port has no `dart:io` path
+// dependency in the controller and accepts either separator).
+// ---------------------------------------------------------------------------
+
+final RegExp _snippetDrivePathPattern = RegExp(r'^[A-Za-z]:[\\/]');
+final RegExp _snippetUriSchemePattern = RegExp(r'^[A-Za-z][A-Za-z0-9+.\-]*$');
+
+bool _snippetIsSeparator(int codeUnit) =>
+    codeUnit == 0x2F || codeUnit == 0x5C; // '/' or '\'
+
+/// The fs path of a resource URI, or the plain path itself, like upstream
+/// `uri.fsPath` (`uriToFsPath`, `base/common/uri.ts:636-661`). Non-file
+/// schemes use their decoded path component (`mem:fff.ts` -> `fff.ts`,
+/// `http://host/a/b` -> `/a/b`); a `file://host/share` authority becomes a
+/// UNC path; `/c:/...` loses its leading slash and drive casing like upstream
+/// (`c:/...`).
+String _snippetFsPathFromResource(String resource) {
+  if (_snippetDrivePathPattern.hasMatch(resource)) return resource;
+  final int colon = resource.indexOf(':');
+  // A single-letter scheme is a Windows drive (`c:relative`), not a URI.
+  if (colon > 1 && resource.length > colon + 1) {
+    final String scheme = resource.substring(0, colon);
+    if (_snippetUriSchemePattern.hasMatch(scheme)) {
+      final Uri? uri = Uri.tryParse(resource);
+      if (uri != null && uri.hasScheme) {
+        String path = uri.path;
+        try {
+          path = Uri.decodeComponent(path);
+        } on FormatException {
+          // Malformed percent-encoding: keep the raw path like upstream's
+          // `decodeURIComponentGraceful`.
+        } on ArgumentError {
+          // Same fallback for an argument-level decode rejection.
+        }
+        if (uri.scheme == 'file' &&
+            uri.host.isNotEmpty &&
+            path.length > 1) {
+          return '//${uri.host}$path';
+        }
+        if (path.length >= 3 &&
+            path.codeUnitAt(0) == 0x2F &&
+            path.codeUnitAt(2) == 0x3A &&
+            ((path.codeUnitAt(1) >= 0x41 && path.codeUnitAt(1) <= 0x5A) ||
+                (path.codeUnitAt(1) >= 0x61 && path.codeUnitAt(1) <= 0x7A))) {
+          // `file:///C:/far/boo` -> `c:/far/boo` (upstream lowercases the
+          // drive letter unless `keepDriveLetterCasing`).
+          return path[1].toLowerCase() + path.substring(2);
+        }
+        return path;
+      }
+    }
+  }
+  return resource;
+}
+
+String _snippetTrimTrailingSeparators(String path) {
+  int end = path.length;
+  while (end > 1 && _snippetIsSeparator(path.codeUnitAt(end - 1))) {
+    // Keep a drive root such as `C:\`.
+    if (end == 3 && path.codeUnitAt(1) == 0x3A) break;
+    end--;
+  }
+  return path.substring(0, end);
+}
+
+/// Upstream `path.basename` for either separator: `a/b/` -> `b`, `/` -> ``,
+/// `.git` -> `.git`.
+String _snippetBasename(String path) {
+  final String trimmed = _snippetTrimTrailingSeparators(path);
+  if (trimmed.isEmpty || trimmed == '/' || trimmed == '\\') return '';
+  int start = trimmed.length - 1;
+  while (start >= 0 && !_snippetIsSeparator(trimmed.codeUnitAt(start))) {
+    start--;
+  }
+  return trimmed.substring(start + 1);
+}
+
+/// Upstream `path.dirname` for either separator: `a/b` -> `a`, `a` -> `.`,
+/// `/a` -> `/`, `C:/a` -> `C:/`.
+String _snippetDirname(String path) {
+  final String trimmed = _snippetTrimTrailingSeparators(path);
+  if (trimmed.isEmpty) return '.';
+  if (trimmed == '/' || trimmed == '\\') return trimmed;
+  // Windows drive root such as `C:/` or `C:\`.
+  if (trimmed.length == 3 &&
+      trimmed.codeUnitAt(1) == 0x3A &&
+      _snippetIsSeparator(trimmed.codeUnitAt(2))) {
+    return trimmed;
+  }
+  int separator = -1;
+  for (int i = trimmed.length - 2; i >= 0; i--) {
+    if (_snippetIsSeparator(trimmed.codeUnitAt(i))) {
+      separator = i;
+      break;
+    }
+  }
+  if (separator < 0) return '.';
+  if (separator == 0) return trimmed.substring(0, 1);
+  // Windows drive root: `C:/a` -> `C:/`, `C:\a` -> `C:\`.
+  if (separator == 2 &&
+      trimmed.codeUnitAt(1) == 0x3A &&
+      _snippetIsSeparator(trimmed.codeUnitAt(2))) {
+    return trimmed.substring(0, 3);
+  }
+  return _snippetTrimTrailingSeparators(trimmed.substring(0, separator));
+}
+
+bool _snippetIsAbsolutePath(String path) =>
+    path.startsWith('/') ||
+    path.startsWith('\\') ||
+    _snippetDrivePathPattern.hasMatch(path);
+
+/// Upstream `labelService.getUriLabel(uri, {relative: true, noPrefix: true})`:
+/// relative to [workspaceFolder] when the file lies inside it, the full path
+/// otherwise; no workspace keeps the full path. A workspace-relative
+/// `documentName` (the port's URI-less fallback, e.g. `lib/main.dart`) is
+/// treated as already relative.
+String _snippetRelativeFilePath(String filePath, String? workspaceFolder) {
+  if (workspaceFolder == null || workspaceFolder.isEmpty) return filePath;
+  final String root = _snippetTrimTrailingSeparators(
+    _snippetFsPathFromResource(workspaceFolder),
+  );
+  final String file = _snippetTrimTrailingSeparators(filePath);
+  if (!_snippetIsAbsolutePath(file)) {
+    return file.startsWith('./') ? file.substring(2) : file;
+  }
+  final String rootPosix = root.replaceAll('\\', '/');
+  final String filePosix = file.replaceAll('\\', '/');
+  // `extUriIgnorePathCase` on Windows: drive-letter paths compare without
+  // case.
+  final bool caseInsensitive = RegExp(r'^[A-Za-z]:').hasMatch(rootPosix);
+  final String rootCompare = caseInsensitive
+      ? rootPosix.toLowerCase()
+      : rootPosix;
+  final String fileCompare = caseInsensitive
+      ? filePosix.toLowerCase()
+      : filePosix;
+  if (fileCompare == rootCompare) return '';
+  final String prefix = rootCompare == '/' ? '/' : '$rootCompare/';
+  if (!fileCompare.startsWith(prefix)) return filePath;
+  final String relative = filePosix.substring(prefix.length);
+  final bool usesBackslash = root.contains('\\') && !root.contains('/');
+  return usesBackslash ? relative.replaceAll('/', '\\') : relative;
+}
+
+String _snippetNormalizeDriveLetter(String path) {
+  if (path.length >= 2 &&
+      path.codeUnitAt(1) == 0x3A &&
+      ((path.codeUnitAt(0) >= 0x41 && path.codeUnitAt(0) <= 0x5A) ||
+          (path.codeUnitAt(0) >= 0x61 && path.codeUnitAt(0) <= 0x7A))) {
+    return path[0].toUpperCase() + path.substring(1);
+  }
+  return path;
+}
 
 /// Public editor controller. Obtain one with the factory constructor.
 abstract interface class MonacoEditorController {
@@ -257,6 +641,13 @@ abstract interface class MonacoEditorController {
     RenameService? renameService,
     SelectionRangeService? selectionRangeService,
     String? documentName,
+    String? documentUri,
+    String? workspaceFolder,
+    String? workspaceName,
+    String? timezoneName,
+    DateTime Function()? clock,
+    math.Random? random,
+    String? Function()? readClipboardText,
     MarkerService? markerService,
     MarkerSortOrder markerNavigationOrder = MarkerSortOrder.severity,
     Iterable<Object> Function()? markerModelsProvider,
@@ -292,6 +683,13 @@ abstract interface class MonacoEditorController {
       renameService: renameService,
       selectionRangeService: selectionRangeService,
       documentName: documentName,
+      documentUri: documentUri,
+      workspaceFolder: workspaceFolder,
+      workspaceName: workspaceName,
+      timezoneName: timezoneName,
+      clock: clock,
+      random: random,
+      readClipboardText: readClipboardText,
       markerService: markerService,
       markerNavigationOrder: markerNavigationOrder,
       markerModelsProvider: markerModelsProvider,
@@ -346,6 +744,69 @@ abstract interface class MonacoEditorController {
   /// Mirrors upstream `basename(model.uri)` used by the marker navigation
   /// widget title.
   String get documentBaseName;
+
+  /// The document's URI when the host supplied one (for example
+  /// `file:///work/lib/main.dart`); otherwise null and the controller's
+  /// `documentName` stands in for `model.uri`. Built-in snippet variables
+  /// derive their path values from [documentPath], which reads this URI's fs
+  /// path first (upstream `model.uri.fsPath`).
+  String? get documentUri;
+
+  /// The document's file-system path, like upstream `model.uri.fsPath`: the
+  /// fs path of [documentUri] when one is set, else the host-supplied
+  /// `documentName`, else null. `file:///work/lib/main.dart` becomes
+  /// `/work/lib/main.dart`; non-file schemes use their path component, like
+  /// upstream `URI.fsPath` (`mem:fff.ts` -> `fff.ts`).
+  String? get documentPath;
+
+  /// The single-folder workspace root (a file-system path or a `file://` URI)
+  /// for the built-in snippet variables `WORKSPACE_NAME`, `WORKSPACE_FOLDER`
+  /// and `RELATIVE_FILEPATH`, like upstream `IWorkspaceContextService`'s
+  /// first folder. Null means an empty workspace: the two `WORKSPACE_*`
+  /// variables stay unresolved and `RELATIVE_FILEPATH` is the full document
+  /// path.
+  String? get workspaceFolder;
+
+  /// Overrides the workspace name derived from [workspaceFolder]'s basename,
+  /// for a multi-root `.code-workspace`: pass the config file's basename
+  /// without the `.code-workspace` extension, like upstream
+  /// `_resolveWorkspaceName`.
+  String? get workspaceName;
+
+  /// The host's IANA timezone name (for example `Asia/Shanghai`) for the
+  /// snippet variable `CURRENT_TIMEZONE_NAME`. Dart has no IANA timezone
+  /// lookup, so without it the variable stays unresolved and a host resolver
+  /// or explicit `variables` entry can still supply it; upstream reads
+  /// `Intl.DateTimeFormat().resolvedOptions().timeZone`.
+  String? get timezoneName;
+
+  /// The clock the built-in snippet variable resolver reads once to produce
+  /// every `CURRENT_*` value (`DateTime.now` when null). Injectable for
+  /// deterministic tests and hosts with their own clock.
+  DateTime Function()? get clock;
+
+  /// The random source for the built-in snippet variables `RANDOM`,
+  /// `RANDOM_HEX` and `UUID` (`math.Random.secure()` when null). Injectable
+  /// for deterministic tests.
+  math.Random? get random;
+
+  /// A synchronous clipboard snapshot for the built-in snippet variable
+  /// `CLIPBOARD`.
+  ///
+  /// Upstream captures `clipboardText` through an `await
+  /// clipboardService.readText()` before the snippet session resolves
+  /// variables; the port's snippet pipeline is synchronous, so the host
+  /// supplies an already-read snapshot here. Without it `CLIPBOARD` stays
+  /// unresolved and a host resolver or explicit `variables` entry can still
+  /// supply it. (A host holding only the asynchronous [MonacoClipboard] can
+  /// read it ahead of the insertion and expose the cached string here.)
+  String? Function()? get readClipboardText;
+
+  /// The host-injected clipboard service ([MonacoClipboard]) passed to the
+  /// controller, or null when the controller owns the default handling.
+  /// Widget/snippet callers use it to pre-read clipboard text ahead of a
+  /// synchronous insertion (upstream `IClipboardService` injection).
+  MonacoClipboard? get clipboard;
 
   /// Effective language configuration for [languageId], if any (M3).
   LanguageConfiguration? get languageConfiguration;
@@ -1001,6 +1462,18 @@ abstract interface class MonacoEditorController {
   /// closing token as well.
   bool canAutoClosePair(CharacterPair pair, int caretOffset);
 
+  /// The cached auto-closing pairs from the current `CursorConfiguration`
+  /// snapshot (`autoClosingPairs`). Input consumers read this instead of
+  /// resolving the language configuration lazily.
+  List<CharacterPair> get autoClosingPairs;
+
+  /// Port of `CursorTypeEditOperations._findAutoClosingPairOpen`
+  /// (`cursorTypeEditOperations.ts:366-402`): the longest auto-closing pair
+  /// whose opening token ends with the typed [ch] and whose preceding
+  /// characters sit directly before [caretOffset] (the caret position before
+  /// [ch] is typed), honoring `beforeText`.
+  CharacterPair? findAutoClosingPairOpen(int caretOffset, String ch);
+
   /// Port of the `autoClosingOvertype` part of `isAutoClosingOvertype`
   /// (`cursorTypeEditOperations.ts:1048-1088`): whether typing [ch] at
   /// [caretOffset] skips over the existing closing character instead of
@@ -1079,14 +1552,22 @@ abstract interface class MonacoEditorController {
   /// into) the snippet session. See the implementation for the upstream
   /// `SnippetController2._doInsert` merge semantics.
   ///
-  /// Built-in selection/model variables (`$CURSOR_INDEX`, `$CURSOR_NUMBER`,
+  /// Built-in variables resolve from the selection(s), the controller's
+  /// document/workspace identity and host inputs through
+  /// [snippetVariableResolverFactory] / [SnippetContextVariableResolver]:
+  /// the selection variables (`$CURSOR_INDEX`, `$CURSOR_NUMBER`,
   /// `$SELECTION`/`$TM_SELECTED_TEXT`, `$TM_CURRENT_LINE`,
-  /// `$TM_CURRENT_WORD`, `$TM_LINE_INDEX`, `$TM_LINE_NUMBER`, `$TM_FILENAME`,
-  /// `$TM_FILENAME_BASE`) resolve from the selection(s) through
-  /// [snippetVariableResolverFactory]. [variables] entries (the
+  /// `$TM_CURRENT_WORD`, `$TM_LINE_INDEX`, `$TM_LINE_NUMBER`), the model/path
+  /// variables (`$TM_FILENAME`, `$TM_FILENAME_BASE`, `$TM_DIRECTORY`,
+  /// `$TM_DIRECTORY_BASE`, `$TM_FILEPATH`, `$RELATIVE_FILEPATH`), the comment
+  /// tokens (`$LINE_COMMENT`, `$BLOCK_COMMENT_START`, `$BLOCK_COMMENT_END`),
+  /// `$CLIPBOARD` (from a synchronous snapshot supplied by the host), all
+  /// `$CURRENT_*` time variables, `$WORKSPACE_NAME`/`$WORKSPACE_FOLDER`, and
+  /// `$RANDOM`/`$RANDOM_HEX`/`$UUID`. [variables] entries (the
   /// `editor.action.insertSnippet` argument's `variables`) win over every
   /// resolver; [resolver], when given, is consulted after the built-in
-  /// resolver for the other host-defined variables.
+  /// resolver for the other host-defined variables and for built-ins the
+  /// controller has no host input for.
   SnippetSession insertSnippet(
     String source, {
     Map<String, String> variables = const <String, String>{},
@@ -1139,6 +1620,13 @@ class _MonacoEditorController implements MonacoEditorController {
     RenameService? renameService,
     SelectionRangeService? selectionRangeService,
     String? documentName,
+    this.documentUri,
+    this.workspaceFolder,
+    this.workspaceName,
+    this.timezoneName,
+    this.clock,
+    this.random,
+    this.readClipboardText,
     MarkerService? markerService,
     MarkerSortOrder markerNavigationOrder = MarkerSortOrder.severity,
     Iterable<Object> Function()? markerModelsProvider,
@@ -1308,6 +1796,20 @@ class _MonacoEditorController implements MonacoEditorController {
   late LinkedEditingRangeService _linkedEditingRangeService;
   late final LinkedEditingSession _linkedEditing;
   final String? _documentName;
+  @override
+  final String? documentUri;
+  @override
+  final String? workspaceFolder;
+  @override
+  final String? workspaceName;
+  @override
+  final String? timezoneName;
+  @override
+  final DateTime Function()? clock;
+  @override
+  final math.Random? random;
+  @override
+  final String? Function()? readClipboardText;
   MarkerService? _markerService;
   MarkerSortOrder _markerNavigationOrder;
   Iterable<Object> Function()? _markerModelsProvider;
@@ -1448,6 +1950,9 @@ class _MonacoEditorController implements MonacoEditorController {
 
   @override
   String get languageId => _languageId;
+
+  @override
+  MonacoClipboard? get clipboard => _clipboard;
 
   @override
   LanguageConfiguration? get languageConfiguration =>
@@ -2605,6 +3110,16 @@ class _MonacoEditorController implements MonacoEditorController {
         ? name
         : name.substring(lastSeparator + 1);
     return base.isEmpty ? 'Untitled' : base;
+  }
+
+  @override
+  String? get documentPath {
+    final String? uri = documentUri;
+    if (uri != null && uri.isNotEmpty) {
+      return _snippetFsPathFromResource(uri);
+    }
+    final String? name = _documentName;
+    return (name == null || name.isEmpty) ? null : name;
   }
 
   @override
@@ -4921,8 +5436,12 @@ class _MonacoEditorController implements MonacoEditorController {
 
   bool _isWhitespace(int c) => c == 0x20 || c == 0x09;
 
-  List<CharacterPair> _autoClosingPairs() =>
+  @override
+  List<CharacterPair> get autoClosingPairs =>
       cursorConfiguration.autoClosingPairs;
+
+  List<CharacterPair> _autoClosingPairs() =>
+      autoClosingPairs;
 
   /// Port of `CursorTypeOperations.shouldAutoClosePair` (without the token
   /// guards): whether typing the last character of [pair.open] at [caretOffset]
@@ -5018,6 +5537,10 @@ class _MonacoEditorController implements MonacoEditorController {
   /// selecting the candidate. This is what lets multi-character opening tokens
   /// match (for example HTML's `<!--` / `-->`, classified as a comment pair
   /// through `blockCommentStartToken`, or JavaScript's `${` / `}`).
+  @override
+  CharacterPair? findAutoClosingPairOpen(int caretOffset, String ch) =>
+      _findAutoClosingPairOpen(_autoClosingPairs(), caretOffset, ch);
+
   CharacterPair? _findAutoClosingPairOpen(
     List<CharacterPair> pairs,
     int caretOffset,

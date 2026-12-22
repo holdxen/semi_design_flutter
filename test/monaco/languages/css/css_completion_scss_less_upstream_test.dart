@@ -38,6 +38,20 @@
 //     (`MixinContentDeclaration`): `using` parameters are scope variables in
 //     the content block without `argument from` detail, nested content blocks
 //     chain scopes, and `@content(...)` call arguments yield no items.
+//   * wave131: CSS/SCSS/LESS `@import` string-literal and `url(...)` import
+//     paths (`isImportPathParent(Import)` -> participant-only
+//     `getCompletionForImportPath` / `getCompletionForUriLiteralValue`, so
+//     the upstream list is empty; `@import |;` and media preambles are the
+//     top-level list; SCSS parses comma-separated literals, CSS/LESS only the
+//     first); SCSS `@include module.mixin` (module qualifier dropped from
+//     proposals, replace range covers the module-qualified word, `m.|` emits
+//     `css-identifierexpected` and still proposes in-scope mixins);
+//     interpolation embedded in arbitrary identifiers (SCSS
+//     properties/values/selectors, LESS selector names) and `%placeholder`
+//     rule symbols / `@extend` current-word replace ranges; the
+//     `scssCompletionThrows` section records the two upstream `@content(...)`
+//     calls that throw `func.getIdentifier is not a function` (the port
+//     returns an empty list there as a documented deviation).
 //
 // The parity group compares every captured item field-by-field. The
 // semantics group covers offsets/behaviours the captured samples do not spell
@@ -1009,6 +1023,481 @@ void main() {
       expect(all.first, ':active');
       expect(all.contains('color'), isTrue);
       expect(list.items.length, greaterThan(cssPropertyEntries.length));
+    });
+  });
+
+  group('wave131 SCSS @import / module.mixin / identifier interpolation', () {
+    CssCompletionList completeMarked(String marked) {
+      final int index = marked.indexOf('|');
+      final String text =
+          marked.substring(0, index) + marked.substring(index + 1);
+      final String before = marked.substring(0, index);
+      final int line = '\n'.allMatches(before).length + 1;
+      final int column = index - before.lastIndexOf('\n');
+      return scssService.completion(text, Position(line, column));
+    }
+
+    List<String> labels(CssCompletionList list) =>
+        list.items.map((CssCompletionItem item) => item.label).toList();
+
+    CssCompletionItem item(CssCompletionList list, String label) =>
+        list.items.firstWhere((CssCompletionItem item) => item.label == label);
+
+    test('@import string and url literals yield no items', () {
+      // Upstream `isImportPathParent(Import)` dispatches
+      // `getCompletionForImportPath` / `getCompletionForUriLiteralValue`,
+      // which only call completion participants; Monaco registers none.
+      for (final String marked in <String>[
+        '@import "|";',
+        '@import "fo|";',
+        '@import "foo"|;',
+        '@import "|',
+        "@import '|';",
+        '@import url("|");',
+        '@import url(|);',
+      ]) {
+        final CssCompletionList list = completeMarked(marked);
+        expect(list.items, isEmpty, reason: marked);
+        expect(list.isIncomplete, isFalse, reason: marked);
+      }
+    });
+
+    test('SCSS @import parses a comma-separated literal list', () {
+      expect(completeMarked('@import "a", "|";').items, isEmpty);
+      expect(completeMarked('@import "a", url("|");').items, isEmpty);
+      // No literal at the cursor: the Import ends at the comma upstream and
+      // the stylesheet fallback proposes the top-level list.
+      final CssCompletionList afterComma = completeMarked('@import "a", |;');
+      expect(afterComma.items, hasLength(396));
+      expect(afterComma.items.first.label, '@extend');
+    });
+
+    test('@import preamble and missing literal fall back to top-level', () {
+      for (final String marked in <String>[
+        '@import |;',
+        '@import "a" |;',
+        '@import "a" scr|;',
+        '@import url("a") scr|;',
+      ]) {
+        final CssCompletionList list = completeMarked(marked);
+        expect(list.items, hasLength(396), reason: marked);
+        expect(labels(list).take(4), <String>[
+          '@extend',
+          '@at-root',
+          '@debug',
+          '@warn',
+        ], reason: marked);
+      }
+    });
+
+    test('@include module.| proposes mixins replacing the module prefix', () {
+      final CssCompletionList list = completeMarked(
+        '@mixin foo { color: red; } a { @include m.| }',
+      );
+      expect(labels(list), <String>['foo']);
+      final CssCompletionItem mixin = list.items.single;
+      expect(mixin.kind, CssCompletionItemKind.function);
+      expect(mixin.sortText, 'y');
+      expect(mixin.detail, 'foo()');
+      expect(mixin.textEdit?.newText, 'foo()');
+      // The current word includes the module qualifier: `m.` is replaced.
+      expect(mixin.textEdit?.range, Range(1, 41, 1, 43));
+      expect(list.itemDefaults.editRange, Range(1, 41, 1, 43));
+    });
+
+    test('module-qualified include replaces the prefix and full reference', () {
+      final CssCompletionItem prefix = item(
+        completeMarked('@mixin foo { color: red; } a { @include m.f| }'),
+        'foo',
+      );
+      expect(prefix.textEdit?.range, Range(1, 41, 1, 44));
+      expect(prefix.textEdit?.newText, 'foo()');
+
+      final CssCompletionItem full = item(
+        completeMarked('@mixin foo { color: red; } a { @include m.foo| }'),
+        'foo',
+      );
+      expect(full.textEdit?.range, Range(1, 41, 1, 46));
+      expect(full.textEdit?.newText, 'foo()');
+    });
+
+    test('module-qualified include proposes all in-scope mixins', () {
+      final CssCompletionList list = completeMarked(
+        '@mixin foo {} @mixin bar {} a { @include m.| }',
+      );
+      expect(labels(list), <String>['foo', 'bar']);
+      expect(
+        list.items.map((CssCompletionItem i) => i.textEdit?.range),
+        everyElement(Range(1, 42, 1, 44)),
+      );
+
+      // `@use ... as m` registers no module symbol: the proposals are still
+      // the in-scope mixin declarations, never `math.*` members.
+      final CssCompletionList used = completeMarked(
+        '@use "sass:math" as m; @mixin foo {} a { @include m.| }',
+      );
+      expect(labels(used), <String>['foo']);
+    });
+
+    test('a failed module accessor dot still proposes in-scope mixins', () {
+      final CssCompletionList beforeBrace = completeMarked(
+        '@mixin foo {} a { @include m.| }',
+      );
+      expect(labels(beforeBrace), <String>['foo']);
+      expect(beforeBrace.items.single.textEdit?.range, Range(1, 28, 1, 30));
+
+      final CssCompletionList beforeSemicolon = completeMarked(
+        '@mixin foo {} a { @include m.|; }',
+      );
+      expect(labels(beforeSemicolon), <String>['foo']);
+      expect(beforeSemicolon.items.single.textEdit?.range, Range(1, 28, 1, 30));
+    });
+
+    test('whitespace around the dot disables the module accessor', () {
+      expect(
+        completeMarked('@mixin foo {} a { @include m. | }').items,
+        isEmpty,
+      );
+      expect(
+        completeMarked('@mixin foo {} a { @include m .| }').items,
+        isEmpty,
+      );
+    });
+
+    test('a second dot ends the mixin reference before the cursor', () {
+      expect(
+        completeMarked('@mixin foo {} a { @include m.n.| }').items,
+        isEmpty,
+      );
+    });
+
+    test('failed module accessor / missing import literal report codes', () {
+      final CssParseResult module = scssService.parse(
+        '@mixin foo {} a { @include m.; }',
+      );
+      expect(
+        module.parseErrors.map((CssParseError e) => e.code),
+        contains('css-identifierexpected'),
+      );
+      final CssParseResult import = scssService.parse('@import ;');
+      expect(
+        import.parseErrors.map((CssParseError e) => e.code),
+        contains('css-uriorstringexpected'),
+      );
+      final CssParseResult second = scssService.parse('@import "a", ;');
+      expect(
+        second.parseErrors.map((CssParseError e) => e.code),
+        contains('css-uriorstringexpected'),
+      );
+    });
+
+    test('module-qualified mixin arguments: empty parens vs inside args', () {
+      final CssCompletionList empty = completeMarked(
+        '@mixin foo(\$a) { color: red; } a { @include m.foo(|); }',
+      );
+      expect(labels(empty), <String>['foo']);
+      expect(empty.items.single.textEdit?.range, Range(1, 51, 1, 51));
+      expect(empty.items.single.textEdit?.newText, r'foo(${1:$a})');
+      expect(empty.items.single.detail, r'foo($a)');
+
+      final CssCompletionList inside = completeMarked(
+        '@mixin foo(\$a) { color: red; } a { @include m.foo(\$|); }',
+      );
+      expect(inside.items, isEmpty);
+    });
+
+    test('interpolation in a prefixed property proposes only the variable', () {
+      final CssCompletionList list = completeMarked(
+        r'$p: red; a { foo-#{$p|}: 1px; }',
+      );
+      expect(labels(list), <String>[r'$p']);
+      final CssCompletionItem variable = list.items.single;
+      // `$p: red` has a color-string value, so the proposal is `kind: color`.
+      expect(variable.kind, CssCompletionItemKind.color);
+      expect(variable.documentation?.value, 'red');
+      expect(variable.sortText, 'z');
+      expect(variable.textEdit?.range, Range(1, 20, 1, 22));
+      expect(variable.textEdit?.newText, r'$p');
+    });
+
+    test('cursor after a prefixed property interpolation replaces nothing', () {
+      final CssCompletionList list = completeMarked(
+        r'$p: red; a { foo-#{$p}|: 1px; }',
+      );
+      expect(labels(list), <String>[r'$p']);
+      expect(list.items.single.textEdit?.range, Range(1, 23, 1, 23));
+    });
+
+    test('empty interpolation in a prefixed property falls back to props', () {
+      final CssCompletionList list = completeMarked(
+        r'$p: red; a { foo-#{$|}: 1px; }',
+      );
+      expect(list.items, hasLength(1011));
+      expect(list.items.first.label, '@extend');
+
+      final CssCompletionList multi = completeMarked(
+        r'$a: 1; $b: 2; a { foo-#{$a}-#{$|}: 1px; }',
+      );
+      expect(multi.items, hasLength(1011));
+      expect(multi.items.first.label, '@extend');
+    });
+
+    test('identifier interpolation in values dispatches the variable', () {
+      final CssCompletionList empty = completeMarked(
+        r'$x: 10px; a { width: foo-#{$|}; }',
+      );
+      expect(empty.items, hasLength(97));
+      expect(empty.items.first.label, 'auto');
+      expect(empty.items.first.textEdit?.range, Range(1, 28, 1, 29));
+
+      final CssCompletionList prefix = completeMarked(
+        r'$x: 10px; a { width: foo-#{$x|}; }',
+      );
+      expect(labels(prefix), <String>[r'$x']);
+      expect(prefix.items.single.textEdit?.range, Range(1, 28, 1, 30));
+
+      final CssCompletionList after = completeMarked(
+        r'$x: 10px; a { width: foo-#{$x}|; }',
+      );
+      expect(labels(after), <String>[r'$x']);
+      expect(after.items.single.textEdit?.range, Range(1, 31, 1, 31));
+    });
+
+    test('identifier interpolation in selectors dispatches the variable', () {
+      final CssCompletionList empty = completeMarked(r'$x: 10px; .foo-#{$| }');
+      expect(empty.items, hasLength(365));
+      expect(empty.items.first.label, 'selector-nest');
+      expect(empty.items.first.textEdit?.range, Range(1, 18, 1, 19));
+
+      final CssCompletionList prefix = completeMarked(
+        r'$x: 10px; .foo-#{$x| }',
+      );
+      expect(labels(prefix), <String>[r'$x']);
+      expect(prefix.items.single.textEdit?.range, Range(1, 18, 1, 20));
+    });
+  });
+
+  group('wave131 SCSS %placeholder / @extend semantics', () {
+    CssCompletionList completeMarked(String marked) {
+      final int index = marked.indexOf('|');
+      final String text =
+          marked.substring(0, index) + marked.substring(index + 1);
+      final String before = marked.substring(0, index);
+      final int line = '\n'.allMatches(before).length + 1;
+      final int column = index - before.lastIndexOf('\n');
+      return scssService.completion(text, Position(line, column));
+    }
+
+    List<String> labels(CssCompletionList list) =>
+        list.items.map((CssCompletionItem item) => item.label).toList();
+
+    CssCompletionItem item(CssCompletionList list, String label) =>
+        list.items.firstWhere((CssCompletionItem item) => item.label == label);
+
+    test('%placeholder rules register Rule symbols for @extend', () {
+      final CssCompletionList list = completeMarked(
+        '%ph { color: red; } a { @extend | }',
+      );
+      expect(labels(list), <String>['%ph', 'a']);
+      for (final CssCompletionItem rule in list.items) {
+        expect(rule.kind, CssCompletionItemKind.function);
+        expect(rule.sortText, isNull);
+        expect(rule.detail, isNull);
+        expect(rule.textEdit?.range, Range(1, 33, 1, 33));
+      }
+    });
+
+    test('@extend replaces the current selector word, not the statement', () {
+      final CssCompletionItem percent = item(
+        completeMarked('%ph { color: red; } a { @extend %| }'),
+        '%ph',
+      );
+      expect(percent.textEdit?.range, Range(1, 33, 1, 34));
+
+      final CssCompletionItem complete = item(
+        completeMarked('%ph { color: red; } a { @extend %ph| }'),
+        '%ph',
+      );
+      expect(complete.textEdit?.range, Range(1, 33, 1, 36));
+
+      // A plain class prefix uses the same current-word range.
+      final CssCompletionItem classPrefix = item(
+        completeMarked('.base { color: red; } .x { @extend .b| }'),
+        '.base',
+      );
+      expect(classPrefix.textEdit?.range, Range(1, 36, 1, 38));
+      final CssCompletionItem classComplete = item(
+        completeMarked('.base { color: red; } .x { @extend .base| }'),
+        '.base',
+      );
+      expect(classComplete.textEdit?.range, Range(1, 36, 1, 41));
+    });
+
+    test('placeholder selectors in multi-selector rules are all proposed', () {
+      final CssCompletionList list = completeMarked(
+        '%ph { color: red; } %two { } a { @extend %ph, | }',
+      );
+      expect(labels(list), <String>['%ph', '%two', 'a']);
+
+      final CssCompletionList multi = completeMarked(
+        '%ph, .x { color: red; } a { @extend | }',
+      );
+      expect(labels(multi), <String>['%ph', '.x', 'a']);
+
+      final CssCompletionList nested = completeMarked(
+        '%ph { color: red; } a { &:hover { @extend | } }',
+      );
+      expect(labels(nested), <String>['&:hover', '%ph', 'a']);
+    });
+
+    test('selector position %placeholder uses the whole-placeholder range', () {
+      final CssCompletionList list = completeMarked('%ph| { color: red; }');
+      expect(list.items, hasLength(364));
+      expect(list.items.first.label, 'selector-nest');
+      // Upstream parses `%ph` as one SelectorPlaceholder node, so selector
+      // completions replace all of `%ph` (not just the `ph` word).
+      expect(list.items.first.textEdit?.range, Range(1, 1, 1, 4));
+      final CssCompletionItem pseudo = item(list, ':active');
+      expect(pseudo.textEdit?.range, Range(1, 1, 1, 4));
+      expect(pseudo.textEdit?.newText, ':active');
+      // Placeholders are @extend targets, not offered selector suggestions.
+      expect(labels(list), isNot(contains('%ph')));
+    });
+  });
+
+  group('wave131 SCSS @content upstream-throw cases', () {
+    test('the captured reference records the upstream TypeError', () {
+      final List<Map<String, dynamic>> throws = referenceScssCompletionThrows();
+      expect(throws, hasLength(2));
+      for (final Map<String, dynamic> entry in throws) {
+        expect(entry['threw'], isTrue, reason: entry['name'] as String);
+        expect(
+          entry['error'] as String,
+          contains('func.getIdentifier is not a function'),
+          reason: entry['name'] as String,
+        );
+      }
+    });
+
+    for (final Map<String, dynamic> entry in referenceScssCompletionThrows()) {
+      test(
+        '${entry['name']}: port returns an empty list instead of throwing',
+        () {
+          final String text = entry['text'] as String;
+          final List<int> position = (entry['position'] as List<dynamic>)
+              .cast<int>();
+          final CssCompletionList list = scssService.completion(
+            text,
+            Position(position[0], position[1]),
+          );
+          expect(list.items, isEmpty);
+          expect(list.isIncomplete, isFalse);
+        },
+      );
+    }
+  });
+
+  group('wave131 LESS @import / selector interpolation semantics', () {
+    CssCompletionList completeMarked(String marked) {
+      final int index = marked.indexOf('|');
+      final String text =
+          marked.substring(0, index) + marked.substring(index + 1);
+      final String before = marked.substring(0, index);
+      final int line = '\n'.allMatches(before).length + 1;
+      final int column = index - before.lastIndexOf('\n');
+      return lessService.completion(text, Position(line, column));
+    }
+
+    List<String> labels(CssCompletionList list) =>
+        list.items.map((CssCompletionItem item) => item.label).toList();
+
+    test('LESS @import / @import-once literals yield no items', () {
+      for (final String marked in <String>[
+        '@import "|";',
+        '@import "fo|";',
+        '@import "foo"|;',
+        '@import "|',
+        "@import '|';",
+        '@import (less) "|";',
+        '@import (css) "fo|";',
+        '@import-once "|";',
+        '@import-once "foo"|;',
+        '@import-once url("|");',
+        '@import url("|");',
+        '@import url(|);',
+      ]) {
+        final CssCompletionList list = completeMarked(marked);
+        expect(list.items, isEmpty, reason: marked);
+        expect(list.isIncomplete, isFalse, reason: marked);
+      }
+    });
+
+    test('LESS import option list and preamble fall back to top-level', () {
+      for (final String marked in <String>[
+        '@import |;',
+        '@import (les|) "a";',
+        '@import "a" scr|;',
+        '@import "a", "fo|";',
+      ]) {
+        final CssCompletionList list = completeMarked(marked);
+        expect(list.items, hasLength(374), reason: marked);
+        expect(labels(list).take(4), <String>[
+          '@charset',
+          '@counter-style',
+          '@font-face',
+          '@font-feature-values',
+        ], reason: marked);
+      }
+    });
+
+    test('LESS selector interpolation yields selectors, not variables', () {
+      final CssCompletionList full = completeMarked(
+        '@x: foo; .prefix-@{x|} { color: red; }',
+      );
+      expect(labels(full), isNot(contains('@x')));
+      expect(full.items, hasLength(357));
+      expect(full.items.first.label, ':active');
+      // The replace range covers the whole class selector `.prefix-@{x}`.
+      expect(full.items.first.textEdit?.range, Range(1, 10, 1, 22));
+
+      final CssCompletionList empty = completeMarked(
+        '@x: foo; .prefix-@{|} { color: red; }',
+      );
+      expect(labels(empty), isNot(contains('@x')));
+      expect(empty.items, hasLength(357));
+      expect(empty.items.first.textEdit?.range, Range(1, 10, 1, 20));
+    });
+
+    test('bare LESS selector interpolation replaces the whole @{...} name', () {
+      final CssCompletionList full = completeMarked(
+        '@x: foo; @{x|} { color: red; }',
+      );
+      expect(labels(full), isNot(contains('@x')));
+      expect(full.items, hasLength(356));
+      expect(full.items.first.label, ':active');
+      expect(full.items.first.textEdit?.range, Range(1, 10, 1, 14));
+
+      final CssCompletionList empty = completeMarked(
+        '@x: foo; @{|} { color: red; }',
+      );
+      expect(empty.items, hasLength(356));
+      expect(empty.items.first.textEdit?.range, Range(1, 10, 1, 12));
+    });
+
+    test('LESS property prefix interpolation completes as properties', () {
+      final CssCompletionList full = completeMarked(
+        '@p: red; .a { foo-@{p|}: 1px; }',
+      );
+      expect(labels(full), isNot(contains('@p')));
+      expect(full.items, hasLength(992));
+      expect(full.items.first.label, ':active');
+      expect(full.items.first.textEdit?.range, Range(1, 21, 1, 22));
+
+      final CssCompletionList empty = completeMarked(
+        '@p: red; .a { foo-@{|}: 1px; }',
+      );
+      expect(empty.items, hasLength(992));
+      expect(empty.items.first.textEdit?.range, Range(1, 21, 1, 21));
     });
   });
 }

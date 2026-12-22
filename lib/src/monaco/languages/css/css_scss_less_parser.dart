@@ -77,15 +77,33 @@
 //     of the expression (`a { width: math. }` has Expression `math`), so
 //     completion after `math.|` / `foo.|` starts from the declaration value
 //     list; before `;` (`math.|;`) the dot stays and yields no items.
+//   * `@import` / `@import-once` literals: the first string or `url(...)`
+//     literal is an `Import` child (`CssStringLiteral`; url spans through its
+//     closing paren) so completion inside yields the upstream empty list
+//     (participant-only `getCompletionForImportPath` /
+//     `getCompletionForUriLiteralValue`); SCSS parses comma-separated literals
+//     and attaches each, CSS/LESS only the first. The media query tail stays in
+//     the at-rule span so a cursor there falls back to the top-level list;
+//   * SCSS `@include module.mixin`: the first identifier is the module
+//     qualifier (dropped), the second is the `MixinReference` identifier;
+//     `m.|` emits `css-identifierexpected` at the token after the dot and
+//     resyncs to the next `}` (or EOF) while the dot stays inside the
+//     reference; whitespace around the dot disables the module accessor;
+//   * SCSS identifiers with interpolation (`foo-#{$p}` property names and
+//     `foo-#{$x}` values/selectors) and `%placeholder` selectors as a single
+//     selector node covering `%name` (so selector completion ranges cover the
+//     whole placeholder and rule-symbol registration yields `%name`).
 //
 // Not modelled (documented remaining gaps in `css_completion.dart`): `@if`/
-// `@while` bodies without bindings are parsed tolerantly, SCSS namespace
-// qualified mixins (`module.mixin` is parsed as a two-part reference with the
-// module dropped), `@content(...)` arguments (left to the generic at-rule),
-// `@import` string-literal paths, malformed control-flow prelude recovery
-// (upstream resyncs past the block instead of parsing the body), LESS
-// detached rulesets, guards, lookups and `~`/`e()` escapes, and interpolation
-// inside arbitrary identifiers (`foo-#{$x}`) / placeholder selectors.
+// `@while` bodies without bindings are parsed tolerantly, `@content(...)`
+// arguments (left to the generic at-rule; upstream throws for a complete
+// variable/literal argument — captured in `scssCompletionThrows`, the port
+// returns no items), malformed control-flow prelude recovery (upstream resyncs
+// past the block instead of parsing the body), LESS detached rulesets, guards,
+// lookups and `~`/`e()` escapes, and LESS interpolation in declaration-value
+// identifiers (`width: foo-@{x|}`: the trailing interpolation is parsed as a
+// property-interpolation declaration here rather than upstream's value-list
+// fallback).
 //
 // Validation (contained slice, see `css_diagnostics.dart`): the parser scans
 // with `CssScanner(lineComments: true)` (SCSS/LESS `//` comments are skipped,
@@ -265,11 +283,13 @@ class CssExtendsReference extends CssNode {
     : super(CssNodeType.extendsReference, start, end);
 }
 
-/// `StringLiteral` child of an SCSS `@use` / `@forward` statement. Upstream
-/// `_parseUse` / `_parseForward` attach `_parseStringLiteral()` to the
-/// `Use` / `Forward` node; completion dispatches `getCompletionForImportPath`
-/// when the cursor is inside it (`isImportPathParent` includes those two
-/// node types). Only the module statements produce this node.
+/// `StringLiteral` child of an SCSS `@use` / `@forward` statement or an
+/// `@import` / `@import-once` literal (CSS `@import` uses the same node type
+/// for its string and `url(...)` import path). Completion dispatches
+/// `getCompletionForImportPath` when the cursor is inside it
+/// (`isImportPathParent` includes `Use`, `Forward` and `Import`); module
+/// statements propose the `sass:*` modules, while import paths are
+/// participant-only upstream and yield an empty list in Monaco's worker.
 class CssStringLiteral extends CssNode {
   CssStringLiteral(int start, int end)
     : super(CssNodeType.stringLiteral, start, end);
@@ -538,6 +558,8 @@ class CssScssLessParser {
         return _parseScssFunctionDeclaration();
       case 'include':
         return _parseScssMixinReference();
+      case 'import':
+        return _parseScssImport();
       case 'extend':
         // Upstream: `@extend` is a rule-set declaration; at stylesheet level
         // it falls through to the unknown-at-rule handler (linted as
@@ -630,6 +652,124 @@ class CssScssLessParser {
       atRule.end = _lastEnd > at.end ? _lastEnd : at.end;
     }
     return atRule;
+  }
+
+  /// Upstream SCSS `_parseImport`: `@import` followed by a `url(...)` or string
+  /// literal (`_parseURILiteral() || _parseStringLiteral()`), then SCSS-only
+  /// comma-separated literals, then an optional media query list up to `;` /
+  /// EOF. Each literal becomes a `CssStringLiteral` child of the `@import`
+  /// at-rule so completion inside any of them reaches the import-path branch
+  /// (`isImportPathParent(Import)`; participant-only upstream -> empty list).
+  /// A missing literal reports `css-uriorstringexpected` and finishes the
+  /// at-rule at the `@import` keyword.
+  CssAtRule _parseScssImport() {
+    final CssToken at = _advance();
+    final CssAtRule atRule = CssAtRule(
+      start: at.start,
+      end: at.end,
+      name: at.text.substring(1),
+      lowerName: at.text.substring(1).toLowerCase(),
+      kind: CssAtRuleKind.importRule,
+    );
+    CssStringLiteral? literal = _parseImportLiteral();
+    if (literal == null) {
+      _emitError(CssErrorCode.uriOrStringExpected, _current);
+      // Upstream finishes the Import at `@import`; the remaining tokens are
+      // consumed by stylesheet recovery. Keep them in this at-rule's span so
+      // completion falls through to the top-level list like upstream (the
+      // port's stylesheet root is not a node-path ancestor candidate).
+      return _finishImportAtRule(atRule, at);
+    }
+    atRule.addChild(literal);
+    while (_current.type == CssTokenType.comma) {
+      _advance();
+      literal = _parseImportLiteral();
+      if (literal == null) {
+        // Upstream `finish(node, URIOrStringExpected)` ends the Import at the
+        // previous token (the comma); the stylesheet recovery sees the rest.
+        _emitError(CssErrorCode.uriOrStringExpected, _current);
+        return _finishImportAtRule(atRule, at);
+      }
+      atRule.addChild(literal);
+    }
+    return _finishImportAtRule(atRule, at);
+  }
+
+  /// Consumes the media query list / remaining prelude tokens of an `@import`
+  /// statement up to `;`, `{`, `}`, or EOF (paren/bracket aware). The at-rule
+  /// span includes the tail so a cursor there falls through to the top-level
+  /// list like upstream (the tail nodes are not completion targets).
+  CssAtRule _finishImportAtRule(CssAtRule atRule, CssToken at) {
+    int paren = 0;
+    int bracket = 0;
+    while (!_atEnd) {
+      final CssToken t = _current;
+      if (t.type == CssTokenType.parenL) paren++;
+      if (t.type == CssTokenType.parenR && paren > 0) paren--;
+      if (t.type == CssTokenType.bracketL) bracket++;
+      if (t.type == CssTokenType.bracketR && bracket > 0) bracket--;
+      if (paren == 0 &&
+          bracket == 0 &&
+          (t.type == CssTokenType.semicolon ||
+              t.type == CssTokenType.curlyL ||
+              t.type == CssTokenType.curlyR)) {
+        break;
+      }
+      _advance();
+    }
+    if (_current.type == CssTokenType.semicolon) {
+      final CssToken semi = _advance();
+      atRule.semicolonOffset = semi.start;
+      atRule.end = semi.end;
+    } else {
+      atRule.end = laterEnd(at.end, _lastEnd);
+    }
+    return atRule;
+  }
+
+  /// `_parseURILiteral() || _parseStringLiteral()` for `@import`: a `url(...)`
+  /// / `url-prefix(...)` sequence spans from the identifier through the
+  /// closing `)`; a string token is its own span. Both are surfaced as
+  /// `CssStringLiteral` (upstream `URILiteral` uses participant-only
+  /// `getCompletionForUriLiteralValue`, `StringLiteral` uses participant-only
+  /// `getCompletionForImportPath`; Monaco registers no participants, so both
+  /// produce the same empty list).
+  CssStringLiteral? _parseImportLiteral() {
+    final String lower = _current.text.toLowerCase();
+    if (_current.type == CssTokenType.ident &&
+        (lower == 'url' || lower == 'url-prefix') &&
+        _peek(1).type == CssTokenType.parenL &&
+        _peek(1).start == _current.end) {
+      final CssToken url = _advance();
+      _advance(); // `(`
+      int depth = 1;
+      int end = _lastEnd;
+      while (!_atEnd) {
+        final CssToken token = _current;
+        if (token.type == CssTokenType.semicolon ||
+            token.type == CssTokenType.curlyL ||
+            token.type == CssTokenType.curlyR) {
+          // Unclosed `url(`: upstream `_parseURILiteral` reports
+          // `css-rparenthesisexpected` and finishes at the previous token.
+          break;
+        }
+        if (token.type == CssTokenType.parenL) depth++;
+        if (token.type == CssTokenType.parenR) {
+          depth--;
+          if (depth == 0) {
+            final CssToken close = _advance();
+            return CssStringLiteral(url.start, close.end);
+          }
+        }
+        end = _advance().end;
+      }
+      return CssStringLiteral(url.start, laterEnd(url.end, end));
+    }
+    if (_current.type == CssTokenType.string) {
+      final CssToken string = _advance();
+      return CssStringLiteral(string.start, string.end);
+    }
+    return null;
   }
 
   /// Upstream `_parseBody` for SCSS control statements: a missing `{` body
@@ -794,7 +934,9 @@ class CssScssLessParser {
       if (lower == 'plugin' && !_inStyleRuleBody) {
         return _parseLessPluginStatement();
       }
-      if (lower == 'import-once') return _parseLessImportOnceStatement();
+      if (lower == 'import' || lower == 'import-once') {
+        return _parseLessImport();
+      }
       return _parseGenericAtRule();
     }
     if (_looksLikeLessMixinDeclaration()) {
@@ -843,22 +985,41 @@ class CssScssLessParser {
     return atRule;
   }
 
-  /// Upstream LESS `_parseImport` for `@import-once`: a URI/string literal is
-  /// required; failure resyncs consuming through the next `;`.
-  CssAtRule _parseLessImportOnceStatement() {
+  /// Upstream LESS `_parseImport` for `@import` and `@import-once`: an optional
+  /// `(less, css, ...)` option list, then one `url(...)` or string literal
+  /// (shown up as an `Import` child for completion), then an optional media
+  /// query list up to `;`/EOF. A missing literal reports
+  /// `css-uriorstringexpected` and resyncs consuming through the next `;`
+  /// (matching the previous `@import-once` recovery).
+  CssAtRule _parseLessImport() {
     final CssToken at = _advance();
+    final String name = at.text.substring(1);
     final CssAtRule atRule = CssAtRule(
       start: at.start,
       end: at.end,
-      name: at.text.substring(1),
-      lowerName: at.text.substring(1).toLowerCase(),
-      kind: CssAtRuleKind.other,
+      name: name,
+      lowerName: name.toLowerCase(),
+      kind: CssAtRuleKind.importRule,
     );
-    final bool isUri =
-        _current.type == CssTokenType.string ||
-        (_current.type == CssTokenType.ident &&
-            _current.text.toLowerCase() == 'url');
-    if (!isUri) {
+    if (_current.type == CssTokenType.parenL) {
+      // `@import (less, css) "x";`: consume the balanced option list.
+      int depth = 0;
+      while (!_atEnd) {
+        final CssToken token = _advance();
+        if (token.type == CssTokenType.parenL) depth++;
+        if (token.type == CssTokenType.parenR) {
+          depth--;
+          if (depth == 0) break;
+        }
+        if (token.type == CssTokenType.semicolon ||
+            token.type == CssTokenType.curlyL ||
+            token.type == CssTokenType.curlyR) {
+          break;
+        }
+      }
+    }
+    final CssStringLiteral? literal = _parseImportLiteral();
+    if (literal == null) {
       _emitError(CssErrorCode.uriOrStringExpected, _current);
       while (!_atEnd) {
         final CssToken token = _advance();
@@ -871,33 +1032,8 @@ class CssScssLessParser {
       if (_atEnd) atRule.end = _lastEnd > at.end ? _lastEnd : at.end;
       return atRule;
     }
-    // Consume the literal (and `url(...)` arguments) plus media query list up
-    // to the statement terminator.
-    int paren = 0;
-    int bracket = 0;
-    while (!_atEnd) {
-      final CssToken t = _current;
-      if (t.type == CssTokenType.parenL) paren++;
-      if (t.type == CssTokenType.parenR && paren > 0) paren--;
-      if (t.type == CssTokenType.bracketL) bracket++;
-      if (t.type == CssTokenType.bracketR && bracket > 0) bracket--;
-      if (paren == 0 &&
-          bracket == 0 &&
-          (t.type == CssTokenType.semicolon ||
-              t.type == CssTokenType.curlyL ||
-              t.type == CssTokenType.curlyR)) {
-        break;
-      }
-      _advance();
-    }
-    if (_current.type == CssTokenType.semicolon) {
-      final CssToken semi = _advance();
-      atRule.semicolonOffset = semi.start;
-      atRule.end = semi.end;
-    } else {
-      atRule.end = _lastEnd > at.end ? _lastEnd : at.end;
-    }
-    return atRule;
+    atRule.addChild(literal);
+    return _finishImportAtRule(atRule, at);
   }
 
   bool _isLessMixinReferenceStart() {
@@ -1221,6 +1357,24 @@ class CssScssLessParser {
       }
       if (_isInterpolationStart()) {
         if (parts.isNotEmpty && token.leadingWhitespace) break;
+        if (_isLess) {
+          // LESS `@{name}` / `${name}` is a plain `Node` (upstream
+          // `LESSParser._parseInterpolation` / `SelectorInterpolation`), not an
+          // `Interpolation` instance: no `getVariableProposals` dispatch.
+          // Wrap it in the selector-name node so `_findSelectorNodeInPath`
+          // replaces the whole `@{...}` span on selector completion (`@{|}` ->
+          // selector list, not variables).
+          final CssNode? interpolation = _parseLessInterpolationNode();
+          if (interpolation == null) break;
+          final CssNode nameNode = CssNode(
+            CssNodeType.tagSelector,
+            interpolation.start,
+            interpolation.end,
+          );
+          nameNode.addChild(interpolation);
+          parts.add(nameNode);
+          continue;
+        }
         parts.add(_parseScssValueInterpolation());
         continue;
       }
@@ -1230,6 +1384,21 @@ class CssScssLessParser {
         _advance();
         int end = token.end;
         CssNode? child;
+        if (_isLess &&
+            (_isInterpolationStart() ||
+                (_current.type == CssTokenType.ident &&
+                    _isInterpolationStartAt(_index + 1) &&
+                    _tokens[_index + 1].start == _current.end))) {
+          // LESS selector ident with embedded interpolation
+          // (`.prefix-@{x}`): upstream `_parseClass` -> `_parseSelectorIdent`
+          // -> `SelectorInterpolation`; the whole class selector is the
+          // replace range and the interpolation emits no variable proposals.
+          final CssIdentifier? ident = _parseLessInterpolatedSelectorIdent();
+          if (ident != null) {
+            end = ident.end;
+            child = ident;
+          }
+        }
         if (_isLess && _isInterpolationStart()) {
           final CssNode? interpolation = _parseLessInterpolationNode();
           if (interpolation != null) {
@@ -1285,14 +1454,16 @@ class CssScssLessParser {
       if (token.type == CssTokenType.percent) {
         if (parts.isNotEmpty && token.leadingWhitespace) break;
         final CssToken placeholder = _advance();
-        parts.add(
-          CssNode(CssNodeType.tagSelector, placeholder.start, placeholder.end),
-        );
+        int end = placeholder.end;
         if (_current.type == CssTokenType.ident &&
             !_current.leadingWhitespace) {
-          final CssToken name = _advance();
-          parts.add(CssNode(CssNodeType.tagSelector, name.start, name.end));
+          end = _advance().end;
         }
+        // Upstream `_parseSelectorPlaceholder` is one `SelectorPlaceholder`
+        // node covering `%placeholder` (no child for the name). A single node
+        // here keeps selector completion replace ranges over the whole
+        // placeholder (`%ph|` replaces `%ph`, not just `ph`).
+        parts.add(CssNode(CssNodeType.tagSelector, placeholder.start, end));
         continue;
       }
       if (token.type == CssTokenType.pipe) {
@@ -1313,6 +1484,49 @@ class CssScssLessParser {
       compound.addChild(part);
     }
     return compound;
+  }
+
+  /// LESS interpolated selector identifier after a `.` (`prefix-@{x}` /
+  /// `@{x}`): consumes adjacent ident segments and `@{...}` / `${...}`
+  /// interpolations, with no whitespace between pieces (upstream
+  /// `_acceptInterpolatedIdent`). The interpolation nodes are plain
+  /// `CssIdentifier` wrappers (no `CssInterpolation`), so completion inside
+  /// them falls through to the selector handler.
+  CssIdentifier? _parseLessInterpolatedSelectorIdent() {
+    if (!_isLess) return null;
+    if (!(_current.type == CssTokenType.ident || _isInterpolationStart())) {
+      return null;
+    }
+    final int start = _current.start;
+    final List<CssNode> interpolations = <CssNode>[];
+    bool hasContent = false;
+    while (!_atEnd) {
+      if (_isInterpolationStart() &&
+          (hasContent ? !_current.leadingWhitespace : true)) {
+        final CssNode? interpolation = _parseLessInterpolationNode();
+        if (interpolation == null) break;
+        interpolations.add(interpolation);
+        hasContent = true;
+        continue;
+      }
+      if (_current.type == CssTokenType.ident &&
+          (hasContent ? !_current.leadingWhitespace : true)) {
+        _advance();
+        hasContent = true;
+        continue;
+      }
+      break;
+    }
+    if (!hasContent) return null;
+    final CssIdentifier identifier = CssIdentifier(
+      start,
+      _lastEnd,
+      text.substring(start, _lastEnd),
+    );
+    for (final CssNode interpolation in interpolations) {
+      identifier.addChild(interpolation);
+    }
+    return identifier;
   }
 
   CssNode? _parsePseudoSelector() {
@@ -1432,6 +1646,24 @@ class CssScssLessParser {
   CssProperty? _parsePropertyName() {
     final CssToken token = _current;
     if (token.type == CssTokenType.ident) {
+      if (_isScss &&
+          _isInterpolationStartAt(_index + 1) &&
+          _tokens[_index + 1].start == token.end) {
+        // SCSS `_parseIdent` accepts `#{...}` segments inside an identifier:
+        // `foo-#{$p}` is one Identifier (Property child) carrying an
+        // Interpolation, so completion inside the interpolation proposes
+        // variables and `foo-#{$p|}:` replaces the `$p` word. This is the
+        // only case where a leading ident is wrapped; a plain property ident
+        // keeps the previous leaf shape.
+        final CssIdentifier identifier = _parseScssInterpolatedIdentifier();
+        final CssProperty property = CssProperty(
+          identifier.start,
+          identifier.end,
+          identifier.name,
+        );
+        property.addChild(identifier);
+        return property;
+      }
       _advance();
       return CssProperty(token.start, token.end, token.text);
     }
@@ -1471,6 +1703,38 @@ class CssScssLessParser {
       _restoreState(mark);
     }
     return null;
+  }
+
+  /// SCSS identifier starting with an ident token and continuing with adjacent
+  /// `#{...}` interpolation segments and ident segments, mirroring upstream
+  /// `SCSSParser._parseIdent` (`while (accept(Ident) || addChild(indentInterpolation())
+  /// || (hasContent && acceptRegexp(/^[\w-]/)))`). Whitespace ends the
+  /// identifier. The leading `#{...}`-only case is handled by the existing
+  /// `_parsePropertyName` interpolation branch.
+  CssIdentifier _parseScssInterpolatedIdentifier() {
+    final int start = _current.start;
+    final List<CssNode> pieces = <CssNode>[];
+    _advance(); // leading ident
+    while (!_atEnd) {
+      if (_isInterpolationStart() && !_current.leadingWhitespace) {
+        pieces.add(_parseScssValueInterpolation());
+        continue;
+      }
+      if (_current.type == CssTokenType.ident && !_current.leadingWhitespace) {
+        _advance();
+        continue;
+      }
+      break;
+    }
+    final CssIdentifier identifier = CssIdentifier(
+      start,
+      _lastEnd,
+      text.substring(start, _lastEnd),
+    );
+    for (final CssNode piece in pieces) {
+      identifier.addChild(piece);
+    }
+    return identifier;
   }
 
   CssDeclaration? _parseDeclaration() {
@@ -2009,13 +2273,38 @@ class CssScssLessParser {
     }
     final CssToken name = _advance();
     CssIdentifier identifier = CssIdentifier(name.start, name.end, name.text);
-    // Module accessor `module.mixin`: keep the last identifier as the name.
-    if (_current.type == CssTokenType.dot &&
-        _peek(1).type == CssTokenType.ident &&
-        _peek(1).start == _current.end) {
-      _advance();
-      final CssToken second = _advance();
-      identifier = CssIdentifier(second.start, second.end, second.text);
+    int referenceEnd = identifier.end;
+    // Module accessor `module.mixin`: the first identifier becomes the Module
+    // identifier (dropped from completion), the second is the reference's
+    // identifier. Upstream requires no whitespace before or after the dot;
+    // an adjacent dot with no adjacent ident is a failed `_parseIdent` ->
+    // `css-identifierexpected` with a resync to the next `}` (or EOF), so the
+    // dot is still inside the MixinReference and `@include m.|` proposes the
+    // in-scope mixins replacing `m.`.
+    if (_current.type == CssTokenType.dot && !_current.leadingWhitespace) {
+      final CssToken dot = _advance();
+      referenceEnd = dot.end;
+      if (_current.type == CssTokenType.ident && !_current.leadingWhitespace) {
+        final CssToken second = _advance();
+        identifier = CssIdentifier(second.start, second.end, second.text);
+        referenceEnd = second.end;
+      } else if (!_current.leadingWhitespace) {
+        _emitError(CssErrorCode.identifierExpected, _current);
+        while (!_atEnd) {
+          final CssToken token = _advance();
+          referenceEnd = token.end;
+          if (token.type == CssTokenType.curlyR) break;
+        }
+        return CssMixinReference(
+          at.start,
+          laterEnd(at.end, referenceEnd),
+          name: identifier.name,
+          identifier: identifier,
+        );
+      }
+      // Whitespace after the dot: the module branch is skipped without an
+      // error and the reference finishes at the dot (upstream `finish(node)`
+      // uses the previous token).
     }
     if (_current.type != CssTokenType.parenL) {
       // Upstream: `if (peekIdent('using') || peek(CurlyL)) setContent(...)`.
@@ -2023,7 +2312,7 @@ class CssScssLessParser {
           _isScssContentStart() ? _parseScssMixinContentDeclaration() : null;
       final CssMixinReference ref = CssMixinReference(
         at.start,
-        content?.end ?? identifier.end,
+        content?.end ?? referenceEnd,
         name: identifier.name,
         identifier: identifier,
       );

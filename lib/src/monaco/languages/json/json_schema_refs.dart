@@ -65,9 +65,12 @@
 // `JsonSchemaRefResolver.resolve` entry point (it cannot await a host callback,
 // so an external `$ref` inside a schema still has to point at a registered
 // schema there; `JsonSchemaResolver.resolveAsync` uses [resolveAsync] and
-// loads transitive remote targets through its request service),
-// and `$schema` bodies for the bundled draft meta-schemas (`http://json-schema.org/
-// draft-07/schema#` etc.). Relative external `$ref`s are resolved with the caller-supplied
+// loads transitive remote targets through its request service). Bundled
+// draft-04/draft-07 meta-schema bodies are supplied by `JsonSchemaResolver`
+// as local registry sources / loader results (`bundled_meta_schemas.dart`), so
+// a `$ref` to `http://json-schema.org/draft-07/schema#` resolves locally;
+// direct `JsonSchemaRefResolver` callers pass any registry they want.
+// Relative external `$ref`s are resolved with the caller-supplied
 // `relativePathResolver` (default [resolveJsonSchemaRelativePath], the JSON
 // server / Monaco worker `workspaceContext.resolveRelativePath`). Resolution
 // errors are collected in [JsonSchemaRefResolution.errors];
@@ -736,14 +739,17 @@ class _RefResolutionSession {
   _SchemaHandle? _handleFor(String normalizedUri) {
     final _SchemaHandle? existing = _handlesByUri[normalizedUri];
     if (existing != null) return existing;
-    final String wantedResource = _normalizeResource(normalizedUri);
     for (int i = 0; i < _sources.length; i++) {
       final JsonSchemaSource source = _sources[i];
       final String sourceId = _normalizeId(source.uri);
-      final bool matches =
-          sourceId == normalizedUri ||
-          _normalizeResource(sourceId) == wantedResource;
-      if (!matches) continue;
+      // Upstream `getOrAddSchemaHandle(uri)` looks up `schemasById[uri]` by
+      // the exact normalized handle id (query and fragment included): the
+      // port's local registry of registered sources mirrors that map. A
+      // resource-only match would wrongly reuse e.g. a `?v=1` inline schema
+      // for a `?v=2` reference, or the `schema.json#frag` handle for a
+      // `schema.json` reference (upstream loads the latter and fails when it
+      // is not configured).
+      if (sourceId != normalizedUri) continue;
       if (_handlesBySource.containsKey(i)) return _handlesBySource[i];
       final Map<String, Object?>? schema = source.schema;
       if (schema == null) continue;
@@ -795,59 +801,24 @@ class _RefResolutionSession {
     return true;
   }
 
-  /// Upstream `normalizeId`: trim and remove trailing `#`.
+  /// Upstream `normalizeId` (`URI.parse(id).toString(true)`, raw input on an
+  /// invalid URI): see `normalizeJsonSchemaId` in `json_schema_request.dart`.
   static String _normalizeId(String id) {
-    String value = id.trim();
-    while (value.endsWith('#')) {
-      value = value.substring(0, value.length - 1);
-    }
-    return value;
+    return normalizeJsonSchemaId(id);
   }
 
-  /// Upstream `normalizeResourceForMatching` subset: drop fragment/query and
-  /// lowercase scheme and authority.
-  static String _normalizeResource(String uri) {
-    String value = uri;
-    final int hashIndex = value.indexOf('#');
-    if (hashIndex >= 0) value = value.substring(0, hashIndex);
-    final int queryIndex = value.indexOf('?');
-    if (queryIndex >= 0) value = value.substring(0, queryIndex);
-    final int schemeEnd = value.indexOf('://');
-    if (schemeEnd < 0) return value;
-    final String scheme = value.substring(0, schemeEnd).toLowerCase();
-    final String rest = value.substring(schemeEnd + 3);
-    final int slash = rest.indexOf('/');
-    if (slash < 0) return '$scheme://${rest.toLowerCase()}/';
-    final String authority = rest.substring(0, slash).toLowerCase();
-    return '$scheme://$authority${rest.substring(slash)}';
-  }
-
-  /// Canonical async handle key (upstream `normalizeId` normalized handle
-  /// lookup): drop any trailing `#`, lowercase scheme and authority, but keep
-  /// the query so `schema.json?v=1` and `schema.json?v=2` stay distinct
-  /// handles (upstream keys handles by the full normalized URI).
-  static String _handleKey(String uri) {
-    final String normalized = _normalizeId(uri);
-    final int schemeEnd = normalized.indexOf('://');
-    if (schemeEnd < 0) return normalized;
-    final String scheme = normalized.substring(0, schemeEnd).toLowerCase();
-    final String rest = normalized.substring(schemeEnd + 3);
-    final int slash = rest.indexOf('/');
-    if (slash < 0) return '$scheme://${rest.toLowerCase()}';
-    final String authority = rest.substring(0, slash).toLowerCase();
-    return '$scheme://$authority${rest.substring(slash)}';
+  /// Async handle key: upstream keys handles by the exact `normalizeId`
+  /// result (`schemasById[id]`), so every call site passes an already
+  /// normalized id and no further case-folding happens here. Scheme case is
+  /// preserved (as in `vscode-uri`), the authority is already lowercased and
+  /// the query/fragment stay part of the key. Normalizing again here would
+  /// decode canonical `%XX` a second time.
+  static String _handleKey(String normalizedUri) {
+    return normalizedUri;
   }
 
   /// Upstream `toDisplayString`: file URIs are shown as a filesystem path.
-  static String _displayUri(String uri) {
-    try {
-      final Uri parsed = Uri.parse(uri);
-      if (parsed.scheme == 'file') return parsed.toFilePath();
-    } catch (_) {
-      // Fall through to the raw URI.
-    }
-    return uri;
-  }
+  static String _displayUri(String uri) => jsonSchemaDisplayUri(uri);
 }
 
 class _SchemaHandle {

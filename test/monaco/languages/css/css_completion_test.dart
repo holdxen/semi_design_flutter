@@ -263,4 +263,93 @@ void main() {
       expect(list.items.first.kind, CssCompletionItemKind.keyword);
     });
   });
+
+  group('CSS @import literal path semantics', () {
+    CssCompletionList completeMarked(String marked) {
+      final int index = marked.indexOf('|');
+      final String text =
+          marked.substring(0, index) + marked.substring(index + 1);
+      final String before = marked.substring(0, index);
+      final int line = '\n'.allMatches(before).length + 1;
+      final int column = index - before.lastIndexOf('\n');
+      return service.completion(text, Position(line, column));
+    }
+
+    List<String> labels(CssCompletionList list) =>
+        list.items.map((CssCompletionItem item) => item.label).toList();
+
+    test('a cursor inside an @import string literal yields no items', () {
+      // Upstream `isImportPathParent(Import)` -> `getCompletionForImportPath`
+      // only calls completion participants; Monaco's CSS worker has none, so
+      // the list is empty (there is no built-in file-path completion).
+      for (final String marked in <String>[
+        '@import "|";',
+        '@import "fo|";',
+        '@import "foo"|;',
+        '@import "|',
+        "@import '|';",
+      ]) {
+        final CssCompletionList list = completeMarked(marked);
+        expect(list.items, isEmpty, reason: marked);
+        expect(list.isIncomplete, isFalse, reason: marked);
+      }
+    });
+
+    test('@import url(...) literals are participant-only upstream too', () {
+      // `URILiteral` -> `getCompletionForUriLiteralValue`, also participant
+      // only. The Dart AST keeps the prelude for navigation and adds the
+      // literal as the innermost completion node.
+      for (final String marked in <String>[
+        '@import url("|");',
+        '@import url(|);',
+        '@import url("fol|");',
+      ]) {
+        expect(completeMarked(marked).items, isEmpty, reason: marked);
+      }
+    });
+
+    test('a cursor outside the literal falls back to the top-level list', () {
+      final int topLevelCount =
+          cssAtDirectiveEntries.length +
+          cssPseudoClassEntries.length +
+          cssPseudoElementEntries.length +
+          cssHtml5Tags.length +
+          cssSvgElements.length;
+      for (final String marked in <String>[
+        '@import |;',
+        '@import "a" |;',
+        '@import "a" scr|;',
+        '@import url("a") scr|;',
+      ]) {
+        final CssCompletionList list = completeMarked(marked);
+        expect(labels(list).take(4), <String>[
+          '@charset',
+          '@counter-style',
+          '@font-face',
+          '@font-feature-values',
+        ], reason: marked);
+        expect(list.items, hasLength(topLevelCount), reason: marked);
+      }
+    });
+
+    test('CSS @import parses only the first literal (no comma list)', () {
+      // Upstream CSS `_parseImport` has no comma loop: the second string is
+      // not an Import child, so a cursor there falls through to top-level.
+      final CssCompletionList second = completeMarked('@import "a", "fo|";');
+      expect(second.items.first.label, '@charset');
+      expect(
+        second.items,
+        hasLength(
+          cssAtDirectiveEntries.length +
+              cssPseudoClassEntries.length +
+              cssPseudoElementEntries.length +
+              cssHtml5Tags.length +
+              cssSvgElements.length,
+        ),
+      );
+
+      // The first literal is still an empty import-path list.
+      expect(completeMarked('@import "a"|;').items, isEmpty);
+    });
+  });
 }

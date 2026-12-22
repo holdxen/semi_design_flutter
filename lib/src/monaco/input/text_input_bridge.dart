@@ -282,16 +282,18 @@ class EditorInputBridge with TextInputClient {
       _applying = false;
     }
     if (wasComposing != composingNow) onCompositionChanged?.call();
-    if (autoAdjusted) {
+    if (autoAdjusted || controller.value != adjustedText) {
       // The platform still thinks the pre-adjustment text is in the field;
-      // send back the adjusted text/selection (for example `()` with the caret
-      // between the pair).
+      // send back the controller's actual text/selection (for example `()`
+      // with the caret between the pair, or the per-cursor auto-closes the
+      // multi-cursor controller path inserted).
       _connection?.setEditingState(_valueFromController());
     }
   }
 
   /// Handles auto-closing pairs, skipping over existing closing characters and
-  /// deleting a pair together. The language configuration provides the pairs.
+  /// deleting a pair together. The pairs and all predicates come from the
+  /// controller's cached `CursorConfiguration` snapshot.
   ///
   /// Returns an adjusted full text + selection, or null when the edit is left
   /// untouched. Platform selection offsets refer to [value.text].
@@ -345,9 +347,7 @@ class EditorInputBridge with TextInputClient {
     // Multi-cursor auto-closing is applied per cursor by the controller, since
     // the platform text only mirrors the primary cursor.
     if (controller.selections.length > 1) return null;
-    final List<CharacterPair> pairs =
-        controller.languageConfiguration?.effectiveAutoClosingPairs ??
-        const <CharacterPair>[];
+    final List<CharacterPair> pairs = controller.autoClosingPairs;
     if (pairs.isEmpty) return null;
     final String newText = value.text;
     if (newText == oldText) return null;
@@ -421,27 +421,43 @@ class EditorInputBridge with TextInputClient {
         );
       }
 
-      for (final CharacterPair pair in pairs) {
-        if (pair.open != inserted) continue;
-        if (!controller.canAutoClosePair(pair, oldEnd)) continue;
-        if (oldText.startsWith(pair.close, oldEnd)) {
+      // Upstream types one character at a time; a multi-character platform
+      // edit (composition commit, paste) is never auto-closed.
+      if (inserted.length == 1) {
+        // `_findAutoClosingPairOpen` picks the longest opening token ending in
+        // the typed character whose preceding tokens are already before the
+        // caret and whose `beforeText` matches (e.g. HTML `<!--`). This
+        // replaces the old single-character `pair.open != inserted` match.
+        final CharacterPair? pair = controller.findAutoClosingPairOpen(
+          oldEnd,
+          inserted,
+        );
+        if (pair != null && controller.canAutoClosePair(pair, oldEnd)) {
+          if (oldText.startsWith(pair.close, oldEnd)) {
+            // The closing token already follows the caret: only the typed
+            // character is inserted, the opening prefix is already present.
+            return (
+              text: newText,
+              selection: TextSelection.collapsed(offset: newCaret),
+              autoClosedOpenStart: null,
+              autoClosedCloseOffset: null,
+            );
+          }
+          final String adjusted =
+              newText.substring(0, newCaret) +
+              pair.close +
+              newText.substring(newCaret);
+          // The close token starts at the caret; for a multi-character open
+          // the opening token starts `pair.open.length` characters before it
+          // (`TypeWithAutoClosingCommand` with `insertOpenCharacter: false` in
+          // upstream, and the controller's multi-cursor path).
           return (
-            text: newText,
+            text: adjusted,
             selection: TextSelection.collapsed(offset: newCaret),
-            autoClosedOpenStart: null,
-            autoClosedCloseOffset: null,
+            autoClosedOpenStart: newCaret - pair.open.length,
+            autoClosedCloseOffset: newCaret,
           );
         }
-        final String adjusted =
-            newText.substring(0, newCaret) +
-            pair.close +
-            newText.substring(newCaret);
-        return (
-          text: adjusted,
-          selection: TextSelection.collapsed(offset: newCaret),
-          autoClosedOpenStart: oldStart,
-          autoClosedCloseOffset: newCaret,
-        );
       }
       return null;
     }

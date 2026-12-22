@@ -329,60 +329,64 @@ void main() {
       expect(p2['type'], 'string');
     });
 
-    test(
-      'query-distinct targets are distinct handles; host case is canonical',
-      () async {
-        final Map<String, Object?> root = <String, Object?>{
-          'properties': <String, Object?>{
-            'v1': <String, Object?>{r'$ref': 'b.json?v=1'},
-            'v2': <String, Object?>{r'$ref': 'b.json?v=2'},
-            'hostCase': <String, Object?>{
-              r'$ref': 'https://EXAMPLE.com/schemas/shared.json',
-            },
-            'hostCaseAgain': <String, Object?>{
-              r'$ref': 'https://example.com/schemas/shared.json',
-            },
+    test('relative query refs become canonical path escapes; host case is canonical', () async {
+      final Map<String, Object?> root = <String, Object?>{
+        'properties': <String, Object?>{
+          'v1': <String, Object?>{r'$ref': 'b.json?v=1'},
+          'v2': <String, Object?>{r'$ref': 'b.json?v=2'},
+          'hostCase': <String, Object?>{
+            r'$ref': 'https://EXAMPLE.com/schemas/shared.json',
           },
-        };
-        final List<String> loaded = <String>[];
-        final JsonSchemaRefResolution result =
-            await JsonSchemaRefResolver.resolveAsync(
-              root,
-              schemaUri: _aUri,
-              loadSchema: _loader(<String, JsonSchemaRefLoad>{
-                '$_schemas/b.json?v=1': _ok(<String, Object?>{
-                  'type': 'string',
-                  'description': 'v1',
-                }),
-                '$_schemas/b.json?v=2': _ok(<String, Object?>{
-                  'type': 'number',
-                  'description': 'v2',
-                }),
-                'https://example.com/schemas/shared.json': _ok(
-                  <String, Object?>{'type': 'boolean', 'description': 'shared'},
-                ),
-              }, loaded),
-            );
-        expect(loaded, <String>[
-          'https://example.com/schemas/shared.json',
-          '$_schemas/b.json?v=2',
-          '$_schemas/b.json?v=1',
-        ]);
-        expect(result.errors, isEmpty);
-        final Map<Object?, Object?> props =
-            result.schema['properties']! as Map<Object?, Object?>;
-        expect((props['v1']! as Map<Object?, Object?>)['description'], 'v1');
-        expect((props['v2']! as Map<Object?, Object?>)['description'], 'v2');
-        expect(
-          (props['hostCase']! as Map<Object?, Object?>)['description'],
-          'shared',
-        );
-        expect(
-          (props['hostCaseAgain']! as Map<Object?, Object?>)['description'],
-          'shared',
-        );
-      },
-    );
+          'hostCaseAgain': <String, Object?>{
+            r'$ref': 'https://example.com/schemas/shared.json',
+          },
+        },
+      };
+      final List<String> loaded = <String>[];
+      final JsonSchemaRefResolution result =
+          await JsonSchemaRefResolver.resolveAsync(
+            root,
+            schemaUri: _aUri,
+            loadSchema: _loader(<String, JsonSchemaRefLoad>{
+              // Upstream `workspaceContext.resolveRelativePath` treats a
+              // relative `$ref` as a literal path (`Utils.resolvePath`),
+              // so `b.json?v=1` resolves to `…/b.json%3Fv%3D1` and
+              // `normalizeId` (`toString(true)`) canonicalizes it to
+              // `…/b.json%3Fv=1`; the query-looking suffix is part of the
+              // path, not a query component.
+              '$_schemas/b.json%3Fv=1': _ok(<String, Object?>{
+                'type': 'string',
+                'description': 'v1',
+              }),
+              '$_schemas/b.json%3Fv=2': _ok(<String, Object?>{
+                'type': 'number',
+                'description': 'v2',
+              }),
+              'https://example.com/schemas/shared.json': _ok(<String, Object?>{
+                'type': 'boolean',
+                'description': 'shared',
+              }),
+            }, loaded),
+          );
+      expect(loaded, <String>[
+        'https://example.com/schemas/shared.json',
+        '$_schemas/b.json%3Fv=2',
+        '$_schemas/b.json%3Fv=1',
+      ]);
+      expect(result.errors, isEmpty);
+      final Map<Object?, Object?> props =
+          result.schema['properties']! as Map<Object?, Object?>;
+      expect((props['v1']! as Map<Object?, Object?>)['description'], 'v1');
+      expect((props['v2']! as Map<Object?, Object?>)['description'], 'v2');
+      expect(
+        (props['hostCase']! as Map<Object?, Object?>)['description'],
+        'shared',
+      );
+      expect(
+        (props['hostCaseAgain']! as Map<Object?, Object?>)['description'],
+        'shared',
+      );
+    });
 
     test(
       'property cycle A -> B -> A terminates with one load per target',
@@ -460,6 +464,7 @@ void main() {
       () async {
         final Map<String, Map<String, Object?>> chain = _chainSchemas();
         final _Host host = _Host(<String, Object?>{
+          _aUri: jsonEncode(chain[_aUri]),
           _bUri: jsonEncode(chain[_bUri]),
           _cUri: jsonEncode(chain[_cUri]),
         });
@@ -492,15 +497,25 @@ void main() {
         expect(host.requests, <String>[_bUri, _cUri]);
         expect(second.resolveErrors, isEmpty);
 
-        // Resetting the leaf clears its dependent remote B as well.
+        // Resetting the leaf clears its dependent remote B as well as the
+        // inline root A (A -> B -> C), so the next validation loads A, B and
+        // C again (upstream `onResourceChange` clears inline handles too).
         expect(cache.resetSchema(_cUri), isTrue);
         await resolve();
-        expect(host.requests, <String>[_bUri, _cUri, _bUri, _cUri]);
+        expect(host.requests, <String>[_bUri, _cUri, _aUri, _bUri, _cUri]);
 
-        // Resetting B leaves C cached.
+        // Resetting B clears A and B but leaves C cached.
         expect(cache.resetSchema(_bUri), isTrue);
         await resolve();
-        expect(host.requests, <String>[_bUri, _cUri, _bUri, _cUri, _bUri]);
+        expect(host.requests, <String>[
+          _bUri,
+          _cUri,
+          _aUri,
+          _bUri,
+          _cUri,
+          _aUri,
+          _bUri,
+        ]);
         expect(cache.resetSchema('$_schemas/unknown.json'), isFalse);
       },
     );

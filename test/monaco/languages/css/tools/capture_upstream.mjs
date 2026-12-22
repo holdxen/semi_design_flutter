@@ -614,6 +614,24 @@ const COMPLETION_CASES = [
   cursorCase('media_min_width_value', '@media (min-width: |) {}'),
   cursorCase('media_range_value', '@media (width >= |) {}'),
   cursorCase('media_nested_in_supports', '@supports (display: grid) { @media (|) {} }'),
+  // CSS `@import` string / url literals: upstream `doComplete` dispatches
+  // `getCompletionForImportPath` / `getCompletionForUriLiteralValue`, which
+  // only invoke completion participants (Monaco's CSS worker registers none),
+  // so the cursor inside a literal yields an empty list. CSS `_parseImport`
+  // parses only the *first* literal (no comma list, unlike SCSS); a cursor in
+  // the media/supports preamble or after the literal falls through to the
+  // top-level list. `@import |;` (no literal) is the top-level list as well.
+  cursorCase('import_string_empty', '@import "|";'),
+  cursorCase('import_string_prefix', '@import "fo|";'),
+  cursorCase('import_string_end', '@import "foo"|;'),
+  cursorCase('import_string_unclosed', '@import "|'),
+  cursorCase('import_string_after_space', '@import "a" |;'),
+  cursorCase('import_media_prefix', '@import "a" scr|;'),
+  cursorCase('import_no_literal', '@import |;'),
+  cursorCase('import_url_quoted', '@import url("|");'),
+  cursorCase('import_url_unquoted', '@import url(|);'),
+  cursorCase('import_string_and_media', '@import url("a") scr|;'),
+  cursorCase('import_multi_second_prefix', '@import "a", "fo|";'),
 ];
 
 // Item labels whose documentation is always captured for every case.
@@ -949,6 +967,90 @@ const SCSS_COMPLETION_CASES = [
     'scss_content_call_interpolation_argument',
     '@mixin foo { @content(#{$|}); }'
   ),
+  cursorCase('scss_content_call_empty_args', '@mixin foo { @content(|); }'),
+  // wave131: `@import` string/url literals are `StringLiteral` / `URILiteral`
+  // children of an `Import` node; `isImportPathParent(Import)` dispatches
+  // `getCompletionForImportPath`, which is participant-only upstream (no
+  // built-in items), so a cursor inside any of the literal's characters yields
+  // an empty list. SCSS `_parseImport` (unlike CSS/LESS) parses a
+  // comma-separated literal list: the second string is also an Import child
+  // (`@import "a", "|";` -> empty), while `@import "a", |;` (no literal at the
+  // cursor) falls through to the top-level list. A cursor in the media
+  // preamble or after the literal is the top-level list. `@import url(...)`
+  // is a `URILiteral` (participant-only `getCompletionForUriLiteralValue`).
+  cursorCase('scss_import_string_empty', '@import "|";'),
+  cursorCase('scss_import_string_prefix', '@import "fo|";'),
+  cursorCase('scss_import_string_end', '@import "foo"|;'),
+  cursorCase('scss_import_string_unclosed', '@import "|'),
+  cursorCase('scss_import_second_string', '@import "a", "|";'),
+  cursorCase('scss_import_second_after_comma', '@import "a", |;'),
+  cursorCase('scss_import_media_prefix', '@import "a" scr|;'),
+  cursorCase('scss_import_no_literal', '@import |;'),
+  cursorCase('scss_import_url_quoted', '@import url("|");'),
+  cursorCase('scss_import_url_unquoted', '@import url(|);'),
+  // wave131: SCSS `@include module.mixin` (`_parseMixinReference` module
+  // accessor). The first identifier is re-purposed as the `Module` identifier
+  // (ReferenceType.Module), the second is the MixinReference identifier. No
+  // module/namespace symbol completion exists: `getCompletionsForMixinReference`
+  // proposes *all* in-scope Mixin symbols regardless of the module prefix,
+  // replacing the current word (which includes the `m.` qualifier, and for
+  // `m.|` is `m.`). `@include m.|` (dot without a second identifier) is a
+  // MixinReference finishing with `css-identifierexpected` at `}`/`;`/EOF, so
+  // the proposals still appear; whitespace around the dot disables the module
+  // accessor (`m. |` / `m .|` yield no items), a second dot (`m.n.|`) ends the
+  // reference before it, and an argument `$` gives nothing.
+  cursorCase('scss_include_module_dot_empty', '@mixin foo { color: red; } a { @include m.| }'),
+  cursorCase('scss_include_module_dot_prefix', '@mixin foo { color: red; } a { @include m.f| }'),
+  cursorCase('scss_include_module_dot_complete', '@mixin foo { color: red; } a { @include m.foo| }'),
+  cursorCase('scss_include_module_dot_two_mixins', '@mixin foo {} @mixin bar {} a { @include m.| }'),
+  cursorCase('scss_include_module_dot_before_semicolon', '@mixin foo {} a { @include m.|; }'),
+  cursorCase('scss_include_module_args_empty', '@mixin foo($a) { color: red; } a { @include m.foo(|); }'),
+  cursorCase('scss_include_module_arg_inside', '@mixin foo($a) { color: red; } a { @include m.foo($|); }'),
+  cursorCase('scss_include_module_space_after_dot', '@mixin foo {} a { @include m. | }'),
+  cursorCase('scss_include_module_space_before_dot', '@mixin foo {} a { @include m .| }'),
+  cursorCase('scss_include_module_double_dot', '@mixin foo {} a { @include m.n.| }'),
+  // wave131: interpolation embedded in an arbitrary identifier (`foo-#{$x}`).
+  // `_parseIdent` accepts `#{...}` as a segment; `doComplete` still dispatches
+  // the `Interpolation` / inner `Expression` -> `getVariableProposals`, so a
+  // cursor inside `#{$x|}` proposes variables and cursor inside `#{$|}` falls
+  // back to the surrounding declaration value / selector / property list.
+  cursorCase('scss_interp_ident_value_empty', '$x: 10px; a { width: foo-#{$|}; }'),
+  cursorCase('scss_interp_ident_value_prefix', '$x: 10px; a { width: foo-#{$x|}; }'),
+  cursorCase('scss_interp_ident_value_after', '$x: 10px; a { width: foo-#{$x}|; }'),
+  cursorCase('scss_interp_ident_selector_empty', '$x: 10px; .foo-#{$| }'),
+  cursorCase('scss_interp_ident_selector_prefix', '$x: 10px; .foo-#{$x| }'),
+  cursorCase('scss_interp_ident_property_empty', '$p: red; a { foo-#{$|}: 1px; }'),
+  cursorCase('scss_interp_ident_property_prefix', '$p: red; a { foo-#{$p|}: 1px; }'),
+  cursorCase('scss_interp_ident_property_after', '$p: red; a { foo-#{$p}|: 1px; }'),
+  cursorCase('scss_interp_ident_property_multi', '$a: 1; $b: 2; a { foo-#{$a}-#{$|}: 1px; }'),
+  // wave131: `%placeholder` selectors and `@extend` rule completion. A
+  // `%placeholder` single-part ruleset registers a Rule symbol whose name is
+  // the raw selector text (`%ph`); `@extend` proposes every in-scope Rule
+  // symbol as `kind: function` without sortText, replacing the current word
+  // (not the whole `@extend` statement: `@extend %|` replaces `%`, `@extend
+  // %ph|` replaces `%ph`, and a space before the cursor is a zero-width
+  // replace). A selector-position `%ph|` still yields the normal selector list
+  // (placeholders are not suggested as selectors, only as `@extend` targets).
+  cursorCase('scss_extend_placeholder_empty', '%ph { color: red; } a { @extend | }'),
+  cursorCase('scss_extend_placeholder_prefix', '%ph { color: red; } a { @extend %| }'),
+  cursorCase('scss_extend_placeholder_complete', '%ph { color: red; } a { @extend %ph| }'),
+  cursorCase('scss_extend_placeholder_comma', '%ph { color: red; } %two { } a { @extend %ph, | }'),
+  cursorCase('scss_extend_placeholder_multi_selector', '%ph, .x { color: red; } a { @extend | }'),
+  cursorCase('scss_extend_class_prefix', '.base { color: red; } .x { @extend .b| }'),
+  cursorCase('scss_extend_class_complete', '.base { color: red; } .x { @extend .base| }'),
+  cursorCase('scss_extend_nested_placeholder', '%ph { color: red; } a { &:hover { @extend | } }'),
+  cursorCase('scss_placeholder_selector_prefix', '%ph| { color: red; }'),
+];
+
+// Upstream completion calls that throw instead of returning a list. They are
+// recorded separately (not as normal completion cases) so the Dart parity
+// tests can pin the documented deviation: the port returns an empty list
+// instead of reproducing the crash. `@content(...)` call arguments reach
+// `getCompletionsForFunctionArgument(arg, func)` with a
+// `MixinContentReference` whose `getIdentifier` does not exist upstream.
+const SCSS_COMPLETION_THROWS_CASES = [
+  ['scss_content_call_complete_variable_argument', '@mixin foo($x: 1) { @content($x|); }'],
+  ['scss_content_call_complete_literal_argument', '@mixin foo { @content(1|); }'],
 ];
 
 const LESS_COMPLETION_CASES = [
@@ -1015,6 +1117,36 @@ const LESS_COMPLETION_CASES = [
     'less_mixin_parameter_value',
     '.m(@color, @size: 2px) { color: @| }'
   ),
+  // wave131: LESS `@import` / `@import-once` string or url literals (the
+  // `(less)` / `(css)` option list is parsed before the literal). Like CSS,
+  // only the first literal is an `Import` child (no comma list), so a cursor
+  // inside it (or in the `(option)` list / media preamble) yields an empty
+  // list for the literal and the top-level list for the preamble.
+  cursorCase('less_import_string_empty', '@import "|";'),
+  cursorCase('less_import_string_prefix', '@import "fo|";'),
+  cursorCase('less_import_string_end', '@import "foo"|;'),
+  cursorCase('less_import_string_unclosed', '@import "|'),
+  cursorCase('less_import_single_quote', "@import '|';"),
+  cursorCase('less_import_option_empty', '@import (less) "|";'),
+  cursorCase('less_import_option_prefix', '@import (css) "fo|";'),
+  cursorCase('less_import_option_cursor', '@import (les|) "a";'),
+  cursorCase('less_import_media_prefix', '@import "a" scr|;'),
+  cursorCase('less_import_no_literal', '@import |;'),
+  cursorCase('less_import_url_quoted', '@import url("|");'),
+  cursorCase('less_import_url_unquoted', '@import url(|);'),
+  cursorCase('less_import_once_string_empty', '@import-once "|";'),
+  cursorCase('less_import_once_string_end', '@import-once "foo"|;'),
+  cursorCase('less_import_once_url', '@import-once url("|");'),
+  cursorCase('less_import_multi_second_prefix', '@import "a", "fo|";'),
+  // wave131: LESS `@{...}` interpolation embedded in a selector identifier
+  // (`.prefix-@{x}`, `@{x}`). Upstream parses it as `SelectorInterpolation`
+  // (a plain `Node`, not `Interpolation`), so completion falls through to
+  // `getCompletionsForSelector`: the replace range is the whole class /
+  // selector-name node (`.prefix-@{x}` / `@{x}`), not a variable proposal.
+  cursorCase('less_interp_ident_selector_prefix_empty', '@x: foo; .prefix-@{|} { color: red; }'),
+  cursorCase('less_interp_ident_selector_prefix_complete', '@x: foo; .prefix-@{x|} { color: red; }'),
+  cursorCase('less_interp_ident_selector_bare_empty', '@x: foo; @{|} { color: red; }'),
+  cursorCase('less_interp_ident_selector_bare_complete', '@x: foo; @{x|} { color: red; }'),
 ];
 
 const HOVER_CASES = [
@@ -1166,6 +1298,38 @@ function captureScssCompletion() {
     'scss',
     SCSS_COMPLETION_DOC_SAMPLES
   );
+}
+
+function captureScssCompletionThrows() {
+  const service = createLanguageService('scss');
+  const result = [];
+  for (const [name, marked] of SCSS_COMPLETION_THROWS_CASES) {
+    const index = marked.indexOf('|');
+    const text = marked.slice(0, index) + marked.slice(index + 1);
+    const before = marked.slice(0, index);
+    const line = before.split('\n').length;
+    const column = index - before.lastIndexOf('\n');
+    const doc = createDocument(text, 'scss');
+    const stylesheet = service.parseStylesheet(doc);
+    try {
+      service.doComplete(
+        doc,
+        { line: line - 1, character: column - 1 },
+        stylesheet,
+        COMPLETION_OPTIONS
+      );
+      result.push({ name, text, position: [line, column], threw: false });
+    } catch (err) {
+      result.push({
+        name,
+        text,
+        position: [line, column],
+        threw: true,
+        error: String((err && err.message) || err).split('\n')[0],
+      });
+    }
+  }
+  return result;
 }
 
 function captureLessCompletion() {
@@ -1534,9 +1698,10 @@ const reference = {
       '1-based lines and columns; ranges are [startLine, startColumn, endLine, endColumn]',
     captureScript: 'test/monaco/languages/css/tools/capture_upstream.mjs',
     notes: [
-      'Reference sections: validation, formatting, rangeFormatting, symbols, folding, selection, colors, completion (cases + documentationSamples), scssCompletion, lessCompletion and hover.',
+      'Reference sections: validation, formatting, rangeFormatting, symbols, folding, selection, colors, completion (cases + documentationSamples), scssCompletion (+ scssCompletionThrows for upstream calls that throw), lessCompletion and hover.',
       'scssCompletion / lessCompletion capture doComplete under getSCSSLanguageService / getLESSLanguageService (Monaco CSSWorker languageId scss/less): getTermProposals built-in and color/selector functions (SCSS sortText z snippets with escaped \\$name tabs; LESS name($0)), scope-aware $name/@name variable proposals (inner scopes shadow outer; mixin/function parameters carry an `argument from \'<name>\'` detail), `#{}`/`@{}` interpolation in values/selectors/properties, `@include`/`.mixin()` reference proposals (makeTermProposal, sortText y), @function declaration symbols, SCSS extends rule symbols, and the SCSS/LESS property/top-level/selector lists (SCSS scssAtDirectives, scssModuleLoaders, selector functions; LESS selector completions). SCSS at-directive items omit textEdit upstream.',
       'wave130 adds: SCSS @for/@each loop bindings (ScopeBuilder NodeType.For/Each adds the loop variables to the body Declarations scope, no value/documentation; inner scopes shadow, nested loops chain, not visible after the loop); SCSS @use/@forward string-literal import paths (isImportPathParent -> getCompletionForImportPath over scssModuleBuiltIns: seven sass:* modules, kind module, single-quoted textEdit over the literal range including quotes); SCSS @include ... using (...) / { ... } content blocks (using parameters are FunctionParameter symbols in the block Declarations scope, no argument-from detail; @content($|) / @content(#{$|}) yield no items). No module-member/namespace completion exists upstream 6.2.14: `@use "sass:math"; a { width: math.| }` yields the plain declaration value list.',
+      'wave131 adds: CSS/SCSS/LESS `@import "..."` string-literal and `@import url(...)` URI-literal paths. Upstream isImportPathParent(Import) dispatches getCompletionForImportPath / getCompletionForUriLiteralValue, which only call completion participants; Monaco\'s CSS worker registers none, so a cursor inside the literal yields an empty list (there is no built-in file/path completion). `@import |;` and the media/supports preamble yield the top-level list. CSS/LESS parse only the first literal (no comma list); SCSS parses comma-separated literals, so its second string is also empty while `@import "a", |;` is top-level. Also SCSS `@include module.mixin`: the module identifier is dropped from the completion proposals (only in-scope Mixin symbols are proposed, replacing the current word including `m.`); `m.|` finishes with css-identifierexpected and still proposes, whitespace around the dot disables the module accessor. Also interpolation embedded in arbitrary identifiers (`foo-#{$x}`) in SCSS value/selector/property positions, LESS selector identifiers with embedded interpolation (`.prefix-@{x}`, `@{x}`: selector list with the whole selector-name replace range, not variable proposals), `%placeholder` rule symbols proposed by `@extend` with current-word replace ranges, and `%ph|` selector position yielding the normal selector list. `scssCompletionThrows` records the two upstream calls that throw TypeError (func.getIdentifier is not a function): `@content($x|)` and `@content(1|)`; the port returns an empty list there instead of reproducing the crash.',
       'Every completion section uses one language service instance (one Monaco CSS worker). SCSSCompletion\'s constructor runs addReferencesToDocumentation on the shared scssModuleLoaders / scssModuleBuiltIns arrays, appending one more `[Sass documentation](url)` link per service construction; creating one service per case would leak that mutation into later cases (2, 3, ... links). One service per section keeps every module item at the single link the worker starts with (existing outputs are unchanged: scss_top_level_empty was already the first SCSS case).',
       'Validation uses Monaco cssDefaults.options.lint; diagnostic codes are upstream string codes (css-rcurlyexpected, emptyRules, ...).',
       'Formatting uses Monaco cssDefaults.options.format plus tabSize=2/insertSpaces=true unless the case overrides them.',
@@ -1565,6 +1730,7 @@ const reference = {
   colors: captureColors(),
   completion: captureCompletion(),
   scssCompletion: captureScssCompletion(),
+  scssCompletionThrows: captureScssCompletionThrows(),
   lessCompletion: captureLessCompletion(),
   hover: captureHover(),
   navigation: captureNavigation(),
@@ -1616,6 +1782,7 @@ const counts = {
   scssCompletion: reference.scssCompletion.cases.length,
   scssCompletionDocumentationSamples:
     reference.scssCompletion.documentationSamples.length,
+  scssCompletionThrows: reference.scssCompletionThrows.length,
   lessCompletion: reference.lessCompletion.cases.length,
   lessCompletionDocumentationSamples:
     reference.lessCompletion.documentationSamples.length,

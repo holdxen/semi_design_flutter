@@ -14,6 +14,7 @@
 //   json_colors.dart              schema-matched document colors + presentations
 //   json_completion.dart          completion (schema + schema-less, JSONC)
 //   json_hover.dart               hover (schema + AST type/key/value/path)
+//   bundled_meta_schemas.dart     bundled draft-04/draft-07 meta-schema bodies
 //   json_schema.dart              schema resolution + matching subset
 //   json_schema_request.dart      host schema request seam + relative URI resolution
 //   json_schema_refs.dart         schema `$ref` resolution (JSON pointers,
@@ -60,7 +61,16 @@
 // only uses `$id: '#anchor'` as an anchor), nested remotes/cycles/errors
 // follow upstream `resolveExternalLink`, file URIs display as paths in load
 // errors, and loads are cached per requested URI including transitive targets
-// (`resetSchema` also invalidates transitive dependents). The synchronous
+// (`resetSchema` also invalidates transitive dependents). Schema ids are
+// canonicalized like upstream `normalizeId` (`vscode-uri`
+// `URI.parse(id).toString(true)`: scheme case kept, host lowercased, percent
+// escapes decoded, `#`/`?` re-encoded in path/query, dot segments untouched,
+// query/fragment part of the handle key), `fileMatch` resources use
+// `normalizeResourceForMatching`, and relative paths use the literal-path
+// `Utils.resolvePath` semantics. `resetSchema` tracks inline association
+// handles too: clearing an inline-only handle returns `true`, removes its
+// inline content (the next async resolve loads it from the host) and clears
+// transitive dependents. The synchronous
 // service entry points cannot
 // await a request; `validateAsync` / `completeAsync` / `hoverAsync` /
 // `documentColorsAsync` (and the executor/mode/provider path) use it, and the
@@ -84,11 +94,13 @@
 // `unevaluatedProperties`/`unevaluatedItems` schema matches and `contains`'s
 // no-op item matching (no item matches collected) match upstream; document
 // colors filter the same matches for `format: color`/`color-hex` string nodes
-// (see `json_colors.dart`). Not in this slice: bundled
-// `http://json-schema.org/...` draft meta-schema bodies,
-// tokenization (existing `json_tokenizer.dart`), a real worker/isolate
-// transport (`json_executor.dart` only defines the executor seam), on-type
-// formatting and controller/UI wiring. Completion/hover deviations and
+// (see `json_colors.dart`). Bundled `http://json-schema.org/draft-04/schema#`
+// and `draft-07/schema#` meta-schema bodies are ported verbatim in
+// `bundled_meta_schemas.dart` and resolved like upstream
+// `schemaContributions.schemas` (no host request; reset/override semantics in
+// `json_schema.dart`). Not in this slice: tokenization (existing
+// `json_tokenizer.dart`), a real worker/isolate transport (`json_executor.dart`
+// only defines the executor seam), on-type formatting and controller/UI wiring. Completion/hover deviations and
 // extensions are documented in `json_completion.dart` / `json_hover.dart`;
 // completion contributions are included ([JsonCompletionContribution]:
 // property/value/default collection hooks with upstream `uri`/`location`/
@@ -104,6 +116,7 @@
 // `ClientCapabilities.LATEST`); the provider binding flattens
 // `documentation.value` onto the package's `String?` completion documentation.
 
+export 'bundled_meta_schemas.dart';
 export 'json_colors.dart';
 export 'json_completion.dart';
 export 'json_diagnostics.dart';

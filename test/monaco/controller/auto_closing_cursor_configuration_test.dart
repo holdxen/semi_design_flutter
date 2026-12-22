@@ -667,4 +667,79 @@ void main() {
       );
     });
   });
+
+  group('autoClosingPairs / findAutoClosingPairOpen public bridge helper', () {
+    test('autoClosingPairs exposes the cached CursorConfiguration snapshot', () {
+      const CharacterPair comment = CharacterPair('<!--', '-->');
+      final LanguageConfigurationRegistry registry =
+          LanguageConfigurationRegistry()..register(
+            'htmlish',
+            const LanguageConfiguration(
+              comments: CommentRule(
+                blockComment: BlockCommentConfig(start: '<!--', end: '-->'),
+              ),
+              autoClosingPairs: <CharacterPair>[comment],
+            ),
+          );
+      final MonacoEditorController controller = _controller(
+        text: '<!-\n<!-',
+        languageId: 'htmlish',
+        registry: registry,
+      );
+      expect(controller.autoClosingPairs, <CharacterPair>[comment]);
+      expect(controller.autoClosingPairs[0], same(comment));
+
+      // `findAutoClosingPairOpen(caretOffset, ch)` takes the caret position
+      // before the typed character (`_findAutoClosingPairOpen` upstream).
+      expect(controller.findAutoClosingPairOpen(3, '-'), same(comment));
+      // `<!` on line 2 does not end in the `<!-` prefix.
+      expect(controller.findAutoClosingPairOpen(2, '-'), isNull);
+      // Only the last character of a multi-character opening token matches.
+      expect(controller.findAutoClosingPairOpen(3, '!'), isNull);
+    });
+
+    test('picks the longest opening token ending in the typed character', () {
+      final LanguageConfigurationRegistry registry =
+          LanguageConfigurationRegistry()..register(
+            'jsish',
+            const LanguageConfiguration(
+              autoClosingPairs: <CharacterPair>[
+                CharacterPair('\${', '}'),
+                CharacterPair('{', '}'),
+              ],
+            ),
+          );
+      final MonacoEditorController controller = _controller(
+        text: r'$x',
+        languageId: 'jsish',
+        registry: registry,
+      );
+      // `$` directly before the caret makes `\${` the longest matching token.
+      expect(controller.findAutoClosingPairOpen(1, '{')?.open, r'${');
+      // Without the prefix only `{` matches.
+      controller.value = 'x';
+      expect(controller.findAutoClosingPairOpen(1, '{')?.open, '{');
+    });
+
+    test('beforeText gates candidate selection per line', () {
+      final LanguageConfigurationRegistry registry =
+          LanguageConfigurationRegistry()..register(
+            'bt',
+            const LanguageConfiguration(
+              autoClosingPairs: <CharacterPair>[
+                CharacterPair('(', ')', beforeText: r'^foo\('),
+              ],
+            ),
+          );
+      final MonacoEditorController controller = _controller(
+        text: 'foo\nbar',
+        languageId: 'bt',
+        registry: registry,
+      );
+      // Line 1 `foo` + typed `(` matches `^foo\(`.
+      expect(controller.findAutoClosingPairOpen(3, '(')?.close, ')');
+      // Line 2 `bar` + typed `(` does not.
+      expect(controller.findAutoClosingPairOpen(7, '('), isNull);
+    });
+  });
 }

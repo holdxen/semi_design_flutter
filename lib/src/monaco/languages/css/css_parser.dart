@@ -1109,6 +1109,22 @@ class CssParser {
         }
     }
 
+    // Completion-only `Import` path literal: upstream `_parseImport` attaches
+    // the first `URILiteral` (`url(...)`) or `StringLiteral` as a child of the
+    // `Import` node (`isImportPathParent(Import)` -> participant-only
+    // `getCompletionForImportPath` / `getCompletionForUriLiteralValue`).
+    // Adding it *after* the prelude keeps it the innermost node at the same
+    // span (`_nodePath` prefers the later, equal-length candidate), so the
+    // cursor inside the literal reaches the import-path branch and yields the
+    // upstream empty list instead of the generic at-rule default. CSS
+    // `_parseImport` parses only one literal (no comma list); a cursor in the
+    // rest of the prelude still falls back to the top-level list like
+    // upstream.
+    if (kind == CssAtRuleKind.importRule) {
+      final CssNode? literal = _importPathLiteral(preludeTokens);
+      if (literal != null) atRule.addChild(literal);
+    }
+
     // Blocks that require a `{ ... }` body upstream: missing `{` reports
     // `css-lcurlyexpected` at the current token (`;`, EOF, ...). `@layer` and
     // unknown at-rules may be statements and are exempt.
@@ -1144,6 +1160,42 @@ class CssParser {
       atRule.end = _lastEnd > atToken.end ? _lastEnd : atToken.end;
     }
     return atRule;
+  }
+
+  /// `StringLiteral` / `URILiteral` span of an `@import` prelude: only the
+  /// first token (string) or a leading `url(...)` / `url-prefix(...)` literal
+  /// (without a space before `(`). Returns `null` when the prelude does not
+  /// start with a literal (`@import |;`, `@import "a", "b"` keeps only the
+  /// first literal). `url(...)` is surfaced as a `stringLiteral` node because
+  /// completion treats both forms identically (participant-only upstream).
+  CssNode? _importPathLiteral(List<CssToken> preludeTokens) {
+    if (preludeTokens.isEmpty) return null;
+    final CssToken first = preludeTokens.first;
+    if (first.type == CssTokenType.string) {
+      return CssNode(CssNodeType.stringLiteral, first.start, first.end);
+    }
+    final String lower = first.text.toLowerCase();
+    if (first.type == CssTokenType.ident &&
+        (lower == 'url' || lower == 'url-prefix') &&
+        preludeTokens.length > 1 &&
+        preludeTokens[1].type == CssTokenType.parenL &&
+        !preludeTokens[1].leadingWhitespace) {
+      int depth = 0;
+      int end = preludeTokens.last.end;
+      for (int i = 1; i < preludeTokens.length; i++) {
+        final CssToken token = preludeTokens[i];
+        if (token.type == CssTokenType.parenL) depth++;
+        if (token.type == CssTokenType.parenR) {
+          depth--;
+          if (depth == 0) {
+            end = token.end;
+            break;
+          }
+        }
+      }
+      return CssNode(CssNodeType.stringLiteral, first.start, end);
+    }
+    return null;
   }
 
   static CssAtRuleKind _classifyAtRule(String lower) {

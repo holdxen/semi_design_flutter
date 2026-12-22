@@ -44,7 +44,10 @@
 //   * Preferred (one line): `final controller = runtime.createController(
 //       text: ..., languageId: 'json', documentName: 'settings.json');`
 //     which wires `runtime.services.formatting` / `rangeFormatting` and
-//     `runtime.markerService` into the controller and attaches it.
+//     `runtime.markerService` into the controller and attaches it. It also
+//     forwards the resolved model URI (`documentUri`) and the normalised
+//     workspace root (`workspaceFolder`) plus optional snippet host inputs
+//     (`workspaceName`, `timezoneName`, `clock`, `random`, `readClipboardText`).
 //   * Existing controller: build it with the runtime's services
 //     (`formattingService: services.formatting, ...`) and call
 //     `runtime.attachTo(controller)`; or call the top-level `attachTo(controller)`
@@ -57,7 +60,11 @@
 //     formatting/marker services) to the controller it creates and call
 //     `runtime.attachTo(controller)` / `attachTo(controller, ...)`; read
 //     completion/hover/symbols/folding/colors from `runtime.services` or
-//     `binding.runtime.services`. No widget files are modified by this layer.
+//     `binding.runtime.services`. For a widget-owned controller, pass the
+//     runtime-resolved host inputs (`documentName`/`documentUri`/
+//     `workspaceFolder`/`workspaceName`/`timezoneName`/`readClipboardText`)
+//     to `SemiCodeEditor`; an existing controller keeps its constructor-time
+//     host inputs when `attachTo` only resolves its binding URI.
 //
 // Deviations from existing services (documented in the task report too):
 //   * JSON formatting options are the runtime's `jsonFormatting` /
@@ -70,6 +77,8 @@
 //   * LSP diagnostics reach `MarkerService` for clients the runtime created
 //     (`addLspServer`); an external client passed to `attachLspClient` must
 //     have been constructed with `runtime.markerService` for the same effect.
+
+import 'dart:math' as math;
 
 import '../controller/clipboard.dart';
 import '../controller/editor_options.dart';
@@ -380,6 +389,19 @@ class MonacoLanguageRuntime {
   /// `navigate(next, multiFile)` there (upstream `gotoError.ts:149-168`); pass
   /// a custom opener to replace it, or a legacy `onOpenMarkerDocument` callback
   /// to keep the host-driven hand-off.
+  ///
+  /// The controller's host identity mirrors the runtime. `documentUri` is the
+  /// URI [attachTo] resolves for the model (explicit [uri], a [registerModel]
+  /// registration, `options.uriResolver`, or the `options.workspaceRoot` +
+  /// [documentName] / `inmemory://model/<n>` fallback) and `workspaceFolder` is
+  /// the normalised [workspaceRootUri], so the built-in snippet variables
+  /// (`TM_FILEPATH`, `TM_DIRECTORY`, `RELATIVE_FILEPATH`, `WORKSPACE_NAME`,
+  /// `WORKSPACE_FOLDER`, ...) resolve against the same workspace/document the
+  /// JSON `fileMatch` schemas and LSP `rootUri` see. [workspaceName] (a
+  /// multi-root `.code-workspace` name), [timezoneName]
+  /// (`CURRENT_TIMEZONE_NAME`), [clock] / [random] (deterministic
+  /// `CURRENT_*` / `RANDOM` / `UUID`) and [readClipboardText] (`CLIPBOARD`)
+  /// are forwarded as the controller's optional host inputs.
   MonacoEditorController createController({
     String? text,
     Document? model,
@@ -388,6 +410,11 @@ class MonacoLanguageRuntime {
     String? documentName,
     String? uri,
     MonacoClipboard? clipboard,
+    String? workspaceName,
+    String? timezoneName,
+    DateTime Function()? clock,
+    math.Random? random,
+    String? Function()? readClipboardText,
     LanguageConfigurationRegistry? languageConfigurations,
     DocumentHighlightService? documentHighlightService,
     LinkedEditingRangeService? linkedEditingRangeService,
@@ -402,6 +429,31 @@ class MonacoLanguageRuntime {
     onUnusualLineTerminatorsPrompt,
   }) {
     _checkNotDisposed();
+    // Resolve the model URI once, exactly like `attachTo` would: the
+    // controller takes its host identity at construction (there is no
+    // post-construction setter), so the URI must be known before the
+    // controller exists. Passing the result as `attachTo`'s explicit URI
+    // keeps the binding URI and `controller.documentUri` identical and leaves
+    // the `inmemory://model/<n>` counter advancing once per new model.
+    //
+    // A `uriResolver` callback receives the model; when the controller is
+    // created from `text` alone that model does not exist yet, so the resolver
+    // gets a probe document with the same text, disposed right after the
+    // resolution. (The controller's own model has identical content and the
+    // resolved URI is passed explicitly to `attachTo`, so the resolver runs
+    // once.) An identity-based resolver cannot identify a text-created model
+    // it has never seen; pass `model:` instead when it needs the real object.
+    Document? probe;
+    Document? resolverModel = model;
+    if (resolverModel == null && this.options.uriResolver != null) {
+      probe = resolverModel = Document.create(text ?? '');
+    }
+    final String resolvedUri;
+    try {
+      resolvedUri = _resolveUri(resolverModel, documentName, uri);
+    } finally {
+      probe?.dispose();
+    }
     final MonacoEditorController controller = MonacoEditorController(
       text: text,
       model: model,
@@ -415,6 +467,13 @@ class MonacoLanguageRuntime {
       linkedEditingRangeService: linkedEditingRangeService,
       renameService: renameService,
       documentName: documentName,
+      documentUri: resolvedUri,
+      workspaceFolder: _workspaceRootUri?.toString(),
+      workspaceName: workspaceName,
+      timezoneName: timezoneName,
+      clock: clock,
+      random: random,
+      readClipboardText: readClipboardText,
       markerService: services.markerService,
       markerNavigationOrder: markerNavigationOrder,
       markerModelsProvider: markerModelsProvider ?? _markerModels,
@@ -424,7 +483,7 @@ class MonacoLanguageRuntime {
           unusualLineTerminatorsConfirmationService,
       onUnusualLineTerminatorsPrompt: onUnusualLineTerminatorsPrompt,
     );
-    attachTo(controller, documentName: documentName, uri: uri);
+    attachTo(controller, documentName: documentName, uri: resolvedUri);
     return controller;
   }
 
@@ -450,6 +509,13 @@ class MonacoLanguageRuntime {
   /// Throws [StateError] when the runtime is disposed, the controller/model is
   /// already attached, or another attached document already uses the resolved
   /// URI.
+  ///
+  /// A controller's host identity (`documentUri`, `workspaceFolder`,
+  /// `workspaceName`, `timezoneName`, `clock`, `random`, `readClipboardText`)
+  /// is fixed at construction: attaching an existing controller resolves the
+  /// binding URI (available as `binding.uri`) but does not rewrite those
+  /// fields. Use [createController] (or construct the controller with the
+  /// host inputs) when snippet variables need the runtime's URI/workspace.
   MonacoLanguageRuntimeBinding attachTo(
     MonacoEditorController controller, {
     String? documentName,
@@ -605,7 +671,11 @@ class MonacoLanguageRuntime {
   /// [source]'s marker sort order and models provider, so its multi-file marker
   /// list matches the source's (upstream every `MarkerController` gets its list
   /// from the shared `IMarkerNavigationService` with the global
-  /// `problems.sortOrder`).
+  /// `problems.sortOrder`). It also inherits the source's host inputs
+  /// (clipboard service, synchronous clipboard snapshot, workspace name,
+  /// timezone, clock and RNG) so the opened headless editor resolves snippet
+  /// variables like the editor that navigated to it; its URI and workspace
+  /// folder come from the registration and the runtime's workspace root.
   ///
   /// Returns null when [model] is not registered (or the runtime is disposed).
   /// The controller is added to `_openerControllers`: it is runtime-owned and
@@ -621,6 +691,12 @@ class MonacoLanguageRuntime {
       languageId: registered.languageId,
       documentName: registered.documentName,
       uri: registered.uri,
+      clipboard: source.clipboard,
+      workspaceName: source.workspaceName,
+      timezoneName: source.timezoneName,
+      clock: source.clock,
+      random: source.random,
+      readClipboardText: source.readClipboardText,
       markerNavigationOrder: source.markerNavigationOrder,
       markerModelsProvider: source.markerModelsProvider,
     );
@@ -825,7 +901,7 @@ class MonacoLanguageRuntime {
   }
 
   String _resolveUri(
-    Document model,
+    Document? model,
     String? documentName,
     String? explicitUri,
   ) {
@@ -834,9 +910,13 @@ class MonacoLanguageRuntime {
     // A model registered as existing without a controller keeps its resource
     // identity when it is attached later (upstream text models stay in
     // `IModelService` under their URI across editor open/close).
-    final _RegisteredModel? registered = _registeredModels[model];
+    final _RegisteredModel? registered = model == null
+        ? null
+        : _registeredModels[model];
     if (registered != null) return registered.uri;
-    final String? fromResolver = options.uriResolver?.call(model, documentName);
+    final String? fromResolver = model == null
+        ? null
+        : options.uriResolver?.call(model, documentName);
     if (fromResolver != null && fromResolver.trim().isNotEmpty) {
       return fromResolver.trim();
     }

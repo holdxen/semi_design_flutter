@@ -39,7 +39,8 @@
 // remains the synchronous local-only path. Transitive remote `$ref` loading
 // is included in that async resolution (each remote schema's relative refs
 // resolve against its own handle URI, shared cache/reset dependencies); bundled
-// json-schema.org meta-schema bodies remain a gap (see `json_schema.dart`).
+// json-schema.org draft-04/draft-07 meta-schema bodies resolve locally without
+// a host request (see `json_schema.dart` / `bundled_meta_schemas.dart`).
 // Schema validation diagnostics are a focused subset in
 // `json_schema_validation.dart`; this mode resolves the document URI for
 // `fileMatch` associations like it does for completion/hover/colors.

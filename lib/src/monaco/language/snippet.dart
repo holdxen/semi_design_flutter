@@ -29,14 +29,16 @@
 //    is an IANA zone name the host injects (`timezoneName`), because Dart has
 //    no IANA timezone lookup; without it the variable stays unresolved. The
 //    editor-state variables (clipboard, selection, workspace, comments,
-//    randomness) still come from the caller-supplied map/resolver. In
-//    `SnippetSession.applyEdits` and `merge` the host builds them per
-//    edit/selection from `SnippetVariableContext` through a
-//    `SnippetVariableResolverFactory`, mirroring upstream's per-edit
-//    `CompositeSnippetVariableResolver` (`snippetSession.ts:636-647,554-575`);
-//    resolved variables are then materialized to their text before the port's
-//    template round-trip (`Snippet.resolvedTemplateString`), like upstream's
-//    `preExistingVariables` guard.
+//    randomness) are built by the controller's `SnippetContextVariableResolver`
+//    / `snippetVariableResolverFactory` from the controller, model and host
+//    inputs; this language layer stays editor-agnostic and accepts any map or
+//    resolver. In `SnippetSession.applyEdits` and `merge` the factory is
+//    called per edit/selection with `SnippetVariableContext`, mirroring
+//    upstream's per-edit `CompositeSnippetVariableResolver`
+//    (`snippetSession.ts:636-647,554-575`); resolved variables are then
+//    materialized to their text before the port's template round-trip
+//    (`Snippet.resolvedTemplateString`), like upstream's `preExistingVariables`
+//    guard.
 //  * The choice picker is a suggestion-widget concern upstream
 //    (`snippetController2`); this file parses choices and `SnippetSession`
 //    exposes the options plus a programmatic way to apply one.

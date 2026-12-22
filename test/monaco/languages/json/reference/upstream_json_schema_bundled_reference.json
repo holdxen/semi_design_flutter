@@ -1,0 +1,5063 @@
+{
+  "meta": {
+    "upstream": "vscode-json-languageservice@5.3.11",
+    "capturedBy": "test/monaco/languages/json/tools/capture_schema_bundled.mjs",
+    "description": "Bundled draft-04/draft-07 meta-schema bodies and their resolution semantics, captured from upstream configuration.js / jsonSchemaService.js / jsonLanguageService.js.",
+    "sourceRefs": [
+      "lib/esm/services/configuration.js (schemaContributions.schemas; 5,942 / 7,109-byte bodies after description injection)",
+      "lib/esm/jsonLanguageService.js:10,20-21 (setSchemaContributions)",
+      "lib/esm/services/jsonSchemaService.js:201-208 (setSchemaContributions/addSchemaHandle), 163-168 (normalizeId), 240-248 (clearExternalSchemas contribution restore)"
+    ],
+    "conventions": "Diagnostics are full upstream records with 1-based [startLine, startColumn, endLine, endColumn] ranges. Sequence steps record the request URIs made since the previous step; resetSchema results are upstream onResourceChange booleans. Completion/hover use 1-based positions/ranges and {kind, value} markup; requests are the schemaRequestService calls observed by the recording host (missing entries throw HTTP 404)."
+  },
+  "schemaBodies": {
+    "http://json-schema.org/draft-04/schema": {
+      "key": "http://json-schema.org/draft-04/schema#",
+      "bytes": 5942,
+      "json": {
+        "$schema": "http://json-schema.org/draft-04/schema#",
+        "definitions": {
+          "schemaArray": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#"
+            }
+          },
+          "positiveInteger": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "positiveIntegerDefault0": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/positiveInteger"
+              },
+              {
+                "default": 0
+              }
+            ]
+          },
+          "simpleTypes": {
+            "type": "string",
+            "enum": [
+              "array",
+              "boolean",
+              "integer",
+              "null",
+              "number",
+              "object",
+              "string"
+            ]
+          },
+          "stringArray": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "uniqueItems": true
+          }
+        },
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uri",
+            "description": "A unique identifier for the schema."
+          },
+          "$schema": {
+            "type": "string",
+            "format": "uri",
+            "description": "The schema to verify this document against."
+          },
+          "title": {
+            "type": "string",
+            "description": "A descriptive title of the element."
+          },
+          "description": {
+            "type": "string",
+            "description": "A long description of the element. Used in hover menus and suggestions."
+          },
+          "default": {
+            "description": "A default value. Used by suggestions."
+          },
+          "multipleOf": {
+            "type": "number",
+            "minimum": 0,
+            "exclusiveMinimum": true,
+            "description": "A number that should cleanly divide the current value (i.e. have no remainder)."
+          },
+          "maximum": {
+            "type": "number",
+            "description": "The maximum numerical value, inclusive by default."
+          },
+          "exclusiveMaximum": {
+            "type": "boolean",
+            "default": false,
+            "description": "Makes the maximum property exclusive."
+          },
+          "minimum": {
+            "type": "number",
+            "description": "The minimum numerical value, inclusive by default."
+          },
+          "exclusiveMinimum": {
+            "type": "boolean",
+            "default": false,
+            "description": "Makes the minimum property exclusive."
+          },
+          "maxLength": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/positiveInteger"
+              }
+            ],
+            "description": "The maximum length of a string."
+          },
+          "minLength": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/positiveIntegerDefault0"
+              }
+            ],
+            "description": "The minimum length of a string."
+          },
+          "pattern": {
+            "type": "string",
+            "format": "regex",
+            "description": "A regular expression to match the string against. It is not implicitly anchored."
+          },
+          "additionalItems": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "$ref": "#"
+              }
+            ],
+            "default": {},
+            "description": "For arrays, only when items is set as an array. If it is a schema, then this schema validates items after the ones specified by the items array. If it is false, then additional items will cause validation to fail."
+          },
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#"
+              },
+              {
+                "$ref": "#/definitions/schemaArray"
+              }
+            ],
+            "default": {},
+            "description": "For arrays. Can either be a schema to validate every element against or an array of schemas to validate each item against in order (the first schema will validate the first element, the second schema will validate the second element, and so on."
+          },
+          "maxItems": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/positiveInteger"
+              }
+            ],
+            "description": "The maximum number of items that can be inside an array. Inclusive."
+          },
+          "minItems": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/positiveIntegerDefault0"
+              }
+            ],
+            "description": "The minimum number of items that can be inside an array. Inclusive."
+          },
+          "uniqueItems": {
+            "type": "boolean",
+            "default": false,
+            "description": "If all of the items in the array must be unique. Defaults to false."
+          },
+          "maxProperties": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/positiveInteger"
+              }
+            ],
+            "description": "The maximum number of properties an object can have. Inclusive."
+          },
+          "minProperties": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/positiveIntegerDefault0"
+              }
+            ],
+            "description": "The minimum number of properties an object can have. Inclusive."
+          },
+          "required": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/stringArray"
+              }
+            ],
+            "description": "An array of strings that lists the names of all properties required on this object."
+          },
+          "additionalProperties": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "$ref": "#"
+              }
+            ],
+            "default": {},
+            "description": "Either a schema or a boolean. If a schema, then used to validate all properties not matched by 'properties' or 'patternProperties'. If false, then any properties not matched by either will cause this schema to fail."
+          },
+          "definitions": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#"
+            },
+            "default": {},
+            "description": "Not used for validation. Place subschemas here that you wish to reference inline with $ref."
+          },
+          "properties": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#"
+            },
+            "default": {},
+            "description": "A map of property names to schemas for each property."
+          },
+          "patternProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#"
+            },
+            "default": {},
+            "description": "A map of regular expressions on property names to schemas for matching properties."
+          },
+          "dependencies": {
+            "type": "object",
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "$ref": "#"
+                },
+                {
+                  "$ref": "#/definitions/stringArray"
+                }
+              ]
+            },
+            "description": "A map of property names to either an array of property names or a schema. An array of property names means the property named in the key depends on the properties in the array being present in the object in order to be valid. If the value is a schema, then the schema is only applied to the object if the property in the key exists on the object."
+          },
+          "enum": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "description": "The set of literal values that are valid."
+          },
+          "type": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/simpleTypes"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/definitions/simpleTypes"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              }
+            ],
+            "description": "Either a string of one of the basic schema types (number, integer, null, array, object, boolean, string) or an array of strings specifying a subset of those types."
+          },
+          "format": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "date-time",
+                  "uri",
+                  "email",
+                  "hostname",
+                  "ipv4",
+                  "ipv6",
+                  "regex"
+                ]
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "description": "Describes the format expected for the value."
+          },
+          "allOf": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/schemaArray"
+              }
+            ],
+            "description": "An array of schemas, all of which must match."
+          },
+          "anyOf": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/schemaArray"
+              }
+            ],
+            "description": "An array of schemas, where at least one must match."
+          },
+          "oneOf": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/schemaArray"
+              }
+            ],
+            "description": "An array of schemas, exactly one of which must match."
+          },
+          "not": {
+            "allOf": [
+              {
+                "$ref": "#"
+              }
+            ],
+            "description": "A schema which must not match."
+          }
+        },
+        "dependencies": {
+          "exclusiveMaximum": [
+            "maximum"
+          ],
+          "exclusiveMinimum": [
+            "minimum"
+          ]
+        },
+        "default": {}
+      }
+    },
+    "http://json-schema.org/draft-07/schema": {
+      "key": "http://json-schema.org/draft-07/schema#",
+      "bytes": 7109,
+      "json": {
+        "definitions": {
+          "schemaArray": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#"
+            }
+          },
+          "nonNegativeInteger": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "nonNegativeIntegerDefault0": {
+            "allOf": [
+              {
+                "$ref": "#/definitions/nonNegativeInteger"
+              },
+              {
+                "default": 0
+              }
+            ]
+          },
+          "simpleTypes": {
+            "enum": [
+              "array",
+              "boolean",
+              "integer",
+              "null",
+              "number",
+              "object",
+              "string"
+            ]
+          },
+          "stringArray": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "uniqueItems": true,
+            "default": []
+          }
+        },
+        "type": [
+          "object",
+          "boolean"
+        ],
+        "properties": {
+          "$id": {
+            "type": "string",
+            "format": "uri-reference",
+            "description": "A unique identifier for the schema."
+          },
+          "$schema": {
+            "type": "string",
+            "format": "uri",
+            "description": "The schema to verify this document against."
+          },
+          "$ref": {
+            "type": "string",
+            "format": "uri-reference",
+            "description": "Reference a definition hosted on any location."
+          },
+          "$comment": {
+            "type": "string",
+            "description": "Comments from schema authors to readers or maintainers of the schema."
+          },
+          "title": {
+            "type": "string",
+            "description": "A descriptive title of the element."
+          },
+          "description": {
+            "type": "string",
+            "description": "A long description of the element. Used in hover menus and suggestions."
+          },
+          "default": {
+            "description": "A default value. Used by suggestions."
+          },
+          "readOnly": {
+            "type": "boolean",
+            "default": false,
+            "description": "Indicates that the value of the instance is managed exclusively by the owning authority."
+          },
+          "examples": {
+            "type": "array",
+            "items": true,
+            "description": "Sample JSON values associated with a particular schema, for the purpose of illustrating usage."
+          },
+          "multipleOf": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "A number that should cleanly divide the current value (i.e. have no remainder)."
+          },
+          "maximum": {
+            "type": "number",
+            "description": "The maximum numerical value, inclusive by default."
+          },
+          "exclusiveMaximum": {
+            "type": "number",
+            "description": "Makes the maximum property exclusive."
+          },
+          "minimum": {
+            "type": "number",
+            "description": "The minimum numerical value, inclusive by default."
+          },
+          "exclusiveMinimum": {
+            "type": "number",
+            "description": "Makes the minimum property exclusive."
+          },
+          "maxLength": {
+            "$ref": "#/definitions/nonNegativeInteger",
+            "description": "The maximum length of a string."
+          },
+          "minLength": {
+            "$ref": "#/definitions/nonNegativeIntegerDefault0",
+            "description": "The minimum length of a string."
+          },
+          "pattern": {
+            "type": "string",
+            "format": "regex",
+            "description": "A regular expression to match the string against. It is not implicitly anchored."
+          },
+          "additionalItems": {
+            "$ref": "#",
+            "description": "For arrays, only when items is set as an array. If it is a schema, then this schema validates items after the ones specified by the items array. If it is false, then additional items will cause validation to fail."
+          },
+          "items": {
+            "anyOf": [
+              {
+                "$ref": "#"
+              },
+              {
+                "$ref": "#/definitions/schemaArray"
+              }
+            ],
+            "default": true,
+            "description": "For arrays. Can either be a schema to validate every element against or an array of schemas to validate each item against in order (the first schema will validate the first element, the second schema will validate the second element, and so on."
+          },
+          "maxItems": {
+            "$ref": "#/definitions/nonNegativeInteger",
+            "description": "The maximum number of items that can be inside an array. Inclusive."
+          },
+          "minItems": {
+            "$ref": "#/definitions/nonNegativeIntegerDefault0",
+            "description": "The minimum number of items that can be inside an array. Inclusive."
+          },
+          "uniqueItems": {
+            "type": "boolean",
+            "default": false,
+            "description": "If all of the items in the array must be unique. Defaults to false."
+          },
+          "contains": {
+            "$ref": "#",
+            "description": "An array instance is valid against \"contains\" if at least one of its elements is valid against the given schema."
+          },
+          "maxProperties": {
+            "$ref": "#/definitions/nonNegativeInteger",
+            "description": "The maximum number of properties an object can have. Inclusive."
+          },
+          "minProperties": {
+            "$ref": "#/definitions/nonNegativeIntegerDefault0",
+            "description": "The minimum number of properties an object can have. Inclusive."
+          },
+          "required": {
+            "$ref": "#/definitions/stringArray",
+            "description": "An array of strings that lists the names of all properties required on this object."
+          },
+          "additionalProperties": {
+            "$ref": "#",
+            "description": "Either a schema or a boolean. If a schema, then used to validate all properties not matched by 'properties' or 'patternProperties'. If false, then any properties not matched by either will cause this schema to fail."
+          },
+          "definitions": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#"
+            },
+            "default": {},
+            "description": "Not used for validation. Place subschemas here that you wish to reference inline with $ref."
+          },
+          "properties": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#"
+            },
+            "default": {},
+            "description": "A map of property names to schemas for each property."
+          },
+          "patternProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#"
+            },
+            "propertyNames": {
+              "format": "regex"
+            },
+            "default": {},
+            "description": "A map of regular expressions on property names to schemas for matching properties."
+          },
+          "dependencies": {
+            "type": "object",
+            "additionalProperties": {
+              "anyOf": [
+                {
+                  "$ref": "#"
+                },
+                {
+                  "$ref": "#/definitions/stringArray"
+                }
+              ]
+            },
+            "description": "A map of property names to either an array of property names or a schema. An array of property names means the property named in the key depends on the properties in the array being present in the object in order to be valid. If the value is a schema, then the schema is only applied to the object if the property in the key exists on the object."
+          },
+          "propertyNames": {
+            "$ref": "#",
+            "description": "If the instance is an object, this keyword validates if every property name in the instance validates against the provided schema."
+          },
+          "const": {
+            "description": "An instance validates successfully against this keyword if its value is equal to the value of the keyword."
+          },
+          "enum": {
+            "type": "array",
+            "items": true,
+            "minItems": 1,
+            "uniqueItems": true,
+            "description": "The set of literal values that are valid."
+          },
+          "type": {
+            "anyOf": [
+              {
+                "$ref": "#/definitions/simpleTypes"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "$ref": "#/definitions/simpleTypes"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              }
+            ],
+            "description": "Either a string of one of the basic schema types (number, integer, null, array, object, boolean, string) or an array of strings specifying a subset of those types."
+          },
+          "format": {
+            "type": "string",
+            "description": "Describes the format expected for the value."
+          },
+          "contentMediaType": {
+            "type": "string",
+            "description": "Describes the media type of a string property."
+          },
+          "contentEncoding": {
+            "type": "string",
+            "description": "Describes the content encoding of a string property."
+          },
+          "if": {
+            "$ref": "#",
+            "description": "The validation outcome of the \"if\" subschema controls which of the \"then\" or \"else\" keywords are evaluated."
+          },
+          "then": {
+            "$ref": "#",
+            "description": "The \"if\" subschema is used for validation when the \"if\" subschema succeeds."
+          },
+          "else": {
+            "$ref": "#",
+            "description": "The \"else\" subschema is used for validation when the \"if\" subschema fails."
+          },
+          "allOf": {
+            "$ref": "#/definitions/schemaArray",
+            "description": "An array of schemas, all of which must match."
+          },
+          "anyOf": {
+            "$ref": "#/definitions/schemaArray",
+            "description": "An array of schemas, where at least one must match."
+          },
+          "oneOf": {
+            "$ref": "#/definitions/schemaArray",
+            "description": "An array of schemas, exactly one of which must match."
+          },
+          "not": {
+            "$ref": "#",
+            "description": "A schema which must not match."
+          }
+        },
+        "default": true
+      }
+    }
+  },
+  "diagnostics": [
+    {
+      "name": "draft07_valid_schema_document",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"}}}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": true,
+      "schemas": [],
+      "requests": [],
+      "diagnostics": []
+    },
+    {
+      "name": "draft07_bare_meta_schema",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\"}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": true,
+      "schemas": [],
+      "requests": [],
+      "diagnostics": []
+    },
+    {
+      "name": "draft07_unknown_keyword_allowed",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"foo\":1}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": true,
+      "schemas": [],
+      "requests": [],
+      "diagnostics": []
+    },
+    {
+      "name": "draft07_required_empty_array_valid",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"required\":[]}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": true,
+      "schemas": [],
+      "requests": [],
+      "diagnostics": []
+    },
+    {
+      "name": "draft07_invalid_type_number",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":123}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": true,
+      "schemas": [],
+      "requests": [],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            61,
+            1,
+            64
+          ],
+          "severity": "warning",
+          "message": "Value is not accepted. Valid values: \"array\", \"boolean\", \"integer\", \"null\", \"number\", \"object\", \"string\".",
+          "code": 1,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "draft07_invalid_type_name",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"bogus\"}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": true,
+      "schemas": [],
+      "requests": [],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            61,
+            1,
+            68
+          ],
+          "severity": "warning",
+          "message": "Value is not accepted. Valid values: \"array\", \"boolean\", \"integer\", \"null\", \"number\", \"object\", \"string\".",
+          "code": 1,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "draft07_invalid_type_array_item",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":[123]}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": true,
+      "schemas": [],
+      "requests": [],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            62,
+            1,
+            65
+          ],
+          "severity": "warning",
+          "message": "Value is not accepted. Valid values: \"array\", \"boolean\", \"integer\", \"null\", \"number\", \"object\", \"string\".",
+          "code": 1,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "draft07_required_not_array",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"required\":\"foo\"}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": true,
+      "schemas": [],
+      "requests": [],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            65,
+            1,
+            70
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"array\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "draft07_required_duplicate_items",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"required\":[\"a\",\"a\"]}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": true,
+      "schemas": [],
+      "requests": [],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            65,
+            1,
+            74
+          ],
+          "severity": "warning",
+          "message": "Array has duplicate items.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "draft07_properties_not_object",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"properties\":[]}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": true,
+      "schemas": [],
+      "requests": [],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            67,
+            1,
+            69
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"object\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "draft07_additionalProperties_type_number",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"additionalProperties\":123}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": true,
+      "schemas": [],
+      "requests": [],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            77,
+            1,
+            80
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected one of object, boolean.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "draft07_nested_property_invalid_type",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"properties\":{\"a\":{\"type\":123}}}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": true,
+      "schemas": [],
+      "requests": [],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            80,
+            1,
+            83
+          ],
+          "severity": "warning",
+          "message": "Value is not accepted. Valid values: \"array\", \"boolean\", \"integer\", \"null\", \"number\", \"object\", \"string\".",
+          "code": 1,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "draft07_nested_items_invalid_type",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"items\":{\"type\":\"bogus\"}}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": true,
+      "schemas": [],
+      "requests": [],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            70,
+            1,
+            77
+          ],
+          "severity": "warning",
+          "message": "Value is not accepted. Valid values: \"array\", \"boolean\", \"integer\", \"null\", \"number\", \"object\", \"string\".",
+          "code": 1,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "draft07_nested_allOf_invalid_type",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"allOf\":[{\"type\":123}]}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": true,
+      "schemas": [],
+      "requests": [],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            71,
+            1,
+            74
+          ],
+          "severity": "warning",
+          "message": "Value is not accepted. Valid values: \"array\", \"boolean\", \"integer\", \"null\", \"number\", \"object\", \"string\".",
+          "code": 1,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "draft07_nested_definitions_required_not_array",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"definitions\":{\"a\":{\"required\":\"x\"}}}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": true,
+      "schemas": [],
+      "requests": [],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            85,
+            1,
+            88
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"array\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "draft07_schema_id_without_hash_selects_bundle",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-07/schema\",\"type\":123}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": true,
+      "schemas": [],
+      "requests": [],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            60,
+            1,
+            63
+          ],
+          "severity": "warning",
+          "message": "Value is not accepted. Valid values: \"array\", \"boolean\", \"integer\", \"null\", \"number\", \"object\", \"string\".",
+          "code": 1,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "draft07_https_schema_id_loads_from_host",
+      "text": "{\"$schema\":\"https://json-schema.org/draft-07/schema#\",\"type\":123}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": true,
+      "schemas": [],
+      "requests": [
+        "https://json-schema.org/draft-07/schema"
+      ],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            12,
+            1,
+            54
+          ],
+          "severity": "warning",
+          "message": "Unable to load schema from 'https://json-schema.org/draft-07/schema': HTTP 404.",
+          "code": 768,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "draft07_https_schema_id_without_request_service",
+      "text": "{\"$schema\":\"https://json-schema.org/draft-07/schema#\",\"type\":123}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": false,
+      "schemas": [],
+      "requests": [],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            12,
+            1,
+            54
+          ],
+          "severity": "warning",
+          "message": "Unable to load schema from 'https://json-schema.org/draft-07/schema'. No schema request service available",
+          "code": 768,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "draft07_no_request_service_valid",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"}}}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": false,
+      "schemas": [],
+      "requests": [],
+      "diagnostics": []
+    },
+    {
+      "name": "draft07_no_request_service_invalid",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":123}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": false,
+      "schemas": [],
+      "requests": [],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            61,
+            1,
+            64
+          ],
+          "severity": "warning",
+          "message": "Value is not accepted. Valid values: \"array\", \"boolean\", \"integer\", \"null\", \"number\", \"object\", \"string\".",
+          "code": 1,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "draft07_fileMatch_bundled_id_without_inline_schema",
+      "text": "{\"type\":123}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": true,
+      "schemas": [
+        {
+          "uri": "http://json-schema.org/draft-07/schema#",
+          "fileMatch": [
+            "schema.json"
+          ]
+        }
+      ],
+      "requests": [],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            12
+          ],
+          "severity": "warning",
+          "message": "Value is not accepted. Valid values: \"array\", \"boolean\", \"integer\", \"null\", \"number\", \"object\", \"string\".",
+          "code": 1,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "draft07_fileMatch_schema_ref_to_bundled_id",
+      "text": "{\"type\":123}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": true,
+      "schemas": [
+        {
+          "uri": "file:///work/project/custom.json",
+          "fileMatch": [
+            "schema.json"
+          ],
+          "schema": {
+            "$ref": "http://json-schema.org/draft-07/schema#"
+          }
+        }
+      ],
+      "requests": [],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            12
+          ],
+          "severity": "warning",
+          "message": "Value is not accepted. Valid values: \"array\", \"boolean\", \"integer\", \"null\", \"number\", \"object\", \"string\".",
+          "code": 1,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "draft04_valid_schema_document",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-04/schema#\",\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"}}}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": true,
+      "schemas": [],
+      "requests": [],
+      "diagnostics": []
+    },
+    {
+      "name": "draft04_unknown_keyword_allowed",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-04/schema#\",\"foo\":1}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": true,
+      "schemas": [],
+      "requests": [],
+      "diagnostics": []
+    },
+    {
+      "name": "draft04_invalid_type_number",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-04/schema#\",\"type\":123}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": true,
+      "schemas": [],
+      "requests": [],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            61,
+            1,
+            64
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"string\".",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            61,
+            1,
+            64
+          ],
+          "severity": "warning",
+          "message": "Value is not accepted. Valid values: \"array\", \"boolean\", \"integer\", \"null\", \"number\", \"object\", \"string\".",
+          "code": 1,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "draft04_invalid_type_name",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-04/schema#\",\"type\":\"bogus\"}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": true,
+      "schemas": [],
+      "requests": [],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            61,
+            1,
+            68
+          ],
+          "severity": "warning",
+          "message": "Value is not accepted. Valid values: \"array\", \"boolean\", \"integer\", \"null\", \"number\", \"object\", \"string\".",
+          "code": 1,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "draft04_required_not_array",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-04/schema#\",\"required\":\"foo\"}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": true,
+      "schemas": [],
+      "requests": [],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            65,
+            1,
+            70
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"array\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "draft04_required_empty_array",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-04/schema#\",\"required\":[]}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": true,
+      "schemas": [],
+      "requests": [],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            65,
+            1,
+            67
+          ],
+          "severity": "warning",
+          "message": "Array has too few items. Expected 1 or more.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "draft04_required_duplicate_items",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-04/schema#\",\"required\":[\"a\",\"a\"]}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": true,
+      "schemas": [],
+      "requests": [],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            65,
+            1,
+            74
+          ],
+          "severity": "warning",
+          "message": "Array has duplicate items.",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "draft04_id_type_number",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-04/schema#\",\"id\":123}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": true,
+      "schemas": [],
+      "requests": [],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            59,
+            1,
+            62
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"string\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "draft04_dependencies_value_number",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-04/schema#\",\"dependencies\":{\"a\":123}}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": true,
+      "schemas": [],
+      "requests": [],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            74,
+            1,
+            77
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"object\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "draft04_additionalProperties_type_number",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-04/schema#\",\"additionalProperties\":123}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": true,
+      "schemas": [],
+      "requests": [],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            77,
+            1,
+            80
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"boolean\".",
+          "code": 0,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "draft04_nested_property_invalid_type",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-04/schema#\",\"properties\":{\"a\":{\"type\":123}}}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": true,
+      "schemas": [],
+      "requests": [],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            80,
+            1,
+            83
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"string\".",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            80,
+            1,
+            83
+          ],
+          "severity": "warning",
+          "message": "Value is not accepted. Valid values: \"array\", \"boolean\", \"integer\", \"null\", \"number\", \"object\", \"string\".",
+          "code": 1,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "draft04_schema_id_without_hash_selects_bundle",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-04/schema\",\"type\":123}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": true,
+      "schemas": [],
+      "requests": [],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            60,
+            1,
+            63
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"string\".",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            60,
+            1,
+            63
+          ],
+          "severity": "warning",
+          "message": "Value is not accepted. Valid values: \"array\", \"boolean\", \"integer\", \"null\", \"number\", \"object\", \"string\".",
+          "code": 1,
+          "source": null
+        }
+      ]
+    },
+    {
+      "name": "draft04_no_request_service_valid",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-04/schema#\",\"type\":\"object\",\"properties\":{\"a\":{\"type\":\"string\"}}}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": false,
+      "schemas": [],
+      "requests": [],
+      "diagnostics": []
+    },
+    {
+      "name": "draft04_no_request_service_invalid",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-04/schema#\",\"type\":123}",
+      "uri": "file:///work/project/schema.json",
+      "requestService": false,
+      "schemas": [],
+      "requests": [],
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            61,
+            1,
+            64
+          ],
+          "severity": "warning",
+          "message": "Incorrect type. Expected \"string\".",
+          "code": 0,
+          "source": null
+        },
+        {
+          "range": [
+            1,
+            61,
+            1,
+            64
+          ],
+          "severity": "warning",
+          "message": "Value is not accepted. Valid values: \"array\", \"boolean\", \"integer\", \"null\", \"number\", \"object\", \"string\".",
+          "code": 1,
+          "source": null
+        }
+      ]
+    }
+  ],
+  "sequences": [
+    {
+      "name": "draft07_reset_clears_bundle_then_host_loads_and_caches",
+      "uri": "file:///work/project/schema.json",
+      "requestService": true,
+      "schemas": [],
+      "request": {
+        "https://json-schema.org/draft-07/schema": "{\"type\":\"object\",\"required\":[\"x\"]}"
+      },
+      "steps": [
+        {
+          "op": "validate",
+          "text": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":123}",
+          "uri": "file:///work/project/schema.json",
+          "requests": [],
+          "diagnostics": [
+            {
+              "range": [
+                1,
+                61,
+                1,
+                64
+              ],
+              "severity": "warning",
+              "message": "Value is not accepted. Valid values: \"array\", \"boolean\", \"integer\", \"null\", \"number\", \"object\", \"string\".",
+              "code": 1,
+              "source": null
+            }
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "http://json-schema.org/draft-07/schema#",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "resetSchema",
+          "uri": "http://json-schema.org/draft-07/schema",
+          "requests": [],
+          "result": false
+        },
+        {
+          "op": "validate",
+          "text": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":123}",
+          "uri": "file:///work/project/schema.json",
+          "requests": [
+            "https://json-schema.org/draft-07/schema"
+          ],
+          "diagnostics": [
+            {
+              "range": [
+                1,
+                1,
+                1,
+                2
+              ],
+              "severity": "warning",
+              "message": "Missing property \"x\".",
+              "code": 0,
+              "source": null
+            }
+          ]
+        },
+        {
+          "op": "validate",
+          "text": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":123}",
+          "uri": "file:///work/project/schema.json",
+          "requests": [],
+          "diagnostics": [
+            {
+              "range": [
+                1,
+                1,
+                1,
+                2
+              ],
+              "severity": "warning",
+              "message": "Missing property \"x\".",
+              "code": 0,
+              "source": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "draft04_reset_without_request_service_reports_768",
+      "uri": "file:///work/project/schema.json",
+      "requestService": false,
+      "schemas": [],
+      "request": {},
+      "steps": [
+        {
+          "op": "validate",
+          "text": "{\"$schema\":\"http://json-schema.org/draft-04/schema#\",\"type\":123}",
+          "uri": "file:///work/project/schema.json",
+          "requests": [],
+          "diagnostics": [
+            {
+              "range": [
+                1,
+                61,
+                1,
+                64
+              ],
+              "severity": "warning",
+              "message": "Incorrect type. Expected \"string\".",
+              "code": 0,
+              "source": null
+            },
+            {
+              "range": [
+                1,
+                61,
+                1,
+                64
+              ],
+              "severity": "warning",
+              "message": "Value is not accepted. Valid values: \"array\", \"boolean\", \"integer\", \"null\", \"number\", \"object\", \"string\".",
+              "code": 1,
+              "source": null
+            }
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "http://json-schema.org/draft-04/schema#",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "validate",
+          "text": "{\"$schema\":\"http://json-schema.org/draft-04/schema#\",\"type\":123}",
+          "uri": "file:///work/project/schema.json",
+          "requests": [],
+          "diagnostics": [
+            {
+              "range": [
+                1,
+                12,
+                1,
+                53
+              ],
+              "severity": "warning",
+              "message": "Unable to load schema from 'http://json-schema.org/draft-04/schema'. No schema request service available",
+              "code": 768,
+              "source": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "draft07_reset_keeps_draft04_bundle",
+      "uri": "file:///work/project/schema.json",
+      "requestService": false,
+      "schemas": [],
+      "request": {},
+      "steps": [
+        {
+          "op": "resetSchema",
+          "uri": "http://json-schema.org/draft-07/schema",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "validate",
+          "text": "{\"$schema\":\"http://json-schema.org/draft-04/schema#\",\"type\":123}",
+          "uri": "file:///work/project/schema.json",
+          "requests": [],
+          "diagnostics": [
+            {
+              "range": [
+                1,
+                61,
+                1,
+                64
+              ],
+              "severity": "warning",
+              "message": "Incorrect type. Expected \"string\".",
+              "code": 0,
+              "source": null
+            },
+            {
+              "range": [
+                1,
+                61,
+                1,
+                64
+              ],
+              "severity": "warning",
+              "message": "Value is not accepted. Valid values: \"array\", \"boolean\", \"integer\", \"null\", \"number\", \"object\", \"string\".",
+              "code": 1,
+              "source": null
+            }
+          ]
+        },
+        {
+          "op": "validate",
+          "text": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":123}",
+          "uri": "file:///work/project/schema.json",
+          "requests": [],
+          "diagnostics": [
+            {
+              "range": [
+                1,
+                12,
+                1,
+                53
+              ],
+              "severity": "warning",
+              "message": "Unable to load schema from 'http://json-schema.org/draft-07/schema'. No schema request service available",
+              "code": 768,
+              "source": null
+            }
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "http://json-schema.org/draft-04/schema#",
+          "requests": [],
+          "result": true
+        }
+      ]
+    },
+    {
+      "name": "configured_inline_override_beats_bundle_and_reset_loads_host",
+      "uri": "file:///work/project/schema.json",
+      "requestService": true,
+      "schemas": [
+        {
+          "uri": "http://json-schema.org/draft-07/schema#",
+          "schema": {
+            "type": "object",
+            "required": [
+              "foo"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "https://json-schema.org/draft-07/schema": "{\"type\":\"object\",\"required\":[\"x\"]}"
+      },
+      "steps": [
+        {
+          "op": "validate",
+          "text": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":123}",
+          "uri": "file:///work/project/schema.json",
+          "requests": [],
+          "diagnostics": [
+            {
+              "range": [
+                1,
+                1,
+                1,
+                2
+              ],
+              "severity": "warning",
+              "message": "Missing property \"foo\".",
+              "code": 0,
+              "source": null
+            }
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "http://json-schema.org/draft-07/schema#",
+          "requests": [],
+          "result": true
+        },
+        {
+          "op": "resetSchema",
+          "uri": "http://json-schema.org/draft-07/schema",
+          "requests": [],
+          "result": false
+        },
+        {
+          "op": "validate",
+          "text": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":123}",
+          "uri": "file:///work/project/schema.json",
+          "requests": [
+            "https://json-schema.org/draft-07/schema"
+          ],
+          "diagnostics": [
+            {
+              "range": [
+                1,
+                1,
+                1,
+                2
+              ],
+              "severity": "warning",
+              "message": "Missing property \"x\".",
+              "code": 0,
+              "source": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "configured_inline_override_without_hash_beats_bundle",
+      "uri": "file:///work/project/schema.json",
+      "requestService": true,
+      "schemas": [
+        {
+          "uri": "http://json-schema.org/draft-07/schema",
+          "schema": {
+            "type": "object",
+            "required": [
+              "foo"
+            ]
+          }
+        }
+      ],
+      "request": {},
+      "steps": [
+        {
+          "op": "validate",
+          "text": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":123}",
+          "uri": "file:///work/project/schema.json",
+          "requests": [],
+          "diagnostics": [
+            {
+              "range": [
+                1,
+                1,
+                1,
+                2
+              ],
+              "severity": "warning",
+              "message": "Missing property \"foo\".",
+              "code": 0,
+              "source": null
+            }
+          ]
+        },
+        {
+          "op": "resetSchema",
+          "uri": "http://json-schema.org/draft-07/schema#",
+          "requests": [],
+          "result": true
+        }
+      ]
+    }
+  ],
+  "completion": [
+    {
+      "name": "dollar_schema_completion_two_bundled_ids",
+      "text": "{\"$schema\": \"\"}",
+      "position": [
+        1,
+        14
+      ],
+      "uri": "file:///work/project/schema.json",
+      "languageId": "json",
+      "schemas": [],
+      "result": {
+        "isIncomplete": false,
+        "items": [
+          {
+            "label": "\"http://json-schema.org/draft-04/schema#\"",
+            "kind": "module",
+            "insertTextFormat": "snippet",
+            "insertText": "\"http://json-schema.org/draft-04/schema#\"",
+            "filterText": "\"http://json-schema.org/draft-04/schema#\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": ""
+            },
+            "textEdit": {
+              "range": [
+                1,
+                13,
+                1,
+                15
+              ],
+              "newText": "\"http://json-schema.org/draft-04/schema#\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "\"http://json-schema.org/draft-07/schema#\"",
+            "kind": "module",
+            "insertTextFormat": "snippet",
+            "insertText": "\"http://json-schema.org/draft-07/schema#\"",
+            "filterText": "\"http://json-schema.org/draft-07/schema#\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": ""
+            },
+            "textEdit": {
+              "range": [
+                1,
+                13,
+                1,
+                15
+              ],
+              "newText": "\"http://json-schema.org/draft-07/schema#\""
+            },
+            "command": null,
+            "commitCharacters": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "dollar_schema_completion_with_existing_value",
+      "text": "{\"$schema\":\"http",
+      "position": [
+        1,
+        17
+      ],
+      "uri": "file:///work/project/schema.json",
+      "languageId": "json",
+      "schemas": [],
+      "result": {
+        "isIncomplete": false,
+        "items": [
+          {
+            "label": "\"http://json-schema.org/draft-04/schema#\"",
+            "kind": "module",
+            "insertTextFormat": "snippet",
+            "insertText": "\"http://json-schema.org/draft-04/schema#\"",
+            "filterText": "\"http://json-schema.org/draft-04/schema#\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": ""
+            },
+            "textEdit": {
+              "range": [
+                1,
+                12,
+                1,
+                17
+              ],
+              "newText": "\"http://json-schema.org/draft-04/schema#\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "\"http://json-schema.org/draft-07/schema#\"",
+            "kind": "module",
+            "insertTextFormat": "snippet",
+            "insertText": "\"http://json-schema.org/draft-07/schema#\"",
+            "filterText": "\"http://json-schema.org/draft-07/schema#\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": ""
+            },
+            "textEdit": {
+              "range": [
+                1,
+                12,
+                1,
+                17
+              ],
+              "newText": "\"http://json-schema.org/draft-07/schema#\""
+            },
+            "command": null,
+            "commitCharacters": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "draft07_meta_schema_property_completion",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"ty",
+      "position": [
+        1,
+        57
+      ],
+      "uri": "file:///work/project/schema.json",
+      "languageId": "json",
+      "schemas": [],
+      "result": {
+        "isIncomplete": false,
+        "items": [
+          {
+            "label": "$id",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"\\$id\": \"$1\"",
+            "filterText": "\"$id\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A unique identifier for the schema."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"\\$id\": \"$1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "$ref",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"\\$ref\": \"$1\"",
+            "filterText": "\"$ref\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Reference a definition hosted on any location."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"\\$ref\": \"$1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "$comment",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"\\$comment\": \"$1\"",
+            "filterText": "\"$comment\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Comments from schema authors to readers or maintainers of the schema."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"\\$comment\": \"$1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "title",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"title\": \"$1\"",
+            "filterText": "\"title\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A descriptive title of the element."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"title\": \"$1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "description",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"description\": \"$1\"",
+            "filterText": "\"description\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A long description of the element. Used in hover menus and suggestions."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"description\": \"$1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "default",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"default\"",
+            "filterText": "\"default\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A default value. Used by suggestions."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"default\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "readOnly",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"readOnly\": ${1:false}",
+            "filterText": "\"readOnly\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Indicates that the value of the instance is managed exclusively by the owning authority."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"readOnly\": ${1:false}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "examples",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"examples\": [$1]",
+            "filterText": "\"examples\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Sample JSON values associated with a particular schema, for the purpose of illustrating usage."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"examples\": [$1]"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "multipleOf",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"multipleOf\": ${1:0}",
+            "filterText": "\"multipleOf\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A number that should cleanly divide the current value (i.e. have no remainder)."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"multipleOf\": ${1:0}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "maximum",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"maximum\": ${1:0}",
+            "filterText": "\"maximum\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The maximum numerical value, inclusive by default."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"maximum\": ${1:0}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "exclusiveMaximum",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"exclusiveMaximum\": ${1:0}",
+            "filterText": "\"exclusiveMaximum\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Makes the maximum property exclusive."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"exclusiveMaximum\": ${1:0}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "minimum",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"minimum\": ${1:0}",
+            "filterText": "\"minimum\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The minimum numerical value, inclusive by default."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"minimum\": ${1:0}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "exclusiveMinimum",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"exclusiveMinimum\": ${1:0}",
+            "filterText": "\"exclusiveMinimum\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Makes the minimum property exclusive."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"exclusiveMinimum\": ${1:0}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "maxLength",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"maxLength\": ${1:0}",
+            "filterText": "\"maxLength\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The maximum length of a string."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"maxLength\": ${1:0}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "minLength",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"minLength\"",
+            "filterText": "\"minLength\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The minimum length of a string."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"minLength\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "pattern",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"pattern\": \"$1\"",
+            "filterText": "\"pattern\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A regular expression to match the string against. It is not implicitly anchored."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"pattern\": \"$1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "additionalItems",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"additionalItems\": ${1:true}",
+            "filterText": "\"additionalItems\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "For arrays, only when items is set as an array. If it is a schema, then this schema validates items after the ones specified by the items array. If it is false, then additional items will cause validation to fail."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"additionalItems\": ${1:true}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "items",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"items\": ${1:true}",
+            "filterText": "\"items\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "For arrays. Can either be a schema to validate every element against or an array of schemas to validate each item against in order (the first schema will validate the first element, the second schema will validate the second element, and so on."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"items\": ${1:true}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "maxItems",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"maxItems\": ${1:0}",
+            "filterText": "\"maxItems\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The maximum number of items that can be inside an array. Inclusive."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"maxItems\": ${1:0}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "minItems",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"minItems\"",
+            "filterText": "\"minItems\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The minimum number of items that can be inside an array. Inclusive."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"minItems\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "uniqueItems",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"uniqueItems\": ${1:false}",
+            "filterText": "\"uniqueItems\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "If all of the items in the array must be unique. Defaults to false."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"uniqueItems\": ${1:false}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "contains",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"contains\": ${1:true}",
+            "filterText": "\"contains\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "An array instance is valid against \"contains\" if at least one of its elements is valid against the given schema."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"contains\": ${1:true}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "maxProperties",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"maxProperties\": ${1:0}",
+            "filterText": "\"maxProperties\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The maximum number of properties an object can have. Inclusive."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"maxProperties\": ${1:0}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "minProperties",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"minProperties\"",
+            "filterText": "\"minProperties\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The minimum number of properties an object can have. Inclusive."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"minProperties\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "required",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"required\": [$1]",
+            "filterText": "\"required\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "An array of strings that lists the names of all properties required on this object."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"required\": [$1]"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "additionalProperties",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"additionalProperties\": ${1:true}",
+            "filterText": "\"additionalProperties\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Either a schema or a boolean. If a schema, then used to validate all properties not matched by 'properties' or 'patternProperties'. If false, then any properties not matched by either will cause this schema to fail."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"additionalProperties\": ${1:true}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "definitions",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"definitions\": {$1}",
+            "filterText": "\"definitions\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Not used for validation. Place subschemas here that you wish to reference inline with $ref."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"definitions\": {$1}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "properties",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"properties\": {$1}",
+            "filterText": "\"properties\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A map of property names to schemas for each property."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"properties\": {$1}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "patternProperties",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"patternProperties\": {$1}",
+            "filterText": "\"patternProperties\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A map of regular expressions on property names to schemas for matching properties."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"patternProperties\": {$1}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "dependencies",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"dependencies\": {$1}",
+            "filterText": "\"dependencies\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A map of property names to either an array of property names or a schema. An array of property names means the property named in the key depends on the properties in the array being present in the object in order to be valid. If the value is a schema, then the schema is only applied to the object if the property in the key exists on the object."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"dependencies\": {$1}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "propertyNames",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"propertyNames\": ${1:true}",
+            "filterText": "\"propertyNames\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "If the instance is an object, this keyword validates if every property name in the instance validates against the provided schema."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"propertyNames\": ${1:true}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "const",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"const\"",
+            "filterText": "\"const\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "An instance validates successfully against this keyword if its value is equal to the value of the keyword."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"const\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "enum",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"enum\": [$1]",
+            "filterText": "\"enum\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The set of literal values that are valid."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"enum\": [$1]"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "type",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"type\"",
+            "filterText": "\"type\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Either a string of one of the basic schema types (number, integer, null, array, object, boolean, string) or an array of strings specifying a subset of those types."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"type\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "format",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"format\": \"$1\"",
+            "filterText": "\"format\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Describes the format expected for the value."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"format\": \"$1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "contentMediaType",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"contentMediaType\": \"$1\"",
+            "filterText": "\"contentMediaType\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Describes the media type of a string property."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"contentMediaType\": \"$1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "contentEncoding",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"contentEncoding\": \"$1\"",
+            "filterText": "\"contentEncoding\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Describes the content encoding of a string property."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"contentEncoding\": \"$1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "if",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"if\": ${1:true}",
+            "filterText": "\"if\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The validation outcome of the \"if\" subschema controls which of the \"then\" or \"else\" keywords are evaluated."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"if\": ${1:true}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "then",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"then\": ${1:true}",
+            "filterText": "\"then\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The \"if\" subschema is used for validation when the \"if\" subschema succeeds."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"then\": ${1:true}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "else",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"else\": ${1:true}",
+            "filterText": "\"else\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The \"else\" subschema is used for validation when the \"if\" subschema fails."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"else\": ${1:true}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "allOf",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"allOf\": [$1]",
+            "filterText": "\"allOf\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "An array of schemas, all of which must match."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"allOf\": [$1]"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "anyOf",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"anyOf\": [$1]",
+            "filterText": "\"anyOf\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "An array of schemas, where at least one must match."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"anyOf\": [$1]"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "oneOf",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"oneOf\": [$1]",
+            "filterText": "\"oneOf\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "An array of schemas, exactly one of which must match."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"oneOf\": [$1]"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "not",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"not\": ${1:true}",
+            "filterText": "\"not\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A schema which must not match."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"not\": ${1:true}"
+            },
+            "command": null,
+            "commitCharacters": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "draft04_meta_schema_property_completion",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-04/schema#\",\"ty",
+      "position": [
+        1,
+        57
+      ],
+      "uri": "file:///work/project/schema.json",
+      "languageId": "json",
+      "schemas": [],
+      "result": {
+        "isIncomplete": false,
+        "items": [
+          {
+            "label": "id",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"id\": \"$1\"",
+            "filterText": "\"id\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A unique identifier for the schema."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"id\": \"$1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "title",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"title\": \"$1\"",
+            "filterText": "\"title\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A descriptive title of the element."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"title\": \"$1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "description",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"description\": \"$1\"",
+            "filterText": "\"description\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A long description of the element. Used in hover menus and suggestions."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"description\": \"$1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "default",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"default\"",
+            "filterText": "\"default\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A default value. Used by suggestions."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"default\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "multipleOf",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"multipleOf\": ${1:0}",
+            "filterText": "\"multipleOf\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A number that should cleanly divide the current value (i.e. have no remainder)."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"multipleOf\": ${1:0}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "maximum",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"maximum\": ${1:0}",
+            "filterText": "\"maximum\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The maximum numerical value, inclusive by default."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"maximum\": ${1:0}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "exclusiveMaximum",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"exclusiveMaximum\": ${1:false}",
+            "filterText": "\"exclusiveMaximum\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Makes the maximum property exclusive."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"exclusiveMaximum\": ${1:false}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "minimum",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"minimum\": ${1:0}",
+            "filterText": "\"minimum\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The minimum numerical value, inclusive by default."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"minimum\": ${1:0}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "exclusiveMinimum",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"exclusiveMinimum\": ${1:false}",
+            "filterText": "\"exclusiveMinimum\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Makes the minimum property exclusive."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"exclusiveMinimum\": ${1:false}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "maxLength",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"maxLength\"",
+            "filterText": "\"maxLength\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The maximum length of a string."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"maxLength\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "minLength",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"minLength\"",
+            "filterText": "\"minLength\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The minimum length of a string."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"minLength\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "pattern",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"pattern\": \"$1\"",
+            "filterText": "\"pattern\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A regular expression to match the string against. It is not implicitly anchored."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"pattern\": \"$1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "additionalItems",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"additionalItems\": {$1}",
+            "filterText": "\"additionalItems\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "For arrays, only when items is set as an array. If it is a schema, then this schema validates items after the ones specified by the items array. If it is false, then additional items will cause validation to fail."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"additionalItems\": {$1}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "items",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"items\": {$1}",
+            "filterText": "\"items\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "For arrays. Can either be a schema to validate every element against or an array of schemas to validate each item against in order (the first schema will validate the first element, the second schema will validate the second element, and so on."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"items\": {$1}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "maxItems",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"maxItems\"",
+            "filterText": "\"maxItems\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The maximum number of items that can be inside an array. Inclusive."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"maxItems\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "minItems",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"minItems\"",
+            "filterText": "\"minItems\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The minimum number of items that can be inside an array. Inclusive."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"minItems\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "uniqueItems",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"uniqueItems\": ${1:false}",
+            "filterText": "\"uniqueItems\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "If all of the items in the array must be unique. Defaults to false."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"uniqueItems\": ${1:false}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "maxProperties",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"maxProperties\"",
+            "filterText": "\"maxProperties\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The maximum number of properties an object can have. Inclusive."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"maxProperties\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "minProperties",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"minProperties\"",
+            "filterText": "\"minProperties\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The minimum number of properties an object can have. Inclusive."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"minProperties\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "required",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"required\"",
+            "filterText": "\"required\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "An array of strings that lists the names of all properties required on this object."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"required\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "additionalProperties",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"additionalProperties\": {$1}",
+            "filterText": "\"additionalProperties\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Either a schema or a boolean. If a schema, then used to validate all properties not matched by 'properties' or 'patternProperties'. If false, then any properties not matched by either will cause this schema to fail."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"additionalProperties\": {$1}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "definitions",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"definitions\": {$1}",
+            "filterText": "\"definitions\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Not used for validation. Place subschemas here that you wish to reference inline with $ref."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"definitions\": {$1}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "properties",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"properties\": {$1}",
+            "filterText": "\"properties\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A map of property names to schemas for each property."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"properties\": {$1}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "patternProperties",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"patternProperties\": {$1}",
+            "filterText": "\"patternProperties\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A map of regular expressions on property names to schemas for matching properties."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"patternProperties\": {$1}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "dependencies",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"dependencies\": {$1}",
+            "filterText": "\"dependencies\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A map of property names to either an array of property names or a schema. An array of property names means the property named in the key depends on the properties in the array being present in the object in order to be valid. If the value is a schema, then the schema is only applied to the object if the property in the key exists on the object."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"dependencies\": {$1}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "enum",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"enum\": [$1]",
+            "filterText": "\"enum\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The set of literal values that are valid."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"enum\": [$1]"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "type",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"type\"",
+            "filterText": "\"type\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Either a string of one of the basic schema types (number, integer, null, array, object, boolean, string) or an array of strings specifying a subset of those types."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"type\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "format",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"format\"",
+            "filterText": "\"format\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Describes the format expected for the value."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"format\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "allOf",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"allOf\"",
+            "filterText": "\"allOf\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "An array of schemas, all of which must match."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"allOf\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "anyOf",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"anyOf\"",
+            "filterText": "\"anyOf\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "An array of schemas, where at least one must match."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"anyOf\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "oneOf",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"oneOf\"",
+            "filterText": "\"oneOf\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "An array of schemas, exactly one of which must match."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"oneOf\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "not",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"not\"",
+            "filterText": "\"not\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A schema which must not match."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                54,
+                1,
+                57
+              ],
+              "newText": "\"not\""
+            },
+            "command": null,
+            "commitCharacters": null
+          }
+        ]
+      }
+    },
+    {
+      "name": "draft07_nested_meta_schema_property_completion",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"properties\":{\"a\":{\"ty",
+      "position": [
+        1,
+        76
+      ],
+      "uri": "file:///work/project/schema.json",
+      "languageId": "json",
+      "schemas": [],
+      "result": {
+        "isIncomplete": false,
+        "items": [
+          {
+            "label": "$id",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"\\$id\": \"$1\"",
+            "filterText": "\"$id\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A unique identifier for the schema."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"\\$id\": \"$1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "$schema",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"\\$schema\": \"$1\"",
+            "filterText": "\"$schema\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The schema to verify this document against."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"\\$schema\": \"$1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "$ref",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"\\$ref\": \"$1\"",
+            "filterText": "\"$ref\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Reference a definition hosted on any location."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"\\$ref\": \"$1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "$comment",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"\\$comment\": \"$1\"",
+            "filterText": "\"$comment\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Comments from schema authors to readers or maintainers of the schema."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"\\$comment\": \"$1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "title",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"title\": \"$1\"",
+            "filterText": "\"title\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A descriptive title of the element."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"title\": \"$1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "description",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"description\": \"$1\"",
+            "filterText": "\"description\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A long description of the element. Used in hover menus and suggestions."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"description\": \"$1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "default",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"default\"",
+            "filterText": "\"default\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A default value. Used by suggestions."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"default\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "readOnly",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"readOnly\": ${1:false}",
+            "filterText": "\"readOnly\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Indicates that the value of the instance is managed exclusively by the owning authority."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"readOnly\": ${1:false}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "examples",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"examples\": [$1]",
+            "filterText": "\"examples\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Sample JSON values associated with a particular schema, for the purpose of illustrating usage."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"examples\": [$1]"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "multipleOf",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"multipleOf\": ${1:0}",
+            "filterText": "\"multipleOf\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A number that should cleanly divide the current value (i.e. have no remainder)."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"multipleOf\": ${1:0}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "maximum",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"maximum\": ${1:0}",
+            "filterText": "\"maximum\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The maximum numerical value, inclusive by default."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"maximum\": ${1:0}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "exclusiveMaximum",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"exclusiveMaximum\": ${1:0}",
+            "filterText": "\"exclusiveMaximum\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Makes the maximum property exclusive."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"exclusiveMaximum\": ${1:0}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "minimum",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"minimum\": ${1:0}",
+            "filterText": "\"minimum\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The minimum numerical value, inclusive by default."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"minimum\": ${1:0}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "exclusiveMinimum",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"exclusiveMinimum\": ${1:0}",
+            "filterText": "\"exclusiveMinimum\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Makes the minimum property exclusive."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"exclusiveMinimum\": ${1:0}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "maxLength",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"maxLength\": ${1:0}",
+            "filterText": "\"maxLength\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The maximum length of a string."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"maxLength\": ${1:0}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "minLength",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"minLength\"",
+            "filterText": "\"minLength\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The minimum length of a string."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"minLength\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "pattern",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"pattern\": \"$1\"",
+            "filterText": "\"pattern\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A regular expression to match the string against. It is not implicitly anchored."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"pattern\": \"$1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "additionalItems",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"additionalItems\": ${1:true}",
+            "filterText": "\"additionalItems\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "For arrays, only when items is set as an array. If it is a schema, then this schema validates items after the ones specified by the items array. If it is false, then additional items will cause validation to fail."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"additionalItems\": ${1:true}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "items",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"items\": ${1:true}",
+            "filterText": "\"items\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "For arrays. Can either be a schema to validate every element against or an array of schemas to validate each item against in order (the first schema will validate the first element, the second schema will validate the second element, and so on."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"items\": ${1:true}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "maxItems",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"maxItems\": ${1:0}",
+            "filterText": "\"maxItems\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The maximum number of items that can be inside an array. Inclusive."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"maxItems\": ${1:0}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "minItems",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"minItems\"",
+            "filterText": "\"minItems\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The minimum number of items that can be inside an array. Inclusive."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"minItems\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "uniqueItems",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"uniqueItems\": ${1:false}",
+            "filterText": "\"uniqueItems\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "If all of the items in the array must be unique. Defaults to false."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"uniqueItems\": ${1:false}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "contains",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"contains\": ${1:true}",
+            "filterText": "\"contains\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "An array instance is valid against \"contains\" if at least one of its elements is valid against the given schema."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"contains\": ${1:true}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "maxProperties",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"maxProperties\": ${1:0}",
+            "filterText": "\"maxProperties\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The maximum number of properties an object can have. Inclusive."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"maxProperties\": ${1:0}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "minProperties",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"minProperties\"",
+            "filterText": "\"minProperties\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The minimum number of properties an object can have. Inclusive."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"minProperties\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "required",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"required\": [$1]",
+            "filterText": "\"required\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "An array of strings that lists the names of all properties required on this object."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"required\": [$1]"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "additionalProperties",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"additionalProperties\": ${1:true}",
+            "filterText": "\"additionalProperties\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Either a schema or a boolean. If a schema, then used to validate all properties not matched by 'properties' or 'patternProperties'. If false, then any properties not matched by either will cause this schema to fail."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"additionalProperties\": ${1:true}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "definitions",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"definitions\": {$1}",
+            "filterText": "\"definitions\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Not used for validation. Place subschemas here that you wish to reference inline with $ref."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"definitions\": {$1}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "properties",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"properties\": {$1}",
+            "filterText": "\"properties\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A map of property names to schemas for each property."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"properties\": {$1}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "patternProperties",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"patternProperties\": {$1}",
+            "filterText": "\"patternProperties\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A map of regular expressions on property names to schemas for matching properties."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"patternProperties\": {$1}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "dependencies",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"dependencies\": {$1}",
+            "filterText": "\"dependencies\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A map of property names to either an array of property names or a schema. An array of property names means the property named in the key depends on the properties in the array being present in the object in order to be valid. If the value is a schema, then the schema is only applied to the object if the property in the key exists on the object."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"dependencies\": {$1}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "propertyNames",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"propertyNames\": ${1:true}",
+            "filterText": "\"propertyNames\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "If the instance is an object, this keyword validates if every property name in the instance validates against the provided schema."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"propertyNames\": ${1:true}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "const",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"const\"",
+            "filterText": "\"const\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "An instance validates successfully against this keyword if its value is equal to the value of the keyword."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"const\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "enum",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"enum\": [$1]",
+            "filterText": "\"enum\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The set of literal values that are valid."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"enum\": [$1]"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "type",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"type\"",
+            "filterText": "\"type\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Either a string of one of the basic schema types (number, integer, null, array, object, boolean, string) or an array of strings specifying a subset of those types."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"type\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "format",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"format\": \"$1\"",
+            "filterText": "\"format\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Describes the format expected for the value."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"format\": \"$1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "contentMediaType",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"contentMediaType\": \"$1\"",
+            "filterText": "\"contentMediaType\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Describes the media type of a string property."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"contentMediaType\": \"$1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "contentEncoding",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"contentEncoding\": \"$1\"",
+            "filterText": "\"contentEncoding\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "Describes the content encoding of a string property."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"contentEncoding\": \"$1\""
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "if",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"if\": ${1:true}",
+            "filterText": "\"if\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The validation outcome of the \"if\" subschema controls which of the \"then\" or \"else\" keywords are evaluated."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"if\": ${1:true}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "then",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"then\": ${1:true}",
+            "filterText": "\"then\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The \"if\" subschema is used for validation when the \"if\" subschema succeeds."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"then\": ${1:true}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "else",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"else\": ${1:true}",
+            "filterText": "\"else\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "The \"else\" subschema is used for validation when the \"if\" subschema fails."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"else\": ${1:true}"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "allOf",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"allOf\": [$1]",
+            "filterText": "\"allOf\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "An array of schemas, all of which must match."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"allOf\": [$1]"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "anyOf",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"anyOf\": [$1]",
+            "filterText": "\"anyOf\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "An array of schemas, where at least one must match."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"anyOf\": [$1]"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "oneOf",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"oneOf\": [$1]",
+            "filterText": "\"oneOf\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "An array of schemas, exactly one of which must match."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"oneOf\": [$1]"
+            },
+            "command": null,
+            "commitCharacters": null
+          },
+          {
+            "label": "not",
+            "kind": "property",
+            "insertTextFormat": "snippet",
+            "insertText": "\"not\": ${1:true}",
+            "filterText": "\"not\"",
+            "sortText": null,
+            "detail": null,
+            "labelDetails": null,
+            "documentation": {
+              "kind": "plaintext",
+              "value": "A schema which must not match."
+            },
+            "textEdit": {
+              "range": [
+                1,
+                73,
+                1,
+                76
+              ],
+              "newText": "\"not\": ${1:true}"
+            },
+            "command": null,
+            "commitCharacters": null
+          }
+        ]
+      }
+    }
+  ],
+  "hover": [
+    {
+      "name": "draft07_hover_type_key",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"string\"}",
+      "position": [
+        1,
+        57
+      ],
+      "uri": "file:///work/project/schema.json",
+      "languageId": "json",
+      "schemas": [],
+      "hover": {
+        "contents": [
+          {
+            "kind": "plaintext",
+            "value": "Either a string of one of the basic schema types \\(number, integer, null, array, object, boolean, string\\) or an array of strings specifying a subset of those types\\."
+          }
+        ],
+        "range": [
+          1,
+          54,
+          1,
+          60
+        ]
+      }
+    },
+    {
+      "name": "draft07_hover_type_value",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"type\":\"string\"}",
+      "position": [
+        1,
+        64
+      ],
+      "uri": "file:///work/project/schema.json",
+      "languageId": "json",
+      "schemas": [],
+      "hover": {
+        "contents": [
+          {
+            "kind": "plaintext",
+            "value": "Either a string of one of the basic schema types \\(number, integer, null, array, object, boolean, string\\) or an array of strings specifying a subset of those types\\."
+          }
+        ],
+        "range": [
+          1,
+          61,
+          1,
+          69
+        ]
+      }
+    },
+    {
+      "name": "draft04_hover_type_key",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-04/schema#\",\"type\":\"string\"}",
+      "position": [
+        1,
+        57
+      ],
+      "uri": "file:///work/project/schema.json",
+      "languageId": "json",
+      "schemas": [],
+      "hover": {
+        "contents": [
+          {
+            "kind": "plaintext",
+            "value": "Either a string of one of the basic schema types \\(number, integer, null, array, object, boolean, string\\) or an array of strings specifying a subset of those types\\."
+          }
+        ],
+        "range": [
+          1,
+          54,
+          1,
+          60
+        ]
+      }
+    },
+    {
+      "name": "draft07_hover_required_key",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"required\":[\"a\"]}",
+      "position": [
+        1,
+        58
+      ],
+      "uri": "file:///work/project/schema.json",
+      "languageId": "json",
+      "schemas": [],
+      "hover": {
+        "contents": [
+          {
+            "kind": "plaintext",
+            "value": "An array of strings that lists the names of all properties required on this object\\."
+          }
+        ],
+        "range": [
+          1,
+          54,
+          1,
+          64
+        ]
+      }
+    },
+    {
+      "name": "draft07_hover_nested_property",
+      "text": "{\"$schema\":\"http://json-schema.org/draft-07/schema#\",\"properties\":{\"a\":{\"type\":\"string\"}}}",
+      "position": [
+        1,
+        76
+      ],
+      "uri": "file:///work/project/schema.json",
+      "languageId": "json",
+      "schemas": [],
+      "hover": {
+        "contents": [
+          {
+            "kind": "plaintext",
+            "value": "Either a string of one of the basic schema types \\(number, integer, null, array, object, boolean, string\\) or an array of strings specifying a subset of those types\\."
+          }
+        ],
+        "range": [
+          1,
+          73,
+          1,
+          79
+        ]
+      }
+    }
+  ]
+}

@@ -111,11 +111,17 @@
 // `JsonSchemaMatcher`. Document colors filter the same matches for
 // `format: color`/`color-hex` string nodes (`json_colors.dart`).
 //
+// Bundled draft-04/draft-07 meta-schema bodies live in
+// `bundled_meta_schemas.dart` and resolve locally without a host request, so a
+// document whose root `$schema` names a bundled draft is validated against that
+// meta-schema (its `properties`, `anyOf`, recursive `#` refs and structural
+// keywords all use the validator subset below; a valid schema document produces
+// no diagnostics, an invalid one yields the meta-schema's type/enum/array
+// diagnostics). https draft-ids are not bundled (upstream registers only the
+// http ids) and still load through the host.
+//
 // Remaining gaps (documented, not claimed):
-//   * bundled draft meta-schema bodies (`$schema` set to a json-schema.org
-//     draft id is treated as a schema with no local content, i.e. the
-//     no-request-service load error unless a host callback serves it).
-//     Relative/remote `$schema` loading, external `fileMatch` schemas and
+//   * Relative/remote `$schema` loading, external `fileMatch` schemas and
 //     transitive remote `$ref` targets (a remote schema's relative refs use
 //     its own absolute handle URI; `$id` is anchor-only) are handled by
 //     `JsonSchemaResolver.resolveAsync` / `JsonLanguageService.validateAsync`

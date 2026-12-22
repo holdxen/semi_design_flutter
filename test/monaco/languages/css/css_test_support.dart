@@ -229,6 +229,14 @@ List<Map<String, dynamic>> referenceLanguageCompletionDocumentationSamples(
 List<Map<String, dynamic>> referenceScssCompletionCases() =>
     referenceLanguageCompletionCases('scssCompletion');
 
+/// SCSS completion calls that throw upstream instead of returning a list
+/// (`scssCompletionThrows` section): the port pins an empty-list deviation.
+List<Map<String, dynamic>> referenceScssCompletionThrows() {
+  final List<dynamic> throws =
+      loadUpstreamCssReference()['scssCompletionThrows'] as List<dynamic>;
+  return throws.cast<Map<String, dynamic>>();
+}
+
 List<Map<String, dynamic>> referenceLessCompletionCases() =>
     referenceLanguageCompletionCases('lessCompletion');
 
