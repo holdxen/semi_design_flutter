@@ -24,7 +24,7 @@ class _TreePageState extends State<TreePage> {
 
   // ---- 基础数据（const——treeData 引用稳定） ----
 
-  static const List<SemiTreeDefaultNode> _basicData = [
+  static final List<SemiTreeDefaultNode> _basicData = [
     SemiTreeDefaultNode(
       key: 'parent',
       label: '父节点',
@@ -53,7 +53,7 @@ class _TreePageState extends State<TreePage> {
 
   static const _basicDisabledKeys = <String>{'child-3'};
 
-  static const List<SemiTreeDefaultNode> _directoryData = [
+  static final List<SemiTreeDefaultNode> _directoryData = [
     SemiTreeDefaultNode(
       key: 'docs',
       label: '文档',
@@ -90,7 +90,7 @@ class _TreePageState extends State<TreePage> {
     ),
   ];
 
-  static const List<SemiTreeDefaultNode> _controlledData = [
+  static final List<SemiTreeDefaultNode> _controlledData = [
     SemiTreeDefaultNode(
       key: 'c1',
       label: '受控父级',
@@ -107,7 +107,7 @@ class _TreePageState extends State<TreePage> {
       SemiTreeDefaultNode(key: 'v$i', label: '虚拟行 $i', isLeaf: true),
   ];
 
-  static const List<SemiTreeDefaultNode> _longLabelData = [
+  static final List<SemiTreeDefaultNode> _longLabelData = [
     SemiTreeDefaultNode(
       key: 'h-root',
       label: '这是一个非常非常长的目录节点标题，用来演示水平滚动查看超出视口的内容',
@@ -132,20 +132,16 @@ class _TreePageState extends State<TreePage> {
 
   Widget _section(String title, List<Widget> children) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      SemiTitle(title, heading: 3),
-      const SizedBox(height: 16),
-      ...children,
-    ],
+    children: [SemiTitle(title, heading: 3), SizedBox(height: 16), ...children],
   );
 
   Widget _demo(String label, Widget child) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       SemiText(label),
-      const SizedBox(height: 6),
+      SizedBox(height: 6),
       child,
-      const SizedBox(height: 12),
+      SizedBox(height: 12),
     ],
   );
 
@@ -164,7 +160,7 @@ class _TreePageState extends State<TreePage> {
               child: SemiText(_status, key: const ValueKey('tree-status')),
             ),
           ),
-          const SizedBox(height: 24),
+          SizedBox(height: 24),
           _section('基础', [
             _demo(
               'defaultExpandedKeys + 单选（onSelect 恒 true quirk；onChange 回传 '
@@ -186,7 +182,7 @@ class _TreePageState extends State<TreePage> {
             ),
             _demo(
               'expandAction: click（整行点击即展开）与 doubleClick（300ms 内双击）',
-              const Row(
+              Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
@@ -216,12 +212,12 @@ class _TreePageState extends State<TreePage> {
               ),
             ),
           ]),
-          const SizedBox(height: 32),
+          SizedBox(height: 32),
           _section('目录 / 引导线', [
             _demo(
               'directory: true（folder / folder-open / file 兜底）+ showLine '
               '（每级缩进引导线 + 叶子折线）',
-              const SizedBox(
+              SizedBox(
                 height: 260,
                 child: SemiTree(
                   key: ValueKey('tree-directory'),
@@ -234,7 +230,7 @@ class _TreePageState extends State<TreePage> {
             ),
             _demo(
               'showLine + blockNode: false（底色只染标题文字区）',
-              const SizedBox(
+              SizedBox(
                 height: 220,
                 child: SemiTree(
                   key: ValueKey('tree-line-label'),
@@ -246,7 +242,7 @@ class _TreePageState extends State<TreePage> {
               ),
             ),
           ]),
-          const SizedBox(height: 32),
+          SizedBox(height: 32),
           _section('多选与过滤', [
             _demo(
               'multiple + checkRelation: related — 勾选级联后代、祖先半选；'
@@ -269,7 +265,7 @@ class _TreePageState extends State<TreePage> {
             _demo(
               'filterTreeNode: true + treeNodeFilterProp: label — 命中节点祖先自动展开'
               '并高亮（bold + primary）；showFilteredOnly: true 只留命中链',
-              const Column(
+              Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   SizedBox(
@@ -295,7 +291,7 @@ class _TreePageState extends State<TreePage> {
               ),
             ),
           ]),
-          const SizedBox(height: 32),
+          SizedBox(height: 32),
           _section('异步加载 / 空态', [
             _demo(
               'loadingKeys — 通过 onExpand 发起请求，加载中显示 Spin，完成后回填 children',
@@ -303,7 +299,7 @@ class _TreePageState extends State<TreePage> {
             ),
             _demo(
               'treeData: [] — 空态（localized「暂无数据」/ 自定义 emptyContent）',
-              const Row(
+              Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
@@ -328,7 +324,7 @@ class _TreePageState extends State<TreePage> {
               ),
             ),
           ]),
-          const SizedBox(height: 32),
+          SizedBox(height: 32),
           _section('虚拟化 / 自定义渲染', [
             _demo(
               'virtualize: itemSize 30 + height 240 — ListView.builder（react-window '
@@ -359,7 +355,7 @@ class _TreePageState extends State<TreePage> {
               ),
             ),
           ]),
-          const SizedBox(height: 32),
+          SizedBox(height: 32),
           _section('水平滚动', [
             _demo(
               'horizontalScroll + backgroundBorderRadius: 6 — 长标题横向滚动；'
@@ -419,7 +415,7 @@ class _TreePageState extends State<TreePage> {
               ),
             ),
           ]),
-          const SizedBox(height: 32),
+          SizedBox(height: 32),
           _section('受控与 RTL', [
             _demo(
               'expandedKeys 受控（点击箭头/条目只发 onExpand，handler 回写 props '
@@ -439,13 +435,13 @@ class _TreePageState extends State<TreePage> {
                               : const <String>{},
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      SizedBox(width: 8),
                       SemiButton(
                         '选中受控子二',
                         onPressed: () =>
                             setState(() => _controlledValue = 'c1-2'),
                       ),
-                      const SizedBox(width: 8),
+                      SizedBox(width: 8),
                       SemiButton(
                         '选中受控子一',
                         onPressed: () =>
@@ -453,7 +449,7 @@ class _TreePageState extends State<TreePage> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
+                  SizedBox(height: 8),
                   SizedBox(
                     height: 200,
                     child: SemiTree(
@@ -476,7 +472,7 @@ class _TreePageState extends State<TreePage> {
             _demo(
               'Directionality.rtl — 缩进/边距镜像、收起三角 rotate 90、引导线镜像；'
               'expandAction: click（点条目/箭头皆可展开收起）',
-              const SizedBox(
+              SizedBox(
                 height: 220,
                 child: Directionality(
                   textDirection: TextDirection.rtl,
@@ -510,7 +506,7 @@ class _LazyTreeDemo extends StatefulWidget {
 
 class _LazyTreeDemoState extends State<_LazyTreeDemo> {
   Set<String> _loadingKeys = const <String>{};
-  List<SemiTreeDefaultNode> _data = const [
+  List<SemiTreeDefaultNode> _data = [
     SemiTreeDefaultNode(key: 'remote', label: '远程节点', isLeaf: false),
     SemiTreeDefaultNode(key: 'local', label: '本地叶子', isLeaf: true),
   ];
@@ -529,7 +525,7 @@ class _LazyTreeDemoState extends State<_LazyTreeDemo> {
         SemiTreeDefaultNode(
           key: node.key,
           label: node.label,
-          children: const [
+          children: [
             SemiTreeDefaultNode(key: 'remote-1', label: '加载子一', isLeaf: true),
             SemiTreeDefaultNode(key: 'remote-2', label: '加载子二', isLeaf: true),
           ],

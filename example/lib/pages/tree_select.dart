@@ -27,7 +27,7 @@ class _TreeSelectPageState extends State<TreeSelectPage> {
 
   static const Set<String> _basicDisabledKeys = {'a-3'};
 
-  static const List<SemiTreeDefaultNode> _basicData = [
+  static final List<SemiTreeDefaultNode> _basicData = [
     SemiTreeDefaultNode(
       key: 'a',
       label: '研发',
@@ -50,26 +50,22 @@ class _TreeSelectPageState extends State<TreeSelectPage> {
   ];
 
   static final List<SemiTreeDefaultNode> _lazyData = [
-    const SemiTreeDefaultNode(key: 'lazy-root', label: '部门（懒加载）'),
-    const SemiTreeDefaultNode(key: 'lazy-done', label: '已加载', isLeaf: true),
+    SemiTreeDefaultNode(key: 'lazy-root', label: '部门（懒加载）'),
+    SemiTreeDefaultNode(key: 'lazy-done', label: '已加载', isLeaf: true),
   ];
 
   Widget _section(String title, List<Widget> children) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      SemiTitle(title, heading: 3),
-      const SizedBox(height: 16),
-      ...children,
-    ],
+    children: [SemiTitle(title, heading: 3), SizedBox(height: 16), ...children],
   );
 
   Widget _demo(String label, Widget child) => Column(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       SemiText(label),
-      const SizedBox(height: 6),
+      SizedBox(height: 6),
       child,
-      const SizedBox(height: 12),
+      SizedBox(height: 12),
     ],
   );
 
@@ -89,7 +85,7 @@ class _TreeSelectPageState extends State<TreeSelectPage> {
               ),
             ),
           ),
-          const SizedBox(height: 16),
+          SizedBox(height: 16),
           _section('基础', [
             _demo(
               '单选（选中收起弹层、回填标签文案）',
@@ -176,7 +172,7 @@ class _TreeSelectPageState extends State<TreeSelectPage> {
           _section('形态', [
             _demo(
               '尺寸三档 + 校验状态',
-              const Column(
+              Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   SizedBox(
@@ -248,7 +244,7 @@ class _TreeSelectPageState extends State<TreeSelectPage> {
             ),
             _demo(
               '无边框（borderless）',
-              const SizedBox(
+              SizedBox(
                 width: 240,
                 child: SemiTreeSelect(
                   key: ValueKey('form-borderless'),

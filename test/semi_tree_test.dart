@@ -57,7 +57,7 @@ Future<TestGesture> startMouse(WidgetTester tester) async {
 }
 
 /// 2-level fixture: A [B, C(disabled)] + D(leaf).
-const data = <SemiTreeDefaultNode>[
+final data = <SemiTreeDefaultNode>[
   SemiTreeDefaultNode(
     key: 'a',
     label: 'A',
@@ -70,7 +70,7 @@ const data = <SemiTreeDefaultNode>[
 ];
 
 class _CustomTreeNode extends SemiTreeNodeData<_CustomTreeNode> {
-  const _CustomTreeNode({
+  _CustomTreeNode({
     required super.key,
     required this.extra,
     super.label,
@@ -539,7 +539,7 @@ void main() {
     testWidgets('generic tree callbacks retain custom node subtype', (
       tester,
     ) async {
-      const customData = <_CustomTreeNode>[
+      final customData = <_CustomTreeNode>[
         _CustomTreeNode(
           key: 'custom-root',
           label: 'Custom root',
@@ -884,7 +884,7 @@ void main() {
     });
 
     testWidgets('directory icons, tree icon and renderLabel', (tester) async {
-      await pumpHost(tester, const SemiTree(treeData: data, directory: true));
+      await pumpHost(tester, SemiTree(treeData: data, directory: true));
       await tester.pump();
       final icons = tester.widgetList<SemiIcon>(find.byType(SemiIcon)).toList();
       expect(icons.map((i) => i.data), contains(SemiIcons.folder));
@@ -912,11 +912,7 @@ void main() {
     testWidgets('showLine paints indent guide lines', (tester) async {
       await pumpHost(
         tester,
-        const SemiTree(
-          treeData: data,
-          showLine: true,
-          defaultExpandedKeys: {'a'},
-        ),
+        SemiTree(treeData: data, showLine: true, defaultExpandedKeys: {'a'}),
       );
       await tester.pump();
       final painters = tester
@@ -932,7 +928,7 @@ void main() {
     ) async {
       await pumpHost(
         tester,
-        const SemiTree(
+        SemiTree(
           treeData: data,
           defaultExpandedKeys: {'a'},
           virtualize: SemiTreeVirtualize(itemSize: 30),
@@ -956,7 +952,7 @@ void main() {
       tester,
     ) async {
       final treeData = <SemiTreeDefaultNode>[
-        const SemiTreeDefaultNode(
+        SemiTreeDefaultNode(
           key: 'lazy',
           label: 'Lazy',
           isLeaf: false,
@@ -973,6 +969,40 @@ void main() {
       expect(find.byType(SemiSpin), findsOneWidget);
       await pumpHost(tester, SemiTree(treeData: treeData));
       expect(find.byType(SemiSpin), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('controller.refresh observes in-place child mutations', (
+      tester,
+    ) async {
+      final root = SemiTreeDefaultNode(
+        key: 'root',
+        label: 'Root',
+        children: [],
+      );
+      final treeData = <SemiTreeDefaultNode>[root];
+      final controller = SemiTreeController();
+      await pumpHost(
+        tester,
+        SemiTree<SemiTreeDefaultNode>(
+          treeData: treeData,
+          controller: controller,
+          defaultExpandedKeys: {'root'},
+        ),
+      );
+      expect(find.text('Child'), findsNothing);
+
+      root.children!.add(
+        SemiTreeDefaultNode(key: 'child', label: 'Child', isLeaf: true),
+      );
+      controller.refresh();
+      await tester.pump();
+      expect(find.text('Child'), findsOneWidget);
+
+      root.children!.clear();
+      controller.refresh();
+      await tester.pump();
+      expect(find.text('Child'), findsNothing);
       expect(tester.takeException(), isNull);
     });
 
@@ -1025,10 +1055,7 @@ void main() {
         'taps and notifies', (tester) async {
       await pumpHost(
         tester,
-        const SemiTree(
-          treeData: data,
-          expandAction: SemiTreeExpandAction.click,
-        ),
+        SemiTree(treeData: data, expandAction: SemiTreeExpandAction.click),
       );
       await tester.pump();
       await tester.tap(find.text('A'));
@@ -1099,7 +1126,7 @@ void main() {
       final resolved = const SemiTreeThemeData().resolve(
         const SemiThemeData.light(),
       );
-      await pumpHost(tester, const SemiTree(treeData: data, blockNode: false));
+      await pumpHost(tester, SemiTree(treeData: data, blockNode: false));
       await tester.pump();
       await gesture.moveTo(tester.getCenter(find.text('D')));
       await tester.pump();
@@ -1112,7 +1139,7 @@ void main() {
     testWidgets('RTL mirrors the collapsed arrow rotation', (tester) async {
       await pumpHost(
         tester,
-        const SemiTree(treeData: data),
+        SemiTree(treeData: data),
         direction: TextDirection.rtl,
       );
       await tester.pump();
@@ -1161,7 +1188,7 @@ void main() {
     );
 
     testWidgets('default rendering has no horizontal scroll', (tester) async {
-      await pumpHost(tester, const SemiTree(treeData: data));
+      await pumpHost(tester, SemiTree(treeData: data));
       await tester.pump();
       expect(find.byKey(SemiTree.horizontalScrollKey), findsNothing);
       expect(find.byKey(SemiTree.listKey), findsOneWidget);
@@ -1533,7 +1560,7 @@ void main() {
       testWidgets('emptyContent 不被行高裁剪（虚拟化）', (tester) async {
         await pumpTree(
           tester,
-          const SemiTree(
+          SemiTree(
             treeData: <SemiTreeDefaultNode>[],
             virtualize: SemiTreeVirtualize(itemSize: 30),
             emptyContent: SizedBox(key: ValueKey('empty-probe'), height: 200),
@@ -1551,11 +1578,7 @@ void main() {
       testWidgets('expandIconSize：箭头图标与槽宽一起变大', (tester) async {
         await pumpTree(
           tester,
-          const SemiTree(
-            treeData: data,
-            defaultExpandAll: true,
-            expandIconSize: 16,
-          ),
+          SemiTree(treeData: data, defaultExpandAll: true, expandIconSize: 16),
         );
 
         // 图标本体 16，且槽宽也跟着放大（否则会被 12px 的槽裁掉）。
@@ -1574,7 +1597,7 @@ void main() {
       testWidgets('rowBorderRadius：block 模式的整行底色带圆角', (tester) async {
         await pumpTree(
           tester,
-          const SemiTree(
+          SemiTree(
             treeData: data,
             defaultExpandAll: true,
             rowBorderRadius: 6,

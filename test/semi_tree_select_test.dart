@@ -56,7 +56,7 @@ Future<TestGesture> startMouse(WidgetTester tester) async {
 }
 
 /// 2-level fixture: A [B, C(disabled)] + D(leaf).
-const data = <SemiTreeDefaultNode>[
+final data = <SemiTreeDefaultNode>[
   SemiTreeDefaultNode(
     key: 'a',
     label: 'A',
@@ -1128,7 +1128,7 @@ void main() {
       await pumpHost(
         tester,
         SemiTreeSelect(
-          treeData: const [SemiTreeDefaultNode(key: 'p', label: 'P')],
+          treeData: [SemiTreeDefaultNode(key: 'p', label: 'P')],
           motion: false,
           loadData: (_) => gate.future,
           onLoad: (keys, node) => loaded.add(node.key),
@@ -1335,7 +1335,7 @@ void main() {
     testWidgets('defaultOpen mounts the panel open', (tester) async {
       await pumpHost(
         tester,
-        const SemiTreeSelect(treeData: data, motion: false, defaultOpen: true),
+        SemiTreeSelect(treeData: data, motion: false, defaultOpen: true),
       );
       await tester.pumpAndSettle();
       expect(rowText('D'), findsOneWidget);
@@ -1362,7 +1362,7 @@ void main() {
     testWidgets('searchRender false hides the search input', (tester) async {
       await pumpHost(
         tester,
-        const SemiTreeSelect(
+        SemiTreeSelect(
           treeData: data,
           motion: false,
           filterTreeNode: true,

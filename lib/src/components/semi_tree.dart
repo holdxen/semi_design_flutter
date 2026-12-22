@@ -91,7 +91,7 @@ class SemiTreeHorizontalScroll {
 
 /// 树节点（上游 `TreeNodeData`；key 收敛 String——上游 `key?: string`）。
 class SemiTreeNodeData<T extends SemiTreeNodeData<T>> {
-  const SemiTreeNodeData({
+  SemiTreeNodeData({
     required this.key,
     this.label,
     this.icon,
@@ -101,29 +101,29 @@ class SemiTreeNodeData<T extends SemiTreeNodeData<T>> {
   });
 
   /// 唯一键（`keyMaps.key` 缺省域；本移植固定 `key`）。
-  final String key;
+  String key;
 
   /// 标题：String | Widget。
-  final Object? label;
+  Object? label;
 
   /// 节点图标（优先于 directory/tree icon）。
-  final Widget? icon;
+  Widget? icon;
 
   /// 值（`onChange` 回传 `value ?? key`；`value` 也可作为受控 `value` 输入）。
-  final Object? value;
+  Object? value;
 
   /// 叶子标记（false 强制非叶子；null 按 children 推断）。
-  final bool? isLeaf;
+  bool? isLeaf;
 
   /// 子节点。
-  final List<T>? children;
+  List<T>? children;
 }
 
 const Object _semiTreeNodeUnset = Object();
 
 /// Built-in node type for callers that do not need custom node fields.
 class SemiTreeDefaultNode extends SemiTreeNodeData<SemiTreeDefaultNode> {
-  const SemiTreeDefaultNode({
+  SemiTreeDefaultNode({
     required super.key,
     super.label,
     super.icon,
@@ -258,6 +258,9 @@ typedef SemiTreeStatefulLabelBuilder = Widget Function(
 /// After detaching, every call is ignored.
 class SemiTreeController {
   _SemiTreeState? _state;
+
+  /// Rebuilds the tree's internal entities after mutating node data in place.
+  void refresh() => _state?._controllerRefresh();
 
   /// Sets the filter text without invoking [SemiTree.onSearch].
   void search(String value) {
@@ -745,6 +748,43 @@ class _SemiTreeState<T extends SemiTreeNodeData<T>> extends State<SemiTree<T>> {
 
   /// 折叠所有节点。
   void _controllerCollapseAll() => _applyExpanded(<String>{});
+
+  /// Synchronizes the tree after the caller mutates node fields/children.
+  void _controllerRefresh() {
+    setState(() {
+      _lastTreeData = widget.treeData;
+      _rebuildEntities();
+      if (widget.expandedKeys != null) {
+        _expanded = _calcExpandedKeys(
+          widget.expandedKeys!,
+          autoExpandParent: widget.autoExpandParent,
+        );
+      } else {
+        _expanded = _expanded.where(_entities.containsKey).toSet();
+      }
+      _expanded = _findAncestorKeys(_expanded, self: true);
+      _filteredExpanded = _filteredExpanded
+          .where(_entities.containsKey)
+          .toSet();
+      _cachedFlatten = null;
+      _motionKeys = <String>{};
+      _motionType = '';
+      if (widget.value != null) {
+        _syncSelectionFromValue();
+      } else if (_selectionMode == SemiTreeSelectionMode.checkbox &&
+          widget.checkRelation == SemiTreeCheckRelation.related) {
+        final checkedKeys = _realChecked.isNotEmpty ? _realChecked : _checked;
+        final result = _calcCheckedKeysFrom(checkedKeys);
+        _checked = result.$1;
+        _halfChecked = result.$2;
+      }
+      if (_searching && _filterable) {
+        _applyFilter();
+      } else {
+        _refreshFlatten();
+      }
+    });
+  }
 
   /// 展开单个节点。
   void _controllerExpand(String key) {
