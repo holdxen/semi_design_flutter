@@ -25,6 +25,8 @@ class _TreeSelectPageState extends State<TreeSelectPage> {
 
   // ---- 基础数据（const——treeData 引用稳定） ----
 
+  static const Set<String> _basicDisabledKeys = {'a-3'};
+
   static const List<SemiTreeDefaultNode> _basicData = [
     SemiTreeDefaultNode(
       key: 'a',
@@ -32,7 +34,7 @@ class _TreeSelectPageState extends State<TreeSelectPage> {
       children: [
         SemiTreeDefaultNode(key: 'a-1', label: '前端', value: 'fe'),
         SemiTreeDefaultNode(key: 'a-2', label: '后端', value: 'be'),
-        SemiTreeDefaultNode(key: 'a-3', label: '测试（禁用）', disabled: true),
+        SemiTreeDefaultNode(key: 'a-3', label: '测试（禁用）'),
       ],
     ),
     SemiTreeDefaultNode(
@@ -96,6 +98,7 @@ class _TreeSelectPageState extends State<TreeSelectPage> {
                 child: SemiTreeSelect(
                   key: const ValueKey('basic-single'),
                   treeData: _basicData,
+                  disabledKeys: _basicDisabledKeys,
                   placeholder: '请选择部门',
                   onSelect: (key, selected, node) =>
                       _push('onSelect:$key:$selected'),
@@ -110,6 +113,7 @@ class _TreeSelectPageState extends State<TreeSelectPage> {
                 child: SemiTreeSelect(
                   key: const ValueKey('basic-multiple'),
                   treeData: _basicData,
+                  disabledKeys: _basicDisabledKeys,
                   multiple: true,
                   placeholder: '请选择成员',
                   onSelect: (key, selected, node) =>
@@ -125,6 +129,7 @@ class _TreeSelectPageState extends State<TreeSelectPage> {
                 child: SemiTreeSelect(
                   key: const ValueKey('basic-clear'),
                   treeData: _basicData,
+                  disabledKeys: _basicDisabledKeys,
                   showClear: true,
                   defaultValue: 'fe',
                   placeholder: '请选择',
@@ -142,6 +147,7 @@ class _TreeSelectPageState extends State<TreeSelectPage> {
                 child: SemiTreeSelect(
                   key: const ValueKey('search-dropdown'),
                   treeData: _basicData,
+                  disabledKeys: _basicDisabledKeys,
                   filterTreeNode: true,
                   searchPlaceholder: '搜索部门',
                   onSearch: (input, keys, nodes) => _push('onSearch:$input'),
@@ -156,6 +162,7 @@ class _TreeSelectPageState extends State<TreeSelectPage> {
                 child: SemiTreeSelect(
                   key: const ValueKey('search-trigger'),
                   treeData: _basicData,
+                  disabledKeys: _basicDisabledKeys,
                   multiple: true,
                   filterTreeNode: true,
                   searchPosition: SemiTreeSelectSearchPosition.trigger,
@@ -177,6 +184,7 @@ class _TreeSelectPageState extends State<TreeSelectPage> {
                     child: SemiTreeSelect(
                       key: ValueKey('size-small'),
                       treeData: _basicData,
+                      disabledKeys: _basicDisabledKeys,
                       size: SemiInputSize.small,
                       placeholder: 'small 24',
                     ),
@@ -187,6 +195,7 @@ class _TreeSelectPageState extends State<TreeSelectPage> {
                     child: SemiTreeSelect(
                       key: ValueKey('size-normal'),
                       treeData: _basicData,
+                      disabledKeys: _basicDisabledKeys,
                       placeholder: 'default 32',
                     ),
                   ),
@@ -196,6 +205,7 @@ class _TreeSelectPageState extends State<TreeSelectPage> {
                     child: SemiTreeSelect(
                       key: ValueKey('size-large'),
                       treeData: _basicData,
+                      disabledKeys: _basicDisabledKeys,
                       size: SemiInputSize.large,
                       placeholder: 'large 40',
                     ),
@@ -206,6 +216,7 @@ class _TreeSelectPageState extends State<TreeSelectPage> {
                     child: SemiTreeSelect(
                       key: ValueKey('status-warning'),
                       treeData: _basicData,
+                      disabledKeys: _basicDisabledKeys,
                       placeholder: 'warning',
                       validateStatus: SemiInputStatus.warning,
                     ),
@@ -216,6 +227,7 @@ class _TreeSelectPageState extends State<TreeSelectPage> {
                     child: SemiTreeSelect(
                       key: ValueKey('status-error'),
                       treeData: _basicData,
+                      disabledKeys: _basicDisabledKeys,
                       placeholder: 'error',
                       validateStatus: SemiInputStatus.error,
                     ),
@@ -226,6 +238,7 @@ class _TreeSelectPageState extends State<TreeSelectPage> {
                     child: SemiTreeSelect(
                       key: ValueKey('form-disabled'),
                       treeData: _basicData,
+                      disabledKeys: _basicDisabledKeys,
                       disabled: true,
                       defaultValue: 'fe',
                     ),
@@ -240,6 +253,7 @@ class _TreeSelectPageState extends State<TreeSelectPage> {
                 child: SemiTreeSelect(
                   key: ValueKey('form-borderless'),
                   treeData: _basicData,
+                  disabledKeys: _basicDisabledKeys,
                   borderless: true,
                   placeholder: 'hover / 聚焦显示',
                 ),
@@ -252,6 +266,7 @@ class _TreeSelectPageState extends State<TreeSelectPage> {
                 child: SemiTreeSelect(
                   key: const ValueKey('form-slots'),
                   treeData: _basicData,
+                  disabledKeys: _basicDisabledKeys,
                   multiple: true,
                   defaultValue: const ['a-1', 'a-2', 'b-1', 'b-2'],
                   maxTagCount: 2,
@@ -271,6 +286,7 @@ class _TreeSelectPageState extends State<TreeSelectPage> {
                 child: SemiTreeSelect(
                   key: const ValueKey('controlled'),
                   treeData: _basicData,
+                  disabledKeys: _basicDisabledKeys,
                   value: _controlledValue,
                   expandedKeys: _controlledExpanded,
                   placeholder: '受控',

@@ -13,7 +13,7 @@ class _TreePageState extends State<TreePage> {
   final List<String> _events = [];
 
   // 受控 expandedKeys / value。
-  List<String> _controlledExpanded = const ['c1'];
+  Set<String> _controlledExpanded = const {'c1'};
   Object? _controlledValue = 'c1-1';
 
   void _push(String event) {
@@ -175,7 +175,7 @@ class _TreePageState extends State<TreePage> {
                   key: const ValueKey('tree-basic'),
                   treeData: _basicData,
                   disabledKeys: _basicDisabledKeys,
-                  defaultExpandedKeys: const ['parent'],
+                  defaultExpandedKeys: const {'parent'},
                   onSelect: (key, selected, node) =>
                       _push('onSelect $key/$selected'),
                   onChange: (value) => _push('onChange $value'),
@@ -228,7 +228,7 @@ class _TreePageState extends State<TreePage> {
                   treeData: _directoryData,
                   directory: true,
                   showLine: true,
-                  defaultExpandedKeys: ['docs', 'docs-spec'],
+                  defaultExpandedKeys: {'docs', 'docs-spec'},
                 ),
               ),
             ),
@@ -241,7 +241,7 @@ class _TreePageState extends State<TreePage> {
                   treeData: _directoryData,
                   showLine: true,
                   blockNode: false,
-                  defaultExpandedKeys: ['docs'],
+                  defaultExpandedKeys: {'docs'},
                 ),
               ),
             ),
@@ -257,7 +257,7 @@ class _TreePageState extends State<TreePage> {
                   key: const ValueKey('tree-multiple'),
                   treeData: _basicData,
                   disabledKeys: _basicDisabledKeys,
-                  defaultExpandedKeys: const ['parent'],
+                  defaultExpandedKeys: const {'parent'},
                   multiple: true,
                   leafOnly: true,
                   onChange: (value) => _push('onChange $value'),
@@ -351,7 +351,7 @@ class _TreePageState extends State<TreePage> {
                   key: const ValueKey('tree-custom-render'),
                   treeData: _basicData,
                   disabledKeys: _basicDisabledKeys,
-                  defaultExpandedKeys: const ['parent'],
+                  defaultExpandedKeys: const {'parent'},
                   icon: (node) => const SemiIcon(SemiIcons.component),
                   renderLabel: (label, node, word) =>
                       SemiText('· ${label?.toString() ?? ''}'),
@@ -373,7 +373,7 @@ class _TreePageState extends State<TreePage> {
                     key: const ValueKey('tree-hscroll-row'),
                     treeData: _longLabelData,
                     defaultValue: 'h-leaf',
-                    defaultExpandedKeys: const ['h-root'],
+                    defaultExpandedKeys: const {'h-root'},
                     horizontalScroll: const SemiTreeHorizontalScroll(
                       backgroundBorderRadius: 6,
                     ),
@@ -435,8 +435,8 @@ class _TreePageState extends State<TreePage> {
                         onPressed: () => setState(
                           () =>
                               _controlledExpanded = _controlledExpanded.isEmpty
-                              ? const ['c1']
-                              : const [],
+                              ? const {'c1'}
+                              : const <String>{},
                         ),
                       ),
                       const SizedBox(width: 8),
@@ -486,7 +486,7 @@ class _TreePageState extends State<TreePage> {
                     directory: true,
                     showLine: true,
                     expandAction: SemiTreeExpandAction.click,
-                    defaultExpandedKeys: ['docs', 'docs-spec'],
+                    defaultExpandedKeys: {'docs', 'docs-spec'},
                   ),
                 ),
               ),

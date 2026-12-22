@@ -63,7 +63,7 @@ const data = <SemiTreeDefaultNode>[
     label: 'A',
     children: [
       SemiTreeDefaultNode(key: 'b', label: 'B'),
-      SemiTreeDefaultNode(key: 'c', label: 'C', disabled: true),
+      SemiTreeDefaultNode(key: 'c', label: 'C'),
     ],
   ),
   SemiTreeDefaultNode(key: 'd', label: 'D', isLeaf: true),
@@ -629,7 +629,7 @@ void main() {
             return SemiTree(
               treeData: data,
               disabledKeys: keys,
-              defaultExpandedKeys: const ['a'],
+              defaultExpandedKeys: const {'a'},
               onChange: changes.add,
             );
           },
@@ -677,13 +677,16 @@ void main() {
 
     testWidgets('controlled expandedKeys only notifies', (tester) async {
       final expands = <String>[];
+      final expandKeys = <Set<String>>[];
       await pumpHost(
         tester,
         SemiTree(
           treeData: data,
-          expandedKeys: const ['a'],
-          onExpand: (keys, expanded, node) =>
-              expands.add('${node.key}/$expanded'),
+          expandedKeys: const {'a'},
+          onExpand: (keys, expanded, node) {
+            expandKeys.add(keys);
+            expands.add('${node.key}/$expanded');
+          },
         ),
       );
       await tester.pump();
@@ -694,6 +697,7 @@ void main() {
       expect(find.text('B'), findsOneWidget);
       expect(find.byType(SizeTransition), findsNothing);
       expect(expands, ['a/false']);
+      expect(expandKeys.single, isEmpty);
       expect(tester.takeException(), isNull);
     });
 
@@ -733,7 +737,7 @@ void main() {
         SemiTree(
           treeData: data,
           disabledKeys: const {'c'},
-          defaultExpandedKeys: const ['a'],
+          defaultExpandedKeys: const {'a'},
           multiple: true,
           onChange: changes.add,
         ),
@@ -774,7 +778,7 @@ void main() {
         tester,
         SemiTree(
           treeData: data,
-          defaultExpandedKeys: const ['a'],
+          defaultExpandedKeys: const {'a'},
           multiple: true,
           checkRelation: SemiTreeCheckRelation.unRelated,
           onChange: changes.add,
@@ -911,7 +915,7 @@ void main() {
         const SemiTree(
           treeData: data,
           showLine: true,
-          defaultExpandedKeys: ['a'],
+          defaultExpandedKeys: {'a'},
         ),
       );
       await tester.pump();
@@ -930,7 +934,7 @@ void main() {
         tester,
         const SemiTree(
           treeData: data,
-          defaultExpandedKeys: ['a'],
+          defaultExpandedKeys: {'a'},
           virtualize: SemiTreeVirtualize(itemSize: 30),
         ),
       );

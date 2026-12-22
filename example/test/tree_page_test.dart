@@ -182,7 +182,7 @@ void main() {
         )
         .map((icon) => icon.data);
     expect(icons, containsAll([SemiIcons.folderOpen, SemiIcons.file]));
-    expect(find.byType(SemiTree), findsWidgets);
+    expect(find.byType(SemiTree<SemiTreeDefaultNode>), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 

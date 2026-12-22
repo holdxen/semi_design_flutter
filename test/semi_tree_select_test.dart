@@ -62,7 +62,7 @@ const data = <SemiTreeDefaultNode>[
     label: 'A',
     children: [
       SemiTreeDefaultNode(key: 'b', label: 'B'),
-      SemiTreeDefaultNode(key: 'c', label: 'C', disabled: true),
+      SemiTreeDefaultNode(key: 'c', label: 'C'),
     ],
   ),
   SemiTreeDefaultNode(key: 'd', label: 'D', isLeaf: true),

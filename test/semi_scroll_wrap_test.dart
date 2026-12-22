@@ -307,7 +307,7 @@ void main() {
     expect(find.byType(SemiScrollArea), findsNothing);
     expect(
       find.descendant(
-        of: find.byType(SemiTree),
+        of: find.byType(SemiTree<SemiTreeDefaultNode>),
         matching: anyScrollbar,
       ),
       findsOneWidget,

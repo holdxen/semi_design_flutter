@@ -96,7 +96,6 @@ class SemiTreeNodeData<T extends SemiTreeNodeData<T>> {
     this.label,
     this.icon,
     this.value,
-    this.disabled = false,
     this.isLeaf,
     this.children,
   });
@@ -113,15 +112,14 @@ class SemiTreeNodeData<T extends SemiTreeNodeData<T>> {
   /// 值（`onChange` 回传 `value ?? key`；`value` 也可作为受控 `value` 输入）。
   final Object? value;
 
-  /// 供 `SemiTreeSelect` 使用的节点禁用标记。`SemiTree` 使用 [SemiTree.disabledKeys]。
-  final bool disabled;
-
   /// 叶子标记（false 强制非叶子；null 按 children 推断）。
   final bool? isLeaf;
 
   /// 子节点。
   final List<T>? children;
 }
+
+const Object _semiTreeNodeUnset = Object();
 
 /// Built-in node type for callers that do not need custom node fields.
 class SemiTreeDefaultNode extends SemiTreeNodeData<SemiTreeDefaultNode> {
@@ -130,10 +128,31 @@ class SemiTreeDefaultNode extends SemiTreeNodeData<SemiTreeDefaultNode> {
     super.label,
     super.icon,
     super.value,
-    super.disabled,
     super.isLeaf,
     super.children,
   });
+
+  SemiTreeDefaultNode copyWith({
+    String? key,
+    Object? label = _semiTreeNodeUnset,
+    Object? icon = _semiTreeNodeUnset,
+    Object? value = _semiTreeNodeUnset,
+    Object? isLeaf = _semiTreeNodeUnset,
+    Object? children = _semiTreeNodeUnset,
+  }) {
+    return SemiTreeDefaultNode(
+      key: key ?? this.key,
+      label: identical(label, _semiTreeNodeUnset) ? this.label : label,
+      icon: identical(icon, _semiTreeNodeUnset) ? this.icon : icon as Widget?,
+      value: identical(value, _semiTreeNodeUnset) ? this.value : value,
+      isLeaf: identical(isLeaf, _semiTreeNodeUnset)
+          ? this.isLeaf
+          : isLeaf as bool?,
+      children: identical(children, _semiTreeNodeUnset)
+          ? this.children
+          : children as List<SemiTreeDefaultNode>?,
+    );
+  }
 }
 
 /// 搜索框渲染参数（上游 `SearchRenderProps`；`searchRender` 自定义时回传）。
@@ -384,10 +403,10 @@ class SemiTree<T extends SemiTreeNodeData<T>> extends StatefulWidget {
   final Object? defaultValue;
 
   /// 展开键（非 null 即受控；变更时按 autoExpandParent 重算）。
-  final List<String>? expandedKeys;
+  final Set<String>? expandedKeys;
 
   /// 未受控展开初值（首帧强制 autoExpandParent——上游 `!prevProps` 口径）。
-  final List<String>? defaultExpandedKeys;
+  final Set<String>? defaultExpandedKeys;
 
   /// 数据变化时自动全展开（上游 `expandAll`）。
   final bool expandAll;
@@ -417,7 +436,6 @@ class SemiTree<T extends SemiTreeNodeData<T>> extends StatefulWidget {
   final bool disabled;
 
   /// 禁用指定节点的选择与勾选；展开箭头仍可用。
-  /// [SemiTreeDefaultNode.disabled] 不参与 SemiTree 判断。
   final Set<String> disabledKeys;
 
   /// 目录模式图标（folder/folder-open/file 兜底）。
@@ -512,7 +530,7 @@ class SemiTree<T extends SemiTreeNodeData<T>> extends StatefulWidget {
   final void Function(String selectedKey, bool selected, T node)? onSelect;
 
   /// 展开回调（上游 `onExpand(expandedKeys, {expanded, node})`）。
-  final void Function(List<String> expandedKeys, bool expanded, T node)?
+  final void Function(Set<String> expandedKeys, bool expanded, T node)?
   onExpand;
 
   /// 搜索回调（上游 `onSearch(input, filteredExpandedKeys)`）。
@@ -680,7 +698,7 @@ class _SemiTreeState<T extends SemiTreeNodeData<T>> extends State<SemiTree<T>> {
       }
     }
     if (widget.expandedKeys != null &&
-        (!_listEquals(widget.expandedKeys, oldWidget.expandedKeys) ||
+        (!setEquals(widget.expandedKeys, oldWidget.expandedKeys) ||
             widget.autoExpandParent != oldWidget.autoExpandParent)) {
       _expanded = _calcExpandedKeys(
         widget.expandedKeys!,
@@ -785,7 +803,11 @@ class _SemiTreeState<T extends SemiTreeNodeData<T>> extends State<SemiTree<T>> {
         ? (_entities.values.isEmpty ? null : _entities.values.first)
         : _entities[keys.first];
     if (sample != null) {
-      widget.onExpand?.call(keys.toList(), keys.isNotEmpty, sample.data as T);
+      widget.onExpand?.call(
+        Set<String>.of(keys),
+        keys.isNotEmpty,
+        sample.data as T,
+      );
     }
   }
 
@@ -873,21 +895,6 @@ class _SemiTreeState<T extends SemiTreeNodeData<T>> extends State<SemiTree<T>> {
     );
   }
 
-  static bool _listEquals<T>(List<T>? a, List<T>? b) {
-    if (a == null || b == null) {
-      return a == b;
-    }
-    if (a.length != b.length) {
-      return false;
-    }
-    for (var i = 0; i < a.length; i++) {
-      if (a[i] != b[i]) {
-        return false;
-      }
-    }
-    return true;
-  }
-
   // -- value / selection -----------------------------------------------------
 
   /// treeUtil.ts:199-224 `findKeysForValues`（value 先查 valueEntities，缺失按
@@ -947,7 +954,7 @@ class _SemiTreeState<T extends SemiTreeNodeData<T>> extends State<SemiTree<T>> {
 
   /// treeUtil.ts:387-402 `calcExpandedKeys` / `calcExpandedKeysForValues`。
   Set<String> _calcExpandedKeys(
-    List<String> keys, {
+    Set<String> keys, {
     required bool autoExpandParent,
   }) => autoExpandParent ? _findAncestorKeys(keys, self: true) : keys.toSet();
 
@@ -1521,7 +1528,7 @@ class _SemiTreeState<T extends SemiTreeNodeData<T>> extends State<SemiTree<T>> {
       });
     }
     widget.onExpand?.call(
-      expandedKeys.toList(),
+      Set<String>.of(expandedKeys),
       !wasExpanded,
       _typedNode(entity.data),
     );

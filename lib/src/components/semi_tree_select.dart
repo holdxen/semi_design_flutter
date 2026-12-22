@@ -76,6 +76,7 @@ class SemiTreeSelect extends StatefulWidget {
     this.autoMergeValue = true,
     this.onChangeWithObject = false,
     this.disabled = false,
+    this.disabledKeys = const <String>{},
     this.expandAction = SemiTreeExpandAction.none,
     this.expandedKeys,
     this.defaultExpandedKeys,
@@ -187,6 +188,9 @@ class SemiTreeSelect extends StatefulWidget {
 
   /// 禁用（触发器 + 树交互全部关闭）。
   final bool disabled;
+
+  /// 节点级禁用键集合。
+  final Set<String> disabledKeys;
 
   /// 展开动作（none | click | doubleClick）。
   final SemiTreeExpandAction expandAction;
@@ -1200,7 +1204,7 @@ class _SemiTreeSelectState extends State<SemiTreeSelect> {
   }
 
   bool _isDisabled(_TreeEntity entity) =>
-      widget.disabled || entity.data.disabled;
+      widget.disabled || widget.disabledKeys.contains(entity.key);
 
   // -- popover open/close ----------------------------------------------------
 
@@ -1399,7 +1403,7 @@ class _SemiTreeSelectState extends State<SemiTreeSelect> {
   /// foundation.ts:574-605 `removeTag`（标签关闭 → 反勾选级联 + onSelect false）。
   void _removeTag(String key) {
     final item = _dataForKey(key);
-    if (item.disabled) {
+    if (widget.disabledKeys.contains(key)) {
       return;
     }
     if (widget.checkRelation == SemiTreeCheckRelation.unRelated) {
@@ -2091,7 +2095,7 @@ class _SemiTreeSelectState extends State<SemiTreeSelect> {
     int index,
   ) {
     final item = _dataForKey(key);
-    final disabled = widget.disabled || item.disabled;
+    final disabled = widget.disabled || widget.disabledKeys.contains(item.key);
     void close() => _removeTag(key);
     final custom = widget.renderSelectedItem;
     if (custom
