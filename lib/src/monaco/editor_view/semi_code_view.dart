@@ -756,6 +756,12 @@ class SemiCodeTheme {
             fromKey('scrollbarSlider.activeBackground') ??
             fb?.scrollbarSliderActive,
         minimapSlider: fromKey('minimapSlider.background') ?? fb?.minimapSlider,
+        // `minimap.background` (upstream `minimapBackground`, default null):
+        // the minimap canvas background override; absent from the built-in
+        // tables, so only themes that set it carry the key
+        // (`MinimapOptions._getMinimapBackground`, minimap.ts:158-164).
+        minimapBackground:
+            fromKey('minimap.background') ?? fb?.minimapBackground,
         // `.mtkoverflow` foreground (`button.foreground`, with the CSS
         // undefined-variable fallback): resolved from the theme's own key, so a
         // TextMate theme that overrides it wins; null falls back to the layer

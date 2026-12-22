@@ -12,21 +12,48 @@
 //   * All diagnostics use `source: 'css'` and 1-based ranges (upstream LSP
 //     ranges are 0-based and shifted by one).
 //
-// Implemented coverage (see `css_parser.dart` / `css_language_service.dart`):
-//   * parse errors: unclosed `{`/`}`/`[`/`(`/string/comment, missing `:`/`;`,
-//     missing value, missing `{`, unexpected tokens/at-rules, `@media` without
-//     query, stray closing delimiters;
+// Implemented coverage (see `css_parser.dart` / `css_scss_less_parser.dart` /
+// `css_language_service.dart`):
+//   * CSS parse errors: unclosed `{`/`}`/`[`/`(`/string/comment, missing
+//     `:`/`;`, missing value, missing `{`, unexpected tokens/at-rules,
+//     `@media` without query, stray closing delimiters;
+//   * SCSS/LESS boundary errors (contained subset, captured from the upstream
+//     SCSS/LESS parsers in `reference/upstream_scss_less_validation_reference.json`):
+//     declaration/`$var`/LESS `@var` missing `:` or value, unclosed rule or
+//     at-rule/mixin/function block, stray `}` and missing `{`, missing
+//     `@mixin`/`@function` name / `(` / body, parameter default missing value,
+//     and the SCSS `@for`/`@each`/`@if`/`@while` prelude errors
+//     (`css-varnameexpected`, `scss-fromexpected`, `scss-throughexpected`,
+//     `css-expressionexpected`);
 //   * lint rules: `emptyRules`, `duplicateProperties`, `unknownProperties`,
 //     `unknownAtRules`, `unknownVendorSpecificProperties` (default ignore).
+//     `unknownAtRules` / `unknownProperties` follow the upstream SCSS/LESS
+//     parsers' recognizers: SCSS control/mixin/module directives, LESS
+//     `@plugin`/`@import-once`, `@return` inside `@function`, `@else` after
+//     `@if`, declarations without a value, and interpolated property names are
+//     not reported as unknown. `source` is the document language id
+//     (`css`/`scss`/`less`) as upstream does.
 //
 // Parse-error deviations (captured from vscode-css-languageservice@6.2.14 in
-// `test/monaco/languages/css/reference/upstream_css_reference.json`): the Dart
-// parser reports its own recovery ids for unterminated blocks (`css-rcurlyexpected`
-// vs upstream `css-semicolonexpected`), omits upstream's extra
-// `css-semicolonexpected` for a missing colon, and reports unclosed
-// string/comment diagnostics that upstream does not. Lint rules, formatting,
-// document symbols, folding, document colors and color presentations match
-// upstream on the captured cases.
+// `test/monaco/languages/css/reference/upstream_css_reference.json` and the
+// SCSS/LESS reference): the Dart parser reports its own recovery ids for
+// unterminated blocks (`css-rcurlyexpected` vs upstream `css-semicolonexpected`),
+// omits upstream's extra `css-semicolonexpected` for a missing colon, and
+// reports unclosed string/comment diagnostics that upstream does not. Lint
+// rules, formatting, document symbols, folding, document colors and color
+// presentations match upstream on the captured cases.
+//
+// SCSS/LESS validation is a contained slice, not a port of the full upstream
+// SCSS/LESS parsers: the wave128 completion parser models variables/mixins/
+// functions/interpolation/control at-rules tolerantly, and only emits the
+// errors listed above. Remaining deviations (missing-semicolon recovery and
+// its cascade, malformed interpolation recovery, `@include` without a name,
+// unclosed function parentheses, function bodies containing declarations,
+// `@use`/`@forward`/`@plugin` prelude validation, invalid hex values, and the
+// inherited unclosed string/comment lexical extensions) are recorded per
+// fixture in `upstream_scss_less_validation_reference.json` (`covered: false`
+// with a `note`) and asserted as known deviations by
+// `css_scss_less_validation_test.dart`.
 //
 // Not implemented (documented deviations; options exist so callers can see
 // the upstream defaults, but these rules never emit diagnostics):
@@ -153,6 +180,14 @@ abstract final class CssErrorCode {
   static const String selectorExpected = 'css-selectorexpected';
   static const String unknownAtRule = 'css-unknownatrule';
   static const String identifierExpected = 'css-identifierexpected';
+  static const String variableNameExpected = 'css-varnameexpected';
+  static const String variableValueExpected = 'css-varvalueexpected';
+  static const String expressionExpected = 'css-expressionexpected';
+  static const String leftParentExpected = 'css-lparentexpected';
+  static const String stringLiteralExpected = 'css-stringliteralexpected';
+  static const String uriOrStringExpected = 'css-uriorstringexpected';
+  static const String scssFromExpected = 'scss-fromexpected';
+  static const String scssThroughOrToExpected = 'scss-throughexpected';
 
   // Extensions beyond upstream (`vscode-css-languageservice` silently tolerates
   // these; the task requires reporting them explicitly).

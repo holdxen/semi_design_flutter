@@ -134,6 +134,7 @@ class EditorLayerColors {
     this.scrollbarSliderHover,
     this.scrollbarSliderActive,
     this.minimapSlider,
+    this.minimapBackground,
     this.buttonForeground,
   });
 
@@ -156,6 +157,13 @@ class EditorLayerColors {
   final ui.Color? scrollbarSliderHover;
   final ui.Color? scrollbarSliderActive;
   final ui.Color? minimapSlider;
+
+  /// 1:1: `minimap.background` — the minimap canvas background override.
+  /// Null when the theme does not set it (upstream's default is `null`), in
+  /// which case the minimap falls back to the token colour table's
+  /// `DefaultBackground` (`MinimapOptions._getMinimapBackground`,
+  /// `browser/viewParts/minimap/minimap.ts:158-164`).
+  final ui.Color? minimapBackground;
 
   /// `.mtkoverflow` foreground (`button.foreground` with the CSS
   /// undefined-variable fallback). The read-only view uses it for the

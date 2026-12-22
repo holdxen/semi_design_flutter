@@ -4,7 +4,7 @@
 // Source mapping: Monaco's `CompletionAdapter.provideCompletionItems`
 // (`src/languages/features/common/lspLanguageFeatures.ts:194-226`, Monaco
 // 0.57):
-//   * `entry.textEdit.newText` -> `insertText` (the `InsertReplaceEdit` shape
+//   * `entry.textEdit!.newText` -> `insertText` (the `InsertReplaceEdit` shape
 //     sets `range` to the replace range and `insertRange` to the insert range);
 //   * `insertTextFormat === Snippet` -> `insertTextRules =
 //     CompletionItemInsertTextRule.InsertAsSnippet` (raw template, expanded by
@@ -50,7 +50,7 @@ void main() {
         6,
       ], 'additive-symbols');
       expect(item.insertTextFormat, CssInsertTextFormat.snippet);
-      expect(item.textEdit.newText, r'additive-symbols: $0;');
+      expect(item.textEdit!.newText, r'additive-symbols: $0;');
 
       final CompletionItem mapped = cssToCompletionItem(item);
       expect(mapped.label, 'additive-symbols');
@@ -79,7 +79,7 @@ void main() {
         'rgb',
       );
       expect(item.insertTextFormat, CssInsertTextFormat.snippet);
-      expect(item.textEdit.newText, r'rgb(${1:red}, ${2:green}, ${3:blue})');
+      expect(item.textEdit!.newText, r'rgb(${1:red}, ${2:green}, ${3:blue})');
 
       final CompletionItem mapped = cssToCompletionItem(item);
       // The raw `${1:...}` template is not expanded here.

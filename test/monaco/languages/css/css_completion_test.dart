@@ -136,7 +136,7 @@ void main() {
       final CssCompletionList list = complete('a {  }', 1, 7);
       expect(list.items.length, cssPropertyEntries.length);
       final CssCompletionItem first = list.items.first;
-      expect(first.textEdit.newText, endsWith(r': $0;'));
+      expect(first.textEdit!.newText, endsWith(r': $0;'));
       expect(first.kind, CssCompletionItemKind.property);
       expect(first.command?.command, 'editor.action.triggerSuggest');
     });
@@ -147,9 +147,9 @@ void main() {
       final CssCompletionList list = complete('a {\n  col\n}\n', 2, 6);
       final CssCompletionItem item = list.items.first;
       expect(item.label, 'additive-symbols');
-      expect(item.textEdit.newText, r'additive-symbols: $0;');
+      expect(item.textEdit!.newText, r'additive-symbols: $0;');
       expect(item.command?.command, 'editor.action.triggerSuggest');
-      expect(item.textEdit.range.endColumn, 6);
+      expect(item.textEdit!.range.endColumn, 6);
     });
 
     test('property completion with an existing colon does not retrigger', () {
@@ -159,14 +159,14 @@ void main() {
       final CssCompletionList inside = complete('a {\n  col: \n}\n', 2, 5);
       final CssCompletionItem insideItem = inside.items.first;
       expect(insideItem.label, 'additive-symbols');
-      expect(insideItem.textEdit.newText, 'additive-symbols');
+      expect(insideItem.textEdit!.newText, 'additive-symbols');
       expect(insideItem.command, isNull);
 
       final CssCompletionList atEnd = complete('a {\n  col: \n}\n', 2, 6);
       final CssCompletionItem atEndItem = atEnd.items.first;
-      expect(atEndItem.textEdit.newText, r'additive-symbols$0;');
+      expect(atEndItem.textEdit!.newText, r'additive-symbols$0;');
       expect(atEndItem.command, isNull);
-      expect(atEndItem.textEdit.range.endColumn, 6);
+      expect(atEndItem.textEdit!.range.endColumn, 6);
     });
 
     test('semicolon boundary produces no items right after a semicolon', () {
@@ -209,7 +209,7 @@ void main() {
       expect(units, isNotEmpty);
       for (final CssCompletionItem item in units) {
         expect(item.label, startsWith('10'));
-        expect(item.textEdit.newText, item.label);
+        expect(item.textEdit!.newText, item.label);
       }
       expect(units.map((CssCompletionItem item) => item.label), contains('10px'));
     });
@@ -231,7 +231,7 @@ void main() {
       );
       expect(vendor.sortText, 'x');
       expect(vendor.insertTextFormat, CssInsertTextFormat.snippet);
-      expect(vendor.textEdit.newText, r':-moz-any($1)');
+      expect(vendor.textEdit!.newText, r':-moz-any($1)');
     });
 
     test('functional pseudo class insert text is a snippet', () {
@@ -240,14 +240,14 @@ void main() {
         (CssCompletionItem item) => item.label == ':nth-child()',
       );
       expect(item.kind, CssCompletionItemKind.function);
-      expect(item.textEdit.newText, r':nth-child($1)');
+      expect(item.textEdit!.newText, r':nth-child($1)');
       expect(item.insertTextFormat, CssInsertTextFormat.snippet);
     });
 
     test('pseudo completion after a colon replaces the typed colon prefix', () {
       final CssCompletionList list = complete(':ho\n', 1, 4);
       final CssCompletionItem item = list.items.first;
-      expect(item.textEdit.range.startColumn, 1);
+      expect(item.textEdit!.range.startColumn, 1);
       expect(list.itemDefaults.editRange.startColumn, 2);
     });
 

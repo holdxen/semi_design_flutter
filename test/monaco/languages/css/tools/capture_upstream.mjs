@@ -90,8 +90,19 @@ const FORMAT_DEFAULTS = {
   preserveNewLines: true,
 };
 
-function createService() {
-  const service = ls.getCSSLanguageService({ useDefaultDataProvider: true });
+// Mirrors Monaco's CSS worker (`src/languages/features/css/cssWorker.ts`):
+// the worker picks `getSCSSLanguageService` / `getLESSLanguageService` /
+// `getCSSLanguageService` by languageId and configures the same language
+// settings on the resulting facade. SCSS/LESS therefore share the CSS data
+// and lint/format settings but use their own parser/completion.
+function createLanguageService(languageId = 'css') {
+  const options = { useDefaultDataProvider: true };
+  const service =
+    languageId === 'scss'
+      ? ls.getSCSSLanguageService(options)
+      : languageId === 'less'
+        ? ls.getLESSLanguageService(options)
+        : ls.getCSSLanguageService(options);
   service.configure({
     validate: true,
     lint: LINT_OPTIONS,
@@ -108,8 +119,17 @@ function createService() {
   return service;
 }
 
-function createDocument(text) {
-  return TextDocument.create('file:///test.css', 'css', 1, text);
+function createService() {
+  return createLanguageService('css');
+}
+
+function createDocument(text, languageId = 'css') {
+  return TextDocument.create(
+    `file:///test.${languageId}`,
+    languageId,
+    1,
+    text
+  );
 }
 
 function rangeFromLsp(r) {
@@ -615,6 +635,242 @@ const COMPLETION_OPTIONS = {
   completePropertyWithSemicolon: true,
 };
 
+// ---------------------------------------------------------------------------
+// SCSS / LESS completion cases.
+// ---------------------------------------------------------------------------
+//
+// Captured with `getSCSSLanguageService` / `getLESSLanguageService` (what
+// Monaco's CSS worker picks for languageId `scss` / `less`), configured with
+// the same settings as CSS. These cover the SCSS/LESS-only completion surface
+// of `cssCompletion.js` + `scssCompletion.js` / `lessCompletion.js`:
+//
+//   * `getTermProposals`: SCSS built-in functions (`$name` -> snippet with
+//     escaped `\$name: ${n:default}` tabs), SCSS/LESS color functions
+//     (`getColorProposals` override), SCSS selector functions;
+//   * `getVariableProposals` for SCSS `$name` / LESS `@name` symbols
+//     (scope-aware: document order, inner scopes shadow outer ones, mixin /
+//     function parameters are `argument from '<name>'` details), including the
+//     upstream quirk that a *complete* variable reference node yields no items
+//     while an empty `$` / `@` falls through to declaration-value completion
+//     (or the `doComplete` variable-prefix fallback when the offset is past the
+//     last parsed node);
+//   * `getCompletionsForInterpolation` / `Expression`-under-`Interpolation`:
+//     `#{...}` (SCSS) and `@{...}` / `${...}` (LESS) in values, selectors and
+//     property names;
+//   * `@mixin` / `@include` (SCSS) and `.mixin()` / `#mixin()` (LESS) mixin
+//     reference proposals (`makeTermProposal`: sortText `y`, parameter
+//     snippets, detail signature) and user `@function` declaration symbols;
+//   * property / top-level / selector lists under SCSS/LESS: SCSS prepends
+//     `scssAtDirectives` (+ `@use` / `@forward` module loaders at top level)
+//     and SCSS selector functions; LESS prepends selector completions to
+//     property lists; both add color functions / built-ins.
+const scssCompletionMod = require(
+  path.join(
+    checkout,
+    'node_modules',
+    'vscode-css-languageservice',
+    'lib',
+    'umd',
+    'services',
+    'scssCompletion.js'
+  )
+).SCSSCompletion;
+const lessCompletionMod = require(
+  path.join(
+    checkout,
+    'node_modules',
+    'vscode-css-languageservice',
+    'lib',
+    'umd',
+    'services',
+    'lessCompletion.js'
+  )
+).LESSCompletion;
+
+function functionLabels(proposals, key) {
+  return proposals.map((p) => p[key].substr(0, p[key].indexOf('(')));
+}
+
+const SCSS_COMPLETION_DOC_SAMPLES = [
+  ...COMPLETION_DOC_SAMPLES,
+  ...scssCompletionMod.scssAtDirectives.map((a) => a.label),
+  ...scssCompletionMod.scssModuleLoaders.map((a) => a.label),
+  ...functionLabels(scssCompletionMod.builtInFuncs, 'func'),
+  ...functionLabels(scssCompletionMod.colorProposals, 'func'),
+  ...functionLabels(scssCompletionMod.selectorFuncs, 'func'),
+  'foo',
+  'fn',
+];
+
+const LESS_COMPLETION_DOC_SAMPLES = [
+  ...COMPLETION_DOC_SAMPLES,
+  ...lessCompletionMod.builtInProposals.map((a) => a.name),
+  ...lessCompletionMod.colorProposals.map((a) => a.name),
+  '.mixin',
+  '.m',
+];
+
+const SCSS_COMPLETION_CASES = [
+  // Top level / selector / property proposals.
+  cursorCase('scss_top_level_empty', '|'),
+  cursorCase('scss_selector_prefix', 'a|'),
+  cursorCase('scss_property_empty_block', 'a { | }'),
+  cursorCase('scss_property_prefix', 'a { col| }'),
+  cursorCase('scss_property_after_semicolon', 'a { color: red; | }', {
+    docs: 'sample',
+  }),
+  cursorCase('scss_nested_selector_class', 'a { .foo { | } }'),
+  // Declaration values: SCSS color/built-in functions, css-wide keywords, units.
+  cursorCase('scss_value_empty_color', 'a { color: | }', { docs: 'all' }),
+  cursorCase('scss_value_empty_width', 'a { width: | }', { docs: 'all' }),
+  cursorCase('scss_value_numeric_prefix', 'a { width: 10| }', {
+    docs: 'all',
+  }),
+  // `$` variables: declaration values, declarations, scope, prefix quirks.
+  cursorCase(
+    'scss_var_value_empty_dollar',
+    '$color: red; $size: 12px; a { color: $| }'
+  ),
+  cursorCase(
+    'scss_var_value_width_dollar',
+    '$color: red; $w: 10px; a { width: $| }'
+  ),
+  cursorCase('scss_var_declaration_value_fallback', '$color: red; $size: $|', {
+    docs: 'all',
+  }),
+  cursorCase('scss_var_declaration_value_after_colon', '$color: red; $size: |'),
+  cursorCase(
+    'scss_var_value_typed_prefix',
+    '$color: red; a { color: $col| }'
+  ),
+  cursorCase(
+    'scss_var_scope_local',
+    '$global: red; a { $local: blue; color: $| }'
+  ),
+  cursorCase(
+    'scss_var_scope_other_rule',
+    '$global: red; a { $local: blue; } b { color: $| }'
+  ),
+  cursorCase(
+    'scss_var_with_custom_property',
+    'a { --primary: red; color: $| }'
+  ),
+  cursorCase(
+    'scss_var_custom_property_function',
+    'a { --primary: red; color: var(--|) }'
+  ),
+  // Interpolation in values / selectors / property names.
+  cursorCase(
+    'scss_interpolation_value',
+    '$c: red; a { color: #{$|}; }'
+  ),
+  cursorCase('scss_interpolation_selector_top', '$c: red; #{$|}'),
+  cursorCase('scss_interpolation_property_empty', '$c: red; a { #{$|}: red; }'),
+  cursorCase(
+    'scss_interpolation_property_full',
+    '$p: color; a { #{$p|}: red; }'
+  ),
+  // Mixins, function declarations, extends.
+  cursorCase(
+    'scss_mixin_include_empty',
+    '@mixin foo($a, $b: 1px) { color: red; }\na { @include | }'
+  ),
+  cursorCase(
+    'scss_mixin_include_prefix',
+    '@mixin foo($a, $b: 1px) { color: red; }\na { @include f| }'
+  ),
+  cursorCase(
+    'scss_mixin_include_args_empty',
+    '@mixin foo($a, $b: 1px) { color: red; }\na { @include foo($|) }'
+  ),
+  cursorCase(
+    'scss_mixin_include_arg_complete',
+    '@mixin foo($a, $b: 1px) { color: red; }\na { @include foo($a|) }'
+  ),
+  cursorCase(
+    'scss_mixin_parameter_value',
+    '@mixin foo($a, $b: 1px) { color: $| }'
+  ),
+  cursorCase(
+    'scss_function_term_proposals',
+    '@function fn($x) { $y: 1px; @return $x; }\n$c: red;\na { width: $| }'
+  ),
+  cursorCase(
+    'scss_function_body_skips_declarations',
+    '@function fn($x, $y: 2px) { $z: 3px; color: $|; }'
+  ),
+  cursorCase(
+    'scss_extend_selector',
+    '.base { color: red; } .x { @extend | }'
+  ),
+];
+
+const LESS_COMPLETION_CASES = [
+  cursorCase('less_top_level_empty', '|'),
+  cursorCase('less_selector_prefix', 'a|'),
+  cursorCase('less_property_empty_block', 'a { | }'),
+  cursorCase('less_property_prefix', 'a { col| }'),
+  cursorCase('less_nested_selector_class', 'a { .foo { | } }'),
+  cursorCase('less_value_empty_color', 'a { color: | }', { docs: 'all' }),
+  cursorCase('less_value_empty_width', 'a { width: | }', { docs: 'all' }),
+  cursorCase('less_value_numeric_prefix', 'a { width: 10| }', {
+    docs: 'all',
+  }),
+  cursorCase(
+    'less_var_value_empty_at',
+    '@color: red; @size: 2px; a { color: @| }'
+  ),
+  cursorCase(
+    'less_var_value_width_at',
+    '@color: red; @w: 10px; a { width: @| }'
+  ),
+  cursorCase('less_var_declaration_value_fallback', '@color: red; @size: @|', {
+    docs: 'all',
+  }),
+  cursorCase('less_var_declaration_value_after_colon', '@color: red; @size: |'),
+  cursorCase('less_var_value_typed_prefix', '@color: red; a { color: @col| }'),
+  cursorCase(
+    'less_var_scope_local',
+    '.a { @local: blue; color: @| }'
+  ),
+  cursorCase(
+    'less_var_scope_other_rule',
+    '@global: red; .a { @local: blue; } .b { color: @| }'
+  ),
+  cursorCase(
+    'less_var_with_custom_property',
+    'a { --primary: red; color: @| }'
+  ),
+  cursorCase(
+    'less_interpolation_value',
+    '@c: red; a { color: @{|}; }'
+  ),
+  cursorCase(
+    'less_interpolation_selector',
+    '@name: color; a { @{|}: red; }'
+  ),
+  cursorCase(
+    'less_interpolation_property_full',
+    '@name: color; a { @{name|}: red; }'
+  ),
+  cursorCase(
+    'less_mixin_reference_empty',
+    '.mixin(@color) { color: @color; }\na { .mixin(|); }'
+  ),
+  cursorCase(
+    'less_mixin_reference_prefix',
+    '.mixin(@color) { color: @color; }\na { .mix| }'
+  ),
+  cursorCase(
+    'less_mixin_arg_complete',
+    '.mixin(@color) { color: @color; }\na { .mixin(@color|); }'
+  ),
+  cursorCase(
+    'less_mixin_parameter_value',
+    '.m(@color, @size: 2px) { color: @| }'
+  ),
+];
+
 const HOVER_CASES = [
   // name, text, [line, column]
   ['property_text', 'a {\n  color: red;\n}\n', [2, 3]],
@@ -660,15 +916,20 @@ function completionDocumentationToJson(documentation) {
   return { kind: documentation.kind, value: documentation.value };
 }
 
-function completionItemToJson(item, docsMode) {
+function completionItemToJson(item, docsMode, docSamples) {
   const out = {
     label: item.label,
     kind: item.kind,
-    textEdit: {
+  };
+  // SCSS at-directive items (`scssAtDirectives`) carry no textEdit upstream;
+  // keep the key absent for them (all CSS items have one).
+  if (item.textEdit !== undefined) {
+    out.textEdit = {
       range: rangeFromLsp(item.textEdit.range),
       newText: item.textEdit.newText,
-    },
-  };
+    };
+  }
+  if (item.insertText !== undefined) out.insertText = item.insertText;
   if (item.insertTextFormat !== undefined) {
     out.insertTextFormat = item.insertTextFormat;
   }
@@ -684,23 +945,30 @@ function completionItemToJson(item, docsMode) {
   if (documentation !== undefined) {
     const sampled =
       docsMode === 'all' ||
-      (docsMode === 'sample' && COMPLETION_DOC_SAMPLES.includes(item.label));
+      (docsMode === 'sample' && docSamples.includes(item.label));
     if (sampled) out.documentation = documentation;
   }
   return out;
 }
 
-function captureCompletion() {
+function captureCompletionSection(cases, languageId, docSamples) {
   const result = [];
   const samples = [];
   const seenSamples = new Set();
-  for (const [name, text, [line, column], options] of COMPLETION_CASES) {
-    const service = createService();
-    const doc = createDocument(text);
+  for (const [name, text, [line, column], options] of cases) {
+    const service = createLanguageService(languageId);
+    const doc = createDocument(text, languageId);
     const stylesheet = service.parseStylesheet(doc);
-    const list = service.doComplete(doc, { line: line - 1, character: column - 1 }, stylesheet, COMPLETION_OPTIONS);
+    const list = service.doComplete(
+      doc,
+      { line: line - 1, character: column - 1 },
+      stylesheet,
+      COMPLETION_OPTIONS
+    );
     const docsMode = (options && options.docs) || 'sample';
-    const items = list.items.map((item) => completionItemToJson(item, docsMode));
+    const items = list.items.map((item) =>
+      completionItemToJson(item, docsMode, docSamples)
+    );
     result.push({
       name,
       text,
@@ -715,7 +983,7 @@ function captureCompletion() {
       const documentation = completionDocumentationToJson(item.documentation);
       if (
         documentation !== undefined &&
-        COMPLETION_DOC_SAMPLES.includes(item.label)
+        docSamples.includes(item.label)
       ) {
         const sample = { case: name, label: item.label, documentation };
         const key = JSON.stringify(sample);
@@ -727,6 +995,30 @@ function captureCompletion() {
     }
   }
   return { cases: result, documentationSamples: samples };
+}
+
+function captureCompletion() {
+  return captureCompletionSection(
+    COMPLETION_CASES,
+    'css',
+    COMPLETION_DOC_SAMPLES
+  );
+}
+
+function captureScssCompletion() {
+  return captureCompletionSection(
+    SCSS_COMPLETION_CASES,
+    'scss',
+    SCSS_COMPLETION_DOC_SAMPLES
+  );
+}
+
+function captureLessCompletion() {
+  return captureCompletionSection(
+    LESS_COMPLETION_CASES,
+    'less',
+    LESS_COMPLETION_DOC_SAMPLES
+  );
 }
 
 function hoverContentsToJson(contents) {
@@ -1081,11 +1373,14 @@ const reference = {
       'MONACO_CHECKOUT env var, or ~/Documents/Code/Html/monaco-editor (local default)',
     monacoCommit: '85549d05',
     cssLanguageServiceVersion: cssServicePkg.version,
+    scssLessServices:
+      'SCSS/LESS sections captured with getSCSSLanguageService/getLESSLanguageService, configured like Monaco CSSWorker (languageId scss/less)',
     coordinates:
       '1-based lines and columns; ranges are [startLine, startColumn, endLine, endColumn]',
     captureScript: 'test/monaco/languages/css/tools/capture_upstream.mjs',
     notes: [
-      'Reference sections: validation, formatting, rangeFormatting, symbols, folding, selection, colors, completion (cases + documentationSamples) and hover.',
+      'Reference sections: validation, formatting, rangeFormatting, symbols, folding, selection, colors, completion (cases + documentationSamples), scssCompletion, lessCompletion and hover.',
+      'scssCompletion / lessCompletion capture doComplete under getSCSSLanguageService / getLESSLanguageService (Monaco CSSWorker languageId scss/less): getTermProposals built-in and color/selector functions (SCSS sortText z snippets with escaped \\$name tabs; LESS name($0)), scope-aware $name/@name variable proposals (inner scopes shadow outer; mixin/function parameters carry an `argument from \'<name>\'` detail), `#{}`/`@{}` interpolation in values/selectors/properties, `@include`/`.mixin()` reference proposals (makeTermProposal, sortText y), @function declaration symbols, SCSS extends rule symbols, and the SCSS/LESS property/top-level/selector lists (SCSS scssAtDirectives, scssModuleLoaders, selector functions; LESS selector completions). SCSS at-directive items omit textEdit upstream.',
       'Validation uses Monaco cssDefaults.options.lint; diagnostic codes are upstream string codes (css-rcurlyexpected, emptyRules, ...).',
       'Formatting uses Monaco cssDefaults.options.format plus tabSize=2/insertSpaces=true unless the case overrides them.',
       'Hierarchical symbols come from findDocumentSymbols2; flat symbols from findDocumentSymbols (what the CSS worker returns).',
@@ -1112,6 +1407,8 @@ const reference = {
   selection: captureSelection(),
   colors: captureColors(),
   completion: captureCompletion(),
+  scssCompletion: captureScssCompletion(),
+  lessCompletion: captureLessCompletion(),
   hover: captureHover(),
   navigation: captureNavigation(),
 };
@@ -1159,6 +1456,12 @@ const counts = {
   colors: reference.colors.length,
   completion: reference.completion.cases.length,
   completionDocumentationSamples: reference.completion.documentationSamples.length,
+  scssCompletion: reference.scssCompletion.cases.length,
+  scssCompletionDocumentationSamples:
+    reference.scssCompletion.documentationSamples.length,
+  lessCompletion: reference.lessCompletion.cases.length,
+  lessCompletionDocumentationSamples:
+    reference.lessCompletion.documentationSamples.length,
   hover: reference.hover.length,
   navigation: reference.navigation.length,
   navigationPositions: reference.navigation.reduce(

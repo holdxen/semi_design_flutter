@@ -63,6 +63,107 @@
 // are never treated as declaration values (`@media (width: 10|)` proposes the
 // top-level list, not width units).
 //
+// SCSS / LESS completion (`getSCSSLanguageService` / `getLESSLanguageService`,
+// i.e. `scssCompletion.js` / `lessCompletion.js` over this shared engine):
+// selected by `CssParseResult.language` (`CssLanguage.scss` / `.less`, set by
+// `CssLanguageService(languageId: 'scss' | 'less')`; everything else is CSS).
+// The SCSS/LESS completion parser lives in `css_scss_less_parser.dart`, the
+// upstream tables in `css_scss_less_completion_data.dart`, and the symbol
+// table follows upstream `parser/cssSymbolScope.js`:
+//   * `getTermProposals`: SCSS/LESS built-in functions (`createFunctionProposals`:
+//     SCSS turns each `$name` / `[$name]` into an escaped `\$name: ${n:default}`
+//     snippet tab stop using `SCSSCompletion.variableDefaults`; LESS emits
+//     `name($0)`), filtered by the property entry's restrictions
+//     (`!f.type || restrictions.includes(f.type)`), then in-scope SCSS
+//     `@function` declaration symbols via `makeTermProposal` (`name(${1:$a},
+//     ...)`, detail signature, sortText `y`). Called at the end of
+//     declaration-value completion (`getCompletionsForDeclarationValue`) and
+//     for expressions outside a declaration (`getCompletionsForExpression`);
+//   * `getColorProposals` overrides prepend SCSS/LESS color functions to the
+//     base CSS color keyword/collected/function list; SCSS
+//     `getCompletionsForSelector` prepends its 8 selector functions;
+//   * `getVariableProposals` for `$name` / `@name`: `findSymbolsAtOffset`
+//     walks from the innermost `Declarations` (or mixin/function parameter)
+//     scope up to the global scope, deduplicating by name so inner scopes
+//     shadow outer ones. Items are `kind: variable`/`color` (color-string
+//     value), `sortText: z`, plain-text documentation = limited raw value
+//     (`null` when absent, `''` when empty), textEdit range = current value
+//     node or current word, insertText = the name (or `var(--name)` for
+//     custom properties). Mixin/function parameters add the
+//     `argument from '<mixin>'` detail. Custom properties are global symbols;
+//   * upstream quirks kept: a *complete* `$col`/`@col` reference is a Variable
+//     node, which `getCompletionsForExpression` skips (no items), while an
+//     empty `$`/`@` leaves the declaration value missing so the declarations
+//     handler proposes the full value list (or, when the offset is past the
+//     last parsed node, `doComplete`'s variable-prefix fallback proposes only
+//     the variable symbols when `currentWord` starts with `$`/`@`);
+//   * `getCompletionsForVariableDeclaration`: after the colon of a variable
+//     declaration (before its value) in-scope variables are proposed;
+//   * interpolation: SCSS `#{...}` (wrapped in an Identifier, carrying an
+//     Expression) in selector / property / value positions; an Expression
+//     whose parent is the Interpolation proposes `getVariableProposals(null)`,
+//     while a failed `#{$|}` leaves the declaration value missing (same result
+//     as an empty value). LESS `@{...}` / `${...}` only exists in interpolated
+//     identifiers (selectors / property names); in declaration values it is
+//     not parsed at all (the declaration ends at the colon, like upstream);
+//   * `@mixin` / `@include` (SCSS) and `.mixin()` / `#mixin()` (LESS) register
+//     Mixin symbols; `getCompletionsForMixinReference` proposes them with
+//     `makeTermProposal` — offsets inside a mixin argument (`FunctionArgument`)
+//     yield no items; SCSS `@extend` proposes Rule symbols (single-part
+//     selectors) as `kind: function` items without sortText;
+//   * SCSS `getCompletionsForDeclarationProperty` prepends `scssAtDirectives`
+//     (`kind: keyword`, no textEdit, optional snippet `insertText`) and
+//     selector completions (selector functions + pseudo/tag/class list) to the
+//     property list; LESS prepends selector completions only. SCSS
+//     `getCompletionForTopLevel` adds `scssAtDirectives` + `@use`/`@forward`
+//     module loaders (markdown documentation with the `Sass documentation`
+//     link, snippet insertText, no textEdit) before the CSS at-rules and
+//     selectors;
+//   * `@function` bodies follow upstream `_parseFunctionBodyDeclaration` (only
+//     variable declarations / control flow / `@return` / warn-debug-error are
+//     parsed; plain declarations are skipped), which is why `color: $|;` after
+//     a variable declaration in a function body proposes the property list.
+//
+// SCSS/LESS remaining gaps (documented deviations from upstream):
+//   * validation/diagnostics are only a contained slice for SCSS/LESS (the
+//     shared CSS validation pipeline plus the syntax errors captured in
+//     `upstream_scss_less_validation_reference.json`; see
+//     `css_diagnostics.dart`), and formatting, symbols, folding, selection,
+//     colors, hover and navigation for `languageId` scss/less still run the
+//     CSS surface (or are not claimed);
+//   * the SCSS/LESS parser is completion-oriented, not a full port: control
+//     flow bindings (`@for`/`@each` variables) are not registered as symbols,
+//     `@use`/`@forward` string-literal import-path module completion is not
+//     implemented (the top-level module loaders are), `@content` arguments,
+//     SCSS `module.mixin` namespaces in `@include`, LESS detached rulesets /
+//     guards / lookups / `~`-`e()` escapes, and interpolation inside arbitrary
+//     identifiers (`foo-#{$x}`) / placeholder selectors are not modelled.
+//     SCSS/LESS `//` line comments are lexed and skipped by the parser
+//     (`CssScanner(lineComments: true)`) for validation; completion behaviour
+//     around them is not separately captured. `var()` first-argument proposals
+//     inside scss/less still use the CSS custom-property collector.
+//
+// Upstream references (vscode-css-languageservice 6.2.14, in the Monaco
+// checkout's node_modules): `services/scssCompletion.js` `SCSSCompletion`
+// (`createFunctionProposals`, `getTermProposals`, `getColorProposals`,
+// `getCompletionsForSelector`, `getCompletionsForDeclarationProperty`,
+// `getCompletionForAtDirectives`, `getCompletionForTopLevel`,
+// `getCompletionsForExtendsReference`, `variableDefaults`, `builtInFuncs`,
+// `colorProposals`, `selectorFuncs`, `scssAtDirectives`, `scssModuleLoaders`,
+// `scssModuleBuiltIns`); `services/lessCompletion.js` `LESSCompletion`
+// (`createFunctionProposals`, `getTermProposals`, `getColorProposals`,
+// `getCompletionsForDeclarationProperty`, `builtInProposals`,
+// `colorProposals`); `parser/scssParser.js` (`_parseVariableDeclaration`,
+// `_parseInterpolation`, `_parseMixinDeclaration`, `_parseMixinReference`,
+// `_parseFunctionDeclaration`, `_parseExtends`, `_parseFunctionArgument`,
+// `_parseFunctionBodyDeclaration`), `parser/lessParser.js`
+// (`_parseVariableDeclaration`, `_parseInterpolation`,
+// `_parsePropertyIdentifier`, `_tryParseMixinDeclaration`,
+// `_tryParseMixinReference`), `parser/scssScanner.js`, `parser/lessScanner.js`,
+// `parser/cssSymbolScope.js` (`ScopeBuilder`, `Symbols.findSymbolsAtOffset`),
+// and Monaco `src/languages/features/css/cssWorker.ts` (languageId →
+// getSCSSLanguageService/getLESSLanguageService/getCSSLanguageService).
+//
 // Upstream references (vscode-css-languageservice 6.2.14, in the Monaco
 // checkout's node_modules): `services/cssCompletion.js` `doComplete` (78),
 // `getVariableProposals` (407, called at 345), `getVariableProposalsForCSSVarFunction`
@@ -79,10 +180,13 @@
 // `isColorString` (342); `utils/strings.js` `getLimitedString` (87).
 //
 // Upstream data comes from `css_completion_data.dart` (generated from the
-// default `webCustomData` provider + `languageFacts`), so completion item
-// order, documentation, `sortText` and replace ranges follow the upstream
-// service (see `test/monaco/languages/css/reference/upstream_css_reference.json`
-// and `tools/capture_upstream.mjs`).
+// default `webCustomData` provider + `languageFacts`) and, for SCSS/LESS,
+// `css_scss_less_completion_data.dart` (generated from `scssCompletion.js` /
+// `lessCompletion.js` by `tools/generate_css_scss_less_data.mjs`), so
+// completion item order, documentation, `sortText` and replace ranges follow
+// the upstream service (see `test/monaco/languages/css/reference/upstream_css_reference.json`
+// + `tools/capture_upstream.mjs`; the `scssCompletion` / `lessCompletion`
+// sections hold the SCSS/LESS oracle).
 //
 // Upstream item semantics kept here:
 //   * property items: `textEdit` snippet `name: ` (+ `$0;` when completing a
@@ -106,10 +210,11 @@
 //     when it produced items or the offset is past its start.
 //
 // Documented deviations (upstream not ported):
-//   * `getTermProposals` (SCSS/LESS function declarations/variables) is not
-//     implemented; only CSS custom-property variables are proposed. SCSS
-//     `$variable` declarations/arguments and interpolation nodes are not
-//     modelled by the Dart parser;
+//   * SCSS/LESS syntax in a plain `css` document is not recognized: the
+//     `$name` / `@name` / interpolation / mixin / function surfaces above only
+//     run when the parse result carries `CssLanguage.scss` / `.less`
+//     (`CssLanguageService(languageId: 'scss' | 'less')`). The CSS mode keeps
+//     only custom-property variables;
 //   * `var()` second-and-later arguments never produce proposals (upstream
 //     `getCompletionsForFunctionArgument` only accepts the first argument);
 //     the `var()` identifier is matched case-sensitively like upstream
@@ -135,7 +240,10 @@ import 'css_completion_data.dart';
 import 'css_data.dart';
 import 'css_entry_description.dart';
 import 'css_formatter.dart' show CssTextEdit;
+import 'css_language_mode.dart';
 import 'css_parser.dart';
+import 'css_scss_less_completion_data.dart';
+import 'css_scss_less_parser.dart';
 import 'css_text_document.dart';
 
 /// LSP `CompletionItemKind` values emitted by the CSS service.
@@ -238,7 +346,8 @@ class CssCompletionItem {
   const CssCompletionItem({
     required this.label,
     required this.kind,
-    required this.textEdit,
+    this.textEdit,
+    this.insertText,
     this.insertTextFormat,
     this.sortText,
     this.documentation,
@@ -256,7 +365,17 @@ class CssCompletionItem {
 
   final String label;
   final CssCompletionItemKind kind;
-  final CssTextEdit textEdit;
+
+  /// LSP `CompletionItem.textEdit` (`{range, newText}`). Upstream omits it for
+  /// items that only carry a snippet [insertText] (SCSS at-directives and
+  /// `@use` / `@forward` module loaders).
+  final CssTextEdit? textEdit;
+
+  /// LSP `CompletionItem.insertText`; upstream sets it (with
+  /// `insertTextFormat: snippet`, no `textEdit`) for SCSS at-directives and
+  /// module loaders. `null` when the item relies on [textEdit].
+  final String? insertText;
+
   final CssInsertTextFormat? insertTextFormat;
   final String? sortText;
   final CssCompletionDocumentation? documentation;
@@ -405,6 +524,212 @@ class _CssVariableSymbol {
   final String value;
 }
 
+/// Symbol reference types (upstream `cssSymbolScope.js` `ReferenceType`).
+enum _CssReferenceType { mixin, rule, variable, function }
+
+/// One scope symbol (upstream `Symbol`): declared name, raw value text (or
+/// `null` when the declaration/parameter has no value), declaring node and
+/// type. The node type drives the `argument from '<mixin>'` detail.
+class _CssSymbol {
+  const _CssSymbol(this.name, this.value, this.node, this.type);
+
+  final String name;
+  final String? value;
+  final CssNode node;
+  final _CssReferenceType type;
+}
+
+/// One lexical scope (upstream `Scope`): an offset/length span with symbols and
+/// nested child scopes. `findInScope` mirrors upstream's binary-search
+/// `findFirst` over child scopes, including its inclusive right boundary.
+class _CssSymbolScope {
+  _CssSymbolScope(this.offset, this.length);
+
+  final int offset;
+  final int length;
+  _CssSymbolScope? parent;
+  final List<_CssSymbolScope> children = <_CssSymbolScope>[];
+  final List<_CssSymbol> symbols = <_CssSymbol>[];
+
+  int get end => offset + length;
+
+  void addChild(_CssSymbolScope child) {
+    children.add(child);
+    child.parent = this;
+  }
+
+  _CssSymbolScope? findScope(int targetOffset, int targetLength) {
+    if ((offset <= targetOffset && end > targetOffset + targetLength) ||
+        (offset == targetOffset && length == targetLength)) {
+      return findInScope(targetOffset, targetLength);
+    }
+    return null;
+  }
+
+  _CssSymbolScope findInScope(int targetOffset, int targetLength) {
+    final int targetEnd = targetOffset + targetLength;
+    // Upstream `findFirst(children, s => s.offset > end)`: index of the first
+    // child whose start is greater than the target end (or children.length).
+    int idx = 0;
+    while (idx < children.length && !(children[idx].offset > targetEnd)) {
+      idx++;
+    }
+    if (idx == 0) return this;
+    final _CssSymbolScope res = children[idx - 1];
+    if (res.offset <= targetOffset &&
+        res.offset + res.length >= targetOffset + targetLength) {
+      return res.findInScope(targetOffset, targetLength);
+    }
+    return this;
+  }
+}
+
+/// Builds the SCSS/LESS symbol table following upstream
+/// `cssSymbolScope.js` `ScopeBuilder`:
+///
+///   * global scope + one scope per `Declarations` node;
+///   * `VariableDeclaration` → Variable symbol in the scope containing the
+///     declaration (value = raw expression text, or `null`);
+///   * `MixinDeclaration` / `FunctionDeclaration` → Mixin / Function symbol in
+///     the enclosing scope;
+///   * `FunctionParameter` → Variable symbol in a child scope for the body's
+///     `Declarations` (value = raw default text or `null`);
+///   * `RuleSet` → Rule symbols for single-part selectors;
+///   * custom-property declarations → Variable symbol in the global scope
+///     (added without position check, like upstream `addCSSVariable`).
+class _CssScopeBuilder {
+  _CssScopeBuilder(this.global, this.text);
+
+  final _CssSymbolScope global;
+  final String text;
+
+  void _addSymbol(
+    CssNode node,
+    String name,
+    String? value,
+    _CssReferenceType type,
+  ) {
+    final _CssSymbolScope? current =
+        global.findScope(node.start, node.end - node.start);
+    current?.symbols.add(_CssSymbol(name, value, node, type));
+  }
+
+  _CssSymbolScope? _addScope(CssNode node) {
+    final int length = node.end - node.start;
+    final _CssSymbolScope? current = global.findScope(node.start, length);
+    if (current != null &&
+        (current.offset != node.start || current.length != length)) {
+      final _CssSymbolScope newScope = _CssSymbolScope(node.start, length);
+      current.addChild(newScope);
+      return newScope;
+    }
+    return current;
+  }
+
+  void _addSymbolToChildScope(
+    CssNode? scopeNode,
+    CssNode node,
+    String name,
+    String? value,
+    _CssReferenceType type,
+  ) {
+    if (scopeNode == null) return;
+    final _CssSymbolScope? current = _addScope(scopeNode);
+    current?.symbols.add(_CssSymbol(name, value, node, type));
+  }
+
+  void visit(CssNode node) {
+    switch (node.type) {
+      case CssNodeType.variableDeclaration:
+        final CssVariableDeclaration declaration =
+            node as CssVariableDeclaration;
+        final CssValueExpression? valueNode = declaration.value;
+        _addSymbol(
+          node,
+          declaration.name,
+          valueNode == null
+              ? null
+              : text.substring(valueNode.start, valueNode.end),
+          _CssReferenceType.variable,
+        );
+        break;
+      case CssNodeType.mixinDeclaration:
+        final CssMixinDeclaration declaration = node as CssMixinDeclaration;
+        _addSymbol(node, declaration.name, null, _CssReferenceType.mixin);
+        break;
+      case CssNodeType.functionDeclaration:
+        final CssFunctionDeclaration declaration =
+            node as CssFunctionDeclaration;
+        _addSymbol(node, declaration.name, null, _CssReferenceType.function);
+        break;
+      case CssNodeType.functionParameter:
+        final CssFunctionParameter parameter = node as CssFunctionParameter;
+        final CssNode? parent = node.parent;
+        CssDeclarations? scopeNode;
+        if (parent is CssMixinDeclaration) {
+          scopeNode = parent.declarations;
+        } else if (parent is CssFunctionDeclaration) {
+          scopeNode = parent.declarations;
+        }
+        _addSymbolToChildScope(
+          scopeNode,
+          node,
+          parameter.name,
+          parameter.defaultValueText,
+          _CssReferenceType.variable,
+        );
+        break;
+      case CssNodeType.declarations:
+        _addScope(node);
+        break;
+      case CssNodeType.ruleSet:
+        final CssRuleSet rule = node as CssRuleSet;
+        final _CssSymbolScope? current =
+            global.findScope(rule.start, rule.end - rule.start);
+        final CssSelectorList? selectors = rule.selectorList;
+        if (current != null && selectors != null) {
+          for (final CssSelector selector in selectors.selectors) {
+            if (selector.children.length != 1) continue;
+            final CssNode child = selector.children.first;
+            if (child.start >= text.length || child.end > text.length) continue;
+            current.symbols.add(
+              _CssSymbol(
+                text.substring(child.start, child.end),
+                null,
+                selector,
+                _CssReferenceType.rule,
+              ),
+            );
+          }
+        }
+        break;
+      case CssNodeType.declaration:
+        final CssDeclaration declaration = node as CssDeclaration;
+        if (declaration.property.name.startsWith('--')) {
+          final CssValueExpression? valueNode = declaration.value;
+          final String value = valueNode == null
+              ? ''
+              : text.substring(valueNode.start, valueNode.end);
+          // Upstream `addCSSVariable` adds to the global scope unconditionally.
+          global.symbols.add(
+            _CssSymbol(
+              declaration.property.name,
+              value,
+              declaration.property,
+              _CssReferenceType.variable,
+            ),
+          );
+        }
+        break;
+      default:
+        break;
+    }
+    for (final CssNode child in node.children) {
+      visit(child);
+    }
+  }
+}
+
 class _CssCompletionRun {
   _CssCompletionRun(this.parsed, this.position, this.options);
 
@@ -424,6 +749,21 @@ class _CssCompletionRun {
   late String currentWord = _currentWord(parsed.text, offset);
   late Range defaultReplaceRange = itemDefaultsEditRange;
   bool isIncomplete = false;
+
+  /// Language flavour of the parse tree (CSS unless the document was parsed
+  /// by the SCSS/LESS completion parser).
+  CssLanguage get _language => parsed.language;
+  bool get _isScss => _language == CssLanguage.scss;
+  bool get _isLess => _language == CssLanguage.less;
+  bool get _isScssOrLess => _isScss || _isLess;
+
+  /// Upstream `CSSCompletion.variablePrefix`: `'$'` for SCSS, `'@'` for LESS,
+  /// `null` for plain CSS.
+  String? get _variablePrefix => _isScss
+      ? r'$'
+      : _isLess
+      ? '@'
+      : null;
 
   static String _currentWord(String text, int wordOffset) {
     int i = wordOffset - 1;
@@ -451,9 +791,11 @@ class _CssCompletionRun {
       bool handled = true;
       switch (node.type) {
         case CssNodeType.property:
-          _getPropertyProposals(node.parent is CssDeclaration
-              ? node.parent as CssDeclaration
-              : null);
+          _getCompletionsForDeclarationProperty(
+            node.parent is CssDeclaration
+                ? node.parent as CssDeclaration
+                : null,
+          );
           break;
         case CssNodeType.value:
           _getCompletionsForExpression(node as CssValueExpression);
@@ -473,6 +815,27 @@ class _CssCompletionRun {
         case CssNodeType.supportsCondition:
           _getCompletionsForSupportsCondition(node as CssSupportsCondition);
           break;
+        case CssNodeType.interpolation:
+          // SCSS `#{...}` Interpolation nodes. (LESS interpolation is a plain
+          // identifier node upstream and never reaches this handler.)
+          _getCompletionsForInterpolation(node);
+          break;
+        case CssNodeType.variableDeclaration:
+          _getCompletionsForVariableDeclaration(
+            node as CssVariableDeclaration,
+          );
+          break;
+        case CssNodeType.mixinReference:
+          _getCompletionsForMixinReference(node as CssMixinReference);
+          break;
+        case CssNodeType.extendsReference:
+          _getCompletionsForExtendsReference(node);
+          break;
+        case CssNodeType.functionArgument:
+          // Upstream `getCompletionsForFunctionArgument(node, node.getParent())`:
+          // arguments of mixin references are not `var()` functions, so no
+          // items are produced and the walk finishes at the argument node.
+          break;
         case CssNodeType.atRule:
           if (node is CssAtRule && node.kind == CssAtRuleKind.supports) {
             _getCompletionsForSupports(node);
@@ -491,6 +854,15 @@ class _CssCompletionRun {
       if (items.isNotEmpty || offset > node.start) return _finalize();
     }
     _getCompletionsForStylesheet();
+    // Upstream `doComplete` tail: after the stylesheet fallback, a still-empty
+    // result proposes variable symbols when the typed word starts with the
+    // language's variable prefix (`$` for SCSS, `@` for LESS). This is what
+    // makes `$color: red; $size: $|` (offset past the last parsed node) list
+    // the document's variables.
+    if (items.isEmpty && _variablePrefix != null &&
+        currentWord.startsWith(_variablePrefix!)) {
+      _getVariableProposals(null);
+    }
     return _finalize();
   }
 
@@ -507,6 +879,14 @@ class _CssCompletionRun {
   // -------------------------------------------------------------------------
 
   void _getCompletionForTopLevel() {
+    if (_isScss) {
+      // SCSS `getCompletionForTopLevel`: scssAtDirectives, then module
+      // loaders, then the CSS at-directives/selector list.
+      _getCompletionForScssAtDirectives();
+      for (final CssScssModule loader in cssScssModuleLoaders) {
+        _addScssModuleItem(loader);
+      }
+    }
     for (final CssDataEntry entry in cssAtDirectiveEntries) {
       items.add(
         CssCompletionItem(
@@ -580,14 +960,45 @@ class _CssCompletionRun {
     if (declarations == null || offset == declarations.start) return;
     final CssNode? node = _findFirstChildBeforeOffset(declarations);
     if (node == null) {
-      _getPropertyProposals(null);
+      _getCompletionsForDeclarationProperty(null);
+      return;
+    }
+    if (node is CssVariableDeclaration) {
+      // SCSS/LESS variable declarations are `AbstractDeclaration`s upstream,
+      // so the declarations handler treats them like declarations: before/at
+      // the colon it proposes properties; after a completed `;` it proposes
+      // the next property (except directly after the semicolon).
+      final CssVariableDeclaration declaration = node;
+      final int? colon = declaration.colonOffset;
+      if (colon == null || offset <= colon) {
+        // `getCompletionsForDeclarationProperty(declaration, result)`:
+        // a variable declaration has no `property` field upstream; the
+        // generic handler only reads `getProperty()` when building property
+        // item ranges, which is null for VariableDeclaration. Recreate that
+        // by passing the declaration into a property-proposal variant with a
+        // null property node.
+        _getCompletionsForDeclarationProperty(
+          declaration,
+          variableDeclaration: true,
+        );
+        return;
+      }
+      final int? semicolon = declaration.semicolonOffset;
+      if (semicolon != null && semicolon < offset) {
+        if (offset == semicolon + 1) return;
+        _getCompletionsForDeclarationProperty(null);
+        return;
+      }
+      // Not reachable for parsed variable declarations (their `value` is
+      // handled through node-path dispatch), but keep the upstream fallthrough
+      // semantics: no items.
       return;
     }
     if (node is CssDeclaration) {
       final CssDeclaration declaration = node;
       final int? colon = declaration.colonOffset;
       if (colon == null || offset <= colon) {
-        _getPropertyProposals(declaration);
+        _getCompletionsForDeclarationProperty(declaration);
         return;
       }
       final int? semicolon = declaration.semicolonOffset;
@@ -595,22 +1006,25 @@ class _CssCompletionRun {
         // Upstream Bug 15421: don't show new properties right after a
         // semicolon.
         if (offset == semicolon + 1) return;
-        _getPropertyProposals(null);
+        _getCompletionsForDeclarationProperty(null);
         return;
       }
       _getCompletionsForDeclarationValue(declaration);
       return;
     }
+    if (node is CssExtendsReference) {
+      _getCompletionsForExtendsReference(null);
+      return;
+    }
     if (node is CssRuleSet) {
-      _getPropertyProposals(null);
+      _getCompletionsForDeclarationProperty(null);
       return;
     }
     if (currentWord.isNotEmpty && currentWord.codeUnitAt(0) == 0x40 /* @ */) {
-      _getPropertyProposals(null);
+      _getCompletionsForDeclarationProperty(null);
       return;
     }
-    // Upstream then checks `ExtendsReference` (SCSS only) and otherwise
-    // returns the empty result.
+    // Otherwise the empty result.
   }
 
   // -------------------------------------------------------------------------
@@ -651,7 +1065,7 @@ class _CssCompletionRun {
       if (child is CssDeclaration) {
         final int? colon = child.colonOffset;
         if (colon == null || offset <= colon) {
-          _getPropertyProposals(child);
+          _getCompletionsForDeclarationProperty(child);
         } else {
           _getCompletionsForDeclarationValue(child);
         }
@@ -667,45 +1081,120 @@ class _CssCompletionRun {
     if (lParent != null &&
         offset > lParent &&
         (rParent == null || offset <= rParent)) {
-      _getPropertyProposals(null);
+      _getCompletionsForDeclarationProperty(null);
     }
   }
 
   void _getCompletionsForExpression(CssValueExpression expression) {
     final CssNode? parent = expression.parent;
-    if (parent is! CssDeclaration) {
-      // Upstream `getTermProposals` for values outside a declaration
-      // (SCSS/LESS); plain CSS adds nothing.
+    // Upstream `doComplete` dispatches an `Expression` whose parent is an
+    // `Interpolation` to `getVariableProposals(null)` (SCSS `#{$...}`); LESS
+    // interpolations contain identifiers, not expressions.
+    if (parent is CssInterpolation) {
+      _getVariableProposals(null);
+      return;
+    }
+    if (parent is CssFunctionArgument) {
+      // `getCompletionsForExpression` → `getCompletionsForFunctionArgument(
+      // parent, parent.getParent())`: mixin-reference arguments are not
+      // `var()` calls, so this yields no items.
+      return;
+    }
+    final CssDeclaration? declaration =
+        parent is CssDeclaration ? parent : null;
+    if (declaration == null) {
+      // Upstream: expression outside a Declaration → `getTermProposals(
+      // undefined, null, result)`. For SCSS/LESS this proposes the language's
+      // built-in functions and in-scope `@function` declarations; plain CSS
+      // adds nothing.
+      if (_isScssOrLess) _getTermProposals(null, null);
       return;
     }
     final CssNode? node = expression.findChildAtOffset(offset);
     if (node == null) {
-      _getCompletionsForDeclarationValue(parent);
+      _getCompletionsForDeclarationValue(declaration);
       return;
     }
     if (node is CssTerm &&
         (node.kind == CssTermKind.identifier ||
             node.kind == CssTermKind.number)) {
-      _getCompletionsForDeclarationValue(parent);
+      _getCompletionsForDeclarationValue(declaration);
       return;
     }
     // Upstream only continues for `NumericValue`/`Identifier` children;
-    // other children (strings, hex colors, functions) leave the result empty.
+    // other children (variables, strings, hex colors, functions,
+    // interpolations) leave the result empty.
   }
 
   // -------------------------------------------------------------------------
   // Property proposals.
   // -------------------------------------------------------------------------
 
+  /// Upstream `getCompletionsForDeclarationProperty`: dispatches to the
+  /// SCSS/LESS wrappers (SCSS at-directives + selector functions; LESS
+  /// selector completions) and then proposes the CSS property list.
+  void _getCompletionsForDeclarationProperty(CssNode? declaration,
+      {bool variableDeclaration = false}) {
+    if (_isScss) {
+      _getCompletionForScssAtDirectives();
+      _getCompletionsForSelector(null, isNestedOverride: true);
+    } else if (_isLess) {
+      _getCompletionsForSelector(null, isNestedOverride: true);
+    }
+    if (declaration is CssDeclaration) {
+      _getPropertyProposalsCore(
+        hasDeclaration: true,
+        property: declaration.property,
+        colonOffset: declaration.colonOffset,
+        semicolonOffset: declaration.semicolonOffset,
+      );
+    } else if (declaration is CssVariableDeclaration) {
+      // A SCSS/LESS VariableDeclaration is an AbstractDeclaration with a
+      // colon/semicolon but no `property`: upstream `getProperty()` is
+      // undefined, so the edit range falls back to the default replace range
+      // and `completePropertyWithSemicolon` triggers when the cursor is at
+      // or past that (always-true) range end.
+      _getPropertyProposalsCore(
+        hasDeclaration: true,
+        property: null,
+        colonOffset: declaration.colonOffset,
+        semicolonOffset: declaration.semicolonOffset,
+      );
+    } else {
+      _getPropertyProposalsCore(
+        hasDeclaration: false,
+        property: null,
+        colonOffset: null,
+        semicolonOffset: null,
+      );
+    }
+  }
+
   void _getPropertyProposals(CssDeclaration? declaration) {
+    _getPropertyProposalsCore(
+      hasDeclaration: declaration != null,
+      property: declaration?.property,
+      colonOffset: declaration?.colonOffset,
+      semicolonOffset: declaration?.semicolonOffset,
+    );
+  }
+
+  /// Upstream `getPropertyProposals`: the sorted CSS property list with
+  /// `textEdit` snippets and retrigger commands.
+  void _getPropertyProposalsCore({
+    required bool hasDeclaration,
+    CssNode? property,
+    int? colonOffset,
+    int? semicolonOffset,
+  }) {
     for (final CssDataEntry entry in cssPropertyEntries) {
       Range range;
       String insertText;
       bool retrigger = false;
-      if (declaration != null) {
-        range = _completionRange(declaration.property);
+      if (hasDeclaration) {
+        range = _completionRange(property);
         insertText = entry.name;
-        if (declaration.colonOffset == null) {
+        if (colonOffset == null) {
           insertText += ': ';
           retrigger = true;
         }
@@ -715,11 +1204,11 @@ class _CssCompletionRun {
         retrigger = true;
       }
       // Empty `.selector { | }` case.
-      if (declaration == null && options.completePropertyWithSemicolon) {
+      if (!hasDeclaration && options.completePropertyWithSemicolon) {
         insertText += r'$0;';
       }
       // Cases such as `.selector { p; }` or `.selector { p:; }`.
-      if (declaration != null && declaration.semicolonOffset == null) {
+      if (hasDeclaration && semicolonOffset == null) {
         if (options.completePropertyWithSemicolon &&
             offset >=
                 document.offsetAt(
@@ -896,9 +1385,11 @@ class _CssCompletionRun {
         );
       }
     }
-    // Upstream `getVariableProposals(existingNode, result)`; `getTermProposals`
-    // (SCSS/LESS) is not ported (see header).
+    // Upstream `getVariableProposals(existingNode, result)` then
+    // `getTermProposals(entry, existingNode, result)` (SCSS/LESS built-ins,
+    // color/selector functions where applicable, and user function symbols).
     _getVariableProposals(existingNode);
+    _getTermProposals(entry, existingNode);
   }
 
   // -------------------------------------------------------------------------
@@ -909,6 +1400,10 @@ class _CssCompletionRun {
   /// declaration value as `var(--name)` (the prefix check upstream applies to
   /// `--` symbols is always true for CSS custom properties).
   void _getVariableProposals(CssNode? existingNode) {
+    if (_isScssOrLess) {
+      _getScopedVariableProposals(existingNode);
+      return;
+    }
     for (final _CssVariableSymbol symbol in _customPropertySymbols()) {
       final String value = symbol.value.isEmpty
           ? symbol.value
@@ -1118,6 +1613,17 @@ class _CssCompletionRun {
   }
 
   void _getColorProposals(CssNode? existingNode) {
+    // SCSS/LESS `getColorProposals` overrides prepend their color functions
+    // before the base CSS color keyword/collected/function proposals.
+    if (_isScss) {
+      for (final CssScssFunctionProposal proposal in cssScssColorProposals) {
+        _addScssFunctionProposal(proposal, existingNode, sortToEnd: false);
+      }
+    } else if (_isLess) {
+      for (final CssLessFunctionProposal proposal in cssLessColorProposals) {
+        _addLessFunctionProposal(proposal, existingNode, sortToEnd: false);
+      }
+    }
     for (final CssValueData color in cssNamedColorEntries) {
       items.add(
         CssCompletionItem(
@@ -1244,7 +1750,15 @@ class _CssCompletionRun {
   // Selector proposals.
   // -------------------------------------------------------------------------
 
-  void _getCompletionsForSelector(CssRuleSet? ruleSet) {
+  void _getCompletionsForSelector(CssRuleSet? ruleSet,
+      {bool? isNestedOverride}) {
+    // SCSS `getCompletionsForSelector` override: selector functions are
+    // proposed (sortText `z`) before the pseudo/tag/class proposals.
+    if (_isScss) {
+      for (final CssScssFunctionProposal proposal in cssScssSelectorFunctions) {
+        _addScssFunctionProposal(proposal, null, sortToEnd: true);
+      }
+    }
     final CssNode? existingNode = _findSelectorNodeInPath();
     if (existingNode == null &&
         _hasCharacterAtPosition(offset - currentWord.length - 1, ':')) {
@@ -1266,7 +1780,8 @@ class _CssCompletionRun {
         );
       }
     }
-    final bool isNested = ruleSet != null && ruleSet.parent is CssDeclarations;
+    final bool isNested = isNestedOverride ??
+        (ruleSet != null && ruleSet.parent is CssDeclarations);
     for (final CssDataEntry entry in cssPseudoClassEntries) {
       final String insertText = _moveCursorInsideParenthesis(entry.name);
       items.add(
@@ -1350,11 +1865,318 @@ class _CssCompletionRun {
         );
       }
     }
-    if (isNested) {
+    if (ruleSet != null && isNested) {
       // Nested rules: upstream also offers property proposals from the
       // selector position (`getCompletionsForSelector(..., isNested)` tail).
+      // The declaration-property wrapper calls this method with a null
+      // ruleSet and `isNested: true`; it adds the property list itself after
+      // the selector proposals, so do not duplicate it here.
       _getPropertyProposals(null);
     }
+  }
+
+  // -------------------------------------------------------------------------
+  // SCSS / LESS term, mixin, variable and interpolation proposals.
+  // -------------------------------------------------------------------------
+
+  void _getCompletionForScssAtDirectives() {
+    for (final CssScssAtDirective directive in cssScssAtDirectives) {
+      items.add(
+        CssCompletionItem(
+          label: directive.label,
+          kind: CssCompletionItemKind.keyword,
+          insertText: directive.insertText,
+          insertTextFormat: directive.isSnippet
+              ? CssInsertTextFormat.snippet
+              : null,
+          documentation: CssCompletionDocumentation.plainText(
+            directive.documentation,
+          ),
+        ),
+      );
+    }
+  }
+
+  void _addScssModuleItem(CssScssModule module) {
+    items.add(
+      CssCompletionItem(
+        label: module.label,
+        kind: CssCompletionItemKind.keyword,
+        insertText: module.insertText,
+        insertTextFormat:
+            module.isSnippet ? CssInsertTextFormat.snippet : null,
+        documentation: CssCompletionDocumentation.markdown(
+          module.documentation,
+        ),
+      ),
+    );
+  }
+
+  /// Upstream SCSS `createFunctionProposals`: the raw `func` signature gets
+  /// every `$name` (optionally bracketed) turned into an escaped
+  /// `\$name: ${n:default}` tab stop, one placeholder per parameter.
+  String _scssFunctionInsertText(String func) {
+    int counter = 1;
+    return func.replaceAllMapped(RegExp(r'\[?(\$\w+)\]?'), (Match match) {
+      final String name = match.group(1)!;
+      final String defaultValue = cssScssVariableDefaults[name] ?? '';
+      final StringBuffer placeholder = StringBuffer('\\');
+      placeholder.write(name);
+      placeholder.write(': \$');
+      placeholder.write('{');
+      placeholder.write(counter++);
+      placeholder.write(':');
+      placeholder.write(defaultValue);
+      placeholder.write('}');
+      return placeholder.toString();
+    });
+  }
+
+  void _addScssFunctionProposal(
+    CssScssFunctionProposal proposal,
+    CssNode? existingNode, {
+    required bool sortToEnd,
+  }) {
+    final int open = proposal.func.indexOf('(');
+    final String label =
+        open < 0 ? proposal.func : proposal.func.substring(0, open);
+    final String? description = proposal.description;
+    items.add(
+      CssCompletionItem(
+        label: label,
+        detail: proposal.func,
+        documentation: description == null
+            ? null
+            : CssCompletionDocumentation.plainText(description),
+        textEdit: CssTextEdit(
+          range: _completionRange(existingNode),
+          newText: _scssFunctionInsertText(proposal.func),
+        ),
+        insertTextFormat: CssInsertTextFormat.snippet,
+        kind: CssCompletionItemKind.function,
+        sortText: sortToEnd ? _sortVariable : null,
+      ),
+    );
+  }
+
+  /// Upstream LESS `createFunctionProposals`: `name($0)` snippet, `example`
+  /// as detail and the optional description as plain documentation.
+  void _addLessFunctionProposal(
+    CssLessFunctionProposal proposal,
+    CssNode? existingNode, {
+    required bool sortToEnd,
+  }) {
+    final String? description = proposal.description;
+    items.add(
+      CssCompletionItem(
+        label: proposal.name,
+        detail: proposal.example,
+        documentation: description == null
+            ? null
+            : CssCompletionDocumentation.plainText(description),
+        textEdit: CssTextEdit(
+          range: _completionRange(existingNode),
+          newText: '${proposal.name}(\$0)',
+        ),
+        insertTextFormat: CssInsertTextFormat.snippet,
+        kind: CssCompletionItemKind.function,
+        sortText: sortToEnd ? _sortVariable : null,
+      ),
+    );
+  }
+
+  /// Upstream `getTermProposals(entry, existingNode, result)`: the language's
+  /// built-in functions (filtered by the property entry's restrictions), then
+  /// in-scope `@function` declaration symbols via `makeTermProposal`.
+  void _getTermProposals(CssDataEntry? entry, CssNode? existingNode) {
+    if (_isScss) {
+      for (final CssScssFunctionProposal proposal in cssScssBuiltInFunctions) {
+        if (!_termTypeAllowed(proposal.type, entry)) continue;
+        _addScssFunctionProposal(proposal, existingNode, sortToEnd: true);
+      }
+    } else if (_isLess) {
+      for (final CssLessFunctionProposal proposal in cssLessBuiltInFunctions) {
+        if (!_termTypeAllowed(proposal.type, entry)) continue;
+        _addLessFunctionProposal(proposal, existingNode, sortToEnd: true);
+      }
+    }
+    // Base `CSSCompletion.getTermProposals`: FunctionDeclaration symbols in
+    // scope (`@function` exists in SCSS only).
+    if (!_isScss) return;
+    for (final _CssSymbol symbol
+        in _findSymbolsAtOffset(offset, _CssReferenceType.function)) {
+      final CssNode node = symbol.node;
+      if (node is CssFunctionDeclaration) {
+        items.add(_makeTermProposal(symbol, node.parameters, existingNode));
+      }
+    }
+  }
+
+  /// Upstream `getTermProposals` type filter:
+  /// `!f.type || !entry.restrictions || entry.restrictions.indexOf(f.type) !== -1`.
+  bool _termTypeAllowed(String? type, CssDataEntry? entry) {
+    if (type == null) return true;
+    if (entry == null) return true;
+    return entry.restrictions.contains(type);
+  }
+
+  /// Upstream `makeTermProposal`: a function/mixin call snippet whose tab stops
+  /// are the parameter names (`foo(${1:$a}, ${2:$b})`), detail signature and
+  /// sortText `y` (`SortTexts.Term`).
+  CssCompletionItem _makeTermProposal(
+    _CssSymbol symbol,
+    List<CssFunctionParameter> parameters,
+    CssNode? existingNode,
+  ) {
+    final List<String> params = <String>[
+      for (final CssFunctionParameter parameter in parameters) parameter.name,
+    ];
+    final StringBuffer insert = StringBuffer('${symbol.name}(');
+    for (int i = 0; i < params.length; i++) {
+      if (i > 0) insert.write(', ');
+      insert.write('\${${i + 1}:${params[i]}}');
+    }
+    insert.write(')');
+    return CssCompletionItem(
+      label: symbol.name,
+      detail: '${symbol.name}(${params.join(', ')})',
+      textEdit: CssTextEdit(
+        range: _completionRange(existingNode),
+        newText: insert.toString(),
+      ),
+      insertTextFormat: CssInsertTextFormat.snippet,
+      kind: CssCompletionItemKind.function,
+      sortText: 'y',
+    );
+  }
+
+  /// Upstream `getCompletionsForInterpolation` (SCSS `#{...}` only): once the
+  /// cursor passed the two-character interpolation opener, variable symbols
+  /// are proposed.
+  void _getCompletionsForInterpolation(CssNode node) {
+    if (offset >= node.start + 2) {
+      _getVariableProposals(null);
+    }
+  }
+
+  /// Upstream `getCompletionsForVariableDeclaration`: after the colon of a
+  /// `$name: ...` / `@name: ...` declaration only variable symbols are
+  /// proposed (no built-in functions).
+  void _getCompletionsForVariableDeclaration(
+    CssVariableDeclaration declaration,
+  ) {
+    final int? colon = declaration.colonOffset;
+    if (offset != 0 && colon != null && offset > colon) {
+      _getVariableProposals(declaration.value);
+    }
+  }
+
+  /// Upstream `getCompletionsForMixinReference`: in-scope
+  /// `MixinDeclaration` symbols as `makeTermProposal` snippets (sortText `y`).
+  void _getCompletionsForMixinReference(CssMixinReference reference) {
+    for (final _CssSymbol symbol
+        in _findSymbolsAtOffset(offset, _CssReferenceType.mixin)) {
+      final CssNode node = symbol.node;
+      if (node is CssMixinDeclaration) {
+        items.add(_makeTermProposal(symbol, node.parameters, null));
+      }
+    }
+  }
+
+  /// Upstream SCSS `getCompletionsForExtendsReference`: in-scope Rule symbols
+  /// (single-part selectors) as `kind: function` items without a sortText.
+  void _getCompletionsForExtendsReference(CssNode? existingNode) {
+    if (!_isScss) return;
+    for (final _CssSymbol symbol
+        in _findSymbolsAtOffset(offset, _CssReferenceType.rule)) {
+      items.add(
+        CssCompletionItem(
+          label: symbol.name,
+          textEdit: CssTextEdit(
+            range: _completionRange(existingNode),
+            newText: symbol.name,
+          ),
+          kind: CssCompletionItemKind.function,
+        ),
+      );
+    }
+  }
+
+  /// Upstream `getVariableProposals` under SCSS/LESS: `findSymbolsAtOffset`
+  /// walks from the innermost scope up to the global one, deduplicating by
+  /// name (inner scopes shadow outer ones). Custom properties keep the
+  /// `var(--name)` insertText; `--` values that are color strings report
+  /// `kind: color`; mixin/function parameters carry the
+  /// `argument from '<mixin>'` detail.
+  void _getScopedVariableProposals(CssNode? existingNode) {
+    final List<_CssSymbol> symbols =
+        _findSymbolsAtOffset(offset, _CssReferenceType.variable);
+    for (final _CssSymbol symbol in symbols) {
+      final String insertText = symbol.name.startsWith('--')
+          ? 'var(${symbol.name})'
+          : symbol.name;
+      String? documentationValue;
+      final String? rawValue = symbol.value;
+      if (rawValue == null) {
+        documentationValue = null;
+      } else if (rawValue.isEmpty) {
+        documentationValue = '';
+      } else {
+        documentationValue = _limitedString(rawValue);
+      }
+      String? detail;
+      final CssNode node = symbol.node;
+      if (node is CssFunctionParameter && node.parent is CssMixinDeclaration) {
+        detail =
+            "argument from '${(node.parent as CssMixinDeclaration).name}'";
+      }
+      items.add(
+        CssCompletionItem(
+          label: symbol.name,
+          detail: detail,
+          documentation: documentationValue == null
+              ? null
+              : CssCompletionDocumentation.plainText(documentationValue),
+          textEdit: CssTextEdit(
+            range: _completionRange(existingNode),
+            newText: insertText,
+          ),
+          kind:
+              documentationValue != null &&
+                  _isColorString(documentationValue)
+              ? CssCompletionItemKind.color
+              : CssCompletionItemKind.variable,
+          sortText: _sortVariable,
+        ),
+      );
+    }
+  }
+
+  /// Lazy SCSS/LESS symbol table for this completion run.
+  late final _CssSymbolScope _symbolRoot = _buildSymbolRoot();
+
+  _CssSymbolScope _buildSymbolRoot() {
+    final _CssSymbolScope root = _CssSymbolScope(0, 0x7fffffff);
+    _CssScopeBuilder(root, parsed.text).visit(parsed.stylesheet);
+    return root;
+  }
+
+  List<_CssSymbol> _findSymbolsAtOffset(
+    int targetOffset,
+    _CssReferenceType type,
+  ) {
+    final List<_CssSymbol> result = <_CssSymbol>[];
+    final Set<String> names = <String>{};
+    _CssSymbolScope? scope = _symbolRoot.findScope(targetOffset, 0);
+    while (scope != null) {
+      for (final _CssSymbol symbol in scope.symbols) {
+        if (symbol.type == type && names.add(symbol.name)) {
+          result.add(symbol);
+        }
+      }
+      scope = scope.parent;
+    }
+    return result;
   }
 
   // -------------------------------------------------------------------------

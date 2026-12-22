@@ -145,6 +145,7 @@ class SyntaxHighlighter {
   set maxTokenizationLineLength(int value) {
     if (value == _maxTokenizationLineLength) return;
     _maxTokenizationLineLength = value;
+    _themeRevision++;
     invalidateAll();
   }
 
@@ -160,8 +161,18 @@ class SyntaxHighlighter {
     _grammar = grammar;
     _colorMap = colorMap;
     _defaultForeground = defaultForeground;
+    _themeRevision++;
     invalidateAll();
   }
+
+  /// Bumped whenever the grammar, colour table or line limit represented by
+  /// this highlighter changes (a [retheme] or a new [maxTokenizationLineLength]).
+  ///
+  /// The per-document cache is dropped by those operations itself; callers that
+  /// cache the result of [spansForText] outside the highlighter compare this
+  /// revision to know when their own cache is stale.
+  int get themeRevision => _themeRevision;
+  int _themeRevision = 0;
 
   /// The ending state of each line that has been tokenized, 1-based.
   final List<StateStackImpl?> _lineStacks = <StateStackImpl?>[null];
@@ -184,6 +195,12 @@ class SyntaxHighlighter {
   /// Number of lines retokenized since construction, for tests and diagnostics.
   int get retokenizedLineCount => _retokenizedLineCount;
   int _retokenizedLineCount = 0;
+
+  /// Number of lines tokenized by [spansForText] since construction, for tests
+  /// and diagnostics. Unlike [retokenizedLineCount] this counts standalone
+  /// text tokenization that never touches the per-document line cache.
+  int get textTokenizedLineCount => _textTokenizedLineCount;
+  int _textTokenizedLineCount = 0;
 
   /// Whether [lineNumber] has cached spans that are still trustworthy.
   bool hasLine(int lineNumber) =>
@@ -228,6 +245,59 @@ class SyntaxHighlighter {
 
     final List<SyntaxSpan>? spans = _lineSpans[target];
     return spans ?? const <SyntaxSpan>[];
+  }
+
+  /// Tokenizes [text] as a standalone document and returns one span list per
+  /// line, without reading or writing the per-document line cache.
+  ///
+  /// The reference peek needs theme-coloured tokens for text that is not part
+  /// of the editor's document (a `FilePreview.preview(range)` value for the
+  /// previewed reference). Upstream renders that in an embedded editor whose
+  /// model tokenizes with the theme's colour table; [spansFor] cannot be used
+  /// for it because its cache is keyed by document line number and is shared
+  /// with the editor's own rows (feeding it preview text would replace the
+  /// document's cached spans). This method runs the same TextMate grammar /
+  /// colour table / line limit against [text] alone, starting from the
+  /// initial rule stack, so a new block comment opened inside the text keeps
+  /// colouring the following text lines.
+  ///
+  /// Lines are split on `\n`; a trailing `\r` is not tokenized (a model line
+  /// excludes its terminator, and `Document` value ranges can produce CRLF).
+  /// A line whose length is at or above [maxTokenizationLineLength] yields the
+  /// upstream null-tokenization fallback: one default-foreground span covering
+  /// the line, with the incoming rule stack kept for the next line (identical
+  /// to what [spansFor] does for an over-long document line).
+  ///
+  /// The current grammar and colour table are used, so a [retheme] is
+  /// reflected on the next call; callers caching these spans must include
+  /// [themeRevision] (or clear their cache) on retheme. Spans use line-relative
+  /// code-unit offsets like [spansFor].
+  List<List<SyntaxSpan>> spansForText(String text) {
+    final List<String> rawLines = text.split('\n');
+    final List<List<SyntaxSpan>> result = <List<SyntaxSpan>>[];
+    StateStackImpl? stack;
+    for (final String rawLine in rawLines) {
+      final String line = rawLine.endsWith('\r') && rawLine.isNotEmpty
+          ? rawLine.substring(0, rawLine.length - 1)
+          : rawLine;
+      final StateStackImpl endStack;
+      final List<int> binaryTokens;
+      if (isTokenizationLineTooLong(line, _maxTokenizationLineLength)) {
+        endStack = stack ?? StateStackImpl.nullState;
+        binaryTokens = const <int>[0, 0];
+      } else {
+        final ITokenizeLineResult2 lineResult = _grammar.tokenizeLine2(
+          line,
+          stack,
+        );
+        endStack = lineResult.ruleStack;
+        binaryTokens = lineResult.tokens;
+      }
+      result.add(_spansFromBinary(binaryTokens, line.length));
+      _textTokenizedLineCount++;
+      stack = endStack;
+    }
+    return result;
   }
 
   /// The first line at or before [target] whose state is unknown.

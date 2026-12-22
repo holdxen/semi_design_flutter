@@ -30,7 +30,11 @@
 //     [cssFoldingRegionStartPattern] / [cssFoldingRegionEndPattern] and used by
 //     `css_folding.dart`.
 //   * SCSS/LESS share the CSS language service upstream but are out of scope
-//     for this CSS slice (`css` metadata only).
+//     for this CSS metadata slice (`css` metadata only; no `scss`/`less`
+//     language definition is registered and `cssLanguageDefinitionFor('scss')`
+//     stays null). Their completion surface is handled by
+//     `CssLanguageService(languageId: 'scss' | 'less')` via
+//     `css_scss_less_parser.dart` — see `css_completion.dart`.
 //
 // Pure Dart: depends only on `LanguageConfiguration` (pure data).
 

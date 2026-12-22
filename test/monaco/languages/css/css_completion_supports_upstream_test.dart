@@ -61,8 +61,8 @@ void main() {
       final CssCompletionItem first = list.items.first;
       expect(first.label, 'additive-symbols');
       expect(first.kind, CssCompletionItemKind.property);
-      expect(first.textEdit.newText, r'additive-symbols: $0;');
-      expect(first.textEdit.range, Range(1, 12, 1, 12));
+      expect(first.textEdit!.newText, r'additive-symbols: $0;');
+      expect(first.textEdit!.range, Range(1, 12, 1, 12));
       expect(first.insertTextFormat, CssInsertTextFormat.snippet);
       expect(first.command?.command, 'editor.action.triggerSuggest');
     });
@@ -71,8 +71,8 @@ void main() {
       final CssCompletionList list = completeMarked('@supports (dis|) {}');
       expect(list.items.length, cssPropertyEntries.length);
       final CssCompletionItem first = list.items.first;
-      expect(first.textEdit.range, Range(1, 12, 1, 15));
-      expect(first.textEdit.newText, r'additive-symbols: $0;');
+      expect(first.textEdit!.range, Range(1, 12, 1, 15));
+      expect(first.textEdit!.newText, r'additive-symbols: $0;');
       expect(first.command?.command, 'editor.action.triggerSuggest');
     });
 
@@ -86,14 +86,14 @@ void main() {
         expect(empty.isIncomplete, isTrue);
         expect(empty.items.first.label, 'block');
         expect(empty.items.first.kind, CssCompletionItemKind.value);
-        expect(empty.items.first.textEdit.range, Range(1, 21, 1, 21));
+        expect(empty.items.first.textEdit!.range, Range(1, 21, 1, 21));
 
         final CssCompletionList prefix = completeMarked(
           '@supports (display: gr|) {}',
         );
         expect(prefix.items.length, 53);
         expect(prefix.isIncomplete, isFalse);
-        expect(prefix.items.first.textEdit.range, Range(1, 21, 1, 23));
+        expect(prefix.items.first.textEdit!.range, Range(1, 21, 1, 23));
 
         final CssCompletionList noSpace = completeMarked(
           '@supports (display:| ) {}',
@@ -140,7 +140,7 @@ void main() {
       );
       expect(andEmpty.items.length, cssPropertyEntries.length);
       expect(andEmpty.items.first.label, 'additive-symbols');
-      expect(andEmpty.items.first.textEdit.newText, r'additive-symbols: $0;');
+      expect(andEmpty.items.first.textEdit!.newText, r'additive-symbols: $0;');
 
       final CssCompletionList andValue = completeMarked(
         '@supports (display: grid) and (display: |) {}',
@@ -225,7 +225,7 @@ void main() {
       );
       expect(labels(list), <String>['red']);
       expect(list.items.single.kind, CssCompletionItemKind.value);
-      expect(list.items.single.textEdit.newText, 'red');
+      expect(list.items.single.textEdit!.newText, 'red');
     });
 
     test('custom properties declared in conditions are document-global', () {
@@ -235,8 +235,8 @@ void main() {
       final CssCompletionItem variable = list.items.single;
       expect(variable.label, '--x');
       expect(variable.kind, CssCompletionItemKind.color);
-      expect(variable.textEdit.newText, '--x');
-      expect(variable.textEdit.range, Range(1, 40, 1, 42));
+      expect(variable.textEdit!.newText, '--x');
+      expect(variable.textEdit!.range, Range(1, 40, 1, 42));
       expect(variable.sortText, isNull);
       expect(plainDocumentation(variable), 'red');
     });
@@ -248,8 +248,8 @@ void main() {
       final CssCompletionItem variable = withDecl.items.single;
       expect(variable.label, '--x');
       expect(variable.kind, CssCompletionItemKind.color);
-      expect(variable.textEdit.newText, '--x');
-      expect(variable.textEdit.range, Range(1, 39, 1, 41));
+      expect(variable.textEdit!.newText, '--x');
+      expect(variable.textEdit!.range, Range(1, 39, 1, 41));
       expect(plainDocumentation(variable), 'red');
 
       // No declaration anywhere: the nested var() still yields no proposals.
@@ -406,8 +406,8 @@ void main() {
         );
         final CssCompletionItem first = list.items.first;
         expect(first.kind, CssCompletionItemKind.keyword, reason: entry.key);
-        expect(first.textEdit.newText, '@charset', reason: entry.key);
-        expect(first.textEdit.range, entry.value, reason: entry.key);
+        expect(first.textEdit!.newText, '@charset', reason: entry.key);
+        expect(first.textEdit!.range, entry.value, reason: entry.key);
       }
     });
 

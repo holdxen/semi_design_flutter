@@ -7,7 +7,7 @@
 //  * focusNode / scrollState are created and disposed only when omitted;
 //  * the syntax highlighter is always owned by the caller.
 import 'dart:async';
-import 'dart:convert' show jsonDecode;
+import 'dart:convert' show JsonEncoder, jsonDecode;
 import 'dart:math' as math;
 import 'dart:ui' show FlutterView, SemanticsRole;
 
@@ -115,7 +115,12 @@ import '../language/linked_editing.dart';
 import '../language/marker_service.dart';
 import '../language/navigation.dart';
 import '../language/references_model.dart'
-    show OneReference, ReferenceLocation, ReferencesModel;
+    show
+        FilePreview,
+        FileReferences,
+        OneReference,
+        ReferenceLocation,
+        ReferencesModel;
 import 'reference_peek_widget.dart';
 import '../language/rename.dart';
 import '../language/workspace_edit.dart' show BulkEditResult;
@@ -162,6 +167,7 @@ import 'monaco_builtin_themes.dart' show MonacoTheme, MonacoThemes;
 import 'monaco_markdown.dart';
 import 'monaco_overlay_widget.dart';
 import 'editor_minimap.dart';
+import 'minimap_tokens_color_tracker.dart';
 import 'editor_scroll_state.dart';
 import 'section_headers.dart';
 import 'font_family.dart';
@@ -681,6 +687,7 @@ class SemiCodeEditor extends StatefulWidget {
     this.definitionService,
     this.declarationService,
     this.referenceService,
+    this.resolveReferenceDocument,
     this.codeActionService,
     this.renameService,
     this.onSuggestMemorySave,
@@ -880,6 +887,23 @@ class SemiCodeEditor extends StatefulWidget {
 
   /// Optional reference service; Shift+F12 opens a reference picker (M9).
   final ReferenceService? referenceService;
+
+  /// Resolves a foreign reference's target document for the peek preview
+  /// (`ReferencesWidget._revealReference`'s `ITextModelResolverService
+  /// .createModelReference(reference.uri)`, and `FileReferences.resolve`).
+  ///
+  /// The port's `FilePreview.model` is a `Document`, so the preview label can
+  /// show the reference's `FilePreview.preview(range)` text once a document is
+  /// available. Same-document references (an empty uri or the requesting
+  /// editor's uri) use the editor's live model automatically; other uris are
+  /// resolved through this hook. Returning null, throwing, or omitting the hook
+  /// keeps the upstream `basename:line:column` fallback label.
+  ///
+  /// The preview is tokenized with the editor's current language/highlighter
+  /// (the port has no per-uri language registry), so a host should resolve
+  /// documents whose language matches the editor's; other-language previews
+  /// stay plain text, as recorded in `previewLanguageId`.
+  final Future<Document?> Function(String uri)? resolveReferenceDocument;
 
   /// Optional code-action service; Ctrl/Cmd+. opens a code-action picker (M9).
   final CodeActionService? codeActionService;
@@ -2568,6 +2592,51 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
         return true;
       case MonacoViewCommands.inlineSuggestHide:
         _hideInlineCompletion();
+        return true;
+      // `AcceptInlineCompletionAlternativeAction` and
+      // `JumpToNextInlineEdit` (`commands.ts:249-295`). Both act on
+      // inline-edit (NES) state:
+      //   * `jump()` (precondition `inlineEditVisible`) moves the cursor to
+      //     `inlineSuggestion.targetRange`;
+      //   * `accept(editor, true)` (precondition
+      //     `inlineSuggestionAlternativeActionVisible && inlineEditVisible`)
+      //     runs the inline edit's `alternativeAction.command` — for the
+      //     rename case that is `editor.action.inlineSuggest.renameSymbol`.
+      // The port has no inline edits: its suggestion state is always ghost
+      // text, so both preconditions stay false and the commands are explicit
+      // no-ops that report "not applicable" (return false, like an
+      // unsatisfied precondition). They must not fall back to accepting or
+      // cycling the visible ghost suggestion.
+      case MonacoViewCommands.inlineSuggestCommitAlternativeAction:
+      case MonacoViewCommands.inlineSuggestJump:
+        return false;
+      // `ToggleInlineCompletionShowCollapsed` (`commands.ts:344-361`):
+      // precondition `ContextKeyExpr.true()`, toggles
+      // `editor.inlineSuggest.edits.showCollapsed`.
+      case MonacoViewCommands.inlineSuggestToggleShowCollapsed:
+        _toggleInlineShowCollapsed();
+        return true;
+      // `ToggleAlwaysShowInlineSuggestionToolbar` (`commands.ts:367-396`):
+      // `toggled` config key `config.editor.inlineSuggest.showToolbar ==
+      // 'always'`; flips `editor.inlineSuggest.showToolbar` between `'always'`
+      // and `'onHover'`.
+      case MonacoViewCommands.inlineSuggestToggleAlwaysShowToolbar:
+        _toggleInlineAlwaysShowToolbar();
+        return true;
+      // `renameSymbolCommandId`: the `RenameSymbolProcessor` internal command
+      // `(source, renameRunnable)`. The port has no inline-edit rename
+      // processor or workspace-edit runnable, so the command stays registered
+      // with its upstream id and is an explicit no-op.
+      case MonacoViewCommands.inlineSuggestRenameSymbol:
+        _runInlineSuggestRenameSymbol(argument);
+        return true;
+      // `DevExtractReproSample` (`commands.ts:399-425`): precondition
+      // `inlineEditVisible || inlineSuggestionVisible`; the port's only
+      // visible state is a ghost suggestion, so the command is disabled
+      // without one.
+      case MonacoViewCommands.inlineSuggestDevExtractRepro:
+        if (_inlineCompletion == null) return false;
+        _copyInlineSuggestReproSample();
         return true;
       case MonacoRenameCommands.acceptRenameInput:
         if (!_renameVisible) return false;
@@ -9235,6 +9304,57 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     ..._monaco.keybindingRules,
   ];
 
+  /// The inline suggestion context keys: `InlineCompletionContextKeys` plus
+  /// the `InlineCompletionsController` bindings, the inline-edit (NES) keys,
+  /// the inline config/`toggled` keys and the focus/accessibility keys their
+  /// keybindings read.
+  ///
+  /// Shared by `_buildKeyContext` and [inlineSuggestionContextKeysForTest] so
+  /// the keymap and tests evaluate the same values.
+  ///
+  /// `inlineEditVisible`, `inlineSuggestionAlternativeActionVisible`,
+  /// `cursorAtInlineEdit`, `tabShouldJumpToInlineEdit`,
+  /// `tabShouldAcceptInlineEdit` and `inInlineEditsPreviewEditor` are the
+  /// inline-edit (NES) keys. The port has no inline-edit state
+  /// (`InlineCompletionsModel.inlineEditState` is not ported), so they stay
+  /// false; they are published so the upstream `when` clauses of
+  /// `editor.action.inlineSuggest.jump` / `.commitAlternativeAction` and the
+  /// Tab alternatives evaluate deterministically. The two
+  /// `config.editor.inlineSuggest.*` keys mirror the Action2 `toggled` of
+  /// `editor.action.inlineSuggest.toggleAlwaysShowToolbar` and the runtime
+  /// value read by `.toggleShowCollapsed`.
+  Map<String, Object?> _inlineSuggestionContextKeys() {
+    final ({
+      bool startsWithIndentation,
+      bool startsWithIndentationLessThanTabSize,
+    })
+    info = _inlineIndentationInfo();
+    return <String, Object?>{
+      'inlineSuggestionVisible': _inlineCompletion != null,
+      if (_inlineCompletion != null)
+        'inlineSuggestionSuppressSuggestions':
+            _inlineCompletion!.suppressSuggestions ||
+            _options.inlineSuggest.suppressSuggestions,
+      'cursorBeforeGhostText': _cursorBeforeGhostText,
+      'inlineSuggestionHasIndentation': info.startsWithIndentation,
+      'inlineSuggestionHasIndentationLessThanTabSize':
+          info.startsWithIndentationLessThanTabSize,
+      'editor.hasSelection': _hasNonEmptySelection,
+      'editorHoverFocused': _hoverIsVisible && _hoverFocusedPartIndex >= 0,
+      'accessibilityModeEnabled': _accessibilityModeEnabled,
+      'inlineEditVisible': false,
+      'inlineSuggestionAlternativeActionVisible': false,
+      'cursorAtInlineEdit': false,
+      'tabShouldJumpToInlineEdit': false,
+      'tabShouldAcceptInlineEdit': false,
+      'inInlineEditsPreviewEditor': false,
+      'config.editor.inlineSuggest.showToolbar':
+          _options.inlineSuggest.showToolbar.name,
+      'config.editor.inlineSuggest.edits.showCollapsed':
+          _inlineEditsShowCollapsed,
+    };
+  }
+
   /// Context keys mirroring `MonacoEditorView._keyContext`. The keybinding
   /// resolver needs the real focus state; quick command/help always evaluate
   /// availability as if the editor were focused, because the palette opened
@@ -9285,8 +9405,6 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     final bool hintsVisible = _signatureHelp != null;
     final bool multipleSignatures =
         hintsVisible && _signatureHelp!.signatures.length > 1;
-    final ({bool startsWithIndentation, bool startsWithIndentationLessThanTabSize})
-    inlineIndentation = _inlineIndentationInfo();
     context.setAll(<String, Object?>{
       // `EditorContextKeys.hasCodeLensProvider` / `hasSignatureHelpProvider`.
       'editorHasCodeLensProvider': hasCodeLensProvider,
@@ -9345,26 +9463,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // `SuggestContext.AcceptSuggestionsOnEnter` (on/smart -> true).
       'acceptSuggestionOnEnter':
           _options.acceptSuggestionOnEnter != MonacoAcceptSuggestionOnEnter.off,
-      // `InlineCompletionContextKeys.inlineSuggestionVisible` /
-      // `inlineSuggestionSuppressSuggestions` / `cursorBeforeGhostText` /
-      // `inlineSuggestionHasIndentation` /
-      // `inlineSuggestionHasIndentationLessThanTabSize` / `hasSelection`
-      // (`editor.hasSelection`), plus `EditorContextKeys.hoverFocused`
-      // (`editorHoverFocused`) and `CONTEXT_ACCESSIBILITY_MODE_ENABLED`
-      // (`accessibilityModeEnabled`): the `when` clauses of the inline
-      // suggestion keybindings in `defaultMonacoKeybindings`.
-      'inlineSuggestionVisible': _inlineCompletion != null,
-      if (_inlineCompletion != null)
-        'inlineSuggestionSuppressSuggestions':
-            _inlineCompletion!.suppressSuggestions ||
-            _options.inlineSuggest.suppressSuggestions,
-      'cursorBeforeGhostText': _cursorBeforeGhostText,
-      'inlineSuggestionHasIndentation': inlineIndentation.startsWithIndentation,
-      'inlineSuggestionHasIndentationLessThanTabSize':
-          inlineIndentation.startsWithIndentationLessThanTabSize,
-      'editor.hasSelection': _hasNonEmptySelection,
-      'editorHoverFocused': _hoverIsVisible && _hoverFocusedPartIndex >= 0,
-      'accessibilityModeEnabled': _accessibilityModeEnabled,
+      // `InlineCompletionContextKeys.*`, the inline-edit keys and the inline
+      // suggestion config keys: see [_inlineSuggestionContextKeys].
+      ..._inlineSuggestionContextKeys(),
       // `contrib/find/browser/findModel.ts` find context keys.
       ..._findContextKeys(),
       // `editor/common/editorContextKeys.ts` `standaloneColorPickerVisible` /
@@ -12451,6 +12552,11 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       // `nls.localize('ref.title', 'References')`.
       'References',
     );
+    // `FileReferences.resolve` for the requesting document: upstream's
+    // `createModelReference(currentModel.uri)` hands back the editor's own live
+    // model, so same-document references get their `FilePreview.preview` text
+    // (and tokenization) right away.
+    _attachSameDocumentReferencePreviews(model);
     final ReferencePeekController controller = ReferencePeekController(
       model: model,
       anchor: _controller.primarySelection.getRange(),
@@ -12461,6 +12567,58 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       _referencePeek = controller;
     });
     controller.addListener(_onReferencePeekChanged);
+    unawaited(_resolveForeignReferencePreviews(model, controller));
+  }
+
+  /// Attaches `FilePreview(_controller.model)` to every same-document reference
+  /// group (`FileReferences.resolve` against the current model; upstream
+  /// `ReferencesWidget._revealReference` previews `model.textEditorModel`).
+  ///
+  /// Same-document references are the groups whose uri is empty (a location
+  /// without a uri is normalised to `''`) or equals [_documentUri]. Other
+  /// groups are left for [_resolveForeignReferencePreviews].
+  void _attachSameDocumentReferencePreviews(ReferencesModel model) {
+    final String uri = _documentUri;
+    for (final FileReferences group in model.groups) {
+      if (group.uri != uri && group.uri.isNotEmpty) continue;
+      for (final OneReference child in group.children) {
+        group.setPreview(child.uri, FilePreview(_controller.model));
+      }
+    }
+  }
+
+  /// Resolves foreign reference groups through the host hook
+  /// (`FileReferences.resolve(resolveDocument)`; upstream
+  /// `ITextModelResolverService.createModelReference(reference.uri)`), and
+  /// repaints the open peek as previews arrive.
+  ///
+  /// A failed or null resolution keeps the `basename:line:column` fallback
+  /// label. The loop stops as soon as the peek was closed/replaced, so a late
+  /// answer cannot write into a disposed model.
+  Future<void> _resolveForeignReferencePreviews(
+    ReferencesModel model,
+    ReferencePeekController controller,
+  ) async {
+    final Future<Document?> Function(String uri)? resolver =
+        widget.resolveReferenceDocument;
+    if (resolver == null) return;
+    final String uri = _documentUri;
+    for (final FileReferences group in model.groups) {
+      if (group.uri.isEmpty || group.uri == uri) continue;
+      Document? document;
+      try {
+        document = await resolver(group.uri);
+      } catch (_) {
+        // Upstream `FileReferences.resolve` reports the error and keeps going.
+        continue;
+      }
+      if (!mounted || !identical(_referencePeek, controller)) return;
+      if (document == null) continue;
+      for (final OneReference child in group.children) {
+        group.setPreview(child.uri, FilePreview(document));
+      }
+      setState(() {});
+    }
   }
 
   /// The requesting document's uri, used for
@@ -14318,6 +14476,13 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
       case MonacoViewCommands.inlineSuggestShowNext:
       case MonacoViewCommands.inlineSuggestShowPrevious:
       case MonacoViewCommands.inlineSuggestHide:
+      // `JumpToNextInlineEdit` (Tab, weight 201) and
+      // `AcceptInlineCompletionAlternativeAction` (Shift+Tab, weight 203) are
+      // gated on the view-owned inline-edit keys; the port publishes those as
+      // false (no inline edits), so these stay unreachable but are routed
+      // through the same preview dispatcher when their `when` holds.
+      case MonacoViewCommands.inlineSuggestJump:
+      case MonacoViewCommands.inlineSuggestCommitAlternativeAction:
         return true;
       default:
         return false;
@@ -16176,6 +16341,169 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     if (_inlineCompletion == null) return;
     if (!mounted) return;
     setState(() => _inlineCompletion = null);
+  }
+
+  /// `editor.inlineSuggest.edits.showCollapsed` (`InlineEditorSuggest.edits`).
+  ///
+  /// The port's `MonacoInlineSuggestOptions` does not model the `edits`
+  /// sub-options yet, so the runtime value written by
+  /// `editor.action.inlineSuggest.toggleShowCollapsed` lives in
+  /// `extraOptions['inlineSuggest.edits.showCollapsed']` (the dotted-key form
+  /// `optionValue` supports, like `suggest.fitWidthToDetails`); the
+  /// `inlineSuggest.edits.showCollapsed` default from
+  /// `optionValue('inlineSuggest')` is read as the fallback.
+  bool get _inlineEditsShowCollapsed {
+    final Object? override =
+        _options.extraOptions['inlineSuggest.edits.showCollapsed'];
+    if (override is bool) return override;
+    final Object? inline = _options.optionValue('inlineSuggest');
+    if (inline is Map) {
+      final Object? edits = inline['edits'];
+      if (edits is Map && edits['showCollapsed'] is bool) {
+        return edits['showCollapsed'] as bool;
+      }
+    }
+    return false;
+  }
+
+  /// `ToggleInlineCompletionShowCollapsed.run`
+  /// (`controller/commands.ts:344-361`):
+  ///
+  /// ```ts
+  /// const showCollapsed = configurationService.getValue<boolean>('editor.inlineSuggest.edits.showCollapsed');
+  /// configurationService.updateValue('editor.inlineSuggest.edits.showCollapsed', !showCollapsed);
+  /// ```
+  ///
+  /// Upstream writes a user configuration value; the port writes the runtime
+  /// editor option (which raises the same `options` change notification and
+  /// rebuild as any option). The option only affects inline-edit (NES)
+  /// states — `InlineCompletionsModel.showCollapsed` is false for ghost text
+  /// — and the port has no inline edits, so the toggle changes configuration
+  /// state only.
+  void _toggleInlineShowCollapsed() {
+    final bool showCollapsed = _inlineEditsShowCollapsed;
+    _controller.options = _controller.options.copyWith(
+      extraOptions: <String, Object?>{
+        ..._controller.options.extraOptions,
+        'inlineSuggest.edits.showCollapsed': !showCollapsed,
+      },
+    );
+  }
+
+  /// `ToggleAlwaysShowInlineSuggestionToolbar.run`
+  /// (`controller/commands.ts:367-396`):
+  ///
+  /// ```ts
+  /// const currentValue = configService.getValue<'always' | 'onHover'>('editor.inlineSuggest.showToolbar');
+  /// const newValue = currentValue === 'always' ? 'onHover' : 'always';
+  /// configService.updateValue('editor.inlineSuggest.showToolbar', newValue);
+  /// ```
+  ///
+  /// The typed option is updated (so `optionValue('inlineSuggest')
+  /// ['showToolbar']` follows). The port does not render upstream's
+  /// `InlineCompletionsHintsWidget` toolbar yet, so only the configuration
+  /// state and the `config.editor.inlineSuggest.showToolbar` context key
+  /// change.
+  void _toggleInlineAlwaysShowToolbar() {
+    final MonacoInlineSuggestShowToolbar current =
+        _options.inlineSuggest.showToolbar;
+    final MonacoInlineSuggestShowToolbar next =
+        current == MonacoInlineSuggestShowToolbar.always
+        ? MonacoInlineSuggestShowToolbar.onHover
+        : MonacoInlineSuggestShowToolbar.always;
+    _controller.options = _controller.options.copyWith(
+      inlineSuggest: _options.inlineSuggest.copyWith(showToolbar: next),
+    );
+  }
+
+  /// `renameSymbolCommandId` handler in `RenameSymbolProcessor`
+  /// (`model/renameSymbolProcessor.ts:436-449`):
+  ///
+  /// ```ts
+  /// this._register(CommandsRegistry.registerCommand(renameSymbolCommandId, async (_: ServicesAccessor, source: TextModelEditSource, renameRunnable: RenameSymbolRunnable | undefined) => {
+  ///     if (renameRunnable === undefined || !renameRunnable.isValid(this._codeEditorService)) {
+  ///         return;
+  ///     }
+  ///     const workspaceEdit = await renameRunnable.getWorkspaceEdit();
+  ///     if (workspaceEdit === undefined) { return; }
+  ///     bulkEditService.apply(workspaceEdit, { reason: source });
+  /// }));
+  /// ```
+  ///
+  /// The command takes a structured `(source, renameRunnable)` argument pair
+  /// from the inline-edit rename alternative action. The port has no
+  /// `RenameSymbolProcessor` / `RenameSymbolRunnable` / workspace-edit
+  /// service, so no runnable can be supplied: like upstream's
+  /// `renameRunnable === undefined` path, the handler returns without
+  /// touching the document. It is an explicit no-op, not a rename.
+  void _runInlineSuggestRenameSymbol(Object? argument) {
+    // Intentionally empty: see the doc comment above.
+  }
+
+  /// `InlineCompletionsModel.extractReproSample`
+  /// (`model/inlineCompletionsModel.ts:1143-1149`):
+  ///
+  /// ```ts
+  /// const value = this.textModel.getValue();
+  /// const item = this.state.get()?.inlineSuggestion;
+  /// return { documentValue: value, inlineCompletion: item?.getSourceCompletion() };
+  /// ```
+  ///
+  /// `getSourceCompletion()` is the provider's raw `InlineCompletion`. The
+  /// port's equivalent is the selected `MonacoInlineCompletion`; its reduced
+  /// field set is serialized like the raw item: `insertText` always, an
+  /// `IRange`-shaped `range` when present, `filterText` when set, and
+  /// `suppressSuggestions` only when true (the model's default is omitted,
+  /// like an optional provider property). `command` / `completeBracketPairs`
+  /// are not modeled by the port.
+  Map<String, Object?> _inlineCompletionReproJson(MonacoInlineCompletion item) {
+    final Range? range = item.range;
+    return <String, Object?>{
+      'insertText': item.insertText,
+      if (range != null)
+        'range': <String, Object?>{
+          'startLineNumber': range.startLineNumber,
+          'startColumn': range.startColumn,
+          'endLineNumber': range.endLineNumber,
+          'endColumn': range.endColumn,
+        },
+      if (item.filterText != null) 'filterText': item.filterText,
+      if (item.suppressSuggestions) 'suppressSuggestions': true,
+    };
+  }
+
+  /// `DevExtractReproSample.run` (`controller/commands.ts:399-425`):
+  ///
+  /// ```ts
+  /// const repro = m.extractReproSample();
+  /// const inlineCompletionLines = splitLines(JSON.stringify({ inlineCompletion: repro.inlineCompletion }, null, 4));
+  /// const json = inlineCompletionLines.map(l => '// ' + l).join('\n');
+  /// const reproStr = `${repro.documentValue}\n\n// <json>\n${json}\n// </json>\n`;
+  /// await clipboardService.writeText(reproStr);
+  /// return { reproCase: reproStr };
+  /// ```
+  ///
+  /// `repro.inlineCompletion` is `undefined` without a suggestion, which
+  /// `JSON.stringify` renders as `{}`. The port's `executeCommand` returns
+  /// only whether a handler exists, so the clipboard write is the
+  /// observable result (the caller checks the
+  /// `inlineSuggestionVisible` precondition before calling this).
+  void _copyInlineSuggestReproSample() {
+    final MonacoInlineCompletion? item = _inlineCompletion;
+    final String json = JsonEncoder.withIndent('    ').convert(
+      <String, Object?>{
+        if (item != null) 'inlineCompletion': _inlineCompletionReproJson(item),
+      },
+    );
+    // Upstream `splitLines` covers CRLF, CR and LF; the indented JSON only
+    // has LF, but the pattern keeps the port line-for-line.
+    final String commented = json
+        .split(RegExp(r'\r\n|\r|\n'))
+        .map((String line) => '// $line')
+        .join('\n');
+    final String reproStr =
+        '${_controller.value}\n\n// <json>\n$commented\n// </json>\n';
+    unawaited(Clipboard.setData(ClipboardData(text: reproStr)));
   }
 
   bool _consumeInlineGhostOnTyping() {
@@ -19887,20 +20215,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   Map<String, bool> findContextKeysForTest() => _findContextKeys();
 
   @override
-  Map<String, Object?> inlineSuggestionContextKeysForTest() {
-    final ({bool startsWithIndentation, bool startsWithIndentationLessThanTabSize})
-    info = _inlineIndentationInfo();
-    return <String, Object?>{
-      'inlineSuggestionVisible': _inlineCompletion != null,
-      'cursorBeforeGhostText': _cursorBeforeGhostText,
-      'inlineSuggestionHasIndentation': info.startsWithIndentation,
-      'inlineSuggestionHasIndentationLessThanTabSize':
-          info.startsWithIndentationLessThanTabSize,
-      'editor.hasSelection': _hasNonEmptySelection,
-      'editorHoverFocused': _hoverIsVisible && _hoverFocusedPartIndex >= 0,
-      'accessibilityModeEnabled': _accessibilityModeEnabled,
-    };
-  }
+  Map<String, Object?> inlineSuggestionContextKeysForTest() =>
+      _inlineSuggestionContextKeys();
 
   @override
   Map<String, Object?> suggestContextKeysForTest() => _suggestContextKeys();
@@ -21834,6 +22150,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     return ReferencePeekOverlay(
       controller: controller,
       theme: _theme,
+      // The preview label is tokenized with the same `SyntaxHighlighter` the
+      // editor paints the document with (`SyntaxHighlighter.spansForText`), so
+      // its token colours come from the caller's TextMate colour table — the
+      // palette the code uses. A preview whose target document has the current
+      // editor language is coloured; other languages (and plaintext) keep the
+      // plain label. Upstream's preview editor uses the target model's own
+      // tokenization, which needs a grammar per language; the port's single
+      // highlighter is bound to the current language.
+      previewHighlighter: widget.highlighter,
+      previewLanguageId: _controller.languageId,
       geometry: ReferencePeekGeometry(
         anchorRowTop: layout.lineTop(viewLine) - _scroll.scrollTop,
         anchorLineHeight: layout.lineHeightFor(viewLine),
@@ -24698,6 +25024,8 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                     lineHeights: _lineHeights,
                     viewZoneController: _mergedViewZones,
                     viewModel: _viewModel,
+                    tokensColorTracker:
+                        MinimapTokensColorTracker.forRegistry(_monaco.tokenizers),
                     sectionHeaders: _minimapSectionHeaders(),
                     sectionHeaderFontSize: _sectionHeaderFontSize,
                     sectionHeaderLetterSpacing: _sectionHeaderLetterSpacing,

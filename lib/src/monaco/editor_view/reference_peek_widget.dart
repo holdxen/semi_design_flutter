@@ -28,13 +28,20 @@
 //    same approach `goto_error_widget.dart` takes) so it does not need to
 //    mutate the view layout. `referencePeekPlacement` reproduces the "below the
 //    anchor line, clamped into the viewport" part only;
-//  * the preview pane is rendered as syntax-free text rows with the match
-//    highlighted instead of embedding a second `CodeEditorWidget`; the widget
-//    still reports the previewed reference through `onPreviewReference` so the
-//    host can drive a real embedded editor if it has one;
-//  * the tree is not virtualised (the port has no async data tree); the host
-//    passes the already-resolved `FilePreview`s through
-//    `FileReferences.setPreview`.
+//  * the preview is rendered as the reference row's label (the `FilePreview`
+//    value with the match highlighted) instead of embedding a second
+//    `CodeEditorWidget`; the label is tokenized with a caller-supplied
+//    `SyntaxHighlighter` (`previewHighlighter` + `previewLanguageId`, see
+//    [ReferencePeekWidget.previewHighlighter]), mirroring upstream's preview
+//    editor, which tokenizes the target `ITextModel` with the theme's colour
+//    table (`ReferencesWidget._preview.setModel(model.textEditorModel)`).
+//    Without a highlighter, or for a preview whose target language differs from
+//    the grammar, the label stays plain text. The widget still reports the
+//    previewed reference through `onPreviewReference` so the host can drive a
+//    real embedded editor if it has one;
+//  * the tree is a `ListView.builder` over the flattened rows (the port has no
+//    async data tree); the host passes the already-resolved `FilePreview`s
+//    through `FileReferences.setPreview` (or `FileReferences.resolve`).
 //
 // The widget depends only on `ReferencesModel` and callbacks — never on
 // `SemiCodeEditor` — so the host wires it as follows:
@@ -55,6 +62,8 @@
 //     ReferencePeekOverlay(
 //       controller: peek,
 //       theme: theme,
+//       previewHighlighter: tm.highlighter,
+//       previewLanguageId: 'dart',
 //       geometry: ReferencePeekGeometry(
 //         anchorRowTop: top,
 //         anchorLineHeight: lineHeight,
@@ -73,6 +82,9 @@
 //    `FileReferences.resolve`), because `OneReference.ariaMessage` and the leaf
 //    labels read them;
 //  * `SemiCodeTheme` for the upstream `peekView*` color ids;
+//  * optional `previewHighlighter` + `previewLanguageId` for the syntax-coloured
+//    preview label (`SemiCodeEditor` passes its own `widget.highlighter` and
+//    current language, so the preview uses the editor's token colours);
 //  * `ReferencePeekGeometry` (anchor row top, line height, viewport size) when
 //    the overlay placement is used;
 //  * callbacks `onClose` (`closeReferenceSearch`), `onOpenReference`
@@ -92,6 +104,7 @@ import '../language/references_model.dart';
 import '../textbuffer/position.dart';
 import '../textbuffer/range.dart';
 import 'semi_code_view.dart' show SemiCodeTheme;
+import 'syntax_highlighter.dart';
 
 /// `Delegate.getHeight()` (`referencesTree.ts`): every row is 23px tall.
 const double referencePeekRowHeight = 23;
@@ -153,6 +166,53 @@ String referencePeekReferenceLabel(OneReference reference) {
     return referencePeekFallbackLabel(reference);
   }
   return preview.value;
+}
+
+/// Resolves the language a reference preview's target document is in.
+///
+/// Upstream's preview editor shows the target document's model
+/// (`ReferencesWidget._revealReference` resolves `reference.uri` and calls
+/// `_preview.setModel(model.textEditorModel)`), so the grammar/tokenization
+/// comes from the *target* model's language — not from the requesting editor
+/// when the two differ. The port's [FilePreview.model] is a text-buffer
+/// [Document], which carries no language id, so the host supplies the target
+/// language when it knows it; otherwise the current editor language is used
+/// ([ReferencePeekWidget.previewLanguageId]).
+typedef ReferencePeekPreviewLanguageResolver = String Function(
+  OneReference reference,
+);
+
+/// The language a reference preview is tokenized with.
+///
+/// [targetLanguage] is the target document's language when the host knows it;
+/// otherwise [currentLanguage] (the editor's language) is the fallback. An
+/// explicit `plaintext` or unknown target language stays as-is and renders
+/// plain text.
+String referencePeekPreviewLanguageId({
+  String? targetLanguage,
+  String? currentLanguage,
+}) {
+  if (targetLanguage != null && targetLanguage.isNotEmpty) {
+    return targetLanguage;
+  }
+  return currentLanguage ?? '';
+}
+
+/// Whether a preview with [languageId] can be coloured by a highlighter whose
+/// grammar is declared for [highlighterLanguageId].
+///
+/// A `SyntaxHighlighter` is bound to one compiled grammar, so it can only
+/// colour previews of that language. `plaintext` (and an empty/unknown id) has
+/// no grammar and falls back to the plain label. A null
+/// [highlighterLanguageId] means the caller did not declare one: the
+/// highlighter is then used for any non-plaintext language.
+bool referencePeekPreviewCanHighlight({
+  required String languageId,
+  required String? highlighterLanguageId,
+}) {
+  if (languageId.isEmpty || languageId == 'plaintext') return false;
+  if (highlighterLanguageId == null) return true;
+  return languageId == highlighterLanguageId;
 }
 
 /// Upstream `OneReference.range`'s collapsed start — what
@@ -553,6 +613,9 @@ class ReferencePeekWidget extends StatefulWidget {
     super.key,
     required this.controller,
     required this.theme,
+    this.previewHighlighter,
+    this.previewLanguageId,
+    this.previewLanguageResolver,
     this.geometry,
     this.heightInLines = referencePeekDefaultHeightInLines,
     this.autofocus = false,
@@ -566,6 +629,45 @@ class ReferencePeekWidget extends StatefulWidget {
 
   final ReferencePeekController controller;
   final SemiCodeTheme theme;
+
+  /// Caller-owned highlighter for the reference preview text.
+  ///
+  /// Upstream `ReferencesWidget` renders the preview in an embedded
+  /// `CodeEditorWidget` whose model is the target document, so the preview is
+  /// tokenized with the target language and the theme's token colour table.
+  /// The port has no second editor: this highlighter tokenizes each
+  /// `FilePreview.preview(range).value` as standalone text
+  /// (`SyntaxHighlighter.spansForText`; the editor's document token cache is
+  /// never touched) and the resulting spans are painted on the preview label,
+  /// keeping the match highlight on top. Colour comes from the highlighter's
+  /// own TextMate colour table, so passing the editor's `widget.highlighter`
+  /// gives the preview the same token colours as the code.
+  ///
+  /// Null (the default) keeps the pre-existing plain-text label.
+  final SyntaxHighlighter? previewHighlighter;
+
+  /// The language id [previewHighlighter]'s grammar highlights.
+  ///
+  /// The preview's target language is read from the resolved target model
+  /// when the host knows it ([previewLanguageResolver]) and otherwise falls
+  /// back to this value; only previews of this language are tokenized. Other
+  /// languages, including `plaintext`/unknown ones, keep the plain label. When
+  /// null, the highlighter is applied to any preview whose resolved language is
+  /// not `plaintext`/empty.
+  ///
+  /// A `SyntaxHighlighter` is bound to one grammar, so one editor can colour
+  /// previews of its own language; cross-language previews fall back plain.
+  final String? previewLanguageId;
+
+  /// Resolves the previewed reference's target language, when the host knows it
+  /// (upstream reads it from the target `ITextModel`; the port's
+  /// [FilePreview.model] is a language-less buffer [Document]).
+  ///
+  /// When omitted, [previewLanguageId] (the current editor language) is used
+  /// for every preview. A resolver lets a host pass the target language so
+  /// only previews whose target language matches [previewLanguageId] are
+  /// coloured; a mismatching or unknown target language falls back to plain.
+  final ReferencePeekPreviewLanguageResolver? previewLanguageResolver;
 
   /// When non-null the widget paints itself as a positioned overlay below the
   /// anchor line; when null it fills its parent (the host positions it).
@@ -612,10 +714,30 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
       widget.focusNode ?? FocusNode(debugLabel: 'ReferencePeekWidget');
   late final bool _ownsFocusNode = widget.focusNode == null;
 
+  /// Most preview texts whose token spans are kept. The tree is a
+  /// `ListView.builder`, so only visible rows are tokenized; this bounds the
+  /// memory when a peek model has many distinct references and the user
+  /// scrolls through it.
+  static const int _previewSpanCacheLimit = 128;
+
+  /// Preview text → per-line spans from `SyntaxHighlighter.spansForText`.
+  ///
+  /// Caching here (rather than in the highlighter) is what keeps repeated
+  /// builds — selection changes, controller notifications, scroll — from
+  /// re-tokenizing the same preview. The highlighter's per-document cache is
+  /// untouched, because its line numbers belong to the editor's document.
+  final Map<String, List<List<SyntaxSpan>>> _previewSpanCache =
+      <String, List<List<SyntaxSpan>>>{};
+  SyntaxHighlighter? _previewCacheHighlighter;
+  int? _previewCacheRevision;
+  String? _previewCacheLanguageId;
+  Listenable? _previewThemeListenable;
+
   @override
   void initState() {
     super.initState();
     widget.controller.addListener(_onControllerChanged);
+    _attachPreviewThemeListener();
     if (widget.autofocus) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _focusNode.requestFocus();
@@ -630,13 +752,101 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
       oldWidget.controller.removeListener(_onControllerChanged);
       widget.controller.addListener(_onControllerChanged);
     }
+    if (!identical(oldWidget.previewHighlighter, widget.previewHighlighter) ||
+        oldWidget.previewLanguageId != widget.previewLanguageId ||
+        !identical(
+          oldWidget.previewLanguageResolver,
+          widget.previewLanguageResolver,
+        )) {
+      _previewSpanCache.clear();
+      _previewCacheHighlighter = null;
+      _previewCacheRevision = null;
+      _previewCacheLanguageId = null;
+      _attachPreviewThemeListener();
+    }
   }
 
   @override
   void dispose() {
     widget.controller.removeListener(_onControllerChanged);
+    _detachPreviewThemeListener();
     if (_ownsFocusNode) _focusNode.dispose();
     super.dispose();
+  }
+
+  /// Follows the highlighter owner's retheme notification when it exposes one
+  /// (`SyntaxHighlighter.themeListenable`, for example a `TextMateCodeTheme`
+  /// that swapped its grammar/colour table in place). The cached spans are
+  /// dropped and the preview repaints with the new colours.
+  void _attachPreviewThemeListener() {
+    final Listenable? listenable = widget.previewHighlighter?.themeListenable;
+    if (identical(_previewThemeListenable, listenable)) return;
+    _detachPreviewThemeListener();
+    if (listenable == null) return;
+    _previewThemeListenable = listenable;
+    listenable.addListener(_onPreviewThemeChanged);
+  }
+
+  void _detachPreviewThemeListener() {
+    final Listenable? listenable = _previewThemeListenable;
+    if (listenable != null) {
+      listenable.removeListener(_onPreviewThemeChanged);
+    }
+    _previewThemeListenable = null;
+  }
+
+  void _onPreviewThemeChanged() {
+    if (!mounted) return;
+    // `SyntaxHighlighter.retheme` already dropped the highlighter's document
+    // cache; the preview cache lives here and must be cleared as well.
+    _previewSpanCache.clear();
+    _previewCacheRevision = null;
+    setState(() {});
+  }
+
+  /// Tokenized spans for [preview], or null when it should stay plain text.
+  ///
+  /// The cache is validated against the highlighter's identity, its
+  /// [SyntaxHighlighter.themeRevision] (bumped by `retheme` and by a changed
+  /// `maxTokenizationLineLength`) and the preview language. A cache miss
+  /// tokenizes the preview value once with `spansForText`, which also applies
+  /// `maxTokenizationLineLength`: an over-long preview line comes back as one
+  /// default-foreground span, exactly like the upstream null-tokenization.
+  List<List<SyntaxSpan>>? _previewSpansFor(
+    OneReference reference,
+    ReferencePreview preview,
+  ) {
+    final SyntaxHighlighter? highlighter = widget.previewHighlighter;
+    if (highlighter == null) return null;
+    final String languageId = referencePeekPreviewLanguageId(
+      targetLanguage: widget.previewLanguageResolver?.call(reference),
+      currentLanguage: widget.previewLanguageId,
+    );
+    if (!referencePeekPreviewCanHighlight(
+      languageId: languageId,
+      highlighterLanguageId: widget.previewLanguageId,
+    )) {
+      return null;
+    }
+    if (!identical(highlighter, _previewCacheHighlighter) ||
+        highlighter.themeRevision != _previewCacheRevision ||
+        languageId != _previewCacheLanguageId) {
+      _previewSpanCache.clear();
+      _previewCacheHighlighter = highlighter;
+      _previewCacheRevision = highlighter.themeRevision;
+      _previewCacheLanguageId = languageId;
+    }
+    final List<List<SyntaxSpan>>? cached = _previewSpanCache[preview.value];
+    if (cached != null) return cached;
+    final List<List<SyntaxSpan>> spans = highlighter.spansForText(
+      preview.value,
+    );
+    if (_previewSpanCache.length >= _previewSpanCacheLimit) {
+      // Oldest insertion first: simple bounded LRU-ish eviction.
+      _previewSpanCache.remove(_previewSpanCache.keys.first);
+    }
+    _previewSpanCache[preview.value] = spans;
+    return spans;
   }
 
   void _onControllerChanged() {
@@ -1019,6 +1229,29 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
     final String value = preview.value;
     final int start = preview.highlightStart.clamp(0, value.length);
     final int end = preview.highlightEnd.clamp(start, value.length);
+    final List<List<SyntaxSpan>>? syntaxSpans = _previewSpansFor(
+      reference,
+      preview,
+    );
+    if (syntaxSpans != null) {
+      // Tokenized preview: upstream's embedded editor paints the target
+      // model's tokens with the theme's colour table, while the tree label's
+      // `.referenceMatch .highlight` background stays on the matched text.
+      return Text.rich(
+        TextSpan(
+          children: _syntaxPreviewSpans(
+            value,
+            syntaxSpans,
+            start,
+            end,
+            colors.matchHighlight,
+          ),
+          style: TextStyle(color: foreground, fontSize: 12),
+        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      );
+    }
     return Text.rich(
       TextSpan(
         children: <InlineSpan>[
@@ -1039,6 +1272,182 @@ class _ReferencePeekWidgetState extends State<ReferencePeekWidget> {
   }
 }
 
+/// One styled run of the tokenized preview label, before it becomes a
+/// `TextSpan`.
+class _PreviewRun {
+  _PreviewRun(this.text, this.style);
+
+  String text;
+  TextStyle? style;
+}
+
+/// Splits [value] into styled runs for the tokenized preview label.
+///
+/// [lineSpans] is the per-line output of `SyntaxHighlighter.spansForText` for
+/// [value]; its offsets are line-relative. Runs are split at token boundaries
+/// and at the match-highlight boundaries ([highlightStart] / [highlightEnd]
+/// are offsets into [value]), so `peekViewResult.matchHighlightBackground` is
+/// painted on top of the token foreground/font style without losing it. Line
+/// breaks stay as unstyled runs, preserving the label's multi-line structure.
+List<InlineSpan> _syntaxPreviewSpans(
+  String value,
+  List<List<SyntaxSpan>> lineSpans,
+  int highlightStart,
+  int highlightEnd,
+  Color matchHighlight,
+) {
+  final List<_PreviewRun> runs = <_PreviewRun>[];
+  final List<String> rawLines = value.split('\n');
+  int lineStart = 0;
+  for (int lineIndex = 0; lineIndex < rawLines.length; lineIndex++) {
+    final String rawLine = rawLines[lineIndex];
+    final String line = rawLine.endsWith('\r') && rawLine.isNotEmpty
+        ? rawLine.substring(0, rawLine.length - 1)
+        : rawLine;
+    final List<SyntaxSpan> spans = lineIndex < lineSpans.length
+        ? lineSpans[lineIndex]
+        : const <SyntaxSpan>[];
+    int cursor = 0;
+    for (final SyntaxSpan span in spans) {
+      final int spanStart = span.start.clamp(cursor, line.length);
+      final int spanEnd = span.end.clamp(spanStart, line.length);
+      if (spanStart > cursor) {
+        _appendPreviewRun(
+          runs,
+          line.substring(cursor, spanStart),
+          lineStart + cursor,
+          null,
+          highlightStart,
+          highlightEnd,
+          matchHighlight,
+        );
+      }
+      if (spanEnd > spanStart) {
+        _appendPreviewRun(
+          runs,
+          line.substring(spanStart, spanEnd),
+          lineStart + spanStart,
+          span,
+          highlightStart,
+          highlightEnd,
+          matchHighlight,
+        );
+      }
+      cursor = spanEnd;
+    }
+    if (cursor < line.length) {
+      _appendPreviewRun(
+        runs,
+        line.substring(cursor),
+        lineStart + cursor,
+        null,
+        highlightStart,
+        highlightEnd,
+        matchHighlight,
+      );
+    }
+    if (line.length < rawLine.length) {
+      // A trailing CR is part of the value but not of the tokenized line.
+      _appendPreviewRun(
+        runs,
+        rawLine.substring(line.length),
+        lineStart + line.length,
+        null,
+        highlightStart,
+        highlightEnd,
+        matchHighlight,
+      );
+    }
+    lineStart += rawLine.length;
+    if (lineIndex < rawLines.length - 1) {
+      _appendPreviewRun(
+        runs,
+        '\n',
+        lineStart,
+        null,
+        highlightStart,
+        highlightEnd,
+        matchHighlight,
+      );
+      lineStart++;
+    }
+  }
+  return <InlineSpan>[
+    for (final _PreviewRun run in runs)
+      TextSpan(text: run.text, style: run.style),
+  ];
+}
+
+/// Splits [text] (which starts at [startOffset] in the preview value) at the
+/// match-highlight boundaries and appends styled runs.
+void _appendPreviewRun(
+  List<_PreviewRun> runs,
+  String text,
+  int startOffset,
+  SyntaxSpan? span,
+  int highlightStart,
+  int highlightEnd,
+  Color matchHighlight,
+) {
+  if (text.isEmpty) return;
+  int cursor = 0;
+  while (cursor < text.length) {
+    final int global = startOffset + cursor;
+    final bool highlighted = global >= highlightStart && global < highlightEnd;
+    int next = text.length;
+    if (highlighted) {
+      final int boundary = highlightEnd - startOffset;
+      if (boundary < next) next = boundary;
+    } else if (global < highlightStart) {
+      final int boundary = highlightStart - startOffset;
+      if (boundary < next) next = boundary;
+    }
+    if (next <= cursor) next = text.length;
+    _addPreviewRun(
+      runs,
+      text.substring(cursor, next),
+      _previewRunStyle(span, highlighted, matchHighlight),
+    );
+    cursor = next;
+  }
+}
+
+/// Style of one preview run: token foreground/font style, with the match
+/// highlight background on top (a token's own background is used outside the
+/// match). Null means the run inherits the label's base style.
+TextStyle? _previewRunStyle(
+  SyntaxSpan? span,
+  bool highlighted,
+  Color matchHighlight,
+) {
+  if (span == null && !highlighted) return null;
+  final List<TextDecoration> decorations = <TextDecoration>[];
+  if (span != null) {
+    if (span.isUnderline) decorations.add(TextDecoration.underline);
+    if (span.isStrikethrough) decorations.add(TextDecoration.lineThrough);
+  }
+  return TextStyle(
+    color: span == null ? null : Color(span.foreground),
+    backgroundColor: highlighted
+        ? matchHighlight
+        : (span?.background == null ? null : Color(span!.background!)),
+    fontStyle: span != null && span.isItalic ? FontStyle.italic : null,
+    fontWeight: span != null && span.isBold ? FontWeight.bold : null,
+    decoration: decorations.isEmpty
+        ? null
+        : TextDecoration.combine(decorations),
+  );
+}
+
+void _addPreviewRun(List<_PreviewRun> runs, String text, TextStyle? style) {
+  if (text.isEmpty) return;
+  if (runs.isNotEmpty && runs.last.style == style) {
+    runs.last.text += text;
+  } else {
+    runs.add(_PreviewRun(text, style));
+  }
+}
+
 /// Positions [ReferencePeekWidget] below the editor's anchor line.
 ///
 /// Convenience wrapper for hosts that render the peek inside the editor's
@@ -1050,6 +1459,9 @@ class ReferencePeekOverlay extends StatelessWidget {
     required this.controller,
     required this.theme,
     required this.geometry,
+    this.previewHighlighter,
+    this.previewLanguageId,
+    this.previewLanguageResolver,
     this.heightInLines = referencePeekDefaultHeightInLines,
     this.autofocus = false,
     this.onClose,
@@ -1062,6 +1474,17 @@ class ReferencePeekOverlay extends StatelessWidget {
   final ReferencePeekController controller;
   final SemiCodeTheme theme;
   final ReferencePeekGeometry geometry;
+
+  /// Tokenizes the preview labels; see [ReferencePeekWidget.previewHighlighter].
+  final SyntaxHighlighter? previewHighlighter;
+
+  /// The language [previewHighlighter]'s grammar highlights; see
+  /// [ReferencePeekWidget.previewLanguageId].
+  final String? previewLanguageId;
+
+  /// Target-language resolver for previews; see
+  /// [ReferencePeekWidget.previewLanguageResolver].
+  final ReferencePeekPreviewLanguageResolver? previewLanguageResolver;
   final int heightInLines;
   final bool autofocus;
   final VoidCallback? onClose;
@@ -1076,6 +1499,9 @@ class ReferencePeekOverlay extends StatelessWidget {
       controller: controller,
       theme: theme,
       geometry: geometry,
+      previewHighlighter: previewHighlighter,
+      previewLanguageId: previewLanguageId,
+      previewLanguageResolver: previewLanguageResolver,
       heightInLines: heightInLines,
       autofocus: autofocus,
       onClose: onClose,

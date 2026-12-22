@@ -326,6 +326,15 @@ class _FixedSpanHighlighter implements SyntaxHighlighter {
   List<String?> get colorMap => const <String?>[];
 
   @override
+  int get themeRevision => 0;
+
+  @override
+  int get textTokenizedLineCount => 0;
+
+  @override
+  List<List<SyntaxSpan>> spansForText(String text) => <List<SyntaxSpan>>[];
+
+  @override
   void retheme({
     required Grammar grammar,
     required List<String?> colorMap,

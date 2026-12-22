@@ -2,8 +2,10 @@
 //
 // The scanner is the shared lexical layer for the parser, folding, symbol and
 // color features. Expectations follow CSS Syntax Level 3 tokenization rules
-// and the explicit deviations documented in `css_scanner.dart` (`/* */` only,
-// no `//` comments, unclosed strings stop before a line break).
+// and the explicit deviations documented in `css_scanner.dart` (`/* */` in CSS
+// mode, no `//` comments there; `lineComments: true` adds SCSS/LESS `// ...`
+// comments except inside `url(...)`; unclosed strings stop before a line
+// break).
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/languages/css/css.dart';
@@ -212,6 +214,105 @@ continued"''';
       );
       expect(string.text, contains('\n'));
       expect(string.text.endsWith('b"'), isTrue);
+    });
+  });
+
+  group('SCSS/LESS line comments (lineComments: true)', () {
+    test('// runs to end of line and sets whitespace on the next token', () {
+      const String text = 'a { // c\n color: red; }';
+      final CssScanner scanner = CssScanner(text, lineComments: true);
+      final List<CssToken> tokens = scanner.tokenize(includeComments: true);
+      expect(scanner.issues, isEmpty);
+      final List<CssToken> comments = tokens
+          .where((CssToken t) => t.type == CssTokenType.comment)
+          .toList();
+      expect(comments, hasLength(1));
+      expect(comments.single.text, '// c');
+      expect((comments.single.start, comments.single.end), (4, 8));
+      final CssToken color = tokens.firstWhere(
+        (CssToken t) => t.text == 'color',
+      );
+      expect(color.leadingWhitespace, isTrue);
+    });
+
+    test('a line comment at EOF is consumed without an issue', () {
+      const String text = 'a { color: red; } // trailing';
+      final CssScanner scanner = CssScanner(text, lineComments: true);
+      final List<CssToken> tokens = scanner.tokenize(includeComments: true);
+      expect(scanner.issues, isEmpty);
+      final CssToken comment = tokens.lastWhere(
+        (CssToken t) => t.type == CssTokenType.comment,
+      );
+      expect(comment.text, '// trailing');
+      expect((comment.start, comment.end), (18, text.length));
+      expect(tokens.last.type, CssTokenType.eof);
+    });
+
+    test('without includeComments the comment is skipped', () {
+      const String text = 'a // c\nb';
+      final CssScanner scanner = CssScanner(text, lineComments: true);
+      final List<CssToken> tokens = scanner.tokenize();
+      expect(
+        tokens.where((CssToken t) => t.type != CssTokenType.eof).map(
+          (CssToken t) => t.text,
+        ),
+        <String>['a', 'b'],
+      );
+      expect(tokens[1].leadingWhitespace, isTrue);
+      expect(tokens.where((CssToken t) => t.type == CssTokenType.comment),
+          isEmpty);
+    });
+
+    test('url(...) keeps // slashes (raw URL literal, like upstream inURL)', () {
+      const String text = 'a { background: url(http://x/y.png); }';
+      final CssScanner scanner = CssScanner(text, lineComments: true);
+      final List<CssToken> tokens = scanner.tokenize(includeComments: true);
+      expect(scanner.issues, isEmpty);
+      expect(tokens.where((CssToken t) => t.type == CssTokenType.comment),
+          isEmpty);
+      // `//` plus the `/` inside `http://x/y.png`.
+      expect(tokens.where((CssToken t) => t.type == CssTokenType.slash),
+          hasLength(3));
+      // After `)` the URL state ends, so a following `//` is a comment again.
+      const String text2 = 'a { background: url(http://x/y.png); // c\n}';
+      final CssScanner scanner2 = CssScanner(text2, lineComments: true);
+      final List<CssToken> tokens2 = scanner2.tokenize(includeComments: true);
+      final List<CssToken> comments = tokens2
+          .where((CssToken t) => t.type == CssTokenType.comment)
+          .toList();
+      expect(comments, hasLength(1));
+      expect(comments.single.text, '// c');
+    });
+
+    test('url with whitespace before ( still keeps // slashes', () {
+      const String text = 'a { background: url( http://x/y.png ); }';
+      final CssScanner scanner = CssScanner(text, lineComments: true);
+      final List<CssToken> tokens = scanner.tokenize();
+      expect(tokens.where((CssToken t) => t.type == CssTokenType.slash),
+          hasLength(3));
+      expect(tokens.where((CssToken t) => t.type == CssTokenType.comment),
+          isEmpty);
+    });
+
+    test('quoted strings keep // (string token scanned before comments)', () {
+      const String text = 'a { background: url("http://x/y.png"); }';
+      final CssScanner scanner = CssScanner(text, lineComments: true);
+      final List<CssToken> tokens = scanner.tokenize();
+      expect(tokens.where((CssToken t) => t.type == CssTokenType.string),
+          hasLength(1));
+      expect(tokens.where((CssToken t) => t.type == CssTokenType.comment),
+          isEmpty);
+    });
+
+    test('outside url(...) a // after a colon starts a comment', () {
+      const String text = 'a { x: http://y; }';
+      final CssScanner scanner = CssScanner(text, lineComments: true);
+      final List<CssToken> tokens = scanner.tokenize(includeComments: true);
+      final CssToken comment = tokens.singleWhere(
+        (CssToken t) => t.type == CssTokenType.comment,
+      );
+      expect(comment.text, '//y; }');
+      expect(comment.end, text.length);
     });
   });
 }

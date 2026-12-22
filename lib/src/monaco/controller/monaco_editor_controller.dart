@@ -55,6 +55,7 @@ import '../textbuffer/word_character_classifier.dart'
 import 'clipboard.dart';
 import 'caret_operations.dart';
 import 'cursor_collection.dart';
+import 'cursor_configuration.dart';
 import 'cursor_movement.dart';
 import 'editor_options.dart';
 import 'editor_zoom.dart';
@@ -72,6 +73,9 @@ import 'tab_focus_mode.dart';
 import 'unusual_line_terminators.dart';
 import 'word_highlighter.dart';
 import 'word_part_operations.dart';
+
+export 'cursor_configuration.dart'
+    show CursorConfiguration, CursorShouldAutoCloseBefore;
 
 /// A controller change notification. At least one flag is true.
 final class MonacoEditorChange {
@@ -345,6 +349,26 @@ abstract interface class MonacoEditorController {
 
   /// Effective language configuration for [languageId], if any (M3).
   LanguageConfiguration? get languageConfiguration;
+
+  /// Cached cursor-level configuration: the resolved language configuration
+  /// and the cursor-relevant editor/model options (`cursorCommon.ts:51-248`,
+  /// `viewModelImpl.ts:88`: upstream `viewModel.cursorConfig`).
+  ///
+  /// The instance is created on first access (so controller construction does
+  /// not resolve a language configuration) and its snapshot is rebuilt (never
+  /// re-read per field) when:
+  ///   * the language configuration service reports an event affecting
+  ///     [languageId] (a global null/empty event invalidates every language,
+  ///     `e.affects(languageId)`; bracket overrides included),
+  ///   * [languageId] switches to another language,
+  ///   * [options] changes any cursor-relevant option, or
+  ///   * the effective [tabSize] / [insertSpaces] change (option or detected
+  ///     indentation updates, indentation conversion, [setModel]).
+  ///
+  /// The controller disposes the instance when it is disposed. Its service
+  /// subscription dispatches the refresh before notifying
+  /// [addLanguageConfigurationChangeListener] consumers.
+  CursorConfiguration get cursorConfiguration;
 
   /// The service-wide language-configuration layer behind
   /// [languageConfiguration] and [languageConfigurationRegistry].
@@ -1249,6 +1273,18 @@ class _MonacoEditorController implements MonacoEditorController {
   /// affecting the current language to [_languageConfigurationListeners].
   MonacoDisposable? _languageConfigurationSubscription;
 
+  /// Cached cursor-level configuration (`viewModelImpl.ts:88` upstream
+  /// `viewModel.cursorConfig`), kept in sync with language, options and
+  /// detected-indentation changes and disposed with the controller.
+  ///
+  /// Created on first [cursorConfiguration] access so constructing a
+  /// controller does not resolve a language configuration through the service
+  /// cache (which would make the first `controller.languageConfiguration` read
+  /// a cache hit instead of a service resolution). Once created it receives
+  /// every relevant update; while it is null the getter builds a fresh
+  /// snapshot from the current state.
+  CursorConfiguration? _cursorConfiguration;
+
   /// Listeners for [MonacoEditorController.addLanguageConfigurationChangeListener].
   final List<void Function()> _languageConfigurationListeners =
       <void Function()>[];
@@ -1417,6 +1453,22 @@ class _MonacoEditorController implements MonacoEditorController {
   LanguageConfiguration? get languageConfiguration =>
       _currentLanguageConfiguration();
 
+  @override
+  CursorConfiguration get cursorConfiguration {
+    _checkNotDisposed();
+    return _cursorConfiguration ??= CursorConfiguration(
+      languageId: _languageId,
+      languageConfigurationService: _languageConfigurationService,
+      options: _options,
+      tabSize: tabSize,
+      insertSpaces: insertSpaces,
+      // The controller owns the service dispatch so it can refresh the
+      // snapshot before notifying its own listeners, like the view model
+      // (`viewModelImpl.ts:88,528-536`).
+      listenToService: false,
+    );
+  }
+
   /// The resolved configuration for the current language through
   /// [_languageConfigurationService] (`cursorCommon.ts:157-217` reads the
   /// service, not the registry).
@@ -1515,6 +1567,9 @@ class _MonacoEditorController implements MonacoEditorController {
     final bool wasInspecting = _inspectTokensVisible;
     _inspectTokensVisible = false;
     _languageId = value;
+    // `viewModelImpl.ts:534-537`: a model language change recreates the
+    // cursor configuration for the new language.
+    _cursorConfiguration?.update(languageId: value);
     // Upstream `TextModel.setLanguage` (`textModel.ts:2089-2102`) updates the
     // model's language id through the tokenization part, so
     // `onDidChangeLanguage` and the language-configuration filter see the new
@@ -1536,6 +1591,13 @@ class _MonacoEditorController implements MonacoEditorController {
         value.unusualLineTerminators != _options.unusualLineTerminators;
     _options = value;
     _detectIndentation();
+    // `viewModelImpl.ts:313-316`: `CursorConfiguration.shouldRecreate(e)`
+    // rebuilds the snapshot for cursor-relevant option changes.
+    _cursorConfiguration?.update(
+      options: value,
+      tabSize: tabSize,
+      insertSpaces: insertSpaces,
+    );
     _lastTabMovesFocus =
         value.tabFocusMode || MonacoTabFocus.instance.tabFocusMode;
     _emit(options: true);
@@ -1611,6 +1673,10 @@ class _MonacoEditorController implements MonacoEditorController {
     LanguageConfigurationServiceChangeEvent event,
   ) {
     if (_disposed || !event.affects(_languageId)) return;
+    // `viewModelImpl.ts:528-536`: the cursor configuration is recreated
+    // before the language-configuration change reaches view consumers, so
+    // listeners observe the refreshed snapshot.
+    _cursorConfiguration?.refresh();
     // Work on a snapshot so a listener may add/remove listeners safely.
     for (final void Function() listener
         in List<void Function()>.of(_languageConfigurationListeners)) {
@@ -1675,6 +1741,14 @@ class _MonacoEditorController implements MonacoEditorController {
     _document.addContentListener(_documentListener);
     _document.addDecorationListener(_handleModelDecorationsChanged);
     _detectIndentation();
+    // `viewModelImpl.ts:530-538`: language and model-option changes recreate
+    // the cursor configuration; the controller's effective tab/indent values
+    // are re-derived by `_detectIndentation` above.
+    _cursorConfiguration?.update(
+      languageId: _languageId,
+      tabSize: tabSize,
+      insertSpaces: insertSpaces,
+    );
     _emit(
       content: true,
       selection: true,
@@ -9851,6 +9925,12 @@ class _MonacoEditorController implements MonacoEditorController {
   void _setModelInsertSpaces(bool insertSpaces) {
     _detectedTabSize = tabSize;
     _detectedInsertSpaces = insertSpaces;
+    // The model's `onDidChangeOptions` recreates the cursor configuration
+    // (`viewModelImpl.ts:557-558`).
+    _cursorConfiguration?.update(
+      tabSize: tabSize,
+      insertSpaces: insertSpaces,
+    );
     _emit(options: true);
   }
 
@@ -9868,6 +9948,10 @@ class _MonacoEditorController implements MonacoEditorController {
     );
     _detectedTabSize = guessed.tabSize;
     _detectedInsertSpaces = guessed.insertSpaces;
+    _cursorConfiguration?.update(
+      tabSize: tabSize,
+      insertSpaces: insertSpaces,
+    );
     _emit(options: true);
   }
 
@@ -11564,6 +11648,8 @@ class _MonacoEditorController implements MonacoEditorController {
     _snippetSession = null;
     _smartSelectState = null;
     _smartSelectPositions = null;
+    _cursorConfiguration?.dispose();
+    _cursorConfiguration = null;
     _languageConfigurationSubscription?.call();
     _languageConfigurationSubscription = null;
     if (_ownsLanguageConfigurationService) {

@@ -4,7 +4,8 @@
 // `vscode-css-languageservice` (`src/languages/features/css/cssWorker.ts`):
 //
 //   validation          -> validate / validateMarkers
-//   completion          -> completion
+//   completion          -> completion (CSS; plus the SCSS/LESS completion
+//                          surface when `languageId` is `scss` / `less`)
 //   hover               -> hover
 //   formatting          -> format
 //   range formatting    -> formatRange
@@ -17,6 +18,24 @@
 //   references          -> references
 //   document highlights -> documentHighlights
 //   rename              -> prepareRename / rename
+//
+// SCSS / LESS: upstream exposes `getSCSSLanguageService` /
+// `getLESSLanguageService` over the same completion engine, selected by
+// Monaco's CSS worker from the model's languageId. This slice ports their
+// completion surface: `CssLanguageService(languageId: 'scss' | 'less')` parses
+// with `css_scss_less_parser.dart` and completion applies the SCSS/LESS rules
+// (`$name`/`@name` variables + scopes, `#{...}`/`@{...}` interpolation,
+// `@mixin`/`@include`/`@function`/`@extend`, `.mixin()`/`#mixin()`, SCSS/LESS
+// built-in/color/selector functions, SCSS at-directives + module loaders,
+// property/top-level/selector lists) captured in the `scssCompletion` /
+// `lessCompletion` reference sections. SCSS/LESS validation is a contained
+// slice over the same parser: upstream's shared `CSSValidation` pipeline with
+// language-aware lint (`source` = `scss`/`less`) plus the SCSS/LESS syntax
+// errors captured in `reference/upstream_scss_less_validation_reference.json`
+// (see `css_diagnostics.dart` for exact coverage and known deviations).
+// SCSS/LESS formatting, symbols, folding, selection, colors, hover and
+// navigation are NOT ported here (they still run the CSS surface / are not
+// claimed); see `css_completion.dart` for the completion surface and gaps.
 //
 // Not in this slice: code actions, links, on-type formatting, worker/isolate
 // transport, diagnostics debounce binding (the provider binding exposes a synchronous publisher; a caller can
@@ -45,8 +64,10 @@ import 'css_folding.dart';
 import 'css_formatter.dart';
 import 'css_hover.dart';
 import 'css_language_metadata.dart';
+import 'css_language_mode.dart';
 import 'css_navigation.dart';
 import 'css_parser.dart';
+import 'css_scss_less_parser.dart';
 import 'css_selection_ranges.dart';
 import 'css_validator.dart';
 
@@ -76,8 +97,32 @@ class CssLanguageService {
   CssLanguageDefinition get language =>
       cssLanguageDefinitionFor(languageId) ?? cssLanguage;
 
-  /// Parses [text] into the tolerant CSS AST plus lexical/parse errors.
-  CssParseResult parse(String text) => CssParser(text).parse();
+  /// The completion/parser flavour selected by [languageId]: `scss` / `less`
+  /// use the SCSS/LESS completion parser, every other id keeps plain CSS.
+  CssLanguage get completionLanguage {
+    switch (languageId) {
+      case 'scss':
+        return CssLanguage.scss;
+      case 'less':
+        return CssLanguage.less;
+      default:
+        return CssLanguage.css;
+    }
+  }
+
+  /// Parses [text] into the tolerant AST plus lexical/parse errors.
+  ///
+  /// For `languageId` `scss` / `less` this is the SCSS/LESS parser
+  /// (`css_scss_less_parser.dart`): it models variables, interpolation,
+  /// mixins/functions, control at-rules and declarations for completion and
+  /// reports the contained syntax-error subset documented in
+  /// `css_diagnostics.dart` (line comments and upstream-shaped error ranges).
+  /// The CSS language ids keep using the shared CSS parser.
+  CssParseResult parse(String text) {
+    final CssLanguage mode = completionLanguage;
+    if (mode == CssLanguage.css) return CssParser(text).parse();
+    return CssScssLessParser(text, mode).parse();
+  }
 
   // -------------------------------------------------------------------------
   // Validation.
@@ -96,7 +141,13 @@ class CssLanguageService {
     final CssDiagnosticsOptions effective = options ?? diagnosticsOptions;
     if (!effective.validate) return <CssDiagnostic>[];
     final CssParseResult parseResult = parsed ?? parse(text);
-    return CssValidator.validate(parseResult, options: effective);
+    // Upstream `Diagnostic.source` is `document.languageId`; validation runs
+    // through the language-specific parser selected by [languageId].
+    return CssValidator.validate(
+      parseResult,
+      options: effective,
+      languageId: languageId,
+    );
   }
 
   /// [validate] converted to [MarkerData] the way Monaco's diagnostics adapter
@@ -152,9 +203,21 @@ class CssLanguageService {
   /// `itemDefaults.editRange` from `css_completion.dart`; documentation is
   /// markdown from the upstream data provider. CSS custom-property variables
   /// are proposed as `var(--name)` declaration values and as bare `--name`
-  /// items in the first argument of `var()`, as in upstream. See that file for
-  /// the ported surface and the documented deviations (SCSS terms, completion
-  /// participants, `@supports` conditions).
+  /// items in the first argument of `var()`, as in upstream.
+  ///
+  /// With `languageId: 'scss'` / `'less'` the SCSS/LESS completion rules of
+  /// `scssCompletion.js` / `lessCompletion.js` apply: `$name` / `@name`
+  /// variables (scope-aware, mixin/function parameters with
+  /// `argument from '<mixin>'` detail), `#{...}` / `@{...}` interpolation,
+  /// `@mixin`/`@include` and
+  /// `@function` proposals, SCSS `@extend` rule symbols, SCSS built-in /
+  /// color / selector functions, LESS built-in / color functions, and the
+  /// SCSS/LESS property / top-level / selector lists (`scssAtDirectives`,
+  /// `@use`/`@forward` module loaders, LESS selector completions). Callers must
+  /// pass the [parse] result produced by the same service (or let
+  /// [completion] parse the text itself) so the tree carries the matching
+  /// language mode. See `css_completion.dart` for the exact surface and the
+  /// documented deviations.
   CssCompletionList completion(
     String text,
     Position position, {

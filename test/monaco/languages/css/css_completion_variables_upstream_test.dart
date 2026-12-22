@@ -69,9 +69,9 @@ void main() {
         expect(variable.kind, CssCompletionItemKind.color);
         expect(variable.sortText, isNull);
         expect(variable.insertTextFormat, isNull);
-        expect(variable.textEdit.newText, '--primary');
+        expect(variable.textEdit!.newText, '--primary');
         expect(
-          variable.textEdit.range,
+          variable.textEdit!.range,
           Range(1, entry.value[0], 1, entry.value[1]),
           reason: 'offset ${entry.key} textEdit range',
         );
@@ -127,7 +127,7 @@ void main() {
           completeAtOffset(text, afterLastVarOpen(text));
       expect(list.items.map((CssCompletionItem i) => i.label),
           <String>['--primary']);
-      expect(list.items.single.textEdit.newText, '--primary');
+      expect(list.items.single.textEdit!.newText, '--primary');
     });
 
     test('the var() identifier is matched case-sensitively', () {
@@ -174,8 +174,8 @@ void main() {
       final int start = text.lastIndexOf('var(--') + 'var('.length;
       for (final CssCompletionItem it in list.items) {
         expect(it.sortText, isNull);
-        expect(it.textEdit.newText, it.label);
-        expect(it.textEdit.range, Range(1, start + 1, 1, start + 3));
+        expect(it.textEdit!.newText, it.label);
+        expect(it.textEdit!.range, Range(1, start + 1, 1, start + 3));
       }
     });
 
@@ -196,7 +196,7 @@ void main() {
         expect(referenced.documentation, isNull, reason: name);
         expect(referenced.kind, CssCompletionItemKind.variable, reason: name);
         expect(referenced.sortText, isNull, reason: name);
-        expect(referenced.textEdit.newText, name, reason: name);
+        expect(referenced.textEdit!.newText, name, reason: name);
       }
     });
 
@@ -208,8 +208,8 @@ void main() {
       expect(list.items.map((CssCompletionItem i) => i.label),
           <String>['--primary']);
       final CssCompletionItem variable = list.items.single;
-      expect(variable.textEdit.newText, '--primary');
-      expect(variable.textEdit.range, Range(1, start + 1, 1, end + 1));
+      expect(variable.textEdit!.newText, '--primary');
+      expect(variable.textEdit!.range, Range(1, start + 1, 1, end + 1));
     });
 
     test('textEdit replaces the current word, not the whole argument', () {
@@ -220,8 +220,8 @@ void main() {
       expect(list.items.map((CssCompletionItem i) => i.label),
           <String>['--primary']);
       final CssCompletionItem variable = list.items.single;
-      expect(variable.textEdit.newText, '--primary');
-      expect(variable.textEdit.range,
+      expect(variable.textEdit!.newText, '--primary');
+      expect(variable.textEdit!.range,
           Range(1, text.indexOf('--primary)') + 1, 1, cursor + 1));
     });
 
@@ -252,8 +252,8 @@ void main() {
       expect(variable.kind, CssCompletionItemKind.color);
       expect(variable.sortText, 'z');
       expect(variable.insertTextFormat, isNull);
-      expect(variable.textEdit.newText, 'var(--primary)');
-      expect(variable.textEdit.range,
+      expect(variable.textEdit!.newText, 'var(--primary)');
+      expect(variable.textEdit!.range,
           Range(1, valueStart + 1, 1, valueEnd + 1));
       expect(plainDocumentation(variable), 'red');
     });
@@ -266,8 +266,8 @@ void main() {
       expect(list.items.last.label, '--primary');
       final CssCompletionItem variable = list.items.last;
       expect(variable.sortText, 'z');
-      expect(variable.textEdit.newText, 'var(--primary)');
-      expect(variable.textEdit.range, Range(1, cursor + 1, 1, cursor + 1));
+      expect(variable.textEdit!.newText, 'var(--primary)');
+      expect(variable.textEdit!.range, Range(1, cursor + 1, 1, cursor + 1));
     });
 
     test('no custom properties means no variable items', () {
@@ -288,9 +288,9 @@ void main() {
         list.items.map((CssCompletionItem i) => i.label),
         <String>['--primary', '--pri'],
       );
-      expect(item(list, '--primary').textEdit.newText, 'var(--primary)');
+      expect(item(list, '--primary').textEdit!.newText, 'var(--primary)');
       expect(item(list, '--primary').sortText, 'z');
-      expect(item(list, '--pri').textEdit.newText, 'var(--pri)');
+      expect(item(list, '--pri').textEdit!.newText, 'var(--pri)');
       expect(item(list, '--pri').sortText, 'z');
       expect(plainDocumentation(item(list, '--pri')), '');
       expect(item(list, '--pri').documentation, isNotNull);

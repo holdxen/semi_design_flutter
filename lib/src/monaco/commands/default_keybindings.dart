@@ -1225,6 +1225,40 @@ List<KeybindingRule> defaultMonacoKeybindings({
     'editorTextFocus && inlineSuggestionVisible',
     weight: 1190,
   );
+  // Inline-edit (NES) acceptance chords
+  // (`contrib/inlineCompletions/browser/controller/commands.ts`):
+  //   * JumpToNextInlineEdit (`editor.action.inlineSuggest.jump`) — Tab,
+  //     weight 201 (port 1201, above `inlineSuggest.commit` at 1200); kbExpr
+  //     `inlineEditVisible && !tabMovesFocus && !suggestWidgetVisible &&
+  //     !hoverFocused && tabShouldJumpToInlineEdit`, with the EditorAction
+  //     precondition `inlineEditVisible` folded into the same `when`.
+  //   * AcceptInlineCompletionAlternativeAction
+  //     (`editor.action.inlineSuggest.commitAlternativeAction`) — Shift+Tab,
+  //     weight 203 (1203); precondition
+  //     `inlineSuggestionAlternativeActionVisible && inlineEditVisible`
+  //     folded into `when`. Upstream also registers a weight-203 preview-editor
+  //     rule with `when: inInlineEditsPreviewEditor`; the port has no inline
+  //     edit preview editor, so that rule has no equivalent here.
+  // The port has no inline-edit (NES) state: `_buildKeyContext` publishes
+  // `inlineEditVisible`, `inlineSuggestionAlternativeActionVisible`,
+  // `tabShouldJumpToInlineEdit` and `tabShouldAcceptInlineEdit` as false, so
+  // these rules document the upstream chords/preconditions and stay inactive
+  // (Tab keeps resolving to `inlineSuggest.commit` while a ghost is visible).
+  addWhen(
+    _c(EditorKey.tab),
+    'editor.action.inlineSuggest.jump',
+    'editorTextFocus && inlineEditVisible && !editorTabMovesFocus && '
+        '!suggestWidgetVisible && !editorHoverFocused && '
+        'tabShouldJumpToInlineEdit',
+    weight: 1201,
+  );
+  addWhen(
+    _c(EditorKey.tab, shift: true),
+    'editor.action.inlineSuggest.commitAlternativeAction',
+    'editorTextFocus && inlineSuggestionAlternativeActionVisible && '
+        'inlineEditVisible',
+    weight: 1203,
+  );
   addWhen(
     _c(EditorKey.f10, shift: true),
     'editor.action.showContextMenu',

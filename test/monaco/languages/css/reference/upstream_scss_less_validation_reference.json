@@ -1,0 +1,2414 @@
+{
+  "meta": {
+    "capturedWith": "vscode-css-languageservice@6.2.14 (from monaco-editor 0.57.0 node_modules)",
+    "monacoCheckout": "MONACO_CHECKOUT env var, or ~/Documents/Code/Html/monaco-editor (local default)",
+    "monacoCommit": "85549d05",
+    "cssLanguageServiceVersion": "6.2.14",
+    "api": "getSCSSLanguageService / getLESSLanguageService: parseStylesheet(doc) then doValidation(doc, stylesheet), configured like Monaco CSSWorker (validate:true, cssDefaults.options.lint, languageId scss/less)",
+    "coordinates": "1-based lines and columns; ranges are [startLine, startColumn, endLine, endColumn]",
+    "captureScript": "test/monaco/languages/css/tools/capture_scss_less_validation.mjs",
+    "notes": [
+      "All three upstream services share one CSSValidation pipeline: ParseErrorCollector entries (parser markers) first, then LintVisitor entries. SCSS/LESS differ only through their parsers and document.languageId (diagnostic source).",
+      "covered:true fixtures are exact-parity expectations for the Dart port; covered:false fixtures record upstream behavior the port does not reproduce yet (note explains the deviation) and the Dart test asserts the port still differs.",
+      "The upstream SCSS/LESS parsers share the CSS data/lint tables. README/plan: `CSSValidation.doValidation` receives the already-parsed stylesheet; `getSCSSLanguageService`/`getLESSLanguageService` differ only by parser + completion/navigation."
+    ]
+  },
+  "cases": [
+    {
+      "name": "scss_valid_variables",
+      "language": "scss",
+      "text": "$color: red;\n$width: 10px;\na { color: $color; width: $width; }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "scss_valid_nesting",
+      "language": "scss",
+      "text": "a { color: red; &:hover { color: blue; } .b { color: green; } }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "scss_valid_mixin",
+      "language": "scss",
+      "text": "@mixin rounded($r: 4px) { border-radius: $r; }\n.a { @include rounded(8px); }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "scss_valid_interpolation",
+      "language": "scss",
+      "text": "$name: foo;\n.a-#{$name} { color: red; }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "scss_valid_function",
+      "language": "scss",
+      "text": "@function double($n) { @return $n * 2; }\na { width: double(5px); }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "scss_valid_control_flow",
+      "language": "scss",
+      "text": "@for $i from 1 through 3 { .col-#{$i} { width: $i * 10px; } }\n@each $name, $color in (a: red, b: blue) { .#{$name} { color: $color; } }\n@if $dark { a { color: white; } } @else if $light { a { color: black; } } @else { a { color: gray; } }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "scss_valid_use_forward",
+      "language": "scss",
+      "text": "@use \"sass:math\";\n@forward \"src/list\";\na { width: math.div(10px, 2); }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "scss_valid_line_comment",
+      "language": "scss",
+      "text": "// a comment\na { color: red; }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "scss_valid_line_comment_in_block",
+      "language": "scss",
+      "text": "a {\n  // comment\n  color: red;\n}",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "scss_valid_trailing_line_comment",
+      "language": "scss",
+      "text": "a { color: red; } // trailing",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "scss_valid_url_slashes",
+      "language": "scss",
+      "text": "a { background: url(http://x/y.png); }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "scss_valid_spaced_url_slashes",
+      "language": "scss",
+      "text": "a { background: url( http://x/y.png ); }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "scss_valid_quoted_url_slashes",
+      "language": "scss",
+      "text": "a { background: url(\"http://x/y.png\"); }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "scss_valid_extend_nested",
+      "language": "scss",
+      "text": "a { @extend .b; }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "scss_valid_warn_debug_error",
+      "language": "scss",
+      "text": "@warn \"x\";\n@debug 1;\n@error \"x\";",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "scss_valid_content",
+      "language": "scss",
+      "text": "@mixin m { @content; }\na { @include m; }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "scss_valid_at_root",
+      "language": "scss",
+      "text": "a { @at-root .b { color: red; } }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "scss_valid_comment_only",
+      "language": "scss",
+      "text": "// just a comment",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "scss_valid_nested_property_variable",
+      "language": "scss",
+      "text": "$c: red; a { color: $c; }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "less_valid_variables",
+      "language": "less",
+      "text": "@color: red;\n@width: 10px;\na { color: @color; width: @width; }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "less_valid_nesting",
+      "language": "less",
+      "text": "a { color: red; &:hover { color: blue; } .b { color: green; } }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "less_valid_mixin",
+      "language": "less",
+      "text": ".rounded(@r: 4px) { border-radius: @r; }\n.a { .rounded(8px); }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "less_valid_interpolation",
+      "language": "less",
+      "text": "@name: foo;\n.@{name} { color: red; }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "less_valid_plugin",
+      "language": "less",
+      "text": "@plugin \"plugin\";",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "less_valid_import_once",
+      "language": "less",
+      "text": "@import-once \"base.less\";",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "less_valid_line_comment",
+      "language": "less",
+      "text": "// a comment\na { color: red; }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "less_valid_line_comment_in_block",
+      "language": "less",
+      "text": "a {\n  // comment\n  color: red;\n}",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "less_valid_url_slashes",
+      "language": "less",
+      "text": "a { background: url(http://x/y.png); }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "less_valid_quoted_url_slashes",
+      "language": "less",
+      "text": "a { background: url(\"http://x/y.png\"); }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "scss_unknown_property",
+      "language": "scss",
+      "text": "$c: red;\na { colr: $c; }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            2,
+            5,
+            2,
+            9
+          ],
+          "severity": "warning",
+          "message": "Unknown property: 'colr'",
+          "code": "unknownProperties",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_unknown_at_rule",
+      "language": "scss",
+      "text": "@foo { a { color: red; } }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            5
+          ],
+          "severity": "warning",
+          "message": "Unknown at rule @foo",
+          "code": "unknownAtRules",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_unknown_at_rule_document",
+      "language": "scss",
+      "text": "@document { a { color: red; } }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            10
+          ],
+          "severity": "warning",
+          "message": "Unknown at rule @document",
+          "code": "unknownAtRules",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_empty_rule",
+      "language": "scss",
+      "text": "a { }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "warning",
+          "message": "Do not use empty rulesets",
+          "code": "emptyRules",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_duplicate_properties",
+      "language": "scss",
+      "text": "$c: red; a { color: $c; color: $c; }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            14,
+            1,
+            23
+          ],
+          "severity": "warning",
+          "message": "Do not use duplicate style definitions",
+          "code": "duplicateProperties",
+          "source": "scss"
+        },
+        {
+          "range": [
+            1,
+            25,
+            1,
+            34
+          ],
+          "severity": "warning",
+          "message": "Do not use duplicate style definitions",
+          "code": "duplicateProperties",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_unknown_property_after_comment",
+      "language": "scss",
+      "text": "a {\n  // comment\n  colr: red;\n}",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            3,
+            3,
+            3,
+            7
+          ],
+          "severity": "warning",
+          "message": "Unknown property: 'colr'",
+          "code": "unknownProperties",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_interpolated_property_no_lint",
+      "language": "scss",
+      "text": "a { #{$p}: red; }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "scss_comment_only_rule_not_empty",
+      "language": "scss",
+      "text": "a { // comment\n}",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "warning",
+          "message": "Do not use empty rulesets",
+          "code": "emptyRules",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_variable_only_rule_not_empty",
+      "language": "scss",
+      "text": "a { $x: 1; }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "scss_vendor_property_ignored_default",
+      "language": "scss",
+      "text": "a { -moz-colr: red; }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "less_unknown_property",
+      "language": "less",
+      "text": "@c: red;\na { colr: @c; }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            2,
+            5,
+            2,
+            9
+          ],
+          "severity": "warning",
+          "message": "Unknown property: 'colr'",
+          "code": "unknownProperties",
+          "source": "less"
+        }
+      ]
+    },
+    {
+      "name": "less_unknown_at_rule",
+      "language": "less",
+      "text": "@foo { a { color: red; } }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            5
+          ],
+          "severity": "warning",
+          "message": "Unknown at rule @foo",
+          "code": "unknownAtRules",
+          "source": "less"
+        }
+      ]
+    },
+    {
+      "name": "less_unknown_at_rule_document",
+      "language": "less",
+      "text": "@document { a { color: red; } }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            10
+          ],
+          "severity": "warning",
+          "message": "Unknown at rule @document",
+          "code": "unknownAtRules",
+          "source": "less"
+        }
+      ]
+    },
+    {
+      "name": "less_empty_rule",
+      "language": "less",
+      "text": "a { }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "warning",
+          "message": "Do not use empty rulesets",
+          "code": "emptyRules",
+          "source": "less"
+        }
+      ]
+    },
+    {
+      "name": "less_duplicate_properties",
+      "language": "less",
+      "text": "@c: red; a { color: @c; color: @c; }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            14,
+            1,
+            23
+          ],
+          "severity": "warning",
+          "message": "Do not use duplicate style definitions",
+          "code": "duplicateProperties",
+          "source": "less"
+        },
+        {
+          "range": [
+            1,
+            25,
+            1,
+            34
+          ],
+          "severity": "warning",
+          "message": "Do not use duplicate style definitions",
+          "code": "duplicateProperties",
+          "source": "less"
+        }
+      ]
+    },
+    {
+      "name": "less_unknown_property_after_comment",
+      "language": "less",
+      "text": "a {\n  // comment\n  colr: red;\n}",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            3,
+            3,
+            3,
+            7
+          ],
+          "severity": "warning",
+          "message": "Unknown property: 'colr'",
+          "code": "unknownProperties",
+          "source": "less"
+        }
+      ]
+    },
+    {
+      "name": "less_variable_only_rule_not_empty",
+      "language": "less",
+      "text": "a { @x: 1; }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "less_interpolated_property_no_lint",
+      "language": "less",
+      "text": "@name: foo;\na { @{name}: red; }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "less_dollar_interpolated_property_no_lint",
+      "language": "less",
+      "text": "@name: foo;\na { ${name}: red; }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "scss_missing_colon",
+      "language": "scss",
+      "text": "a { color red; }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            11,
+            1,
+            14
+          ],
+          "severity": "error",
+          "message": "colon expected",
+          "code": "css-colonexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_missing_value",
+      "language": "scss",
+      "text": "a { color: ; }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            12,
+            1,
+            13
+          ],
+          "severity": "error",
+          "message": "property value expected",
+          "code": "css-propertyvalueexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_missing_value_before_brace",
+      "language": "scss",
+      "text": "a { color: }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            12,
+            1,
+            13
+          ],
+          "severity": "error",
+          "message": "property value expected",
+          "code": "css-propertyvalueexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_interpolated_property_missing_value",
+      "language": "scss",
+      "text": "a { #{$p}: ; }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            12,
+            1,
+            13
+          ],
+          "severity": "error",
+          "message": "property value expected",
+          "code": "css-propertyvalueexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_variable_missing_value",
+      "language": "scss",
+      "text": "$color: ;",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            10
+          ],
+          "severity": "error",
+          "message": "variable value expected",
+          "code": "css-varvalueexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_variable_missing_colon",
+      "language": "scss",
+      "text": "$color red;",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            8,
+            1,
+            11
+          ],
+          "severity": "error",
+          "message": "colon expected",
+          "code": "css-colonexpected",
+          "source": "scss"
+        },
+        {
+          "range": [
+            1,
+            11,
+            1,
+            12
+          ],
+          "severity": "error",
+          "message": "{ expected",
+          "code": "css-lcurlyexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_variable_without_value",
+      "language": "scss",
+      "text": "$color;",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            7,
+            1,
+            8
+          ],
+          "severity": "error",
+          "message": "colon expected",
+          "code": "css-colonexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_unclosed_rule",
+      "language": "scss",
+      "text": "a { color: red;",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            16,
+            1,
+            16
+          ],
+          "severity": "error",
+          "message": "} expected",
+          "code": "css-rcurlyexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_unclosed_media",
+      "language": "scss",
+      "text": "@media screen { a { color: red; }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            34,
+            1,
+            34
+          ],
+          "severity": "error",
+          "message": "} expected",
+          "code": "css-rcurlyexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_unclosed_mixin",
+      "language": "scss",
+      "text": "@mixin foo { color: red;",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            25,
+            1,
+            25
+          ],
+          "severity": "error",
+          "message": "} expected",
+          "code": "css-rcurlyexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_unclosed_function",
+      "language": "scss",
+      "text": "@function foo() { @return 1;",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            29,
+            1,
+            29
+          ],
+          "severity": "error",
+          "message": "} expected",
+          "code": "css-rcurlyexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_stray_close",
+      "language": "scss",
+      "text": "a { color: red; } }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            19,
+            1,
+            20
+          ],
+          "severity": "error",
+          "message": "at-rule or selector expected",
+          "code": "css-ruleorselectorexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_stray_close_only",
+      "language": "scss",
+      "text": "}",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "error",
+          "message": "at-rule or selector expected",
+          "code": "css-ruleorselectorexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_missing_brace_semicolon",
+      "language": "scss",
+      "text": "a;",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            3
+          ],
+          "severity": "error",
+          "message": "{ expected",
+          "code": "css-lcurlyexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_missing_brace_eof",
+      "language": "scss",
+      "text": "a",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            2
+          ],
+          "severity": "error",
+          "message": "{ expected",
+          "code": "css-lcurlyexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_missing_brace_close",
+      "language": "scss",
+      "text": "a }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            3,
+            1,
+            4
+          ],
+          "severity": "error",
+          "message": "{ expected",
+          "code": "css-lcurlyexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_mixin_missing_name",
+      "language": "scss",
+      "text": "@mixin { color: red; }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            8,
+            1,
+            9
+          ],
+          "severity": "error",
+          "message": "identifier expected",
+          "code": "css-identifierexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_mixin_missing_body",
+      "language": "scss",
+      "text": "@mixin foo;",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            11,
+            1,
+            12
+          ],
+          "severity": "error",
+          "message": "{ expected",
+          "code": "css-lcurlyexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_function_missing_name",
+      "language": "scss",
+      "text": "@function { color: red; }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            11,
+            1,
+            12
+          ],
+          "severity": "error",
+          "message": "identifier expected",
+          "code": "css-identifierexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_function_missing_paren",
+      "language": "scss",
+      "text": "@function foo;",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            14,
+            1,
+            15
+          ],
+          "severity": "error",
+          "message": "( expected",
+          "code": "css-lparentexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_mixin_param_missing_default",
+      "language": "scss",
+      "text": "@mixin f($x: ) { }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            14,
+            1,
+            15
+          ],
+          "severity": "error",
+          "message": "variable value expected",
+          "code": "css-varvalueexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_function_param_missing_default",
+      "language": "scss",
+      "text": "@function f($x: ) { @return $x; }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            17,
+            1,
+            18
+          ],
+          "severity": "error",
+          "message": "variable value expected",
+          "code": "css-varvalueexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_for_missing_from",
+      "language": "scss",
+      "text": "@for $i 1 through 3 { }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            10
+          ],
+          "severity": "error",
+          "message": "'from' expected",
+          "code": "scss-fromexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_for_missing_through",
+      "language": "scss",
+      "text": "@for $i from 1 { }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            16,
+            1,
+            17
+          ],
+          "severity": "error",
+          "message": "'through' or 'to' expected",
+          "code": "scss-throughexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_for_missing_variable",
+      "language": "scss",
+      "text": "@for 1 { }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            6,
+            1,
+            7
+          ],
+          "severity": "error",
+          "message": "variable name expected",
+          "code": "css-varnameexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_each_missing_in",
+      "language": "scss",
+      "text": "@each $x { }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            11
+          ],
+          "severity": "error",
+          "message": "'in' expected",
+          "code": "scss-fromexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_each_missing_variable",
+      "language": "scss",
+      "text": "@each 1 { }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            7,
+            1,
+            8
+          ],
+          "severity": "error",
+          "message": "variable name expected",
+          "code": "css-varnameexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_if_missing_condition",
+      "language": "scss",
+      "text": "@if { }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            5,
+            1,
+            6
+          ],
+          "severity": "error",
+          "message": "expression expected",
+          "code": "css-expressionexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_while_missing_condition",
+      "language": "scss",
+      "text": "@while { }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            8,
+            1,
+            9
+          ],
+          "severity": "error",
+          "message": "expression expected",
+          "code": "css-expressionexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_if_missing_body",
+      "language": "scss",
+      "text": "@if $x;",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            7,
+            1,
+            8
+          ],
+          "severity": "error",
+          "message": "{ expected",
+          "code": "css-lcurlyexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_for_missing_body",
+      "language": "scss",
+      "text": "@for $i from 1 to 3;",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            20,
+            1,
+            21
+          ],
+          "severity": "error",
+          "message": "{ expected",
+          "code": "css-lcurlyexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_while_missing_body",
+      "language": "scss",
+      "text": "@while $x;",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            11
+          ],
+          "severity": "error",
+          "message": "{ expected",
+          "code": "css-lcurlyexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_for_missing_from_expr",
+      "language": "scss",
+      "text": "@for $i from { }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            14,
+            1,
+            15
+          ],
+          "severity": "error",
+          "message": "expression expected",
+          "code": "css-expressionexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_for_missing_to_expr",
+      "language": "scss",
+      "text": "@for $i from 1 to { }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            19,
+            1,
+            20
+          ],
+          "severity": "error",
+          "message": "expression expected",
+          "code": "css-expressionexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_each_missing_in_expr",
+      "language": "scss",
+      "text": "@each $x in { }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            13,
+            1,
+            14
+          ],
+          "severity": "error",
+          "message": "expression expected",
+          "code": "css-expressionexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_top_level_return_unknown",
+      "language": "scss",
+      "text": "@return 1;",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            8
+          ],
+          "severity": "warning",
+          "message": "Unknown at rule @return",
+          "code": "unknownAtRules",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_top_level_else_unknown",
+      "language": "scss",
+      "text": "@else { a { color: red; } }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            6
+          ],
+          "severity": "warning",
+          "message": "Unknown at rule @else",
+          "code": "unknownAtRules",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_top_level_extend_unknown",
+      "language": "scss",
+      "text": "@extend .b;",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            8
+          ],
+          "severity": "warning",
+          "message": "Unknown at rule @extend",
+          "code": "unknownAtRules",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_mixin_body_only_scss_content",
+      "language": "scss",
+      "text": "@mixin m { color: red; }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "scss_for_without_through_valid",
+      "language": "scss",
+      "text": "@for $i from 1 to 3 { a { width: $i; } }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "scss_use_missing_string",
+      "language": "scss",
+      "text": "@use;",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            5,
+            1,
+            6
+          ],
+          "severity": "error",
+          "message": "string literal expected",
+          "code": "css-stringliteralexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_use_missing_string_arg",
+      "language": "scss",
+      "text": "@use x;",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            6,
+            1,
+            7
+          ],
+          "severity": "error",
+          "message": "string literal expected",
+          "code": "css-stringliteralexpected",
+          "source": "scss"
+        },
+        {
+          "range": [
+            1,
+            7,
+            1,
+            8
+          ],
+          "severity": "error",
+          "message": "{ expected",
+          "code": "css-lcurlyexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_forward_missing_string",
+      "language": "scss",
+      "text": "@forward;",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            10
+          ],
+          "severity": "error",
+          "message": "string literal expected",
+          "code": "css-stringliteralexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_forward_missing_string_arg",
+      "language": "scss",
+      "text": "@forward x;",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            11
+          ],
+          "severity": "error",
+          "message": "string literal expected",
+          "code": "css-stringliteralexpected",
+          "source": "scss"
+        },
+        {
+          "range": [
+            1,
+            11,
+            1,
+            12
+          ],
+          "severity": "error",
+          "message": "{ expected",
+          "code": "css-lcurlyexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "less_missing_colon",
+      "language": "less",
+      "text": "a { color red; }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            11,
+            1,
+            14
+          ],
+          "severity": "error",
+          "message": "colon expected",
+          "code": "css-colonexpected",
+          "source": "less"
+        }
+      ]
+    },
+    {
+      "name": "less_missing_value",
+      "language": "less",
+      "text": "a { color: ; }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            12,
+            1,
+            13
+          ],
+          "severity": "error",
+          "message": "property value expected",
+          "code": "css-propertyvalueexpected",
+          "source": "less"
+        }
+      ]
+    },
+    {
+      "name": "less_invalid_hex_tolerated",
+      "language": "less",
+      "text": "a { color: #12; }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "less_variable_missing_value",
+      "language": "less",
+      "text": "@color: ;",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            10
+          ],
+          "severity": "error",
+          "message": "variable value expected",
+          "code": "css-varvalueexpected",
+          "source": "less"
+        }
+      ]
+    },
+    {
+      "name": "less_variable_no_colon_unknown_at_rule",
+      "language": "less",
+      "text": "@color red;",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            7
+          ],
+          "severity": "warning",
+          "message": "Unknown at rule @color",
+          "code": "unknownAtRules",
+          "source": "less"
+        }
+      ]
+    },
+    {
+      "name": "less_variable_without_value_unknown_at_rule",
+      "language": "less",
+      "text": "@color;",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            7
+          ],
+          "severity": "warning",
+          "message": "Unknown at rule @color",
+          "code": "unknownAtRules",
+          "source": "less"
+        }
+      ]
+    },
+    {
+      "name": "less_unclosed_rule",
+      "language": "less",
+      "text": "a { color: red;",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            16,
+            1,
+            16
+          ],
+          "severity": "error",
+          "message": "} expected",
+          "code": "css-rcurlyexpected",
+          "source": "less"
+        }
+      ]
+    },
+    {
+      "name": "less_unclosed_media",
+      "language": "less",
+      "text": "@media screen { a { color: red; }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            34,
+            1,
+            34
+          ],
+          "severity": "error",
+          "message": "} expected",
+          "code": "css-rcurlyexpected",
+          "source": "less"
+        }
+      ]
+    },
+    {
+      "name": "less_unclosed_mixin",
+      "language": "less",
+      "text": ".foo() { color: red;",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            21,
+            1,
+            21
+          ],
+          "severity": "error",
+          "message": "} expected",
+          "code": "css-rcurlyexpected",
+          "source": "less"
+        }
+      ]
+    },
+    {
+      "name": "less_stray_close",
+      "language": "less",
+      "text": "a { color: red; } }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            19,
+            1,
+            20
+          ],
+          "severity": "error",
+          "message": "at-rule or selector expected",
+          "code": "css-ruleorselectorexpected",
+          "source": "less"
+        }
+      ]
+    },
+    {
+      "name": "less_stray_close_only",
+      "language": "less",
+      "text": "}",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "error",
+          "message": "at-rule or selector expected",
+          "code": "css-ruleorselectorexpected",
+          "source": "less"
+        }
+      ]
+    },
+    {
+      "name": "less_missing_brace_semicolon",
+      "language": "less",
+      "text": "a;",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            3
+          ],
+          "severity": "error",
+          "message": "{ expected",
+          "code": "css-lcurlyexpected",
+          "source": "less"
+        }
+      ]
+    },
+    {
+      "name": "less_missing_brace_eof",
+      "language": "less",
+      "text": "a",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            2,
+            1,
+            2
+          ],
+          "severity": "error",
+          "message": "{ expected",
+          "code": "css-lcurlyexpected",
+          "source": "less"
+        }
+      ]
+    },
+    {
+      "name": "less_missing_brace_close",
+      "language": "less",
+      "text": "a }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            3,
+            1,
+            4
+          ],
+          "severity": "error",
+          "message": "{ expected",
+          "code": "css-lcurlyexpected",
+          "source": "less"
+        }
+      ]
+    },
+    {
+      "name": "less_unknown_mixin_at_rule",
+      "language": "less",
+      "text": "@mixin x;",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            7
+          ],
+          "severity": "warning",
+          "message": "Unknown at rule @mixin",
+          "code": "unknownAtRules",
+          "source": "less"
+        }
+      ]
+    },
+    {
+      "name": "less_plugin_missing_semicolon",
+      "language": "less",
+      "text": "@plugin \"x\"",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            12,
+            1,
+            12
+          ],
+          "severity": "error",
+          "message": "semi-colon expected",
+          "code": "css-semicolonexpected",
+          "source": "less"
+        }
+      ]
+    },
+    {
+      "name": "less_plugin_missing_string",
+      "language": "less",
+      "text": "@plugin x;",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            10
+          ],
+          "severity": "error",
+          "message": "string literal expected",
+          "code": "css-stringliteralexpected",
+          "source": "less"
+        },
+        {
+          "range": [
+            1,
+            10,
+            1,
+            11
+          ],
+          "severity": "error",
+          "message": "{ expected",
+          "code": "css-lcurlyexpected",
+          "source": "less"
+        }
+      ]
+    },
+    {
+      "name": "less_plugin_missing_string_arg",
+      "language": "less",
+      "text": "@plugin { }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            9,
+            1,
+            10
+          ],
+          "severity": "error",
+          "message": "string literal expected",
+          "code": "css-stringliteralexpected",
+          "source": "less"
+        }
+      ]
+    },
+    {
+      "name": "less_import_once_missing_string",
+      "language": "less",
+      "text": "@import-once x;",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            14,
+            1,
+            15
+          ],
+          "severity": "error",
+          "message": "uri or string expected",
+          "code": "css-uriorstringexpected",
+          "source": "less"
+        }
+      ]
+    },
+    {
+      "name": "less_unknown_mixin_rule_set_valid",
+      "language": "less",
+      "text": "a { .mixin(1); }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "scss_missing_semicolon_top_level",
+      "language": "scss",
+      "text": "$c: red\na { color: $c; }",
+      "covered": false,
+      "diagnostics": [
+        {
+          "range": [
+            2,
+            3,
+            2,
+            4
+          ],
+          "severity": "error",
+          "message": "semi-colon expected",
+          "code": "css-semicolonexpected",
+          "source": "scss"
+        },
+        {
+          "range": [
+            2,
+            16,
+            2,
+            17
+          ],
+          "severity": "error",
+          "message": "at-rule or selector expected",
+          "code": "css-ruleorselectorexpected",
+          "source": "scss"
+        },
+        {
+          "range": [
+            2,
+            10,
+            2,
+            11
+          ],
+          "severity": "error",
+          "message": "{ expected",
+          "code": "css-lcurlyexpected",
+          "source": "scss"
+        }
+      ],
+      "note": "upstream emits css-semicolonexpected + css-ruleorselectorexpected + css-lcurlyexpected; the completion parser has no top-level missing-semicolon recovery (mirrors the CSS slice's documented missing-semicolon deviation)"
+    },
+    {
+      "name": "less_missing_semicolon_top_level",
+      "language": "less",
+      "text": "@c: red\na { color: @c; }",
+      "covered": false,
+      "diagnostics": [
+        {
+          "range": [
+            2,
+            3,
+            2,
+            4
+          ],
+          "severity": "error",
+          "message": "semi-colon expected",
+          "code": "css-semicolonexpected",
+          "source": "less"
+        },
+        {
+          "range": [
+            2,
+            16,
+            2,
+            17
+          ],
+          "severity": "error",
+          "message": "at-rule or selector expected",
+          "code": "css-ruleorselectorexpected",
+          "source": "less"
+        },
+        {
+          "range": [
+            2,
+            10,
+            2,
+            11
+          ],
+          "severity": "error",
+          "message": "{ expected",
+          "code": "css-lcurlyexpected",
+          "source": "less"
+        }
+      ],
+      "note": "upstream emits css-semicolonexpected + css-ruleorselectorexpected + css-lcurlyexpected; the completion parser has no top-level missing-semicolon recovery"
+    },
+    {
+      "name": "scss_missing_semicolon_in_block",
+      "language": "scss",
+      "text": "a { color: red\n  background: blue; }",
+      "covered": false,
+      "diagnostics": [
+        {
+          "range": [
+            2,
+            21,
+            2,
+            22
+          ],
+          "severity": "error",
+          "message": "at-rule or selector expected",
+          "code": "css-ruleorselectorexpected",
+          "source": "scss"
+        },
+        {
+          "range": [
+            2,
+            13,
+            2,
+            14
+          ],
+          "severity": "error",
+          "message": "semi-colon expected",
+          "code": "css-semicolonexpected",
+          "source": "scss"
+        }
+      ],
+      "note": "upstream emits css-ruleorselectorexpected + css-semicolonexpected (at `background`); the port's completion parser accepts the value/next declaration without these errors"
+    },
+    {
+      "name": "less_missing_semicolon_in_block",
+      "language": "less",
+      "text": "a { color: red\n  background: blue; }",
+      "covered": false,
+      "diagnostics": [
+        {
+          "range": [
+            2,
+            21,
+            2,
+            22
+          ],
+          "severity": "error",
+          "message": "at-rule or selector expected",
+          "code": "css-ruleorselectorexpected",
+          "source": "less"
+        },
+        {
+          "range": [
+            2,
+            13,
+            2,
+            14
+          ],
+          "severity": "error",
+          "message": "semi-colon expected",
+          "code": "css-semicolonexpected",
+          "source": "less"
+        }
+      ],
+      "note": "upstream emits css-ruleorselectorexpected + css-semicolonexpected (at `background`); the port's completion parser accepts the value/next declaration without these errors"
+    },
+    {
+      "name": "scss_bad_interpolation",
+      "language": "scss",
+      "text": "a { color: #{$}; }",
+      "covered": false,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            18,
+            1,
+            19
+          ],
+          "severity": "error",
+          "message": "at-rule or selector expected",
+          "code": "css-ruleorselectorexpected",
+          "source": "scss"
+        },
+        {
+          "range": [
+            1,
+            14,
+            1,
+            15
+          ],
+          "severity": "error",
+          "message": "expression expected",
+          "code": "css-expressionexpected",
+          "source": "scss"
+        }
+      ],
+      "note": "upstream emits css-ruleorselectorexpected + css-expressionexpected; the completion parser treats the incomplete interpolation tolerantly and emits neither"
+    },
+    {
+      "name": "scss_unclosed_interpolation",
+      "language": "scss",
+      "text": "a { color: #{$c; }",
+      "covered": false,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            16,
+            1,
+            17
+          ],
+          "severity": "error",
+          "message": "} expected",
+          "code": "css-rcurlyexpected",
+          "source": "scss"
+        }
+      ],
+      "note": "upstream emits css-rcurlyexpected at `;`; the completion parser's interpolation recovery emits no error"
+    },
+    {
+      "name": "scss_unhash_interpolation",
+      "language": "scss",
+      "text": "a { color: { $c }; }",
+      "covered": false,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            14,
+            1,
+            16
+          ],
+          "severity": "error",
+          "message": "} expected",
+          "code": "css-rcurlyexpected",
+          "source": "scss"
+        }
+      ],
+      "note": "upstream emits css-rcurlyexpected at `{`; the port's completion parser emits no error"
+    },
+    {
+      "name": "scss_bad_variable_name",
+      "language": "scss",
+      "text": "$1bad: red;",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            1,
+            1,
+            2
+          ],
+          "severity": "error",
+          "message": "at-rule or selector expected",
+          "code": "css-ruleorselectorexpected",
+          "source": "scss"
+        },
+        {
+          "range": [
+            1,
+            11,
+            1,
+            12
+          ],
+          "severity": "error",
+          "message": "{ expected",
+          "code": "css-lcurlyexpected",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_include_missing_name",
+      "language": "scss",
+      "text": "a { @include ; }",
+      "covered": false,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            17,
+            1,
+            17
+          ],
+          "severity": "error",
+          "message": "semi-colon expected",
+          "code": "css-semicolonexpected",
+          "source": "scss"
+        },
+        {
+          "range": [
+            1,
+            14,
+            1,
+            15
+          ],
+          "severity": "error",
+          "message": "identifier expected",
+          "code": "css-identifierexpected",
+          "source": "scss"
+        }
+      ],
+      "note": "upstream emits css-semicolonexpected at EOF then css-identifierexpected at `;`; the port emits no error for the empty include"
+    },
+    {
+      "name": "scss_include_missing_name_top_level",
+      "language": "scss",
+      "text": "@include ;",
+      "covered": false,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            11
+          ],
+          "severity": "error",
+          "message": "identifier expected",
+          "code": "css-identifierexpected",
+          "source": "scss"
+        }
+      ],
+      "note": "upstream emits css-identifierexpected at `;`; the port emits no error"
+    },
+    {
+      "name": "scss_unclosed_paren",
+      "language": "scss",
+      "text": "a { color: rgb(1, 2; }",
+      "covered": false,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            20,
+            1,
+            21
+          ],
+          "severity": "error",
+          "message": ") expected",
+          "code": "css-rparentexpected",
+          "source": "scss"
+        }
+      ],
+      "note": "upstream SCSS emits css-rparentexpected at `;`; the completion parser's function argument scanner stops at `;` silently"
+    },
+    {
+      "name": "less_unclosed_paren",
+      "language": "less",
+      "text": "a { color: rgb(1, 2; }",
+      "covered": false,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            22,
+            1,
+            23
+          ],
+          "severity": "error",
+          "message": "expression expected",
+          "code": "css-expressionexpected",
+          "source": "less"
+        }
+      ],
+      "note": "upstream LESS emits css-expressionexpected at `}`; the completion parser's function argument scanner stops at `;` silently"
+    },
+    {
+      "name": "scss_function_body_declaration",
+      "language": "scss",
+      "text": "@function f() { color: red; }",
+      "covered": false,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            29,
+            1,
+            30
+          ],
+          "severity": "error",
+          "message": "at-rule or selector expected",
+          "code": "css-ruleorselectorexpected",
+          "source": "scss"
+        },
+        {
+          "range": [
+            1,
+            17,
+            1,
+            22
+          ],
+          "severity": "error",
+          "message": "} expected",
+          "code": "css-rcurlyexpected",
+          "source": "scss"
+        }
+      ],
+      "note": "upstream emits css-ruleorselectorexpected + css-rcurlyexpected (function bodies reject declarations); the port's function body parser skips unknown tokens silently"
+    },
+    {
+      "name": "scss_unclosed_string",
+      "language": "scss",
+      "text": "a { content: \"hi; }",
+      "covered": false,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            20,
+            1,
+            20
+          ],
+          "severity": "error",
+          "message": "semi-colon expected",
+          "code": "css-semicolonexpected",
+          "source": "scss"
+        }
+      ],
+      "note": "port keeps the CSS slice's css-unclosedstring lexical extension; upstream emits css-semicolonexpected at EOF instead"
+    },
+    {
+      "name": "less_unclosed_string",
+      "language": "less",
+      "text": "a { content: \"hi; }",
+      "covered": false,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            20,
+            1,
+            20
+          ],
+          "severity": "error",
+          "message": "semi-colon expected",
+          "code": "css-semicolonexpected",
+          "source": "less"
+        }
+      ],
+      "note": "port keeps the CSS slice's css-unclosedstring lexical extension; upstream emits css-semicolonexpected at EOF instead"
+    },
+    {
+      "name": "scss_unclosed_block_comment",
+      "language": "scss",
+      "text": "a { color: red; } /* hi",
+      "covered": false,
+      "diagnostics": [],
+      "note": "port keeps the CSS slice's css-unclosedcomment lexical extension; upstream tolerates the unclosed comment silently"
+    },
+    {
+      "name": "scss_invalid_hex_value",
+      "language": "scss",
+      "text": "a { color: #12; }",
+      "covered": false,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            17,
+            1,
+            18
+          ],
+          "severity": "error",
+          "message": "at-rule or selector expected",
+          "code": "css-ruleorselectorexpected",
+          "source": "scss"
+        },
+        {
+          "range": [
+            1,
+            12,
+            1,
+            15
+          ],
+          "severity": "error",
+          "message": "property value expected",
+          "code": "css-propertyvalueexpected",
+          "source": "scss"
+        }
+      ],
+      "note": "upstream emits css-ruleorselectorexpected + css-propertyvalueexpected; the port's SCSS value parser accepts the hash and emits none"
+    },
+    {
+      "name": "less_bad_interpolation",
+      "language": "less",
+      "text": "a { color: @{ }; }",
+      "covered": false,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            18,
+            1,
+            19
+          ],
+          "severity": "error",
+          "message": "at-rule or selector expected",
+          "code": "css-ruleorselectorexpected",
+          "source": "less"
+        },
+        {
+          "range": [
+            1,
+            12,
+            1,
+            13
+          ],
+          "severity": "error",
+          "message": "property value expected",
+          "code": "css-propertyvalueexpected",
+          "source": "less"
+        }
+      ],
+      "note": "upstream emits css-ruleorselectorexpected + css-propertyvalueexpected; the port emits no value error and no rule error"
+    },
+    {
+      "name": "scss_nested_property_syntax",
+      "language": "scss",
+      "text": "a { font: { family: serif; } }",
+      "covered": false,
+      "diagnostics": [],
+      "note": "upstream parses SCSS nested properties; the completion parser treats it as a nested ruleset / does not model nested property declarations"
+    },
+    {
+      "name": "scss_modifier_bad_keyword",
+      "language": "scss",
+      "text": "@use \"x\" foo;",
+      "covered": false,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            13
+          ],
+          "severity": "error",
+          "message": "unknown keyword",
+          "code": "css-unknownkeyword",
+          "source": "scss"
+        },
+        {
+          "range": [
+            1,
+            13,
+            1,
+            14
+          ],
+          "severity": "error",
+          "message": "{ expected",
+          "code": "css-lcurlyexpected",
+          "source": "scss"
+        }
+      ],
+      "note": "upstream emits css-unknownkeyword; the completion parser has no @use prelude error reporting yet"
+    },
+    {
+      "name": "scss_use_with_bad_variable",
+      "language": "scss",
+      "text": "@use \"x\" with ($x: );",
+      "covered": false,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            20,
+            1,
+            21
+          ],
+          "severity": "error",
+          "message": "variable value expected",
+          "code": "css-varvalueexpected",
+          "source": "scss"
+        }
+      ],
+      "note": "upstream emits css-varvalueexpected for the module configuration; the completion parser has no @use with(...) validation yet"
+    },
+    {
+      "name": "scss_forward_bad_visibility",
+      "language": "scss",
+      "text": "@forward \"x\" show;",
+      "covered": false,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            18,
+            1,
+            19
+          ],
+          "severity": "error",
+          "message": "identifier or variable expected",
+          "code": "css-idorvarexpected",
+          "source": "scss"
+        }
+      ],
+      "note": "upstream emits css-identifierexpected for the empty show/hide list; the completion parser has no @forward visibility validation yet"
+    }
+  ]
+}

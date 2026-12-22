@@ -22,6 +22,9 @@
 // `changedLanguages`, which is how upstream token stores drop their caches
 // and re-tokenize the whole model.
 
+import 'dart:async' show Future, unawaited;
+
+import '../../support/disposable_store.dart' show DisposableLike;
 import 'line_limit.dart';
 import 'null_tokenize.dart';
 import 'tokenization_types.dart';
@@ -54,17 +57,101 @@ class TokenizationSupportChangedEvent {
       '${changedColorMap ? ', colorMap' : ''})';
 }
 
+/// `IDisposable` returned by [LanguageTokenizationRegistry.register] and
+/// [LanguageTokenizationRegistry.registerFactory] (upstream
+/// `tokenizationRegistry.ts:34-42,44-57`).
+///
+/// Disposing removes only the registration it was returned for: a support
+/// registration whose language has since been replaced by a different support
+/// is a no-op ("`if (this._tokenizationSupports.get(languageId) !== support)
+/// return`"), and a factory registration whose language now has a newer
+/// factory is a no-op as well. Disposing twice is harmless.
+class TokenizationRegistration implements DisposableLike {
+  TokenizationRegistration(this._dispose);
+
+  final void Function() _dispose;
+  bool _disposed = false;
+
+  @override
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    _dispose();
+  }
+}
+
+/// 1:1: upstream `ILazyTokenizationSupport<TSupport>`
+/// (`common/languages.ts:2582-2586`): an object whose
+/// [tokenizationSupport] future resolves the support (or null).
+abstract class LazyTokenizationSupportFactory {
+  Future<TokenizationSupport?> get tokenizationSupport;
+}
+
+/// 1:1: upstream `LazyTokenizationSupport<TSupport>`
+/// (`common/languages.ts:2589-2611`): memoizes the support creation future.
+///
+/// The first read of [tokenizationSupport] calls the create callback; later
+/// reads return the same future, so a factory is invoked at most once and a
+/// failing factory is not retried. A failure is reported by the future (the
+/// registry's [LanguageTokenizationRegistry.getOrCreate] rethrows it to
+/// explicit awaiters); [LanguageTokenizationRegistry.requestFactoryResolution]
+/// swallows it for fire-and-forget callers so the language degrades to the
+/// null-tokenization fallback.
+class LazyTokenizationSupport implements LazyTokenizationSupportFactory {
+  LazyTokenizationSupport(this._createSupport);
+
+  final Future<TokenizationSupport?> Function() _createSupport;
+  Future<TokenizationSupport?>? _tokenizationSupport;
+
+  @override
+  Future<TokenizationSupport?> get tokenizationSupport =>
+      _tokenizationSupport ??= _createSupport();
+
+  /// Upstream `LazyTokenizationSupport.dispose`: when the support future was
+  /// already created, dispose the resolved support once it arrives. (The
+  /// registry's factory data does not call this, matching upstream
+  /// `TokenizationSupportFactoryData`, which owns only its registry
+  /// registration.)
+  void dispose() {
+    final Future<TokenizationSupport?>? pending = _tokenizationSupport;
+    if (pending != null) {
+      pending.then(
+        (TokenizationSupport? support) => support?.dispose(),
+        // Port deviation: upstream's `.then(...)` would leave a rejected
+        // creation promise unhandled; the port's dispose must not leak an
+        // uncaught async error for a factory that already failed.
+        onError: (Object _) {},
+      );
+    }
+  }
+}
+
 /// Mutable registry of language tokenizers (`languageId -> support`).
 ///
 /// Registering an id that already exists replaces the previous support; use
 /// [unregister] to remove one. Built-in tokenizers (JSON, plaintext,
 /// TypeScript, JavaScript, CSS, HTML) are registered by
 /// `registerBuiltinTokenizers` in `lib/src/monaco/languages/`.
+///
+/// A language can also have a lazy factory registered with [registerFactory]
+/// (upstream `tokenizationRegistry.ts:44-88`): the synchronous lookups
+/// ([supportFor], [tokenize], [safeTokenize], ...) return null/fall back until
+/// the factory has resolved, while [getOrCreate] awaits resolution and
+/// [isResolved] reports whether a support exists or a factory is still
+/// pending. Resolving a factory registers its support through [register], so
+/// listeners get the same `changedLanguages` event and models re-tokenize.
 class LanguageTokenizationRegistry {
   LanguageTokenizationRegistry();
 
   final Map<String, TokenizationSupport> _supports =
       <String, TokenizationSupport>{};
+
+  /// Pending or resolved lazy factories (`tokenizationRegistry.ts:19`
+  /// `_factories`). A factory stays here after it resolves; its resolved
+  /// support lives in [_supports]. `register` does not remove a factory,
+  /// matching upstream.
+  final Map<String, _TokenizationSupportFactoryData> _factories =
+      <String, _TokenizationSupportFactoryData>{};
 
   /// The theme's token colour table, or null before a theme sets one.
   ///
@@ -188,12 +275,27 @@ class LanguageTokenizationRegistry {
   /// alias of `support.languageId` (for example `jsonc` pointing at the JSON
   /// support). Throws [ArgumentError] for an empty id. Always fires
   /// [addChangeListener] listeners for [languageId], like upstream `register`.
-  void register(String languageId, TokenizationSupport support) {
+  ///
+  /// Returns a [TokenizationRegistration] mirroring upstream's `IDisposable`
+  /// (`tokenizationRegistry.ts:33-42`): disposing it removes the support only
+  /// if it is still the one registered for [languageId], then fires the
+  /// change event; a superseded registration's disposal is a no-op. A lazy
+  /// factory registered for the same language is left untouched (upstream
+  /// `register` does not clear `_factories` either).
+  TokenizationRegistration register(
+    String languageId,
+    TokenizationSupport support,
+  ) {
     if (languageId.isEmpty) {
       throw ArgumentError.value(languageId, 'languageId', 'must not be empty');
     }
     _supports[languageId] = support;
     handleChange(<String>[languageId]);
+    return TokenizationRegistration(() {
+      if (!identical(_supports[languageId], support)) return;
+      _supports.remove(languageId);
+      handleChange(<String>[languageId]);
+    });
   }
 
   /// Removes the support registered under [languageId].
@@ -205,6 +307,109 @@ class LanguageTokenizationRegistry {
     final TokenizationSupport? removed = _supports.remove(languageId);
     if (removed != null) handleChange(<String>[languageId]);
     return removed;
+  }
+
+  /// 1:1: upstream `TokenizationRegistry.registerFactory`
+  /// (`tokenizationRegistry.ts:44-57`).
+  ///
+  /// Registers a lazy [LazyTokenizationSupportFactory] for [languageId] and
+  /// returns the disposable that removes it
+  /// (`tokenizationRegistry.ts:48-56`). Registering a factory for a language
+  /// that already has one disposes the old factory data first; if the old
+  /// factory had already resolved, its support registration is disposed
+  /// (removing the support only if it is still current) and a change event
+  /// fires before the new factory is stored. The factory is NOT invoked here:
+  /// it runs when [getOrCreate] (or [requestFactoryResolution]) first asks
+  /// for a support and no support is registered yet. An existing registered
+  /// support is never replaced by a factory — [getOrCreate] returns the
+  /// support without resolving the factory, matching upstream.
+  ///
+  /// Throws [ArgumentError] for an empty [languageId] (the same port guard as
+  /// [register]; upstream's map would accept the empty key).
+  TokenizationRegistration registerFactory(
+    String languageId,
+    LazyTokenizationSupportFactory factory,
+  ) {
+    if (languageId.isEmpty) {
+      throw ArgumentError.value(languageId, 'languageId', 'must not be empty');
+    }
+    // `this._factories.get(languageId)?.dispose();`
+    _factories.remove(languageId)?.dispose();
+    final _TokenizationSupportFactoryData myData =
+        _TokenizationSupportFactoryData(this, languageId, factory);
+    _factories[languageId] = myData;
+    return TokenizationRegistration(() {
+      final _TokenizationSupportFactoryData? current = _factories[languageId];
+      if (current == null || !identical(current, myData)) return;
+      _factories.remove(languageId);
+      myData.dispose();
+    });
+  }
+
+  /// 1:1: upstream `TokenizationRegistry.getOrCreate`
+  /// (`tokenizationRegistry.ts:59-74`).
+  ///
+  /// Returns the support already registered for [languageId]; otherwise, if a
+  /// lazy factory is pending, awaits its resolution and returns the support it
+  /// registered (or null when the factory resolved to null, was disposed
+  /// while pending, or had already resolved without producing a support). No
+  /// factory, or a factory that already finished, returns null without
+  /// retrying. A factory that throws makes this future complete with that
+  /// error; the failed state is memoized by [LazyTokenizationSupport], so a
+  /// later call does not re-invoke it.
+  Future<TokenizationSupport?> getOrCreate(String languageId) async {
+    final TokenizationSupport? support = _supports[languageId];
+    if (support != null) return support;
+    final _TokenizationSupportFactoryData? factory = _factories[languageId];
+    if (factory == null || factory.isResolved) return null;
+    await factory.resolve();
+    return _supports[languageId];
+  }
+
+  /// 1:1: upstream `TokenizationRegistry.isResolved`
+  /// (`tokenizationRegistry.ts:76-88`): true when a support is registered,
+  /// when no factory exists, or when the factory has finished (including one
+  /// that resolved to null); false while a factory is still pending.
+  bool isResolved(String languageId) {
+    if (_supports.containsKey(languageId)) return true;
+    final _TokenizationSupportFactoryData? factory = _factories[languageId];
+    if (factory == null || factory.isResolved) return true;
+    return false;
+  }
+
+  /// The port counterpart of upstream's un-awaited
+  /// `TokenizationRegistry.getOrCreate(languageId)` calls:
+  ///
+  ///  * `monaco.editor.tokenize` (`standalone/browser/standaloneEditor.ts:388`)
+  ///    kicks off creation and then tokenizes synchronously with whatever
+  ///    support exists (the null-tokenization fallback while the factory is
+  ///    still pending);
+  ///  * `ILanguageService.requestRichLanguageFeatures`
+  ///    (`common/services/languageService.ts:148`) ensures tokenizers are
+  ///    created when a model first requests rich features for a language.
+  ///
+  /// Starts [getOrCreate] when a pending factory exists and no support is
+  /// registered, without waiting for it. Errors from the factory are swallowed
+  /// here (the [getOrCreate] future itself still throws to explicit awaiters);
+  /// upstream's un-awaited call would surface them as an unhandled rejection.
+  void requestFactoryResolution(String languageId) {
+    final _TokenizationSupportFactoryData? factory = _factories[languageId];
+    if (factory == null ||
+        factory.isResolved ||
+        _supports.containsKey(languageId)) {
+      return;
+    }
+    unawaited(_resolveFactoryIgnoringErrors(languageId));
+  }
+
+  Future<void> _resolveFactoryIgnoringErrors(String languageId) async {
+    try {
+      await getOrCreate(languageId);
+    } catch (_) {
+      // A faulty factory leaves the language on the null-tokenization
+      // fallback; the port's fire-and-forget callers must not leak an
+      // unhandled async error.
+    }
   }
 
   /// Registers a listener for tokenization-support changes.
@@ -505,5 +710,61 @@ class LanguageTokenizationRegistry {
       startOffset += line.length + 1;
     }
     return TokenizedDocument(languageId: languageId, lines: tokenized);
+  }
+}
+
+/// 1:1: upstream `TokenizationSupportFactoryData`
+/// (`tokenizationRegistry.ts:114-155`).
+///
+/// Owns one pending lazy factory for one language. `resolve` memoizes
+/// `_create`: on completion it marks itself resolved and, when the factory
+/// produced a non-null support and this data was not disposed in the
+/// meantime, registers that support through the registry (keeping the
+/// registration so `dispose` can remove it). `dispose` flags the data as
+/// disposed and disposes the registration (removing the support only if it is
+/// still the current one for the language). It does not invoke the factory or
+/// dispose the factory object itself, matching upstream
+/// `TokenizationSupportFactoryData.dispose`.
+class _TokenizationSupportFactoryData implements DisposableLike {
+  _TokenizationSupportFactoryData(
+    this._registry,
+    this._languageId,
+    this._factory,
+  );
+
+  final LanguageTokenizationRegistry _registry;
+  final String _languageId;
+  final LazyTokenizationSupportFactory _factory;
+
+  bool _isDisposed = false;
+  bool _isResolved = false;
+  Future<void>? _resolvePromise;
+  TokenizationRegistration? _registration;
+
+  /// Upstream `isResolved`: true once the factory's future has completed
+  /// (even if it resolved to null or this data was disposed while pending).
+  bool get isResolved => _isResolved;
+
+  @override
+  void dispose() {
+    _isDisposed = true;
+    final TokenizationRegistration? registration = _registration;
+    _registration = null;
+    registration?.dispose();
+  }
+
+  /// Memoizes the creation work like upstream `TokenizationSupportFactoryData
+  /// .resolve` (`if (!this._resolvePromise) this._resolvePromise = this._create()`).
+  Future<void> resolve() => _resolvePromise ??= _create();
+
+  Future<void> _create() async {
+    // `const value = await this._factory.tokenizationSupport;`
+    final TokenizationSupport? value = await _factory.tokenizationSupport;
+    // `this._isResolved = true;`
+    _isResolved = true;
+    // `if (value && !this._isDisposed) { this._register(this._registry.register(this._languageId, value)); }`
+    if (value != null && !_isDisposed) {
+      _registration = _registry.register(_languageId, value);
+    }
   }
 }

@@ -140,6 +140,13 @@ void main() {
         // `EditorAction`s, not these `EditorCommand`s.
         MonacoDropOrPasteCommands.hidePasteWidget,
         MonacoDropOrPasteCommands.hideDropWidget,
+        // `contrib/inlineCompletions/browser/model/renameSymbolProcessor.ts`:
+        // `registerCommand(renameSymbolCommandId, (source,
+        // renameRunnable) => ...)` is an internal command taking the
+        // structured `TextModelEditSource` and `RenameSymbolRunnable` pair;
+        // its upstream id has no title or palette entry, so a palette row
+        // cannot run it.
+        MonacoViewCommands.inlineSuggestRenameSymbol,
       });
     });
   });

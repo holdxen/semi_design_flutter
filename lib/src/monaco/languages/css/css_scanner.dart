@@ -14,8 +14,13 @@
 //   * strings end at the matching quote, an unescaped line break, or EOF;
 //   * `/* ... */` comments are tokens (skipped by the parser, kept by folding);
 //   * `//` is *not* a CSS comment (matching upstream
-//     `vscode-css-languageservice`); the Monarch highlighter and formatter
-//     tolerate it as a non-standard extension.
+//     `vscode-css-languageservice` CSS); the Monarch highlighter and formatter
+//     tolerate it as a non-standard extension. With `lineComments: true`
+//     (SCSS/LESS, mirroring upstream `SCSSScanner`/`LESSScanner`) `//` starts a
+//     comment that runs to the end of the line, except inside `url(...)`
+//     (upstream sets `inURL` while the parser rescans the URL literal). Line
+//     comments are emitted as `comment` tokens when `includeComments` is set
+//     and never produce a lexical issue.
 //
 // Pure Dart: no Flutter, no controller, no `Document`.
 
@@ -96,9 +101,12 @@ class CssScanIssue {
 
 /// Whole-document CSS scanner.
 class CssScanner {
-  CssScanner(this.text);
+  CssScanner(this.text, {this.lineComments = false});
 
   final String text;
+
+  /// Whether `// ...` to end of line is a comment (SCSS/LESS scanners).
+  final bool lineComments;
 
   final List<CssScanIssue> issues = <CssScanIssue>[];
 
@@ -113,17 +121,44 @@ class CssScanner {
     int i = 0;
     bool hadWhitespace = false;
     final int length = text.length;
+    // Upstream SCSS/LESS scanners skip `//` comments unless `inURL` is set
+    // while scanning a raw `url(...)` literal. Track that here so unquoted
+    // URLs such as `url(http://x/y.png)` keep their `//`.
+    bool urlPending = false;
+    bool inUrl = false;
+    int urlParenDepth = 0;
 
     void emit(CssTokenType type, int start, int end, {bool ws = false}) {
+      final String tokenText = text.substring(start, end);
       tokens.add(
         CssToken(
           type: type,
           start: start,
           end: end,
-          text: text.substring(start, end),
+          text: tokenText,
           leadingWhitespace: ws,
         ),
       );
+      if (type == CssTokenType.comment || type == CssTokenType.eof) return;
+      if (inUrl) {
+        if (type == CssTokenType.parenL) {
+          urlParenDepth++;
+        } else if (type == CssTokenType.parenR) {
+          urlParenDepth--;
+          if (urlParenDepth == 0) inUrl = false;
+        }
+        return;
+      }
+      if (urlPending && type == CssTokenType.parenL) {
+        inUrl = true;
+        urlParenDepth = 1;
+        urlPending = false;
+        return;
+      }
+      final String lower = tokenText.toLowerCase();
+      urlPending =
+          type == CssTokenType.ident &&
+          (lower == 'url' || lower == 'url-prefix');
     }
 
     while (i < length) {
@@ -161,6 +196,27 @@ class CssScanner {
             end,
             ws: hadWhitespace,
           );
+        }
+        hadWhitespace = true;
+        i = end;
+        continue;
+      }
+      // SCSS/LESS line comment (`// ...` to end of line), unless the scanner
+      // is inside a raw `url(...)` literal.
+      if (lineComments &&
+          !inUrl &&
+          code == 0x2F /* / */ &&
+          i + 1 < length &&
+          text.codeUnitAt(i + 1) == 0x2F /* / */) {
+        final int start = i;
+        int end = i + 2;
+        while (end < length) {
+          final int c = text.codeUnitAt(end);
+          if (c == 0x0A || c == 0x0D || c == 0x0C) break;
+          end++;
+        }
+        if (includeComments) {
+          emit(CssTokenType.comment, start, end, ws: hadWhitespace);
         }
         hadWhitespace = true;
         i = end;

@@ -208,6 +208,30 @@ List<Map<String, dynamic>> referenceCompletionDocumentationSamples() {
       .cast<Map<String, dynamic>>();
 }
 
+/// Completion cases for the SCSS/LESS services (`scssCompletion` /
+/// `lessCompletion` sections), captured with `getSCSSLanguageService` /
+/// `getLESSLanguageService` by `tools/capture_upstream.mjs`.
+List<Map<String, dynamic>> referenceLanguageCompletionCases(String section) {
+  final Map<String, dynamic> data =
+      loadUpstreamCssReference()[section] as Map<String, dynamic>;
+  return (data['cases'] as List<dynamic>).cast<Map<String, dynamic>>();
+}
+
+List<Map<String, dynamic>> referenceLanguageCompletionDocumentationSamples(
+  String section,
+) {
+  final Map<String, dynamic> data =
+      loadUpstreamCssReference()[section] as Map<String, dynamic>;
+  return (data['documentationSamples'] as List<dynamic>)
+      .cast<Map<String, dynamic>>();
+}
+
+List<Map<String, dynamic>> referenceScssCompletionCases() =>
+    referenceLanguageCompletionCases('scssCompletion');
+
+List<Map<String, dynamic>> referenceLessCompletionCases() =>
+    referenceLanguageCompletionCases('lessCompletion');
+
 /// Hover cases from the upstream reference (`hover`).
 List<Map<String, dynamic>> referenceHoverCases() {
   return (loadUpstreamCssReference()['hover'] as List<dynamic>)
@@ -219,11 +243,14 @@ Map<String, dynamic> completionItemToJson(CssCompletionItem item) {
   final Map<String, dynamic> out = <String, dynamic>{
     'label': item.label,
     'kind': item.kind.lspValue,
-    'textEdit': <String, dynamic>{
-      'range': rangeList(item.textEdit.range),
-      'newText': item.textEdit.newText,
-    },
   };
+  if (item.textEdit != null) {
+    out['textEdit'] = <String, dynamic>{
+      'range': rangeList(item.textEdit!.range),
+      'newText': item.textEdit!.newText,
+    };
+  }
+  if (item.insertText != null) out['insertText'] = item.insertText;
   if (item.insertTextFormat != null) {
     out['insertTextFormat'] = item.insertTextFormat!.lspValue;
   }

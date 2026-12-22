@@ -29,10 +29,19 @@
 // for missing separators, `css-invalidvalue` for malformed hex/function
 // values) are emitted as documented in `css_diagnostics.dart`.
 //
+// SCSS/LESS completion extensions: `CssNodeType` also carries the node kinds
+// produced by `css_scss_less_parser.dart` (`identifier`, `variable`,
+// `variableDeclaration`, `interpolation`, `mixinDeclaration`,
+// `mixinReference`, `functionDeclaration`, `functionParameter`,
+// `functionArgument`, `extendsReference`), and `CssParseResult.language`
+// records the mode (`css` for this parser). This class never produces those
+// nodes; the CSS parser/AST and its diagnostics are unchanged.
+//
 // Pure Dart: only offsets, `CssTextDocument`, and local AST types.
 
 
 import 'css_diagnostics.dart';
+import 'css_language_mode.dart';
 import 'css_scanner.dart';
 import 'css_text_document.dart';
 
@@ -66,6 +75,19 @@ enum CssNodeType {
   keyframeSelector,
   prelude,
   supportsCondition,
+
+  // SCSS/LESS completion nodes (see `css_scss_less_parser.dart`). Only the
+  // SCSS/LESS parser produces these; the CSS parser never does.
+  identifier,
+  variable,
+  variableDeclaration,
+  interpolation,
+  mixinDeclaration,
+  mixinReference,
+  functionDeclaration,
+  functionParameter,
+  functionArgument,
+  extendsReference,
 }
 
 /// Base class for all CSS AST nodes. Offsets are UTF-16, `end` exclusive.
@@ -340,6 +362,34 @@ class CssParseError {
   final String message;
 }
 
+/// Upstream parse-error messages (`parser/cssErrors.js`, `scssErrors.js`) keyed
+/// by diagnostic code. Shared by the CSS parser and the SCSS/LESS parser; an
+/// emitter can override the message for codes that upstream reuses with a
+/// different message (`@each` reports `scss-fromexpected` with `'in' expected`).
+const Map<String, String> cssParseErrorMessages = <String, String>{
+  CssErrorCode.ruleOrSelectorExpected: 'at-rule or selector expected',
+  CssErrorCode.colonExpected: 'colon expected',
+  CssErrorCode.semiColonExpected: 'semi-colon expected',
+  CssErrorCode.propertyValueExpected: 'property value expected',
+  CssErrorCode.leftCurlyExpected: '{ expected',
+  CssErrorCode.rightCurlyExpected: '} expected',
+  CssErrorCode.rightSquareBracketExpected: '] expected',
+  CssErrorCode.rightParenthesisExpected: ') expected',
+  CssErrorCode.mediaQueryExpected: 'media query expected',
+  CssErrorCode.selectorExpected: 'selector expected',
+  CssErrorCode.unknownAtRule: 'at-rule unknown',
+  CssErrorCode.identifierExpected: 'identifier expected',
+  CssErrorCode.variableNameExpected: 'variable name expected',
+  CssErrorCode.variableValueExpected: 'variable value expected',
+  CssErrorCode.expressionExpected: 'expression expected',
+  CssErrorCode.leftParentExpected: '( expected',
+  CssErrorCode.stringLiteralExpected: 'string literal expected',
+  CssErrorCode.uriOrStringExpected: 'uri or string expected',
+  CssErrorCode.scssFromExpected: "'from' expected",
+  CssErrorCode.scssThroughOrToExpected: "'through' or 'to' expected",
+  CssErrorCode.invalidValue: 'invalid property value',
+};
+
 /// Result of parsing a document.
 class CssParseResult {
   CssParseResult({
@@ -351,7 +401,13 @@ class CssParseResult {
     required this.comments,
     required this.scanIssues,
     required this.parseErrors,
+    this.language = CssLanguage.css,
   });
+
+  /// Language flavour that produced this tree (CSS for `CssParser`; SCSS/LESS
+  /// for `CssScssLessParser`). Completion reads it to apply the matching
+  /// SCSS/LESS rules.
+  final CssLanguage language;
 
   final String text;
   final CssTextDocument document;
@@ -385,22 +441,6 @@ class CssParser {
   final Set<int> _errorTokens = <int>{};
   bool _suppressErrors = false;
   bool _stopAtParenR = false;
-
-  static const Map<String, String> _messages = <String, String>{
-    CssErrorCode.ruleOrSelectorExpected: 'at-rule or selector expected',
-    CssErrorCode.colonExpected: 'colon expected',
-    CssErrorCode.semiColonExpected: 'semi-colon expected',
-    CssErrorCode.propertyValueExpected: 'property value expected',
-    CssErrorCode.leftCurlyExpected: '{ expected',
-    CssErrorCode.rightCurlyExpected: '} expected',
-    CssErrorCode.rightSquareBracketExpected: '] expected',
-    CssErrorCode.rightParenthesisExpected: ') expected',
-    CssErrorCode.mediaQueryExpected: 'media query expected',
-    CssErrorCode.selectorExpected: 'selector expected',
-    CssErrorCode.unknownAtRule: 'at-rule unknown',
-    CssErrorCode.identifierExpected: 'identifier expected',
-    CssErrorCode.invalidValue: 'invalid property value',
-  };
 
   static const Set<String> _implementedAtRules = <String>{
     '@charset',
@@ -507,7 +547,7 @@ class CssParser {
         start: token.start,
         end: token.end,
         code: code,
-        message: message ?? _messages[code] ?? code,
+        message: message ?? cssParseErrorMessages[code] ?? code,
       ),
     );
   }

@@ -11,18 +11,48 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/gestures.dart' show kPrimaryButton, PointerDeviceKind;
 import 'package:flutter/widgets.dart';
 
+import '../language/tokenization/tokenization_types.dart'
+    show TokenizedToken;
 import '../textbuffer/document.dart';
+import '../textmate/textmate.dart' show RawTheme;
 import 'editor_line_metrics.dart';
 import 'editor_scroll_state.dart';
 import 'layers/background_layer.dart' show EditorLayerColors;
 import 'line_heights.dart';
+import 'minimap_token_colors.dart';
+import 'minimap_tokens_color_tracker.dart'
+    show ColorId, MinimapTokensColorTracker, Rgba8;
+import 'monaco_builtin_themes.dart' show MonacoThemes;
 import 'section_headers.dart';
+import 'text_model.dart' show TextModel;
 import 'view_layout.dart';
 import 'view_model.dart';
 import 'view_zones.dart';
 
 /// Height of one model line in the minimap.
 const double kMinimapLineHeight = 2;
+
+/// Horizontal advance of one character in the minimap's bar/run map, in
+/// logical pixels (the pre-existing bar width was `content.length * 1.1`).
+const double kMinimapCharWidth = 1.1;
+
+/// Opacity of the minimap's solid line/token runs (the pre-existing bar
+/// opacity, `colors.foreground.withValues(alpha: 0.38)`).
+const double kMinimapRunOpacity = 0.38;
+
+/// Upstream `MinimapCharRenderer` glyph-coverage softening
+/// (`browser/viewParts/minimap/minimapCharRenderer.ts:22-24`): the "normal"
+/// bitmap is softened by `12/15`, the light-background ("lighter font")
+/// bitmap by `50/60`; `renderChar` picks `charDataLight` when
+/// `useLighterFont = tokensColorTracker.backgroundIsLight()`
+/// (`minimap.ts:2178,2385`).
+///
+/// The port has no glyph atlas (`minimapCharSheet.ts`); token runs are solid
+/// bars. The lighter bitmap's relative coverage `(50/60)/(12/15) = 25/24` is
+/// applied to a token run's alpha on light backgrounds, so light backgrounds
+/// get slightly stronger runs, mirroring upstream's heavier light-background
+/// glyphs.
+const double kMinimapLighterFontRunAlphaScale = (50 / 60) / (12 / 15);
 
 /// `editor.minimap.sectionHeaderFontSize` default.
 const double kMinimapSectionHeaderFontSize = 9;
@@ -398,6 +428,33 @@ String fitMinimapSectionHeaderText(
 
 bool _isWhitespace(String ch) => ch.trim().isEmpty;
 
+/// Resolved minimap background colour.
+///
+/// 1:1: `MinimapOptions._getMinimapBackground(theme, defaultBackgroundColor)`
+/// (`browser/viewParts/minimap/minimap.ts:158-164`): the theme's
+/// `minimap.background` when defined, else the token-colour tracker's
+/// `ColorId.DefaultBackground` (`MinimapOptions` constructor :153). The port's
+/// [EditorLayerColors.minimapBackground] carries the theme colour
+/// (`SemiCodeTheme.fromThemeColors` resolves `minimap.background`, which is a
+/// null-default colour upstream and therefore absent from the built-in
+/// `upstream_theme_colors.dart` tables). A `RGBA8.Empty` id 2 (no colour map,
+/// or a map without a default-background entry) falls back to
+/// [EditorLayerColors.background] — the pre-tracker behaviour.
+Color _minimapBackground(
+  EditorLayerColors colors,
+  MinimapTokensColorTracker? tokensColorTracker,
+) {
+  final Color? themeColor = colors.minimapBackground;
+  if (themeColor != null) return themeColor;
+  if (tokensColorTracker != null) {
+    final Rgba8 background = tokensColorTracker.getColor(
+      ColorId.defaultBackground,
+    );
+    if (!background.isEmpty) return Color(background.argb);
+  }
+  return colors.background;
+}
+
 class EditorMinimap extends StatefulWidget {
   const EditorMinimap({
     super.key,
@@ -413,6 +470,8 @@ class EditorMinimap extends StatefulWidget {
     this.sectionHeaders = const <SectionHeader>[],
     this.sectionHeaderFontSize = kMinimapSectionHeaderFontSize,
     this.sectionHeaderLetterSpacing = kMinimapSectionHeaderLetterSpacing,
+    this.tokensColorTracker,
+    this.tokenTheme,
   });
 
   final Document document;
@@ -454,6 +513,44 @@ class EditorMinimap extends StatefulWidget {
 
   /// `editor.minimap.sectionHeaderLetterSpacing`.
   final double sectionHeaderLetterSpacing;
+
+  /// Optional `MinimapTokensColorTracker` bound to the editor's tokenization
+  /// registry (`minimap_tokens_color_tracker.dart`; upstream `Minimap`'s
+  /// `this.tokensColorTracker = MinimapTokensColorTracker.getInstance()`,
+  /// `minimap.ts:916,933`).
+  ///
+  /// When supplied:
+  ///   * the minimap background is the tracker's `ColorId.DefaultBackground`
+  ///     (upstream `MinimapOptions._getMinimapBackground`, `minimap.ts:158-164`),
+  ///     falling back to [colors].background when the table has no colour;
+  ///   * the widget listens to the tracker, so a tokenization-registry
+  ///     `changedColorMap` event (`LanguageTokenizationRegistry.setColorMap`)
+  ///     rebuilds it and repaints the painter with the new background;
+  ///   * when a [viewModel] (and its model's tokenization support) is supplied,
+  ///     sampled lines are painted as per-token runs using
+  ///     `tracker.getColor(colorId)` (`minimap.ts:2358-2385`) and
+  ///     `tracker.backgroundIsLight()` picks the lighter-font run alpha
+  ///     (`useLighterFont`, `minimap.ts:2178`).
+  ///
+  /// When null the minimap keeps its previous behaviour exactly (background
+  /// from [colors].background, bars from [colors].foreground). The theme
+  /// `minimap.background` override, when set on [colors], still wins.
+  ///
+  /// Without a [viewModel] — or when the model has no tokenization support /
+  /// the tracker has no colour table — the bar map keeps painting one
+  /// `colors.foreground` bar per sampled line, unchanged.
+  final MinimapTokensColorTracker? tokensColorTracker;
+
+  /// The token theme (`RawTheme`, `rules[]`) used to resolve a model token's
+  /// scope to a colour in [tokensColorTracker]'s table
+  /// (`minimap_token_colors.dart`). Defaults to the current global theme's
+  /// token rules (`MonacoThemes.currentTheme.tokenTheme`), which is the table
+  /// the live editor mirrors into the tokenization registry.
+  ///
+  /// The port's `TokenizedToken` has no encoded foreground id, so this
+  /// scope-match is how the minimap recovers the colour id that upstream's
+  /// `ViewLineData.tokens.getForeground(tokenIndex)` carries.
+  final RawTheme? tokenTheme;
 
   @override
   State<EditorMinimap> createState() => _EditorMinimapState();
@@ -525,134 +622,180 @@ class _EditorMinimapState extends State<EditorMinimap> {
       :sectionHeaders,
       :sectionHeaderFontSize,
       :sectionHeaderLetterSpacing,
+      :tokensColorTracker,
+      :tokenTheme,
     ) = widget;
-    return SizedBox(
-      width: width,
-      child: ColoredBox(
-        color: colors.background,
-        child: LayoutBuilder(
-          builder: (BuildContext context, BoxConstraints constraints) {
-            final double height = constraints.maxHeight;
-            return ListenableBuilder(
-              listenable: viewZoneController == null
-                  ? scroll
-                  : Listenable.merge(<Listenable>[scroll, viewZoneController!]),
-              builder: (BuildContext context, Widget? child) {
-                final MinimapVerticalMapping mapping =
-                    MinimapVerticalMapping.resolve(
-                      lineHeight: lineHeight,
-                      scrollTop: scroll.scrollTop,
-                      viewportHeight: scroll.viewportHeight,
-                      documentLineCount: document.getLineCount(),
-                      metrics: metrics,
-                      lineHeights: lineHeights,
-                      viewZoneController: viewZoneController,
-                      viewModel: viewModel,
-                    );
-                final Size mapSize = Size(constraints.maxWidth, height);
-                final (
-                  rect: slider,
-                  editorPixelsPerPixel: ratio,
-                ) = _minimapSlider(
-                  size: mapSize,
-                  scale: mapping.scale,
-                  contentHeight: scroll.contentHeight,
-                  viewportHeight: scroll.viewportHeight,
+    final Widget body = LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) {
+        final double height = constraints.maxHeight;
+        return ListenableBuilder(
+          // Rebuild the painter on scroll / view-zone changes and on the
+          // tracker's `onDidChange` (a colour-map change must repaint with
+          // the rebuilt table).
+          listenable: Listenable.merge(<Listenable?>[
+            scroll,
+            viewZoneController,
+            tokensColorTracker,
+          ]),
+          builder: (BuildContext context, Widget? child) {
+            final MinimapVerticalMapping mapping =
+                MinimapVerticalMapping.resolve(
+                  lineHeight: lineHeight,
                   scrollTop: scroll.scrollTop,
-                  maxScrollTop: scroll.maxScrollTop,
+                  viewportHeight: scroll.viewportHeight,
+                  documentLineCount: document.getLineCount(),
+                  metrics: metrics,
+                  lineHeights: lineHeights,
+                  viewZoneController: viewZoneController,
+                  viewModel: viewModel,
                 );
-                return Listener(
-                  behavior: HitTestBehavior.opaque,
-                  onPointerDown: (PointerDownEvent event) {
-                    if (height <= 0 ||
-                        _drag != null ||
-                        event.buttons != kPrimaryButton)
-                      return;
-                    final bool touch = event.kind == PointerDeviceKind.touch;
-                    if (ratio > 0 &&
-                        (touch || slider.contains(event.localPosition))) {
-                      _drag = (
-                        pointer: event.pointer,
-                        origin: event.position,
-                        scrollTop: scroll.scrollTop,
-                        ratio: ratio,
-                        touch: touch,
-                      );
-                      if (touch)
-                        _scrollToTouch(event.localPosition.dy, slider, ratio);
-                      return;
-                    }
-                    // In proportional mode the background reveals a line once
-                    // on pointer down; it does not start a thumb drag.
-                    scroll.setScrollPosition(
-                      top: mapping.scrollTopToCenterViewLine(
-                        mapping.viewLineAtY(event.localPosition.dy),
-                        maxScrollTop: scroll.maxScrollTop,
-                      ),
-                    );
-                  },
-                  onPointerMove: (PointerMoveEvent event) {
-                    final drag = _drag;
-                    if (drag == null || drag.pointer != event.pointer) return;
-                    if ((event.buttons & kPrimaryButton) == 0) {
-                      _endDrag(event);
-                      return;
-                    }
-                    if (drag.touch) {
-                      if (ratio > 0)
-                        _scrollToTouch(event.localPosition.dy, slider, ratio);
-                      return;
-                    }
-                    final Offset delta = event.position - drag.origin;
-                    final double x = event.localPosition.dx;
-                    // Like upstream, Windows resets when the pointer strays
-                    // more than 140px from both the grab point and the map edges.
-                    final bool reset =
-                        defaultTargetPlatform == TargetPlatform.windows &&
-                        math.min(
-                              delta.dx.abs(),
-                              math.min(x.abs(), (x - mapSize.width).abs()),
-                            ) >
-                            140;
-                    scroll.setScrollPosition(
-                      top: reset || delta.dy == 0
-                          ? drag.scrollTop
-                          : (drag.scrollTop + delta.dy * drag.ratio)
-                                .roundToDouble(),
-                    );
-                  },
-                  onPointerUp: _endDrag,
-                  onPointerCancel: _endDrag,
-                  child: CustomPaint(
-                    key: const ValueKey<String>('monaco-minimap'),
-                    painter: MinimapPainter(
-                      document: document,
-                      colors: colors,
-                      width: width,
-                      height: height,
-                      versionId: document.getVersionId(),
-                      scrollTop: scroll.scrollTop,
-                      maxScrollTop: scroll.maxScrollTop,
-                      contentHeight: scroll.contentHeight,
-                      viewportHeight: scroll.viewportHeight,
-                      lineHeight: lineHeight,
-                      metrics: metrics,
-                      lineHeights: lineHeights,
-                      viewZoneController: viewZoneController,
-                      viewModel: viewModel,
-                      sectionHeaders: sectionHeaders,
-                      sectionHeaderFontSize: sectionHeaderFontSize,
-                      sectionHeaderLetterSpacing: sectionHeaderLetterSpacing,
-                    ),
+            final Size mapSize = Size(constraints.maxWidth, height);
+            final (rect: slider, editorPixelsPerPixel: ratio) = _minimapSlider(
+              size: mapSize,
+              scale: mapping.scale,
+              contentHeight: scroll.contentHeight,
+              viewportHeight: scroll.viewportHeight,
+              scrollTop: scroll.scrollTop,
+              maxScrollTop: scroll.maxScrollTop,
+            );
+            return Listener(
+              behavior: HitTestBehavior.opaque,
+              onPointerDown: (PointerDownEvent event) {
+                if (height <= 0 ||
+                    _drag != null ||
+                    event.buttons != kPrimaryButton) {
+                  return;
+                }
+                final bool touch = event.kind == PointerDeviceKind.touch;
+                if (ratio > 0 &&
+                    (touch || slider.contains(event.localPosition))) {
+                  _drag = (
+                    pointer: event.pointer,
+                    origin: event.position,
+                    scrollTop: scroll.scrollTop,
+                    ratio: ratio,
+                    touch: touch,
+                  );
+                  if (touch) {
+                    _scrollToTouch(event.localPosition.dy, slider, ratio);
+                  }
+                  return;
+                }
+                // In proportional mode the background reveals a line once
+                // on pointer down; it does not start a thumb drag.
+                scroll.setScrollPosition(
+                  top: mapping.scrollTopToCenterViewLine(
+                    mapping.viewLineAtY(event.localPosition.dy),
+                    maxScrollTop: scroll.maxScrollTop,
                   ),
                 );
               },
+              onPointerMove: (PointerMoveEvent event) {
+                final drag = _drag;
+                if (drag == null || drag.pointer != event.pointer) return;
+                if ((event.buttons & kPrimaryButton) == 0) {
+                  _endDrag(event);
+                  return;
+                }
+                if (drag.touch) {
+                  if (ratio > 0) {
+                    _scrollToTouch(event.localPosition.dy, slider, ratio);
+                  }
+                  return;
+                }
+                final Offset delta = event.position - drag.origin;
+                final double x = event.localPosition.dx;
+                // Like upstream, Windows resets when the pointer strays
+                // more than 140px from both the grab point and the map edges.
+                final bool reset =
+                    defaultTargetPlatform == TargetPlatform.windows &&
+                    math.min(
+                          delta.dx.abs(),
+                          math.min(x.abs(), (x - mapSize.width).abs()),
+                        ) >
+                        140;
+                scroll.setScrollPosition(
+                  top: reset || delta.dy == 0
+                      ? drag.scrollTop
+                      : (drag.scrollTop + delta.dy * drag.ratio)
+                            .roundToDouble(),
+                );
+              },
+              onPointerUp: _endDrag,
+              onPointerCancel: _endDrag,
+              child: CustomPaint(
+                key: const ValueKey<String>('monaco-minimap'),
+                painter: MinimapPainter(
+                  document: document,
+                  colors: colors,
+                  width: width,
+                  height: height,
+                  versionId: document.getVersionId(),
+                  scrollTop: scroll.scrollTop,
+                  maxScrollTop: scroll.maxScrollTop,
+                  contentHeight: scroll.contentHeight,
+                  viewportHeight: scroll.viewportHeight,
+                  lineHeight: lineHeight,
+                  metrics: metrics,
+                  lineHeights: lineHeights,
+                  viewZoneController: viewZoneController,
+                  viewModel: viewModel,
+                  sectionHeaders: sectionHeaders,
+                  sectionHeaderFontSize: sectionHeaderFontSize,
+                  sectionHeaderLetterSpacing: sectionHeaderLetterSpacing,
+                  tokensColorTracker: tokensColorTracker,
+                  tokenTheme: tokenTheme,
+                ),
+              ),
             );
           },
+        );
+      },
+    );
+    final MinimapTokensColorTracker? tracker = tokensColorTracker;
+    if (tracker == null) {
+      if (colors.minimapBackground == null) {
+        // Pre-tracker behaviour, unchanged.
+        return SizedBox(
+          width: width,
+          child: ColoredBox(color: colors.background, child: body),
+        );
+      }
+      // A theme `minimap.background` override does not depend on a tracker
+      // (upstream `_getMinimapBackground` always has one, the port's tracker
+      // is optional): the theme colour wins.
+      return SizedBox(
+        width: width,
+        child: _minimapBackgroundBox(
+          _minimapBackground(colors, null),
+          body,
+        ),
+      );
+    }
+    // The tracker is a Listenable whose notification is upstream
+    // `MinimapTokensColorTracker.onDidChange`: a colour-map change rebuilds the
+    // background box and (through the inner ListenableBuilder) the painter.
+    return ListenableBuilder(
+      listenable: tracker,
+      builder: (BuildContext context, Widget? child) => SizedBox(
+        width: width,
+        child: _minimapBackgroundBox(
+          _minimapBackground(colors, tracker),
+          child!,
         ),
       ),
+      child: body,
     );
   }
+
+  /// Wraps [child] in the minimap's DOM-node background, matching upstream
+  /// `_applyLayout` (`minimap.ts:1545-1550`): the node background is painted
+  /// only when the resolved colour is **opaque**. A translucent
+  /// `minimap.background` is a deliberate choice to see the editor code
+  /// underneath, so only the painter's canvas fill (which supports alpha)
+  /// paints it; the [ColoredBox] is omitted to avoid blending it twice.
+  Widget _minimapBackgroundBox(Color background, Widget child) =>
+      background.a == 1.0 ? ColoredBox(color: background, child: child) : child;
 }
 
 class MinimapPainter extends CustomPainter {
@@ -674,8 +817,12 @@ class MinimapPainter extends CustomPainter {
     this.sectionHeaders = const <SectionHeader>[],
     this.sectionHeaderFontSize = kMinimapSectionHeaderFontSize,
     this.sectionHeaderLetterSpacing = kMinimapSectionHeaderLetterSpacing,
-  }) : lineHeightsRevision = lineHeights?.revision,
-       zonesRevision = viewZoneController?.revision;
+    this.tokensColorTracker,
+    RawTheme? tokenTheme,
+  }) : tokenTheme = tokenTheme ?? MonacoThemes.currentTheme.tokenTheme,
+       lineHeightsRevision = lineHeights?.revision,
+       zonesRevision = viewZoneController?.revision,
+       tokensRevision = tokensColorTracker?.revision;
 
   final Document document;
   final EditorLayerColors colors;
@@ -704,6 +851,18 @@ class MinimapPainter extends CustomPainter {
   final double sectionHeaderFontSize;
   final double sectionHeaderLetterSpacing;
 
+  /// Optional token-colour tracker (see [EditorMinimap.tokensColorTracker]).
+  final MinimapTokensColorTracker? tokensColorTracker;
+
+  /// The tracker's table revision captured at construction, so an in-place
+  /// colour-map rebuild (`setColorMap` -> tracker `onDidChange`) repaints even
+  /// when the painter's other inputs are unchanged.
+  final int? tokensRevision;
+
+  /// The resolved token theme (see [EditorMinimap.tokenTheme]); the current
+  /// global theme's rules when the caller did not supply one.
+  final RawTheme tokenTheme;
+
   @override
   void paint(Canvas canvas, Size size) {
     final MinimapVerticalMapping mapping = MinimapVerticalMapping.resolve(
@@ -719,6 +878,20 @@ class MinimapPainter extends CustomPainter {
     final int lineCount = mapping.lineCount;
     if (lineCount <= 0 || size.height <= 0) return;
 
+    final MinimapTokensColorTracker? tracker = tokensColorTracker;
+    final Color background = _minimapBackground(colors, tracker);
+    if (tracker != null || colors.minimapBackground != null) {
+      // Upstream fills the minimap canvas buffer with the resolved background
+      // (`MinimapBuffers.getBuffer`/`_createBackgroundFillData`,
+      // minimap.ts:605-646; `renderBackground`, :2189-2192), including a
+      // translucent `minimap.background` when the theme sets one. The widget
+      // paints an opaque background through ColoredBox as well; painting it
+      // here keeps a standalone painter (and the section-header fill below) on
+      // the same resolved colour. Without a tracker and without a theme
+      // override the pre-existing bar-only painter is unchanged.
+      canvas.drawRect(Offset.zero & size, Paint()..color = background);
+    }
+
     // 1:1: `minimapLineHeight` — a 2px line, not the document stretched to
     // fill the whole minimap height. The minimap window follows the editor's
     // scroll position (it is a window into the document, not the whole file).
@@ -727,11 +900,36 @@ class MinimapPainter extends CustomPainter {
     final int firstLine = mapping.viewLineAtY(0);
     final int firstSample = ((firstLine - 1) ~/ step) * step + 1;
     final ViewModel? vm = mapping.viewModel;
+    final TextModel? model = vm?.model;
+    // Per-token glyph runs need a colour tracker with a usable colour table
+    // (`DefaultForeground` is id 1), a view model carrying the model's
+    // tokenization, and a tokenizer support installed on that model. Without
+    // all three the sampled lines keep the existing `colors.foreground` bar.
+    final List<String?>? trackerColorMap = tracker?.colorMap;
+    final bool canPaintTokenRuns =
+        tracker != null &&
+        model != null &&
+        model.tokenization.tokenizationSupport != null &&
+        trackerColorMap != null &&
+        trackerColorMap.length > ColorId.defaultForeground;
+    final MinimapTokenColorResolver? tokenColorResolver = canPaintTokenRuns
+        ? MinimapTokenColorResolver.forTracker(
+            tracker,
+            tokenTheme: tokenTheme,
+          )
+        : null;
+    // Upstream `minimap.ts:2178`: `useLighterFont = tokensColorTracker
+    // .backgroundIsLight()` (`>= 0.5` default-background luminance); it picks
+    // the heavier `charDataLight` glyph bitmap (`minimapCharRenderer.ts:22-24,
+    // 50`). The port's solid-run renderer applies the same relative coverage to
+    // the run alpha (see `kMinimapLighterFontRunAlphaScale`).
+    final bool useLighterFont = tracker != null && tracker.backgroundIsLight();
     final Paint linePaint = Paint()
-      ..color = colors.foreground.withValues(alpha: 0.38);
+      ..color = colors.foreground.withValues(alpha: kMinimapRunOpacity);
     for (int line = firstSample; line <= lineCount; line += step) {
-      final String content = vm != null
-          ? vm.getLine(line).content
+      final ViewLine? viewLine = vm?.getLine(line);
+      final String content = viewLine != null
+          ? viewLine.content
           : document.getLineContent(line);
       if (content.trim().isEmpty) continue;
       // In dynamic mode the bar rises and falls with the row's real height
@@ -740,14 +938,49 @@ class MinimapPainter extends CustomPainter {
       final double rowHeight = mapping.rowHeightForViewLine(line);
       if (y + rowHeight < 0) continue;
       if (y > size.height) break;
-      final double lineWidth = math.min(size.width, content.length * 1.1);
+      final MinimapTokenColorResolver? resolver = tokenColorResolver;
+      if (resolver != null && viewLine != null && model != null) {
+        // `model.tokenization.getLineTokens` is the port counterpart of
+        // `ViewLineData.tokens` (`viewModelLines.ts:1243-1255`). Paint must be
+        // a pure store read like upstream's (its tokenizer runs in the
+        // background): the port's eager `getLineTokens` would synchronously
+        // tokenize the invalid suffix up to the last sampled line and mutate
+        // the token store during build, so the minimap uses the pure read half
+        // (`getLineTokensWithoutTokenizing`) and only paints tokens for lines
+        // whose token store entry is accurate (`hasAccurateTokensForLine`).
+        // Lines that are not tokenized yet keep the fallback foreground bar.
+        final int modelLine = viewLine.modelLineNumber;
+        if (model.tokenization.hasAccurateTokensForLine(modelLine)) {
+          final List<TokenizedToken> tokens = model.tokenization
+              .getLineTokensWithoutTokenizing(modelLine)
+              .tokens;
+          if (tokens.isNotEmpty) {
+            _paintTokenRuns(
+              canvas,
+              size: size,
+              content: content,
+              viewLine: viewLine,
+              tokens: tokens,
+              y: y,
+              rowHeight: rowHeight,
+              step: step,
+              resolver: resolver,
+              tracker: tracker!,
+              useLighterFont: useLighterFont,
+            );
+            continue;
+          }
+        }
+      }
+      // Fallback: the pre-existing foreground bar.
+      final double lineWidth = math.min(size.width, content.length * kMinimapCharWidth);
       canvas.drawRect(
         Rect.fromLTWH(2, y, lineWidth, math.max(1, rowHeight * step * 0.55)),
         linePaint,
       );
     }
 
-    _paintSectionHeaders(canvas, size, mapping);
+    _paintSectionHeaders(canvas, size, mapping, background);
 
     final Rect slider = _minimapSlider(
       size: size,
@@ -765,6 +998,80 @@ class MinimapPainter extends CustomPainter {
     }
   }
 
+  /// Port stand-in for `InnerMinimap._renderLine`'s glyph loop
+  /// (`browser/viewParts/minimap/minimap.ts:2332-2395`).
+  ///
+  /// For every token of the view line, colour = `tracker.getColor(
+  /// resolver.colorIdForToken(token))` and the token's non-whitespace cells are
+  /// painted as one run. Upstream renders each glyph in that colour:
+  ///   * spaces and tabs are skipped (`minimap.ts:2362-2369`);
+  ///   * the line stops at the minimap edge (`dx > maxDx` -> `return`);
+  ///   * `useLighterFont` selects the heavier light-background glyph bitmap
+  ///     (`kMinimapLighterFontRunAlphaScale`).
+  ///
+  /// The port's bar map has no glyph atlas, so a run is a solid bar at
+  /// [kMinimapRunOpacity] (the existing bar opacity) with the token colour, and
+  /// cells are [kMinimapCharWidth] wide from the same 2px inset the bar map has
+  /// used since its first version (upstream's `MINIMAP_GUTTER_WIDTH` is 8).
+  void _paintTokenRuns(
+    Canvas canvas, {
+    required Size size,
+    required String content,
+    required ViewLine viewLine,
+    required List<TokenizedToken> tokens,
+    required double y,
+    required double rowHeight,
+    required int step,
+    required MinimapTokenColorResolver resolver,
+    required MinimapTokensColorTracker tracker,
+    required bool useLighterFont,
+  }) {
+    // Tokens are offsets in the model line; the view line shows the slice of
+    // model columns `startColumn..endColumn` (the whole line unless wrapped).
+    final int sliceStart = math.max(0, viewLine.startColumn - 1);
+    final int sliceEnd = sliceStart + content.length;
+    final double runHeight = math.max(1, rowHeight * step * 0.55);
+    final double fontScale = useLighterFont
+        ? kMinimapLighterFontRunAlphaScale
+        : 1.0;
+    for (final TokenizedToken token in tokens) {
+      final int start = math.max(token.startIndex, sliceStart);
+      final int end = math.min(token.endIndex, sliceEnd);
+      if (end <= start) continue;
+      int localStart = start - sliceStart;
+      int localEnd = end - sliceStart;
+      // Invisible cells (spaces/tabs): upstream only advances `dx`.
+      while (localStart < localEnd && _isMinimapBlank(content.codeUnitAt(localStart))) {
+        localStart++;
+      }
+      while (localEnd > localStart && _isMinimapBlank(content.codeUnitAt(localEnd - 1))) {
+        localEnd--;
+      }
+      if (localEnd <= localStart) continue;
+      final Rgba8 color = tracker.getColor(resolver.colorIdForToken(token));
+      if (color.a == 0) continue;
+      final double x = 2 + localStart * kMinimapCharWidth;
+      if (x >= size.width) return;
+      final double runWidth = math.min(
+        size.width - x,
+        (localEnd - localStart) * kMinimapCharWidth,
+      );
+      if (runWidth <= 0) continue;
+      final double alpha =
+          (color.a / 255) * kMinimapRunOpacity * fontScale;
+      canvas.drawRect(
+        Rect.fromLTWH(x, y, runWidth, runHeight),
+        Paint()
+          ..color = Color(
+            color.argb,
+          ).withValues(alpha: alpha.clamp(0.0, 1.0)),
+      );
+    }
+  }
+
+  static bool _isMinimapBlank(int charCode) =>
+      charCode == 0x20 /* space */ || charCode == 0x09 /* tab */;
+
   /// 1:1-ish: `_renderSectionHeaders` + `_renderSectionLabel`.
   ///
   /// Labels are drawn over the minimap lines with a translucent background fill
@@ -774,6 +1081,7 @@ class MinimapPainter extends CustomPainter {
     Canvas canvas,
     Size size,
     MinimapVerticalMapping mapping,
+    Color background,
   ) {
     if (sectionHeaders.isEmpty || sectionHeaderFontSize <= 0) return;
     final List<MinimapSectionHeaderLayout> layouts =
@@ -800,7 +1108,8 @@ class MinimapPainter extends CustomPainter {
       color: colors.foreground,
     );
     final Paint backgroundPaint = Paint()
-      ..color = colors.background.withValues(alpha: 0.7);
+      // Upstream `rgb(backgroundColor.r g b / .7)` (minimap.ts:2011-2012).
+      ..color = background.withValues(alpha: 0.7);
     final Paint separatorPaint = Paint()
       ..color = colors.foreground
       ..strokeWidth = 0.4;
@@ -868,6 +1177,10 @@ class MinimapPainter extends CustomPainter {
       oldDelegate.lineHeightsRevision != lineHeightsRevision ||
       oldDelegate.viewZoneController != viewZoneController ||
       oldDelegate.zonesRevision != zonesRevision ||
+      oldDelegate.tokensColorTracker != tokensColorTracker ||
+      oldDelegate.tokensRevision != tokensRevision ||
+      !identical(oldDelegate.tokenTheme, tokenTheme) ||
+      oldDelegate.colors.minimapBackground != colors.minimapBackground ||
       !identical(oldDelegate.viewModel, viewModel) ||
       !listEquals(oldDelegate.sectionHeaders, sectionHeaders) ||
       oldDelegate.sectionHeaderFontSize != sectionHeaderFontSize ||

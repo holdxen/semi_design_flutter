@@ -14,9 +14,16 @@
 //   css_selection_ranges.dart    selection-range chains
 //   css_colors.dart              document colors + presentations
 //   css_completion.dart          completion (properties/values/at-rules/
-//                                pseudo selectors) + item defaults
+//                                pseudo selectors, SCSS/LESS terms/variables/
+//                                interpolation/mixins) + item defaults
 //   css_completion_data.dart     generated data-provider entries (docs, value
 //                                enums, browser support, language facts)
+//   css_scss_less_parser.dart    completion-oriented SCSS/LESS parser + AST
+//                                nodes (variables, interpolation, mixins,
+//                                functions, extends) and symbol scope shapes
+//   css_scss_less_completion_data.dart
+//                                generated SCSS/LESS function/at-directive data
+//   css_language_mode.dart       `CssLanguage` mode (css / scss / less)
 //   css_entry_description.dart   upstream markdown/plaintext documentation
 //   css_hover.dart               hover (property/at-rule docs, selector markup)
 //   css_navigation.dart          definitions/references/highlights/rename
@@ -45,18 +52,36 @@
 // (regenerate with `test/monaco/languages/css/tools/capture_upstream.mjs`).
 //
 // Not in this slice: code actions, document links, on-type formatting,
-// SCSS/LESS variables/terms, tokenization (existing
-// `css_tokenizer.dart`), a real worker/isolate transport, controller/UI
-// wiring, and the unimplemented lint rules listed in `css_diagnostics.dart`.
-// CSS custom-property completions (`var(--name)` first-argument proposals and
-// `--name` proposals appended to declaration values) are implemented in
-// `css_completion.dart`.
+// tokenization (existing `css_tokenizer.dart`), a real worker/isolate
+// transport, controller/UI wiring, and the unimplemented lint rules listed in
+// `css_diagnostics.dart`. CSS custom-property completions (`var(--name)`
+// first-argument proposals and `--name` proposals appended to declaration
+// values) are implemented in `css_completion.dart`.
+//
+// SCSS/LESS completion is implemented for `languageId` `scss` / `less`
+// (`CssLanguageService(languageId: ...)`): `$name`/`@name` variables and
+// scopes, `#{...}`/`@{...}` interpolation, `@mixin`/`@include`/`@function`/
+// `@extend`, `.mixin()`/`#mixin()`, SCSS/LESS built-in/color/selector
+// functions, SCSS at-directives/module loaders and the SCSS/LESS property/
+// top-level/selector lists. SCSS/LESS validation is a contained slice over
+// the same parser: upstream's shared `CSSValidation` pipeline (parse errors
+// first, then lint; `source` = `scss`/`less`) with the syntax errors captured
+// in `reference/upstream_scss_less_validation_reference.json` (see
+// `css_diagnostics.dart` for coverage and deviations). Formatting, symbols,
+// folding, selection, colors, hover and navigation remain CSS-only;
+// `css_scss_less_parser.dart` is a completion-oriented parser, not a full
+// port. See `css_completion.dart` for the exact completion surface and
+// remaining gaps (import-path modules, control-flow symbols, LESS detached
+// rulesets/lookups, ...).
 // Navigation deviations (custom-property sets, grid-line names, unicode
 // ranges) are listed in `css_navigation.dart`.
 
 export 'css_colors.dart';
 export 'css_completion.dart';
 export 'css_completion_data.dart';
+export 'css_language_mode.dart';
+export 'css_scss_less_completion_data.dart';
+export 'css_scss_less_parser.dart';
 export 'css_data.dart';
 export 'css_diagnostics.dart';
 export 'css_document_symbols.dart';

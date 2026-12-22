@@ -17,6 +17,7 @@
 //     Dart value types (Dart has no TypeScript interface declarations);
 //   * createWebWorker/colorizeElement (DOM-only hooks) -> explicit
 //     UnsupportedError; colorize/tokenize return Dart tokens / HTML strings.
+import 'dart:async' show FutureOr;
 import 'dart:convert' show HtmlEscape;
 import 'dart:ui' show Color;
 
@@ -253,10 +254,19 @@ class _OpenerRegistration<T> {
 //   * Upstream `monaco.languages.onLanguage` fires on the first
 //     `ILanguageService.requestRichLanguageFeatures` for that id
 //     (`standaloneLanguages.ts:65-76`, `textModel.ts:406,2101`). The port
-//     drives that request from model creation / `setModelLanguage`; tokenizer
-//     creation and `onLanguageEncountered` are not hooked. A subscription is
+//     drives that request from model creation / `setModelLanguage`; like
+//     upstream `languageService.ts:140-150`, the first request also starts a
+//     pending lazy tokenizer factory (`TokenizationRegistry.getOrCreate`),
+//     though `onLanguageEncountered` is not hooked. A subscription is
 //     single-shot and self-disposes before invoking its callback, exactly like
 //     upstream.
+//   * `monaco.languages.setTokensProvider` / `registerTokensProviderFactory`
+//     cover the typed manual `TokensProvider` adapter only (plus thenable
+//     providers and `onLanguage`/rich-feature-triggered lazy factories).
+//     `EncodedTokensProvider` (binary metadata), `setMonarchTokensProvider`
+//     (explicit `UnsupportedError` stub: no Monarch compiler/lexer in the
+//     port) and the Monarch branch of a `TokensProviderFactory` are recorded
+//     remaining MON-CORE-01 gaps.
 //   * Explicit language ids are not validated: upstream `createById` turns an
 //     unregistered id into plaintext, while the port keeps it verbatim (e.g.
 //     `languageId: 'dart'`) so custom tokenizer languages keep working, which
@@ -994,6 +1004,18 @@ final List<MonacoLanguageMetadata> builtinLanguageMetadata =
 /// (`languageService.ts:140-150`), and
 /// `monaco.languages.setLanguageConfiguration`
 /// (`standaloneLanguages.ts:103-113`) as [setLanguageConfiguration].
+///
+/// The token-provider namespace is covered as well:
+/// `monaco.languages.setTokensProvider` (`standaloneLanguages.ts:434-438`) as
+/// [setTokensProvider],
+/// `monaco.languages.registerTokensProviderFactory`
+/// (`standaloneLanguages.ts:408-421`) as [registerTokensProviderFactory], and
+/// `monaco.languages.setMonarchTokensProvider`
+/// (`standaloneLanguages.ts:446-456`) as an explicit UnsupportedError stub
+/// [setMonarchTokensProvider] (the port has no Monarch compiler/lexer).
+/// Those APIs write through the [LanguageTokenizationRegistry] attached to
+/// this registry (`Monaco.tokenizers`); see [setTokensProvider] for the
+/// manual-provider contract and the upstream adapter rules.
 class MonacoLanguageRegistry {
   /// Creates a registry from [definitions] (upstream `ModesRegistry`
   /// contributions, in registration order).
@@ -1010,17 +1032,38 @@ class MonacoLanguageRegistry {
   MonacoLanguageRegistry(
     Iterable<MonacoLanguageMetadata> definitions, {
     LanguageConfigurationRegistry? languageConfigurations,
+    LanguageTokenizationRegistry? tokenizers,
   }) : _builtinContributions = List<MonacoLanguageMetadata>.of(definitions),
        languageConfigurations =
-           languageConfigurations ?? defaultLanguageConfigurations {
+           languageConfigurations ?? defaultLanguageConfigurations,
+       _attachedTokenizers = tokenizers {
     _rebuildFromContributions();
   }
 
   /// The built-in registry used by [Monaco.languages].
-  factory MonacoLanguageRegistry.builtin() =>
-      MonacoLanguageRegistry(builtinLanguageMetadata);
+  ///
+  /// [tokenizers] is the tokenization registry that
+  /// [setTokensProvider]/[registerTokensProviderFactory] write through and
+  /// that [requestRichLanguageFeatures] asks to resolve a pending lazy
+  /// factory. [Monaco] passes its own `tokenizers`; a registry constructed
+  /// directly without one lazily creates a private registry so the lifecycle
+  /// methods still work.
+  factory MonacoLanguageRegistry.builtin({
+    LanguageTokenizationRegistry? tokenizers,
+  }) => MonacoLanguageRegistry(builtinLanguageMetadata, tokenizers: tokenizers);
 
   final List<MonacoLanguageMetadata> _builtinContributions;
+  /// Registry passed to the constructor (the [Monaco] facade passes its
+  /// `tokenizers`), or null when this metadata registry stands alone.
+  final LanguageTokenizationRegistry? _attachedTokenizers;
+  LanguageTokenizationRegistry? _fallbackTokenizers;
+
+  /// The tokenization registry used by [setTokensProvider] /
+  /// [registerTokensProviderFactory] / [requestRichLanguageFeatures].
+  LanguageTokenizationRegistry get _tokenizers =>
+      _attachedTokenizers ??
+      (_fallbackTokenizers ??= LanguageTokenizationRegistry());
+
   /// Registry receiving `setLanguageConfiguration` registrations.
   ///
   /// Defaults to the standalone-global [defaultLanguageConfigurations], the
@@ -1160,8 +1203,20 @@ class MonacoLanguageRegistry {
   /// creation and language changes; it accepts any id (including an explicit
   /// unregistered id kept verbatim, e.g. `dart`), matching upstream's
   /// unvalidated service method.
+  ///
+  /// Like upstream, the first request also ensures tokenizers are created:
+  /// `languageService.ts:148` calls `TokenizationRegistry.getOrCreate(
+  /// languageId)` before firing `_onDidRequestRichLanguageFeatures`. The port
+  /// does the same through the attached tokenization registry
+  /// (`requestFactoryResolution`): a pending lazy factory registered with
+  /// [registerTokensProviderFactory] is started (not awaited — the callback
+  /// runs immediately, as upstream's fire-and-forget call does), and its
+  /// resolution registers the support and fires a change event that
+  /// re-tokenizes bound models. When no factory is pending this is a no-op.
   void requestRichLanguageFeatures(String languageId) {
     if (!_requestedRichLanguages.add(languageId)) return;
+    // `languageService.ts:148`: `TokenizationRegistry.getOrCreate(languageId);`
+    _tokenizers.requestFactoryResolution(languageId);
     for (final _OnLanguageRequestListener listener
         in List<_OnLanguageRequestListener>.of(_onLanguageListeners)) {
       if (listener.languageId != languageId) continue;
@@ -1506,6 +1561,189 @@ class MonacoLanguageRegistry {
       100,
     );
     return MonacoSubscription(registration);
+  }
+
+  /// Upstream `monaco.languages.setTokensProvider` (`standaloneLanguages.ts:
+  /// 429-438`, `monaco.d.ts:6698-6702`): sets the tokens provider for
+  /// [languageId], replacing any previous tokenizer for that language (builtin
+  /// or user-registered), and returns the disposable that removes it again.
+  ///
+  /// * Unknown language: throws a [StateError] with upstream's message
+  ///   `Cannot set tokens provider for unknown language <id>`, after
+  ///   `languageService.isRegisteredLanguageId(languageId)`
+  ///   (`standaloneLanguages.ts:431-433`). "Registered" means builtin metadata
+  ///   or a live [register] contribution — the same check as
+  ///   [setLanguageConfiguration]. An empty id is not registered and throws
+  ///   the same error.
+  /// * A `Future` (upstream "thenable") is routed to
+  ///   [registerTokensProviderFactory] with `{ create: () => provider }`
+  ///   (`standaloneLanguages.ts:434-436`), so the provider is resolved
+  ///   lazily/memoized just like a factory and a future resolving to null
+  ///   leaves the language on the null-tokenization fallback.
+  /// * A direct [MonacoTokensProvider] is adapted with
+  ///   [TokensProviderTokenizationSupport] and registered synchronously via
+  ///   `TokenizationRegistry.register(languageId, adapter)`
+  ///   (`standaloneLanguages.ts:437`), which fires the registry change event
+  ///   and makes bound models re-tokenize. A direct `null` is rejected with
+  ///   [ArgumentError] (upstream would fail in its adapter).
+  /// * Disposal mirrors upstream `TokenizationRegistry.register`'s disposable:
+  ///   the support is removed only if it is still the current one, then the
+  ///   change event fires. There is no provider stack, so disposing a
+  ///   provider that replaced a builtin does not restore the builtin; the
+  ///   language falls back to null tokenization. Disposing a superseded
+  ///   registration is a no-op. (A pending factory registered separately for
+  ///   the same language is not touched by `register`/its disposal, exactly
+  ///   like upstream.)
+  /// * Upstream accepts a manual `TokensProvider` or an
+  ///   `EncodedTokensProvider` (and a thenable of either). The port models the
+  ///   typed manual [MonacoTokensProvider] only; the binary encoded provider
+  ///   is a recorded remaining gap (passing one fails the parameter type).
+  ///
+  /// `monaco.languages` IS this [MonacoLanguageRegistry], so this method is
+  /// the `Monaco.languages.setTokensProvider` entry point; [Monaco] also
+  /// documents it as its token-provider API.
+  MonacoSubscription setTokensProvider(
+    String languageId,
+    FutureOr<MonacoTokensProvider?> providerOrFuture,
+  ) {
+    if (!isRegisteredLanguageId(languageId)) {
+      throw StateError(
+        'Cannot set tokens provider for unknown language $languageId',
+      );
+    }
+    if (providerOrFuture is Future) {
+      final Future<MonacoTokensProvider?> future =
+          providerOrFuture as Future<MonacoTokensProvider?>;
+      return registerTokensProviderFactory(languageId, () => future);
+    }
+    final MonacoTokensProvider? provider = providerOrFuture;
+    if (provider == null) {
+      throw ArgumentError.value(
+        providerOrFuture,
+        'providerOrFuture',
+        'expected a MonacoTokensProvider or a Future resolving to one',
+      );
+    }
+    final TokensProviderTokenizationSupport support =
+        TokensProviderTokenizationSupport(
+          languageId: languageId,
+          provider: provider,
+          tokenPostfix: _tokensProviderPostfix(languageId),
+        );
+    final TokenizationRegistration registration = _tokenizers.register(
+      languageId,
+      support,
+    );
+    return MonacoSubscription(registration.dispose);
+  }
+
+  /// Upstream `monaco.languages.registerTokensProviderFactory`
+  /// (`standaloneLanguages.ts:403-421`, `monaco.d.ts:6740-6744`): registers a
+  /// lazy [MonacoTokensProviderFactory] for [languageId] and returns the
+  /// disposable that removes it.
+  ///
+  /// * No language-registration check: upstream does not consult
+  ///   `ILanguageService` here, so any id is accepted (the registry rejects an
+  ///   empty id with [ArgumentError]).
+  /// * The factory is wrapped in `LazyTokenizationSupport`
+  ///   (`standaloneLanguages.ts:409-419`): `factory()` is not called at
+  ///   registration time. It is called once, the first time the language's
+  ///   tokenization support is requested and none is registered yet: by
+  ///   `Monaco.tokenize`/`tokenizeResult` (which mirror `monaco.editor.tokenize`'s
+  ///   un-awaited `TokenizationRegistry.getOrCreate(languageId)` at
+  ///   `standaloneEditor.ts:388`), by the first rich-language request for the
+  ///   language ([requestRichLanguageFeatures] → `languageService.ts:148`),
+  ///   or by an explicit `await monaco.tokenizers.getOrCreate(languageId)`.
+  ///   The first synchronous `tokenize` while the factory is pending still
+  ///   uses the null-tokenization fallback (upstream does not await either);
+  ///   once it resolves the support is registered and later calls use it.
+  /// * `factory()` may be synchronous or return a `Future` (upstream
+  ///   `ProviderResult`). Returning `null` resolves the factory without
+  ///   registering anything: [LanguageTokenizationRegistry.isResolved] becomes
+  ///   true and the language stays on the null-tokenization fallback; the
+  ///   factory is not retried (`TokenizationSupportFactoryData._create` sets
+  ///   `_isResolved = true` before checking the value).
+  /// * Registering a factory for a language that already has one disposes the
+  ///   old factory data first (a resolved old support is unregistered if still
+  ///   current, and a change event fires), then stores the new one
+  ///   (`tokenizationRegistry.ts:44-57`). An already registered support is
+  ///   not replaced by a factory at resolution time: `getOrCreate` returns
+  ///   the support first.
+  /// * Disposal removes the factory; a resolved support it registered is
+  ///   removed only if still current, and a still-pending factory resolving
+  ///   later does not register its support (`TokenizationSupportFactoryData
+  ///   ._isDisposed`). Disposing twice is harmless.
+  /// * The factory's resolved provider is wrapped in
+  ///   [TokensProviderTokenizationSupport] with the language's token postfix
+  ///   (see [setTokensProvider] / [TokensProviderTokenizationSupport]). The
+  ///   upstream branch where the factory resolves to a Monarch language
+  ///   definition (`MonarchTokenizer`, `standaloneLanguages.ts:417-419`) is
+  ///   not ported; the factory's typed return only admits a
+  ///   [MonacoTokensProvider].
+  MonacoSubscription registerTokensProviderFactory(
+    String languageId,
+    MonacoTokensProviderFactory factory,
+  ) {
+    // Chosen at registration time so replacing a builtin keeps its postfix
+    // (e.g. `typescript` -> `ts`, `json` -> `json`).
+    final String tokenPostfix = _tokensProviderPostfix(languageId);
+    final LazyTokenizationSupport lazyFactory = LazyTokenizationSupport(
+      () async {
+        // `const result = await Promise.resolve(factory.create()); if (!result)
+        // return null;` (`standaloneLanguages.ts:410-412`).
+        final MonacoTokensProvider? provider = await factory();
+        if (provider == null) return null;
+        // `return createTokenizationSupportAdapter(languageId, result);`
+        return TokensProviderTokenizationSupport(
+          languageId: languageId,
+          provider: provider,
+          tokenPostfix: tokenPostfix,
+        );
+      },
+    );
+    final TokenizationRegistration registration = _tokenizers.registerFactory(
+      languageId,
+      lazyFactory,
+    );
+    return MonacoSubscription(registration.dispose);
+  }
+
+  /// Upstream `monaco.languages.setMonarchTokensProvider`
+  /// (`standaloneLanguages.ts:446-456`, `monaco.d.ts:6720-6724`) is NOT
+  /// available: the port has no Monarch compiler (`monarchCompile.ts`) or
+  /// `MonarchTokenizer` (`monarchLexer.ts`); its builtin languages use
+  /// hand-written tokenizers instead. The upstream signature is kept so
+  /// callers get a clear [UnsupportedError] rather than a missing method, and
+  /// the gap is recorded in the porting audit (`MON-CORE-01`).
+  ///
+  /// [languageDef] is typed `Object` because the port has no
+  /// `IMonarchLanguage` value type. A thenable/definition is never inspected
+  /// or registered. Use [setTokensProvider] or
+  /// [registerTokensProviderFactory] with a [MonacoTokensProvider] instead.
+  MonacoSubscription setMonarchTokensProvider(
+    String languageId,
+    Object languageDef,
+  ) {
+    throw UnsupportedError(
+      'monaco.languages.setMonarchTokensProvider is not available in the '
+      'Flutter port: the Monarch compiler/lexer is not ported. Use '
+      'Monaco.languages.setTokensProvider or '
+      'Monaco.languages.registerTokensProviderFactory with a '
+      'MonacoTokensProvider for "$languageId".',
+    );
+  }
+
+  /// The postfix the manual-provider adapter records on its tokens: the
+  /// existing support's [TokenizationSupport.tokenPostfix] for [languageId]
+  /// when there is one (so a provider replacing the builtin TypeScript
+  /// tokenizer keeps `ts` scopes, JSON keeps `json`), otherwise the language
+  /// id itself; the empty postfix of the builtin `plaintext` tokenizer is
+  /// replaced by the language id so a manual plaintext provider still has a
+  /// usable postfix.
+  String _tokensProviderPostfix(String languageId) {
+    final TokenizationSupport? existing = _tokenizers.supportFor(languageId);
+    final String postfix = existing?.tokenPostfix ?? languageId;
+    return postfix.isEmpty ? languageId : postfix;
   }
 
   _LanguageAssociation? _associationByPath(String path, String filename) {
@@ -3363,6 +3601,16 @@ class Monaco {
   /// [tokenizeResult] reports as
   /// [MonacoTokenizationSource.nullTokenization] and whose single-per-line
   /// `text` tokens carry `isFallback: true`.
+  ///
+  /// This registry is also the backing store of the upstream
+  /// `monaco.languages` token-provider APIs exposed on [languages]:
+  /// [MonacoLanguageRegistry.setTokensProvider] and
+  /// [MonacoLanguageRegistry.registerTokensProviderFactory] register their
+  /// adapted manual tokenizer here (replacing a builtin for that language when
+  /// applicable), and [MonacoLanguageRegistry.requestRichLanguageFeatures]
+  /// asks this registry to resolve a pending lazy factory. The theme's token
+  /// colour table ([setColorMap] on the facade, [LanguageTokenizationRegistry
+  /// .setColorMap] / [getColorMap] here) stays owned by this registry.
   final LanguageTokenizationRegistry tokenizers =
       LanguageTokenizationRegistry();
 
@@ -3381,7 +3629,19 @@ class Monaco {
   /// [defaultLanguageConfigurations] so editors created through
   /// [createEditor] observe the registration). See [MonacoLanguageRegistry]
   /// for the upstream semantics and documented port deviations.
-  final MonacoLanguageRegistry languages = MonacoLanguageRegistry.builtin();
+  ///
+  /// `monaco.languages` is this registry object itself: in addition to the
+  /// metadata APIs ([MonacoLanguageRegistry.register], [onLanguage],
+  /// [setLanguageConfiguration], [setColorMap]) it carries the token-provider
+  /// APIs `setTokensProvider`, `registerTokensProviderFactory` and the
+  /// explicit `setMonarchTokensProvider` UnsupportedError stub. Those write
+  /// through the facade's [tokenizers] registry (attached below), so a
+  /// provider registered via `Monaco.languages` is observed by
+  /// [tokenizeResult]/[tokenize]/[colorize], by the standalone editor's model
+  /// tokenization, and by registry change listeners.
+  late final MonacoLanguageRegistry languages = MonacoLanguageRegistry.builtin(
+    tokenizers: tokenizers,
+  );
   final Map<String, ({MonacoEditorCommandHandler handler, bool allowReadOnly})>
   _commands =
       <String, ({MonacoEditorCommandHandler handler, bool allowReadOnly})>{};
@@ -4263,11 +4523,28 @@ class Monaco {
   /// and takes the null-tokenization fallback. Call
   /// [MonacoLanguageRegistry.getLanguageIdByMimeType] first to tokenize by mime
   /// type.
+  ///
+  /// Lazy tokenizers: the un-awaited `getOrCreate(languageId)` call starts a
+  /// pending factory registered with
+  /// [MonacoLanguageRegistry.registerTokensProviderFactory] (or a thenable
+  /// passed to [MonacoLanguageRegistry.setTokensProvider]). The factory is
+  /// asynchronous, so this synchronous call still returns the
+  /// null-tokenization fallback on the first invocation while the factory is
+  /// pending; after it resolves, the support is registered and the next
+  /// `tokenizeResult` uses it (same timing as upstream `monaco.editor.tokenize`,
+  /// which does not await `getOrCreate`). An already registered manual
+  /// provider or builtin tokenizer is used immediately. `Monaco.colorize` and
+  /// `Monaco.colorizeModelLine` go through this/tokenizers, so they follow the
+  /// same rule (the port's colorize is synchronous; upstream
+  /// `Colorizer.colorize` awaits `getOrCreate`).
   MonacoTokenizationResult tokenizeResult(
     String text, {
     String languageId = 'plaintext',
     bool allowFallback = true,
   }) {
+    // `standaloneEditor.ts:388`: `TokenizationRegistry.getOrCreate(languageId);`
+    // fire-and-forget, before the synchronous support lookup below.
+    tokenizers.requestFactoryResolution(languageId);
     final TokenizedDocument? document = tokenizers.tokenize(
       text,
       languageId: languageId,
@@ -4284,7 +4561,10 @@ class Monaco {
     if (!allowFallback) {
       throw StateError(
         'No language tokenizer is registered for "$languageId"; '
-        'register one with Monaco.registerTokenizer or allow the fallback.',
+        'register one with Monaco.registerTokenizer, '
+        'Monaco.languages.setTokensProvider or '
+        'Monaco.languages.registerTokensProviderFactory, or allow the '
+        'fallback.',
       );
     }
     // Upstream `getSafeTokenizationSupport(languageId)` returns the safe

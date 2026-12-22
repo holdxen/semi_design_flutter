@@ -115,6 +115,15 @@ abstract class TokenizationSupport {
 
   /// Tokenizes one line (without its trailing `\n`).
   TokenizationLineResult tokenizeLine(String line, TokenizerState state);
+
+  /// Releases the support (`IDisposable` in upstream's concrete tokenizer
+  /// implementations: `MonarchTokenizer`, `TokenizationSupportWithLineLimit`,
+  /// the standalone adapters, ...). Upstream's `ITokenizationSupport`
+  /// interface itself has no `dispose`; `LazyTokenizationSupport.dispose`
+  /// calls it on the resolved support, so the port gives every support this
+  /// no-op default. The typed supports and the manual-provider adapter have
+  /// nothing to release.
+  void dispose() {}
 }
 
 /// Base class for supports whose state type is [S].

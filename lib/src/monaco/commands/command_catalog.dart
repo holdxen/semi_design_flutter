@@ -387,6 +387,20 @@ abstract final class MonacoViewCommands {
       'editor.action.inlineSuggest.showNext';
   static const String inlineSuggestShowPrevious =
       'editor.action.inlineSuggest.showPrevious';
+  // The remaining inline-completion command ids (`commandIds.ts` +
+  // `commands.ts`). See the metadata block below for their upstream
+  // preconditions and the port's explicit no-op/unsupported semantics.
+  static const String inlineSuggestCommitAlternativeAction =
+      'editor.action.inlineSuggest.commitAlternativeAction';
+  static const String inlineSuggestJump = 'editor.action.inlineSuggest.jump';
+  static const String inlineSuggestToggleShowCollapsed =
+      'editor.action.inlineSuggest.toggleShowCollapsed';
+  static const String inlineSuggestRenameSymbol =
+      'editor.action.inlineSuggest.renameSymbol';
+  static const String inlineSuggestToggleAlwaysShowToolbar =
+      'editor.action.inlineSuggest.toggleAlwaysShowToolbar';
+  static const String inlineSuggestDevExtractRepro =
+      'editor.action.inlineSuggest.dev.extractRepro';
   static const String toggleStickyScroll = 'editor.action.toggleStickyScroll';
 
   // `contrib/stickyScroll/browser/stickyScrollActions.ts`:
@@ -520,6 +534,12 @@ abstract final class MonacoViewCommands {
     inlineSuggestHide,
     inlineSuggestShowNext,
     inlineSuggestShowPrevious,
+    inlineSuggestCommitAlternativeAction,
+    inlineSuggestJump,
+    inlineSuggestToggleShowCollapsed,
+    inlineSuggestRenameSymbol,
+    inlineSuggestToggleAlwaysShowToolbar,
+    inlineSuggestDevExtractRepro,
     toggleStickyScroll,
     focusStickyScroll,
     selectNextStickyScrollLine,
@@ -3111,6 +3131,115 @@ List<MonacoCommandMetadata> _buildBuiltInDescriptors() {
         'Show Previous Inline Suggestion',
         '显示上一个内联建议',
         '上一个内联建议',
+      ],
+    ),
+    // `AcceptInlineCompletionAlternativeAction`
+    // (`inlineSuggestCommitAlternativeActionId` = `.commitAlternativeAction`):
+    // label "Accept Inline Suggestion Alternative Action", precondition
+    // `inlineSuggestionAlternativeActionVisible && inlineEditVisible`,
+    // Shift+Tab weight 203. `accept(editor, true)` runs the inline edit's
+    // `alternativeAction.command` (e.g. the rename-symbol command) instead of
+    // the primary edit. The port has no inline edits and no alternative
+    // actions, so neither precondition key is ever true; the handler is an
+    // explicit no-op that never accepts or cycles the ghost text.
+    _d(
+      MonacoViewCommands.inlineSuggestCommitAlternativeAction,
+      '接受内联建议的替代操作',
+      _edit,
+      when: 'inlineSuggestionAlternativeActionVisible && inlineEditVisible',
+      aliases: <String>[
+        'Accept Inline Suggestion Alternative Action',
+        'Accept Inline Suggestion Alternative',
+        '接受内联建议的替代操作',
+      ],
+    ),
+    // `JumpToNextInlineEdit` (`jumpToNextInlineEditId` = `.jump`):
+    // label "Jump to next inline edit", precondition `inlineEditVisible`,
+    // Tab weight 201, `kbExpr` `inlineEditVisible && !tabMovesFocus &&
+    // !suggestWidgetVisible && !hoverFocused && tabShouldJumpToInlineEdit`;
+    // `InlineCompletionsModel.jump()` moves the cursor to the inline edit's
+    // `targetRange`. The port has no inline-edit (NES) state, so
+    // `inlineEditVisible` is always false and the handler is an explicit
+    // no-op: it never cycles the ghost candidates or moves the cursor.
+    _d(
+      MonacoViewCommands.inlineSuggestJump,
+      '跳转到下一个内联编辑',
+      _edit,
+      when: 'inlineEditVisible',
+      aliases: <String>[
+        'Jump to next inline edit',
+        'Jump to Next Inline Edit',
+        'Jump',
+        '跳转到下一个内联编辑',
+      ],
+    ),
+    // `ToggleInlineCompletionShowCollapsed` (`toggleShowCollapsedId`):
+    // label "Toggle Inline Suggestions Show Collapsed", precondition
+    // `ContextKeyExpr.true()`, no keybinding. It toggles the
+    // `editor.inlineSuggest.edits.showCollapsed` configuration value. The port
+    // stores that runtime value through `extraOptions` (the typed `edits`
+    // sub-options are not modeled) and publishes
+    // `config.editor.inlineSuggest.edits.showCollapsed`; it has no inline-edit
+    // view to collapse.
+    _d(
+      MonacoViewCommands.inlineSuggestToggleShowCollapsed,
+      '切换内联建议折叠显示',
+      _appearance,
+      aliases: <String>[
+        'Toggle Inline Suggestions Show Collapsed',
+        'Show Collapsed',
+        '切换内联建议折叠显示',
+      ],
+    ),
+    // `renameSymbolCommandId` (`RenameSymbolProcessor` constructor,
+    // `CommandsRegistry.registerCommand`): internal command taking
+    // `(source: TextModelEditSource, renameRunnable: RenameSymbolRunnable)`;
+    // it applies `renameRunnable.getWorkspaceEdit()` with
+    // `IBulkEditService`. No title, keybinding or palette entry upstream; the
+    // title here is the alternative action's "Rename". The port has no
+    // inline-edit rename processor/workspace-edit service, so the metadata is
+    // hidden from quick access and the handler is an explicit no-op.
+    _d(
+      MonacoViewCommands.inlineSuggestRenameSymbol,
+      '重命名符号（内联建议）',
+      _edit,
+      showInQuickAccess: false,
+      aliases: <String>['Rename', 'Rename Symbol', '重命名符号'],
+    ),
+    // `ToggleAlwaysShowInlineSuggestionToolbar`
+    // (`editor.action.inlineSuggest.toggleAlwaysShowToolbar`): an `Action2`
+    // titled "Always Show Toolbar", `f1: false`, shown only in
+    // `MenuId.InlineSuggestionToolbar` (`toggled:
+    // config.editor.inlineSuggest.showToolbar == 'always'`), precondition
+    // undefined, no keybinding. It toggles `editor.inlineSuggest.showToolbar`
+    // between `'always'` and `'onHover'`; the port flips the typed option and
+    // publishes the config key (no hints toolbar is rendered yet).
+    _d(
+      MonacoViewCommands.inlineSuggestToggleAlwaysShowToolbar,
+      '始终显示工具栏',
+      _appearance,
+      aliases: <String>[
+        'Always Show Toolbar',
+        'Toggle Always Show Toolbar',
+        '始终显示工具栏',
+      ],
+    ),
+    // `DevExtractReproSample` (`editor.action.inlineSuggest.dev.extractRepro`):
+    // label "Developer: Extract Inline Suggest State", alias "Developer:
+    // Inline Suggest Extract Repro", precondition
+    // `inlineEditVisible || inlineSuggestionVisible`, no keybinding. Writes
+    // the document plus an indented JSON comment block holding
+    // `{ inlineCompletion: <source completion> }` to the clipboard.
+    _d(
+      MonacoViewCommands.inlineSuggestDevExtractRepro,
+      '开发者：提取内联建议状态',
+      _developer,
+      when: 'inlineEditVisible || inlineSuggestionVisible',
+      aliases: <String>[
+        'Developer: Extract Inline Suggest State',
+        'Developer: Inline Suggest Extract Repro',
+        'Extract Inline Suggest State',
+        '提取内联建议状态',
       ],
     ),
     // `contrib/stickyScroll/browser/stickyScrollActions.ts`.

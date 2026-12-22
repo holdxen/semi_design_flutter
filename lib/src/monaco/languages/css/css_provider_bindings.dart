@@ -44,7 +44,11 @@
 //     `tags` (`deprecated`), `commitCharacters`, `filterText`, `documentation`
 //     and `detail` are forwarded, as are `command` (the triggerSuggest
 //     command; its arguments/title become a `MonacoCommand` so the accept path
-//     can re-trigger suggestions), `data` and `insertTextMode`. The
+//     can re-trigger suggestions), `data` and `insertTextMode`. Items without
+//     a `textEdit` (SCSS at-directives / `@use`/`@forward` module loaders: an
+//     `insertText` snippet with no edit range upstream) map `insertText` to
+//     `CompletionItem.insertText` and leave `range` null — the Monaco adapter
+//     falls back to `insertText || label` at the cursor word. The
 //     markdown-vs-string documentation distinction is flattened to its string
 //     value. The provider does not implement `CompletionItemResolveProvider`;
 //   * the existing `MonacoHover` carries a single string, so
@@ -234,16 +238,21 @@ CompletionItemKind cssToCompletionItemKind(CssCompletionItemKind kind) {
 /// `insertTextMode` are forwarded to the typed `CompletionItem` fields.
 CompletionItem cssToCompletionItem(CssCompletionItem item) {
   final bool isSnippet = item.insertTextFormat == CssInsertTextFormat.snippet;
+  // Upstream items either carry an edit (`textEdit.newText`) or, for SCSS
+  // at-directives / module loaders with no edit range, an `insertText`
+  // snippet; fall back to the label like the Monaco completion adapter.
+  final String insertText =
+      item.textEdit?.newText ?? item.insertText ?? item.label;
   return CompletionItem(
     label: item.label,
-    insertText: item.textEdit.newText,
+    insertText: insertText,
     detail: item.detail,
     documentation: item.documentation?.value,
     kind: cssToCompletionItemKind(item.kind),
     sortText: item.sortText,
     filterText: item.filterText,
     commitCharacters: item.commitCharacters,
-    range: item.textEdit.range,
+    range: item.textEdit?.range,
     insertRange: item.insertRange,
     deprecated:
         item.tags?.contains(CssCompletionItemTag.deprecated) ?? false,

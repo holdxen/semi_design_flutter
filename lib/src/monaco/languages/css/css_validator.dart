@@ -12,7 +12,9 @@
 //   * parse errors keep upstream codes/messages/token ranges; missing
 //     semicolons between declarations are reported at the next property
 //     (`css-semicolonexpected`) as a documented extension over upstream's
-//     error recovery;
+//     error recovery (CSS parser only; the SCSS/LESS completion parser does
+//     not report missing-semicolon recovery — documented in
+//     `css_diagnostics.dart`);
 //   * invalid hex-color values are reported as `css-invalidvalue` at the token
 //     (upstream reports `css-propertyvalueexpected` plus recovery errors);
 //   * implemented lint rules: `emptyRules`, `duplicateProperties`,
@@ -20,6 +22,13 @@
 //     `unknownVendorSpecificProperties` (default ignore);
 //   * lint order follows the AST pre-order walk (`visitRuleSet` emits
 //     emptyRules, duplicate warnings, then unknown-property warnings).
+//   * SCSS/LESS: `source` is the document language id (`scss` / `less`) as
+//     upstream; lint follows upstream's `LintVisitor` recognizers
+//     (`unknownProperties` skips value-less declarations and interpolated
+//     property names; `unknownAtRules` recognises the SCSS/LESS parser's
+//     directives, contextual `@return` in `@function` and `@else` after
+//     `@if`). Parse errors come from the contained SCSS/LESS parser subset
+//     (`css_scss_less_parser.dart`).
 //
 // Pure Dart: `CssParseResult`, `CssDiagnosticsOptions`, `MarkerSeverity`,
 // `Range`; no Flutter, no controller, no `Document`.
@@ -28,8 +37,10 @@ import '../../language/marker_service.dart';
 import '../../textbuffer/range.dart';
 import 'css_data.dart';
 import 'css_diagnostics.dart';
+import 'css_language_mode.dart';
 import 'css_parser.dart';
 import 'css_scanner.dart';
+import 'css_scss_less_parser.dart';
 import 'css_text_document.dart';
 
 /// Severity helper shared with the language service.
@@ -56,9 +67,17 @@ class CssValidator {
   static List<CssDiagnostic> validate(
     CssParseResult parseResult, {
     CssDiagnosticsOptions options = const CssDiagnosticsOptions(),
+    String? languageId,
   }) {
     if (!options.validate) return <CssDiagnostic>[];
     final CssTextDocument document = parseResult.document;
+    final String source =
+        languageId ??
+        switch (parseResult.language) {
+          CssLanguage.scss => 'scss',
+          CssLanguage.less => 'less',
+          CssLanguage.css => 'css',
+        };
 
     Range rangeOf(int start, int end) {
       final int clampedStart = start < 0 ? 0 : start;
@@ -87,7 +106,7 @@ class CssValidator {
           severity: MarkerSeverity.error,
           message: issue.message,
           code: code,
-          source: 'css',
+          source: source,
         ),
       );
       if (lexicalErrorStart < 0 || issue.start < lexicalErrorStart) {
@@ -106,7 +125,7 @@ class CssValidator {
           severity: MarkerSeverity.error,
           message: error.message,
           code: error.code,
-          source: 'css',
+          source: source,
         ),
       );
     }
@@ -115,7 +134,7 @@ class CssValidator {
     final CssLintOptions lint = options.lint;
     parseResult.stylesheet.walk((CssNode node) {
       if (node is CssAtRule) {
-        if (node.kind == CssAtRuleKind.unknown &&
+        if (_isUnknownAtRule(node, source) &&
             lint.unknownAtRules != CssLintSeverity.ignore) {
           final int atEnd = node.start + 1 + node.name.length;
           diagnostics.add(
@@ -124,14 +143,14 @@ class CssValidator {
               severity: _severityFor(lint.unknownAtRules),
               message: 'Unknown at rule @${node.name}',
               code: CssErrorCode.unknownAtRules,
-              source: 'css',
+              source: source,
             ),
           );
         }
         return;
       }
       if (node is CssRuleSet) {
-        _lintRuleSet(node, parseResult, lint, rangeOf, diagnostics);
+        _lintRuleSet(node, parseResult, lint, rangeOf, diagnostics, source);
       }
     });
     return diagnostics;
@@ -143,6 +162,7 @@ class CssValidator {
     CssLintOptions lint,
     Range Function(int start, int end) rangeOf,
     List<CssDiagnostic> diagnostics,
+    String source,
   ) {
     final CssDeclarations? declarations = rule.declarations;
     if (declarations == null) return;
@@ -159,7 +179,7 @@ class CssValidator {
             severity: _severityFor(lint.emptyRules),
             message: 'Do not use empty rulesets',
             code: CssErrorCode.emptyRules,
-            source: 'css',
+            source: source,
           ),
         );
       }
@@ -201,7 +221,7 @@ class CssValidator {
               severity: _severityFor(lint.duplicateProperties),
               message: 'Do not use duplicate style definitions',
               code: CssErrorCode.duplicateProperties,
-              source: 'css',
+              source: source,
             ),
           );
         }
@@ -212,6 +232,13 @@ class CssValidator {
     if (lint.unknownProperties != CssLintSeverity.ignore ||
         lint.unknownVendorSpecificProperties != CssLintSeverity.ignore) {
       for (final CssDeclaration declaration in propertyTable) {
+        // Upstream `LintVisitor.isCSSDeclaration`: declarations without a
+        // value, or whose property identifier contains interpolation
+        // (`#{$prop}` / `@{prop}`), are not checked as CSS declarations.
+        if (declaration.value == null ||
+            _propertyContainsInterpolation(declaration.property)) {
+          continue;
+        }
         final String fullName = declaration.name;
         final String lower = fullName.toLowerCase();
         final CssProperty property = declaration.property;
@@ -228,7 +255,7 @@ class CssValidator {
                   severity: _severityFor(lint.unknownVendorSpecificProperties),
                   message: 'Unknown vendor specific property.',
                   code: CssErrorCode.unknownVendorSpecificProperties,
-                  source: 'css',
+                  source: source,
                 ),
               );
             }
@@ -248,7 +275,7 @@ class CssValidator {
                 severity: _severityFor(lint.unknownProperties),
                 message: "Unknown property: '$fullName'",
                 code: CssErrorCode.unknownProperties,
-                source: 'css',
+                source: source,
               ),
             );
           }
@@ -259,4 +286,81 @@ class CssValidator {
 
   static bool _startsWithDash(String text, int offset) =>
       offset >= 0 && offset < text.length && text[offset] == '-';
+
+  /// Upstream `Identifier.containsInterpolation()` reachable from a port
+  /// property node (SCSS `#{}` / LESS `@{}` interpolation).
+  static bool _propertyContainsInterpolation(CssProperty property) {
+    bool found = false;
+    property.walk((CssNode node) {
+      if (node.type == CssNodeType.interpolation) found = true;
+      // LESS interpolation is modelled as an `Identifier` wrapper (upstream is
+      // a plain Node holding an Identifier), so recognise its prefix text too.
+      if (node is CssIdentifier &&
+          (node.name.startsWith('#{') ||
+              node.name.startsWith('@{') ||
+              node.name.startsWith(r'${'))) {
+        found = true;
+      }
+    });
+    return found;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Language-aware `unknownAtRules` (upstream `LintVisitor.visitUnknownAtRule`
+  // only sees `UnknownAtRule` nodes; SCSS/LESS parsers give their directives
+  // dedicated node types, so they never reach the lint).
+  // ---------------------------------------------------------------------------
+
+  static bool _isUnknownAtRule(CssAtRule node, String languageId) {
+    final String lower = node.lowerName;
+    // Upstream only has a handler for `@-moz-document`; `@document` falls
+    // through to the unknown-at-rule handler in every language.
+    if (lower == 'document') return true;
+    if (languageId == 'scss') {
+      if (node.kind != CssAtRuleKind.unknown) return false;
+      switch (lower) {
+        case 'mixin':
+        case 'include':
+        case 'function':
+        case 'use':
+        case 'forward':
+        case 'if':
+        case 'for':
+        case 'each':
+        case 'while':
+        case 'content':
+        case 'warn':
+        case 'debug':
+        case 'error':
+        case 'at-root':
+          return false;
+        case 'return':
+          // Upstream parses `@return` only inside a function body
+          // (`_parseFunctionBodyDeclaration`); at stylesheet/rule level it is
+          // an UnknownAtRule.
+          for (CssNode? p = node.parent; p != null; p = p.parent) {
+            if (p is CssFunctionDeclaration) return false;
+          }
+          return true;
+        case 'else':
+          // Upstream attaches `@else` to the preceding `@if` statement; a
+          // standalone `@else` is an UnknownAtRule.
+          final CssNode? parent = node.parent;
+          if (parent == null) return true;
+          final int index = parent.children.indexOf(node);
+          if (index <= 0) return true;
+          final CssNode previous = parent.children[index - 1];
+          return !(previous is CssAtRule &&
+              (previous.lowerName == 'if' || previous.lowerName == 'else'));
+        default:
+          return true;
+      }
+    }
+    if (languageId == 'less') {
+      if (node.kind != CssAtRuleKind.unknown) return false;
+      // Upstream LESS parser handles `@plugin` and `@import-once` itself.
+      return lower != 'plugin' && lower != 'import-once';
+    }
+    return node.kind == CssAtRuleKind.unknown;
+  }
 }
