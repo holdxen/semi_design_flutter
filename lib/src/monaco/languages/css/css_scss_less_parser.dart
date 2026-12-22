@@ -221,6 +221,16 @@ class CssExtendsReference extends CssNode {
     : super(CssNodeType.extendsReference, start, end);
 }
 
+/// `StringLiteral` child of an SCSS `@use` / `@forward` statement. Upstream
+/// `_parseUse` / `_parseForward` attach `_parseStringLiteral()` to the
+/// `Use` / `Forward` node; completion dispatches `getCompletionForImportPath`
+/// when the cursor is inside it (`isImportPathParent` includes those two
+/// node types). Only the module statements produce this node.
+class CssStringLiteral extends CssNode {
+  CssStringLiteral(int start, int end)
+    : super(CssNodeType.stringLiteral, start, end);
+}
+
 /// Completion-facing SCSS/LESS parser over `CssScanner`.
 class CssScssLessParser {
   CssScssLessParser(this.text, this.language) : document = CssTextDocument(text);
@@ -235,6 +245,12 @@ class CssScssLessParser {
   CssToken? _prevToken;
   final List<CssParseError> _errors = <CssParseError>[];
   final Set<int> _errorTokens = <int>{};
+  /// Whether the declaration block currently being parsed belongs to a style
+  /// rule set or mixin body (upstream `_parseRuleSetDeclaration` context).
+  /// At-rule bodies use `_parseStylesheetStatement` in the SCSS/LESS parser,
+  /// where `@use`/`@forward` (SCSS) and `@plugin` (LESS) are valid; inside
+  /// rule/mixin bodies they fall through to the unknown-at-rule handler.
+  bool _inStyleRuleBody = false;
 
   bool get _isScss => language == CssLanguage.scss;
   bool get _isLess => language == CssLanguage.less;
@@ -403,7 +419,9 @@ class CssScssLessParser {
     while (!_atEnd) {
       if (_current.type == CssTokenType.semicolon) {
         // Empty statements between rules are tolerated without diagnostics.
+        // Upstream's `while (accept(SemiColon))` also clears `inRecovery`.
         _advance();
+        inRecovery = false;
         continue;
       }
       final int before = _index;
@@ -484,13 +502,33 @@ class CssScssLessParser {
         return _parseExtendsReference();
       case 'use':
       case 'forward':
+        if (_inStyleRuleBody) return _parseGenericAtRule();
         return _parseScssModuleStatement();
-      case 'for':
-        _validateScssForPrelude();
-        return _finishScssBlockAtRule(_parseGenericAtRule());
-      case 'each':
-        _validateScssEachPrelude();
-        return _finishScssBlockAtRule(_parseGenericAtRule());
+      case 'for': {
+        // Upstream `_parseForStatement` stores the loop variable on the
+        // `ForStatement` node; `ScopeBuilder` adds it to the body
+        // `Declarations` scope. Only a complete prelude reaches `_parseBody`
+        // upstream, so only then is the binding registered.
+        final bool valid = _validateScssForPrelude();
+        final CssVariable? variable = valid ? _scssVariableAt(_index + 1) : null;
+        final CssAtRule atRule = _finishScssBlockAtRule(_parseGenericAtRule());
+        if (variable != null && atRule.block != null) {
+          atRule.controlVariables.add(variable);
+        }
+        return atRule;
+      }
+      case 'each': {
+        // Upstream `_parseEachStatement`: comma-separated variables before
+        // `in`; all are added to the body `Declarations` scope.
+        final bool valid = _validateScssEachPrelude();
+        final List<CssNode> variables =
+            valid ? _scssEachVariables() : const <CssNode>[];
+        final CssAtRule atRule = _finishScssBlockAtRule(_parseGenericAtRule());
+        if (atRule.block != null) {
+          atRule.controlVariables.addAll(variables);
+        }
+        return atRule;
+      }
       case 'if':
       case 'while':
         _validateScssConditionPrelude();
@@ -518,7 +556,11 @@ class CssScssLessParser {
       _emitError(CssErrorCode.stringLiteralExpected, _current);
       return atRule;
     }
-    _advance(); // string literal
+    final CssToken stringToken = _advance(); // string literal
+    // Upstream attaches the literal to the Use/Forward node; completion
+    // dispatches `getCompletionForImportPath` on it (the cursor can be inside
+    // the quotes or right at its end).
+    atRule.addChild(CssStringLiteral(stringToken.start, stringToken.end));
     int paren = 0;
     int bracket = 0;
     while (!_atEnd) {
@@ -566,27 +608,29 @@ class CssScssLessParser {
 
   /// Upstream `_parseForStatement`: `@for $var from <expr> through|to <expr>`.
   /// Only the prelude errors are reported; the tolerant AST stays the same.
-  void _validateScssForPrelude() {
+  /// Returns true when the prelude is complete enough that upstream reaches
+  /// `_parseBody` (and therefore registers the loop variable).
+  bool _validateScssForPrelude() {
     int i = _index + 1;
     if (!_isScssVariableAt(i)) {
       _emitError(CssErrorCode.variableNameExpected, _tokenAt(i));
-      return;
+      return false;
     }
     i += 2;
     if (!_isIdentAt(i, 'from')) {
       _emitError(CssErrorCode.scssFromExpected, _tokenAt(i));
-      return;
+      return false;
     }
     i += 1;
     if (_isPreludeBoundary(_tokenAt(i))) {
       _emitError(CssErrorCode.expressionExpected, _tokenAt(i));
-      return;
+      return false;
     }
     int paren = 0;
     int bracket = 0;
     while (true) {
       final CssToken token = _tokenAt(i);
-      if (token.type == CssTokenType.eof) return;
+      if (token.type == CssTokenType.eof) return false;
       if (token.type == CssTokenType.parenL) paren++;
       if (token.type == CssTokenType.parenR && paren > 0) paren--;
       if (token.type == CssTokenType.bracketL) bracket++;
@@ -598,12 +642,13 @@ class CssScssLessParser {
           i += 1;
           if (_isPreludeBoundary(_tokenAt(i))) {
             _emitError(CssErrorCode.expressionExpected, _tokenAt(i));
+            return false;
           }
-          return;
+          return true;
         }
         if (_isPreludeBoundary(token)) {
           _emitError(CssErrorCode.scssThroughOrToExpected, token);
-          return;
+          return false;
         }
       }
       i++;
@@ -611,18 +656,20 @@ class CssScssLessParser {
   }
 
   /// Upstream `_parseEachStatement`: `@each $var[, $var]* in <expr>`.
-  void _validateScssEachPrelude() {
+  /// Returns true when the prelude reaches the `in <expr>` part (so upstream
+  /// calls `_parseBody` and registers the loop variables).
+  bool _validateScssEachPrelude() {
     int i = _index + 1;
     if (!_isScssVariableAt(i)) {
       _emitError(CssErrorCode.variableNameExpected, _tokenAt(i));
-      return;
+      return false;
     }
     i += 2;
     while (_tokenAt(i).type == CssTokenType.comma) {
       i += 1;
       if (!_isScssVariableAt(i)) {
         _emitError(CssErrorCode.variableNameExpected, _tokenAt(i));
-        return;
+        return false;
       }
       i += 2;
     }
@@ -632,12 +679,37 @@ class CssScssLessParser {
         _tokenAt(i),
         message: "'in' expected",
       );
-      return;
+      return false;
     }
     i += 1;
     if (_isPreludeBoundary(_tokenAt(i))) {
       _emitError(CssErrorCode.expressionExpected, _tokenAt(i));
+      return false;
     }
+    return true;
+  }
+
+  /// `CssVariable` for the SCSS variable starting at token index [i], or null.
+  CssVariable? _scssVariableAt(int i) {
+    if (!_isScssVariableAt(i)) return null;
+    final CssToken dollar = _tokenAt(i);
+    final CssToken ident = _tokenAt(i + 1);
+    return CssVariable(dollar.start, ident.end, '\$${ident.text}');
+  }
+
+  /// The comma-separated `@each` bindings (`$key, $value`); called only when
+  /// [_validateScssEachPrelude] succeeded.
+  List<CssNode> _scssEachVariables() {
+    final List<CssNode> variables = <CssNode>[];
+    int i = _index + 1;
+    while (true) {
+      final CssVariable? variable = _scssVariableAt(i);
+      if (variable == null) break;
+      variables.add(variable);
+      if (_tokenAt(i + 2).type != CssTokenType.comma) break;
+      i += 3;
+    }
+    return variables;
   }
 
   /// Upstream `_parseIfStatement` / `_parseWhileStatement`: an expression is
@@ -675,7 +747,9 @@ class CssScssLessParser {
         return _parseLessVariableDeclaration();
       }
       final String lower = _current.text.substring(1).toLowerCase();
-      if (lower == 'plugin') return _parseLessPluginStatement();
+      if (lower == 'plugin' && !_inStyleRuleBody) {
+        return _parseLessPluginStatement();
+      }
       if (lower == 'import-once') return _parseLessImportOnceStatement();
       return _parseGenericAtRule();
     }
@@ -965,7 +1039,7 @@ class CssScssLessParser {
     rule.addChild(selectors);
     rule.selectorList = selectors;
     if (_current.type == CssTokenType.curlyL) {
-      final CssDeclarations declarations = _parseDeclarations();
+      final CssDeclarations declarations = _parseDeclarations(styleRuleBody: true);
       rule.addChild(declarations);
       rule.declarations = declarations;
       rule.end = declarations.end;
@@ -1271,7 +1345,9 @@ class CssScssLessParser {
   // Declarations.
   // -------------------------------------------------------------------------
 
-  CssDeclarations _parseDeclarations() {
+  CssDeclarations _parseDeclarations({bool styleRuleBody = false}) {
+    final bool previousStyleRuleBody = _inStyleRuleBody;
+    _inStyleRuleBody = styleRuleBody;
     final CssToken open = _current; // `{`
     _advance();
     final CssDeclarations node = CssDeclarations(
@@ -1305,6 +1381,7 @@ class CssScssLessParser {
       node.innerEnd = text.length;
       node.end = text.length;
     }
+    _inStyleRuleBody = previousStyleRuleBody;
     return node;
   }
 
@@ -1751,7 +1828,7 @@ class CssScssLessParser {
     }
     CssDeclarations? declarations;
     if (_current.type == CssTokenType.curlyL) {
-      declarations = _parseDeclarations();
+      declarations = _parseDeclarations(styleRuleBody: true);
     } else {
       // Upstream `_parseBody`: missing block reports `css-lcurlyexpected` at
       // the current token (`;`, EOF, ...).
@@ -2232,6 +2309,18 @@ class CssScssLessParser {
         end = token.end;
         hasContent = true;
         continue;
+      }
+      if (_isScss &&
+          token.type == CssTokenType.dot &&
+          _peek(1).type == CssTokenType.curlyR) {
+        // Upstream SCSS `_parseModuleMember` failure: a dangling `.` at the
+        // end of a declaration value before `}` is not attached to the
+        // expression (`a { width: math. }` has Expression "math"), so
+        // completion after the dot falls back to the normal declaration-value
+        // proposals. (`math.;` keeps the dot as part of the failed Module
+        // node upstream and yields no items; numeric `10.` is one scanner
+        // token.) `_parseDeclarations` then skips the stray `.` silently.
+        break;
       }
       // Any other delimiter/operator is part of the value.
       _advance();

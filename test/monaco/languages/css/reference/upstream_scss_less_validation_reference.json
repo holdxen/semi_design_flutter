@@ -391,6 +391,94 @@
       "diagnostics": []
     },
     {
+      "name": "scss_nested_use_in_rule_unknown",
+      "language": "scss",
+      "text": "a { @use \"x\"; }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            5,
+            1,
+            9
+          ],
+          "severity": "warning",
+          "message": "Unknown at rule @use",
+          "code": "unknownAtRules",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_nested_forward_in_mixin_unknown",
+      "language": "scss",
+      "text": "@mixin m { @forward \"y\"; }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            12,
+            1,
+            20
+          ],
+          "severity": "warning",
+          "message": "Unknown at rule @forward",
+          "code": "unknownAtRules",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_use_inside_media_valid",
+      "language": "scss",
+      "text": "@media screen { @use \"x\"; }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "scss_return_inside_rule_unknown",
+      "language": "scss",
+      "text": "a { @return 1; }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            5,
+            1,
+            12
+          ],
+          "severity": "warning",
+          "message": "Unknown at rule @return",
+          "code": "unknownAtRules",
+          "source": "scss"
+        }
+      ]
+    },
+    {
+      "name": "scss_content_inside_rule_valid",
+      "language": "scss",
+      "text": "a { @content; }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "scss_extend_inside_mixin_valid",
+      "language": "scss",
+      "text": "@mixin m { @extend .b; }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "scss_else_inside_rule_after_if_valid",
+      "language": "scss",
+      "text": "a { @if $x { color: red; } @else { color: blue; } }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
       "name": "less_unknown_property",
       "language": "less",
       "text": "@c: red;\na { colr: @c; }",
@@ -533,6 +621,60 @@
       "name": "less_interpolated_property_no_lint",
       "language": "less",
       "text": "@name: foo;\na { @{name}: red; }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "less_plugin_inside_media_valid",
+      "language": "less",
+      "text": "@media screen { @plugin \"x\"; }",
+      "covered": true,
+      "diagnostics": []
+    },
+    {
+      "name": "less_nested_plugin_in_rule_unknown",
+      "language": "less",
+      "text": "a { @plugin \"x\"; }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            5,
+            1,
+            12
+          ],
+          "severity": "warning",
+          "message": "Unknown at rule @plugin",
+          "code": "unknownAtRules",
+          "source": "less"
+        }
+      ]
+    },
+    {
+      "name": "less_plugin_inside_mixin_unknown",
+      "language": "less",
+      "text": ".m(@x) { @plugin \"p\"; }",
+      "covered": true,
+      "diagnostics": [
+        {
+          "range": [
+            1,
+            10,
+            1,
+            17
+          ],
+          "severity": "warning",
+          "message": "Unknown at rule @plugin",
+          "code": "unknownAtRules",
+          "source": "less"
+        }
+      ]
+    },
+    {
+      "name": "less_import_once_inside_rule_valid",
+      "language": "less",
+      "text": "a { @import-once \"x\"; }",
       "covered": true,
       "diagnostics": []
     },

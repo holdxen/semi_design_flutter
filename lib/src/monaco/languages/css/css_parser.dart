@@ -88,6 +88,7 @@ enum CssNodeType {
   functionParameter,
   functionArgument,
   extendsReference,
+  stringLiteral,
 }
 
 /// Base class for all CSS AST nodes. Offsets are UTF-16, `end` exclusive.
@@ -306,6 +307,14 @@ class CssAtRule extends CssNode {
   /// `@keyframes <name>` identifier range (used as symbol selection range).
   CssNode? keyframeIdentifier;
   int? semicolonOffset;
+
+  /// SCSS `@for` / `@each` loop bindings (upstream `ForStatement.variable` /
+  /// `EachStatement.getVariables()`). Only the SCSS/LESS completion parser
+  /// populates this, and the entries (`CssVariable` nodes) stay out of
+  /// [children]: `ScopeBuilder` registers them in the body `Declarations`
+  /// scope, exactly like upstream `visitNode` `NodeType.For` / `NodeType.Each`
+  /// (see `css_scss_less_parser.dart` / `css_completion.dart`).
+  final List<CssNode> controlVariables = <CssNode>[];
 
   List<CssKeyframeRule> get keyframes =>
       block?.children.whereType<CssKeyframeRule>().toList() ??

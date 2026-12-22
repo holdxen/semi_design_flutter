@@ -42,7 +42,8 @@
 import '../language/tokenization/tokenization_types.dart';
 import '../textmate/textmate.dart'
     show RawTheme, ScopeStack, Theme, ThemeStyleAttributes;
-import 'minimap_tokens_color_tracker.dart' show ColorId, MinimapTokensColorTracker;
+import 'minimap_tokens_color_tracker.dart'
+    show ColorId, MinimapTokensColorTracker;
 import 'monaco_builtin_themes.dart' show MonacoThemes;
 
 /// Resolves a port [TokenizedToken]'s foreground colour to an id in a

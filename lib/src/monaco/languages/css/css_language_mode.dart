@@ -15,9 +15,10 @@
 //     selectors/property names, `.mixin()`/`#mixin()` declarations and
 //     references, LESS built-in/color functions.
 //
-// Only completion is claimed for SCSS/LESS (see `css_scss_less_parser.dart`
-// and `css_completion.dart`); validation/formatting/symbols/navigation remain
-// CSS-only in this slice.
+// Completion and a contained validation slice are claimed for SCSS/LESS (see
+// `css_scss_less_parser.dart`, `css_completion.dart` and
+// `css_diagnostics.dart`); formatting, symbols, folding, selection, colors,
+// hover and navigation remain CSS-only in this slice.
 
 /// The language flavour of a [CssParseResult] / completion request.
 enum CssLanguage { css, scss, less }

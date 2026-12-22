@@ -2986,19 +2986,30 @@ class _MonacoEditorController implements MonacoEditorController {
               handled = true;
             }
             if (!handled) {
-              for (final CharacterPair pair in pairs) {
-                if (pair.open != ch) continue;
-                if (!canAutoClosePair(pair, end)) continue;
+              final CharacterPair? pair = _findAutoClosingPairOpen(
+                pairs,
+                end,
+                ch,
+              );
+              if (pair != null && canAutoClosePair(pair, end)) {
                 if (oldValue.startsWith(pair.close, end)) {
-                  autoText = pair.open;
-                  autoCaret = start + pair.open.length;
+                  // The close token already follows the caret: only the typed
+                  // character itself is inserted (for a multi-character open
+                  // the preceding characters are already in the document).
+                  autoText = ch;
+                  autoCaret = start + ch.length;
                 } else {
-                  autoText = '${pair.open}${pair.close}';
-                  autoCaret = start + pair.open.length;
+                  // The typed character plus the closing token; for a
+                  // single-character open this is `open + close`. Multi-
+                  // character opens are already partly in the document, so
+                  // only `ch` is inserted before the close
+                  // (`TypeWithAutoClosingCommand` with
+                  // `insertOpenCharacter: false`, after the open char was
+                  // typed).
+                  autoText = '$ch${pair.close}';
+                  autoCaret = start + ch.length;
                   autoOpenLength = pair.open.length;
                 }
-                handled = true;
-                break;
               }
             }
           } else {
@@ -4911,13 +4922,23 @@ class _MonacoEditorController implements MonacoEditorController {
   bool _isWhitespace(int c) => c == 0x20 || c == 0x09;
 
   List<CharacterPair> _autoClosingPairs() =>
-      languageConfiguration?.effectiveAutoClosingPairs ??
-      const <CharacterPair>[];
+      cursorConfiguration.autoClosingPairs;
 
   /// Port of `CursorTypeOperations.shouldAutoClosePair` (without the token
-  /// guards): whether typing [pair.open] at [caretOffset] should insert pair.
+  /// guards): whether typing the last character of [pair.open] at [caretOffset]
+  /// should insert pair.
+  ///
+  /// Reads the cached [cursorConfiguration] snapshot only: the quote / bracket
+  /// / comment strategy selects the mode and the matching
+  /// `shouldAutoCloseBefore` predicate (`cursorCommon.ts:151-155,203-219`),
+  /// comment pairs are identified by `blockCommentStartToken`
+  /// (`cursorTypeEditOperations.ts:245-253`), and the language's
+  /// `autoCloseBefore` set and `autoClosingPairs` (including `beforeText`) come
+  /// from the same cached resolution. The `wordSeparators` quote guard uses
+  /// the snapshot's option value.
   @override
   bool canAutoClosePair(CharacterPair pair, int caretOffset) {
+    final CursorConfiguration config = cursorConfiguration;
     final int offset = caretOffset.clamp(0, _document.getValue().length);
     final Position position = _document.getPositionAt(offset);
     final String line = _document.getLineContent(position.lineNumber);
@@ -4925,30 +4946,73 @@ class _MonacoEditorController implements MonacoEditorController {
     final String textAfterCaret = offset < text.length
         ? text.substring(offset)
         : '';
+    final String typedChar = pair.open.isEmpty
+        ? ''
+        : pair.open.substring(pair.open.length - 1);
+    final bool isQuotePair = auto_closing.isQuote(typedChar);
+    final String? blockCommentStartToken = config.blockCommentStartToken;
+    final bool isCommentPair =
+        blockCommentStartToken != null &&
+        blockCommentStartToken.isNotEmpty &&
+        pair.open.contains(blockCommentStartToken);
+    final MonacoAutoClosingBehavior mode = isCommentPair
+        ? config.autoClosingComments
+        : isQuotePair
+        ? config.autoClosingQuotes
+        : config.autoClosingBrackets;
+    final bool Function(String ch) shouldAutoCloseBefore = isCommentPair
+        ? config.shouldAutoCloseBefore.comment
+        : isQuotePair
+        ? config.shouldAutoCloseBefore.quote
+        : config.shouldAutoCloseBefore.bracket;
     return auto_closing.shouldAutoClosePair(
       pair: pair,
       lineContent: line,
       caretOffsetInLine: position.column - 1,
-      pairs: _autoClosingPairs(),
-      mode: pair.open == pair.close
-          ? _options.autoClosingQuotes
-          : _options.autoClosingBrackets,
-      wordSeparators: _options.wordSeparators,
+      pairs: config.autoClosingPairs,
+      mode: mode,
+      shouldAutoCloseBefore: shouldAutoCloseBefore,
+      wordSeparators: config.wordSeparators,
       textAfterCaret: textAfterCaret,
+      checkBracketBalance: !isQuotePair && !isCommentPair,
     );
   }
 
-  /// `editor.autoClosingDelete` is an explicit-exception option stored via
-  /// `extraOptions`; default is `auto`.
-  String get _autoClosingDeleteMode =>
-      (_options.optionValue('autoClosingDelete') as String?) ?? 'auto';
+  /// 1:1-ish `CursorTypeEditOperations._findAutoClosingPairOpen`
+  /// (`cursorTypeEditOperations.ts:366-402`): picks the longest auto-closing
+  /// pair whose opening token ends with the typed [ch] and whose characters
+  /// before [ch] immediately precede the caret, honoring `beforeText` while
+  /// selecting the candidate. This is what lets multi-character opening tokens
+  /// match (for example HTML's `<!--` / `-->`, classified as a comment pair
+  /// through `blockCommentStartToken`, or JavaScript's `${` / `}`).
+  CharacterPair? _findAutoClosingPairOpen(
+    List<CharacterPair> pairs,
+    int caretOffset,
+    String ch,
+  ) {
+    if (ch.isEmpty) return null;
+    final Position caret = _document.getPositionAt(caretOffset);
+    final String line = _document.getLineContent(caret.lineNumber);
+    final String lineBefore = line.substring(0, caret.column - 1);
+    CharacterPair? result;
+    for (final CharacterPair pair in pairs) {
+      if (pair.open.length < ch.length || !pair.open.endsWith(ch)) continue;
+      // Upstream keeps the first candidate of the longest open length.
+      if (result != null && pair.open.length <= result.open.length) continue;
+      final String openPrefix = pair.open.substring(
+        0,
+        pair.open.length - ch.length,
+      );
+      if (!lineBefore.endsWith(openPrefix)) continue;
+      if (!auto_closing.matchesBeforeText(pair, lineBefore + ch)) continue;
+      result = pair;
+    }
+    return result;
+  }
 
   @override
-  List<CharacterPair> get surroundingPairs {
-    final LanguageConfiguration? config = languageConfiguration;
-    if (config == null) return const <CharacterPair>[];
-    return config.effectiveSurroundingPairs;
-  }
+  List<CharacterPair> get surroundingPairs =>
+      cursorConfiguration.surroundingPairList;
 
   void _pruneAutoClosedPairs() {
     if (_autoClosedPairs.isEmpty) return;
@@ -4983,12 +5047,18 @@ class _MonacoEditorController implements MonacoEditorController {
 
   @override
   bool canOvertypeCloseCharacter(String ch, int caretOffset) {
-    if (_options.autoClosingOvertype == MonacoAutoClosingOvertype.never) {
+    final CursorConfiguration config = cursorConfiguration;
+    if (config.autoClosingOvertype == MonacoAutoClosingOvertype.never) {
       return false;
     }
     if (ch.length != 1) return false;
-    final List<CharacterPair> pairs = _autoClosingPairs();
-    if (!pairs.any((CharacterPair p) => p.close == ch && p.close.length == 1)) {
+    final List<CharacterPair> pairs = config.autoClosingPairs;
+    // Upstream `autoClosingPairsCloseSingleChar`: only pairs whose open and
+    // close are both one character participate in overtype.
+    if (!pairs.any(
+      (CharacterPair p) =>
+          p.open.length == 1 && p.close.length == 1 && p.close == ch,
+    )) {
       return false;
     }
     final String value = _document.getValue();
@@ -4997,12 +5067,12 @@ class _MonacoEditorController implements MonacoEditorController {
     final Position position = _document.getPositionAt(caretOffset);
     final String lineText = _document.getLineContent(position.lineNumber);
     // Do not over-type quotes after a backslash.
-    final bool chIsQuote = ch == "'" || ch == '"' || ch == '`';
+    final bool chIsQuote = auto_closing.isQuote(ch);
     final int before = position.column > 2
         ? lineText.codeUnitAt(position.column - 2)
         : 0;
     if (before == 0x5C /* backslash */ && chIsQuote) return false;
-    if (_options.autoClosingOvertype == MonacoAutoClosingOvertype.auto) {
+    if (config.autoClosingOvertype == MonacoAutoClosingOvertype.auto) {
       _pruneAutoClosedPairs();
       return _autoClosedPairs.any(
         (_AutoClosedPair pair) => pair.closeStart == caretOffset,
@@ -5013,10 +5083,11 @@ class _MonacoEditorController implements MonacoEditorController {
 
   @override
   bool canDeleteAutoClosingPair(int caretOffset) {
-    final String mode = _autoClosingDeleteMode;
+    final CursorConfiguration config = cursorConfiguration;
+    final String mode = config.autoClosingDelete;
     if (mode == 'never') return false;
-    if (_options.autoClosingBrackets == MonacoAutoClosingBehavior.never &&
-        _options.autoClosingQuotes == MonacoAutoClosingBehavior.never) {
+    if (config.autoClosingBrackets == MonacoAutoClosingBehavior.never &&
+        config.autoClosingQuotes == MonacoAutoClosingBehavior.never) {
       return false;
     }
     final String value = _document.getValue();
@@ -5029,16 +5100,16 @@ class _MonacoEditorController implements MonacoEditorController {
     final String before = lineText.substring(beforeIndex, beforeIndex + 1);
     final String after = lineText.substring(afterIndex, afterIndex + 1);
     bool found = false;
-    for (final CharacterPair pair in _autoClosingPairs()) {
+    for (final CharacterPair pair in config.autoClosingPairs) {
       if (pair.open.length != 1 || pair.close.length != 1) continue;
       if (pair.open != before || pair.close != after) continue;
-      final bool isQuote = pair.open == pair.close;
+      final bool isQuote = auto_closing.isQuote(pair.open);
       if (isQuote) {
-        if (_options.autoClosingQuotes == MonacoAutoClosingBehavior.never) {
+        if (config.autoClosingQuotes == MonacoAutoClosingBehavior.never) {
           continue;
         }
       } else {
-        if (_options.autoClosingBrackets == MonacoAutoClosingBehavior.never) {
+        if (config.autoClosingBrackets == MonacoAutoClosingBehavior.never) {
           continue;
         }
       }
@@ -5063,8 +5134,9 @@ class _MonacoEditorController implements MonacoEditorController {
     int endOffset,
   ) {
     if (endOffset <= startOffset) return false;
-    final bool isQuote = pair.open == pair.close;
-    final MonacoAutoSurround surround = _options.autoSurround;
+    final CursorConfiguration config = cursorConfiguration;
+    final bool isQuote = auto_closing.isQuote(pair.open);
+    final MonacoAutoSurround surround = config.autoSurround;
     if (surround == MonacoAutoSurround.never) return false;
     if (isQuote) {
       if (surround != MonacoAutoSurround.quotes &&
@@ -5077,10 +5149,9 @@ class _MonacoEditorController implements MonacoEditorController {
         return false;
       }
     }
-    final List<CharacterPair> pairs = surroundingPairs;
-    if (!pairs.any(
-      (CharacterPair p) => p.open == pair.open && p.close == pair.close,
-    )) {
+    // Upstream `_isSurroundSelectionType`: the typed character must be a key
+    // of `config.surroundingPairs` (`open -> close`), not of autoClosingPairs.
+    if (config.surroundingPairs[pair.open] != pair.close) {
       return false;
     }
     final String value = _document.getValue();
@@ -5090,9 +5161,7 @@ class _MonacoEditorController implements MonacoEditorController {
     // Reject a whitespace-only selection (`[^ 	]` per selected line).
     if (!RegExp(r'[^ \t\r\n]').hasMatch(selected)) return false;
     // Typing a quote on top of another quote disables surround selection.
-    if (isQuote &&
-        end - start == 1 &&
-        (selected == "'" || selected == '"' || selected == '`')) {
+    if (isQuote && end - start == 1 && auto_closing.isQuote(selected)) {
       return false;
     }
     return true;

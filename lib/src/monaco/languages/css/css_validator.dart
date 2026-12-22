@@ -322,8 +322,6 @@ class CssValidator {
         case 'mixin':
         case 'include':
         case 'function':
-        case 'use':
-        case 'forward':
         case 'if':
         case 'for':
         case 'each':
@@ -358,8 +356,10 @@ class CssValidator {
     }
     if (languageId == 'less') {
       if (node.kind != CssAtRuleKind.unknown) return false;
-      // Upstream LESS parser handles `@plugin` and `@import-once` itself.
-      return lower != 'plugin' && lower != 'import-once';
+      // Upstream LESS parser handles `@plugin` / `@import-once` in stylesheet
+      // (and at-rule body) context; nested in a rule/mixin body `@plugin` is
+      // an UnknownAtRule (the parser emits `unknown` kind for that case).
+      return true;
     }
     return node.kind == CssAtRuleKind.unknown;
   }

@@ -24,6 +24,16 @@
 //     `\\$name: ${n:default}` snippet tab stops, sortText `z`), SCSS/LESS
 //     color functions, SCSS selector functions, SCSS at-directives and module
 //     loaders, and the SCSS/LESS property / top-level / selector lists.
+//   * SCSS `@for` / `@each` loop bindings (`cssSymbolScope.js` `ScopeBuilder`
+//     `NodeType.For` / `NodeType.Each`): variables registered in the body
+//     `Declarations` scope with no documentation, inner shadows outer, nested
+//     loops chain scopes, bindings are not visible after the loop;
+//   * SCSS `@use` / `@forward` string-literal import paths
+//     (`scssCompletion.js` `getCompletionForImportPath` over
+//     `scssModuleBuiltIns`): the seven `sass:*` modules as `kind: module` with
+//     single-quoted `textEdit` over the literal range, plus the upstream
+//     absence of module-member completion (`math.|` is the plain declaration
+//     value list).
 //
 // The parity group compares every captured item field-by-field. The
 // semantics group covers offsets/behaviours the captured samples do not spell
@@ -446,6 +456,302 @@ void main() {
       expect(use.insertTextFormat, CssInsertTextFormat.snippet);
       expect(use.documentation?.isMarkdown, isTrue);
       expect(use.documentation?.value, contains('[Sass documentation]'));
+    });
+  });
+
+  group('SCSS control-flow and module import-path semantics', () {
+    CssCompletionList completeMarked(String marked) {
+      final int index = marked.indexOf('|');
+      final String text =
+          marked.substring(0, index) + marked.substring(index + 1);
+      final String before = marked.substring(0, index);
+      final int line = '\n'.allMatches(before).length + 1;
+      final int column = index - before.lastIndexOf('\n');
+      return scssService.completion(text, Position(line, column));
+    }
+
+    List<String> labels(CssCompletionList list) =>
+        list.items.map((CssCompletionItem item) => item.label).toList();
+
+    CssCompletionItem item(CssCompletionList list, String label) =>
+        list.items.firstWhere((CssCompletionItem item) => item.label == label);
+
+    List<CssCompletionItem> variables(CssCompletionList list) =>
+        <CssCompletionItem>[
+          for (final CssCompletionItem i in list.items)
+            if (i.label.startsWith(r'$')) i,
+        ];
+
+    List<String> variableLabels(CssCompletionList list) =>
+        variables(list).map((CssCompletionItem i) => i.label).toList();
+
+    test('@for binds the loop variable in the body scope without documentation', () {
+      final CssCompletionList list = completeMarked(
+        r'@for $i from 1 through 3 { a { width: $| } }',
+      );
+      expect(variableLabels(list), <String>[r'$i']);
+      final CssCompletionItem binding = variables(list).single;
+      expect(binding.kind, CssCompletionItemKind.variable);
+      expect(binding.detail, isNull);
+      expect(binding.documentation, isNull);
+      expect(binding.sortText, 'z');
+      expect(binding.textEdit?.newText, r'$i');
+      expect(binding.textEdit?.range, Range(1, 39, 1, 40));
+      // Scope variables precede the SCSS built-in function proposals, which
+      // still end the list (`unquote` … `call`).
+      expect(
+        labels(list).indexOf(r'$i'),
+        lessThan(labels(list).indexOf('unquote')),
+      );
+      expect(list.items.last.label, 'call');
+    });
+
+    test('@each registers every comma-separated binding in order', () {
+      final CssCompletionList list = completeMarked(
+        r'@each $key, $value in (a: 1, b: 2) { a { color: $| } }',
+      );
+      expect(variableLabels(list), <String>[r'$key', r'$value']);
+      for (final CssCompletionItem binding in variables(list)) {
+        expect(binding.kind, CssCompletionItemKind.variable);
+        expect(binding.documentation, isNull);
+        expect(binding.sortText, 'z');
+        expect(binding.textEdit?.newText, binding.label);
+      }
+    });
+
+    test('nested control-flow bodies chain scopes (inner binding first)', () {
+      final CssCompletionList list = completeMarked(
+        r'@for $i from 1 through 3 { @each $item in a, b { a { color: $| } } }',
+      );
+      expect(variableLabels(list), <String>[r'$item', r'$i']);
+    });
+
+    test('a map variable stays visible after the loop bindings', () {
+      final CssCompletionList list = completeMarked(
+        r'$map: (a: 1, b: 2); @each $key, $value in $map { a { color: $| } }',
+      );
+      final List<CssCompletionItem> vars = variables(list);
+      expect(vars.map((CssCompletionItem i) => i.label), <String>[
+        r'$key',
+        r'$value',
+        r'$map',
+      ]);
+      expect(vars[2].documentation?.value, '(a: 1, b: 2)');
+      expect(vars[2].kind, CssCompletionItemKind.variable);
+      expect(vars[2].sortText, 'z');
+    });
+
+    test('a loop binding shadows an outer variable only while in scope', () {
+      final CssCompletionList shadowed = completeMarked(
+        r'$i: red; @for $i from 1 through 3 { a { color: $| } }',
+      );
+      final List<CssCompletionItem> inner = variables(shadowed);
+      expect(inner.map((CssCompletionItem i) => i.label), <String>[r'$i']);
+      // The loop binding has no value and replaces the outer `red` (which
+      // would otherwise make the item `kind: color`).
+      expect(inner.single.documentation, isNull);
+      expect(inner.single.kind, CssCompletionItemKind.variable);
+
+      final CssCompletionList after = completeMarked(
+        r'$i: red; @for $i from 1 through 3 { a { color: red; } } b { color: $| }',
+      );
+      final List<CssCompletionItem> outer = variables(after);
+      expect(outer.map((CssCompletionItem i) => i.label), <String>[r'$i']);
+      expect(outer.single.documentation?.value, 'red');
+      expect(outer.single.kind, CssCompletionItemKind.color);
+    });
+
+    test('an inner variable declaration shadows the loop binding', () {
+      final CssCompletionList list = completeMarked(
+        r'$i: 1; @for $i from 1 through 3 { a { $i: 2; color: $| } }',
+      );
+      final CssCompletionItem binding = variables(list).single;
+      expect(binding.label, r'$i');
+      expect(binding.documentation?.value, '2');
+      expect(binding.kind, CssCompletionItemKind.variable);
+    });
+
+    test('a loop-local variable follows the loop binding in the body scope', () {
+      final CssCompletionList list = completeMarked(
+        r'@for $i from 1 through 3 { $x: 1px; a { width: $| } }',
+      );
+      final List<CssCompletionItem> vars = variables(list);
+      expect(vars.map((CssCompletionItem i) => i.label), <String>[
+        r'$i',
+        r'$x',
+      ]);
+      expect(vars[0].documentation, isNull);
+      expect(vars[1].documentation?.value, '1px');
+    });
+
+    test('loop bindings are not visible outside the loop body', () {
+      final CssCompletionList outside = completeMarked(
+        r'@for $i from 1 through 3 { a { color: red; } } b { color: $| }',
+      );
+      expect(variables(outside), isEmpty);
+      expect(labels(outside), contains('red'));
+
+      final CssCompletionList secondLoop = completeMarked(
+        r'@for $i from 1 through 2 { a { color: red; } } @for $j from 1 through 2 { b { width: $| } }',
+      );
+      expect(variableLabels(secondLoop), <String>[r'$j']);
+    });
+
+    test('a loop body completes direct declarations and #{...} interpolation', () {
+      final CssCompletionList direct = completeMarked(
+        r'@for $i from 1 through 3 { color: $| }',
+      );
+      expect(variableLabels(direct), <String>[r'$i']);
+      expect(direct.items.first.label, 'red');
+
+      final CssCompletionList interpolation = completeMarked(
+        r'@for $i from 1 through 3 { a { color: #{$|} } }',
+      );
+      expect(variableLabels(interpolation), <String>[r'$i']);
+    });
+
+    test('a completed loop variable reference yields no items', () {
+      final CssCompletionList list = completeMarked(
+        r'@for $i from 1 through 3 { a { width: $i| } }',
+      );
+      expect(list.items, isEmpty);
+    });
+
+    test('@use and @forward string literals propose the seven sass modules', () {
+      const List<String> modules = <String>[
+        'sass:math',
+        'sass:string',
+        'sass:color',
+        'sass:list',
+        'sass:map',
+        'sass:selector',
+        'sass:meta',
+      ];
+      final CssCompletionList list = completeMarked('@use "|";');
+      expect(labels(list), modules);
+      for (final CssCompletionItem module in list.items) {
+        expect(module.kind, CssCompletionItemKind.module);
+        expect(module.textEdit?.range, Range(1, 6, 1, 8));
+        expect(module.textEdit?.newText, "'${module.label}'");
+        expect(module.insertText, isNull);
+        expect(module.insertTextFormat, isNull);
+        expect(module.sortText, isNull);
+        expect(module.detail, isNull);
+        expect(module.documentation?.isMarkdown, isTrue);
+        expect(
+          module.documentation?.value,
+          contains('https://sass-lang.com/documentation/modules/'),
+        );
+      }
+      final String mathDocumentation =
+          item(list, 'sass:math').documentation!.value;
+      expect(
+        mathDocumentation,
+        'Provides functions that operate on numbers.\n\n'
+        '[Sass documentation](https://sass-lang.com/documentation/modules/math)',
+      );
+      // One service instance / one reference link: upstream appends the link
+      // to its shared module table per service construction; the capture pins
+      // the single-link documentation.
+      expect(
+        RegExp(r'\[Sass documentation\]').allMatches(mathDocumentation).length,
+        1,
+      );
+
+      final CssCompletionList forward = completeMarked('@forward "|";');
+      expect(labels(forward), modules);
+      expect(forward.items.first.textEdit?.range, Range(1, 10, 1, 12));
+    });
+
+    test('the replacement covers the literal including its quotes', () {
+      final CssCompletionList closed = completeMarked(r'@use "sass:math"|;');
+      expect(labels(closed), hasLength(7));
+      expect(closed.items.first.textEdit?.range, Range(1, 6, 1, 17));
+      expect(closed.items.first.textEdit?.newText, "'sass:math'");
+
+      final CssCompletionList singleQuote = completeMarked("@use '|';");
+      expect(labels(singleQuote), hasLength(7));
+      expect(singleQuote.items.first.textEdit?.range, Range(1, 6, 1, 8));
+
+      final CssCompletionList unclosed = completeMarked('@use "|');
+      expect(labels(unclosed), hasLength(7));
+      expect(unclosed.items.first.textEdit?.range, Range(1, 6, 1, 7));
+
+      final CssCompletionList second = completeMarked(
+        '@use "sass:math"; @use "|";',
+      );
+      expect(second.items.first.textEdit?.range, Range(1, 24, 1, 26));
+    });
+
+    test('a cursor after the string falls back to the top-level list', () {
+      final CssCompletionList list = completeMarked(r'@use "sass:math" |;');
+      expect(labels(list), isNot(contains('sass:math')));
+      expect(
+        list.items.take(14).map((CssCompletionItem i) => i.label),
+        <String>[
+          '@extend',
+          '@at-root',
+          '@debug',
+          '@warn',
+          '@error',
+          '@if',
+          '@for',
+          '@each',
+          '@while',
+          '@mixin',
+          '@include',
+          '@function',
+          '@use',
+          '@forward',
+        ],
+      );
+    });
+
+    test('there is no module-member completion upstream (math.| is a value list)', () {
+      final CssCompletionList width = completeMarked(
+        r'@use "sass:math"; a { width: math.| }',
+      );
+      expect(width.items, hasLength(96));
+      expect(width.items.first.label, 'auto');
+      // The replace range is the dotted word `math.` (`math` + `.`); the
+      // upstream expression ends before the dangling dot.
+      expect(width.items.first.textEdit?.range, Range(1, 30, 1, 35));
+      expect(width.itemDefaults.editRange, Range(1, 30, 1, 35));
+      expect(labels(width), isNot(contains('floor')));
+      expect(labels(width), isNot(contains('math.div')));
+
+      final CssCompletionList color = completeMarked(
+        r'@use "sass:math"; a { color: math.| }',
+      );
+      expect(color.items, hasLength(242));
+      expect(color.items.first.label, 'red');
+      expect(color.items.first.kind, CssCompletionItemKind.function);
+
+      // The dot before `;` stays in the failed Module node upstream, so no
+      // value proposals are produced there.
+      final CssCompletionList beforeSemicolon = completeMarked(
+        r'@use "sass:math"; a { width: math.|; }',
+      );
+      expect(beforeSemicolon.items, isEmpty);
+
+      // Complete module-member expressions are not `Identifier`/`NumericValue`
+      // children either, so they yield no items.
+      expect(
+        completeMarked(r'@use "sass:math"; a { width: math.div(1, 2)| }').items,
+        isEmpty,
+      );
+    });
+
+    test('a dangling dot before `}` ends the expression for plain identifiers', () {
+      final CssCompletionList list = completeMarked(r'a { width: foo.| }');
+      expect(list.items, hasLength(96));
+      expect(list.items.first.label, 'auto');
+      expect(list.items.first.textEdit?.range, Range(1, 12, 1, 16));
+    });
+
+    test('@use inside a rule body is not an import path', () {
+      final CssCompletionList list = completeMarked('a { @use "|"; }');
+      expect(list.items, isEmpty);
     });
   });
 

@@ -157,6 +157,7 @@ import 'editor_decoration.dart';
 import 'editor_cursor_style.dart';
 import 'editor_glyph_margin.dart';
 import 'editor_gutter.dart';
+import 'editor_layer.dart';
 import 'goto_error_widget.dart';
 import 'inlay_hints_layer.dart';
 import 'editor_inlay_hint.dart';
@@ -183,6 +184,7 @@ import 'quick_command.dart';
 import 'semi_code_view.dart' show SemiCodeTheme;
 import 'syntax_highlighter.dart';
 import '../textmate/textmate.dart' show Theme;
+import 'layers/indent_guides_layer.dart';
 import 'text_model.dart';
 import 'text_model_tokens.dart';
 import 'view_layout.dart';
@@ -1340,6 +1342,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// before their first assignment, so replacement code checks this flag to
   /// detach the previous projection's tokenization subscriptions.
   bool _hasViewModel = false;
+
+  /// Disposer for this projection's indent-guide resolver (registered in
+  /// [_rebuildViewModel] and released in [_detachViewModel]).
+  void Function()? _indentGuideResolverRegistration;
   LineHeightsManager? _ownedLineHeights;
 
   /// CodeLens zones owned by this editor (one zone per model line with lenses).
@@ -5541,12 +5547,17 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   /// `ICodeEditor.onDidChangeModelLanguageConfiguration` consumers.
   ///
   /// Upstream subscriptions:
-  ///  * `viewModelImpl.ts:528-533`: emits `ViewLanguageConfigurationEvent`,
-  ///    recreates `CursorConfiguration` and updates the cursor. The port has
-  ///    no cached `CursorConfiguration` (commands read
-  ///    `controller.languageConfiguration` lazily per call) and its
-  ///    indent-guide row computation does not read the language
-  ///    configuration, so there is no cached state to refresh.
+  ///  * `viewModelImpl.ts:528-536`: emits `ViewLanguageConfigurationEvent`,
+  ///    recreates `CursorConfiguration` and updates the cursor. The controller
+  ///    refreshes its cached `controller.cursorConfiguration` before notifying
+  ///    this listener (see
+  ///    `MonacoEditorController._handleLanguageConfigurationServiceChanged`),
+  ///    and the indent-guide resolver reads
+  ///    `cursorConfiguration.foldingRules.offSide` / `tabSize` / `indentSize`
+  ///    when the next frame is computed — the port keeps no guide rows between
+  ///    frames, so there is no other cache to invalidate. The `setState` below
+  ///    is the repaint (`indentGuides.ts:103-105`:
+  ///    `onLanguageConfigurationChanged` returns true).
   ///  * `folding.ts:250`: `editor.onDidChangeModelLanguageConfiguration(() =>
   ///    onFoldingStrategyChanged())` — recreate the range provider and
   ///    recompute (`foldingRules` live in the configuration).
@@ -5573,13 +5584,16 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   }
 
   /// Detaches the subscriptions this view installed on the projection's
-  /// `TextModel.tokenization`, then drops the projection.
+  /// `TextModel.tokenization` and its indent-guide resolver registration, then
+  /// drops the projection.
   ///
   /// The wrapped `TextModel` shares the controller's `Document`, so it must
   /// never be disposed here (that would dispose the edited buffer); its
   /// tokenization bindings and repaint listener are removed explicitly when
   /// the projection is replaced.
   void _detachViewModel() {
+    _indentGuideResolverRegistration?.call();
+    _indentGuideResolverRegistration = null;
     if (!_hasViewModel) return;
     final TextModel previous = _viewModel.model;
     previous.tokenization.removeListener(_onModelTokensChanged);
@@ -5589,12 +5603,44 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
     _hasViewModel = false;
   }
 
+  /// Installs the indent-guide row resolver for the current projection.
+  ///
+  /// Upstream `IndentGuidesOverlay` reads its guide inputs from the view model
+  /// that owns the frame: `model.getOptions().indentSize` for the guide
+  /// columns (`indentGuides.ts:200,213`), and `tabSize` / `indentSize` /
+  /// `foldingRules.offSide` through `model.guides` (`guidesTextModelPart.ts:
+  /// 34-39,55-56,489,516,562-589`). The port's projection (`ViewModel`) carries
+  /// none of those, and `MonacoEditorView` constructs `EditorIndentGuidesLayer`
+  /// with only a `tabSize`, so the widget that owns the controller registers a
+  /// resolver keyed by its own view model. The resolver reads
+  /// `controller.cursorConfiguration` — the cached snapshot kept in sync on
+  /// language-configuration changes, language switches, options changes,
+  /// detected indentation and model sets — on every frame.
+  void _installIndentGuideResolver() {
+    _indentGuideResolverRegistration?.call();
+    _indentGuideResolverRegistration = registerIndentGuideRowsResolver(
+      _viewModel,
+      _indentGuideRowsForContext,
+    );
+  }
+
+  List<IndentGuideRow> _indentGuideRowsForContext(EditorLayerContext context) {
+    final CursorConfiguration configuration = _controller.cursorConfiguration;
+    return computeSimpleIndentGuides(
+      context,
+      tabSize: configuration.tabSize,
+      indentSize: configuration.indentSize,
+      offSide: configuration.foldingRules?.offSide ?? false,
+    );
+  }
+
   void _rebuildViewModel() {
     _detachViewModel();
     _viewModel = ViewModel(
       TextModel.wrap(_controller.model, languageId: _controller.languageId),
     );
     _hasViewModel = true;
+    _installIndentGuideResolver();
     // 1:1: `TokenizerSyntaxTokenBackend` (`common/model/tokens/`): the model's
     // tokenization part subscribes to `TokenizationRegistry.onDidChange` and
     // re-tokenizes when the language's support is registered, replaced or
@@ -5629,7 +5675,10 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
   }
 
   void _applyWrap() {
-    _viewModel.setTabSize(_controller.tabSize);
+    // The projection's tab metrics come from the same cached cursor snapshot
+    // the indent guides read (`cursorConfiguration.tabSize`), so the layout
+    // and the guides agree on the tab stop.
+    _viewModel.setTabSize(_controller.cursorConfiguration.tabSize);
     _viewModel.setWrappingIndent(_options.wrappingIndent);
     _viewModel.setWrapColumn(
       _options.wordWrap == MonacoWordWrap.off ? 0 : _options.wordWrapColumn,
@@ -24461,7 +24510,9 @@ class _SemiCodeEditorState extends SemiCodeEditorStateOf
                                               : options.cursorWidth,
                                           showIndentGuides:
                                               options.showIndentGuides,
-                                          tabSize: _controller.tabSize,
+                                          tabSize: _controller
+                                              .cursorConfiguration
+                                              .tabSize,
                                           showScrollbars:
                                               options.showScrollbars,
                                           scrollBeyondLastLine:

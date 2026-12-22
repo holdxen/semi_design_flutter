@@ -61,11 +61,15 @@
 //     `configuration`/`icon` are not part of the port's metadata subset.
 //   * Upstream's internal `LanguagesRegistry.onDidChange: Event<void>` is
 //     exposed as `MonacoEvent<int>` carrying an incrementing revision.
-//   * `onLanguage` is driven by model creation / `setModelLanguage` only;
-//     tokenizer creation and `onLanguageEncountered` are not hooked. The port
-//     requests rich features for the model's actual language id even when it
-//     is an unregistered id kept verbatim (e.g. `dart`), whereas upstream
-//     `createById` would have turned an unknown id into `plaintext` first.
+//   * `onLanguage` is driven by model creation / `setModelLanguage` only
+//     (and `createEditor`, which upstream serves by creating a text model).
+//     `onLanguageEncountered` is now covered by
+//     `on_language_encountered_upstream_test.dart`; the embedded-language
+//     tokenization trigger is still not wired to the port's tokenizers. The
+//     port requests rich features for the model's actual language id even
+//     when it is an unregistered id kept verbatim (e.g. `dart`), whereas
+//     upstream `createById` would have turned an unknown id into `plaintext`
+//     first.
 //   * Explicit unknown language ids remain verbatim (wave120 deviation); a
 //     dynamically registered id/mime resolves through the registry exactly
 //     like a built-in one. Aliases are still not language ids.

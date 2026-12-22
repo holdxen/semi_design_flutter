@@ -1,11 +1,21 @@
 // Auto-closing pair conditions shared by the text input bridge and the
-// controller. Mirrors `CursorTypeOperations.shouldAutoClosePair`
-// (`src/vs/editor/common/cursor/cursorTypeEditOperations.ts:215-315`) without
-// the tokenization checks (those need the syntax highlighter's token stream).
+// controller. Mirrors the non-tokenization part of
+// `AutoClosingOpenCharTypeOperation.getAutoClosingPair`
+// (`src/vs/editor/common/cursor/cursorTypeEditOperations.ts:215-315`),
+// `_findAutoClosingPairOpen` (`:366-402`) and
+// `StandardAutoClosingPairConditional.shouldAutoCloseBefore`
+// (`src/vs/editor/common/languages/languageConfiguration.ts:288-333`).
+//
+// Since wave130 the callers pass the cached `CursorConfiguration` values
+// (`shouldAutoCloseBefore`, `autoClosingPairs`, `wordSeparators`,
+// `autoClosingBrackets`/`autoClosingQuotes`/`autoClosingComments`); this file
+// no longer chooses the built-in default auto-close-before sets or reads the
+// raw editor options.
 //
 // The token-based part that is deliberately left out: a quote inside a string
 // or comment should not auto-close (the `pair.shouldAutoClose(scopedLineTokens)`
-// and neutral-character checks). That remains a separate backlog item.
+// and neutral-character checks). That remains a separate backlog item, so
+// `CharacterPair.notIn` is preserved on the cached pairs but not consumed here.
 
 import '../controller/editor_options.dart' show MonacoAutoClosingBehavior;
 import '../textbuffer/word_character_classifier.dart'
@@ -19,7 +29,48 @@ const String kAutoCloseBeforeLanguageDefinedQuotes = ';:.,=}])> \n\t';
 const String kAutoCloseBeforeLanguageDefinedBrackets = '\'"`;:.,=}])> \n\t';
 
 /// `CharacterPairSupport.DEFAULT_AUTOCLOSE_BEFORE_WHITESPACE`.
+///
+/// Kept as the upstream `CharacterPairSupport` constant
+/// (`characterPair.ts:12`). It is not the `beforeWhitespace` strategy:
+/// `CursorConfiguration._getShouldAutoClose` (`cursorCommon.ts:46`) uses only
+/// `' '` / `'\t'`, built by `_shouldAutoClose` in
+/// `controller/cursor_configuration.dart`.
 const String kAutoCloseBeforeWhitespace = ' \n\t';
+
+/// 1:1: `isQuote` (`cursorCommon.ts:433-435`): `'`, `"` or `` ` ``.
+bool isQuote(String ch) => ch == "'" || ch == '"' || ch == '`';
+
+final Map<String, RegExp?> _beforeTextPatterns = <String, RegExp?>{};
+
+RegExp? _beforeTextPattern(String source) {
+  return _beforeTextPatterns.putIfAbsent(source, () {
+    try {
+      return RegExp(source);
+    } on FormatException {
+      // The standalone config parser stores regex sources without compiling
+      // them; treat an invalid source as "does not match", the controller's
+      // `_matchesPattern` convention for language-configuration regexes.
+      return null;
+    }
+  });
+}
+
+/// 1:1: `StandardAutoClosingPairConditional.shouldAutoCloseBefore`
+/// (`languageConfiguration.ts:327-333`): tests [pair.beforeText] against the
+/// full text the regex sees. `_findAutoClosingPairOpen`
+/// (`cursorTypeEditOperations.ts:384-390`) passes the line before the caret
+/// plus the typed character. A pair without `beforeText` always matches.
+///
+/// Upstream regex flags are not preserved by the port's [CharacterPair] (see
+/// `standalone/monaco.dart` `_configRegexSource`), so only the source pattern
+/// is matched here.
+bool matchesBeforeText(CharacterPair pair, String text) {
+  final String? beforeText = pair.beforeText;
+  if (beforeText == null) return true;
+  final RegExp? pattern = _beforeTextPattern(beforeText);
+  if (pattern == null) return false;
+  return pattern.hasMatch(text);
+}
 
 /// 1:1: `CursorTypeEditOperations._isBeforeClosingBrace`.
 bool isBeforeClosingBrace(String lineAfter, List<CharacterPair> pairs) {
@@ -72,47 +123,63 @@ bool hasUnmatchedClosingBracketAfter({
 /// [caretOffsetInLine] the 0-based offset of the caret inside it.
 /// [textAfterCaret] is the rest of the document starting at the caret (used for
 /// the bracket-balance check).
+///
+/// [mode] is the resolved strategy for this pair (quote / bracket / comment)
+/// and [shouldAutoCloseBefore] is the matching
+/// `CursorConfiguration.shouldAutoCloseBefore` predicate (`quote`, `bracket` or
+/// `comment`); the built-in default sets and the option-to-predicate mapping
+/// live in `CursorConfiguration` now. [checkBracketBalance] is upstream's
+/// `shouldCheckBracketBalance`: true for brackets, false for quotes and
+/// block-comment pairs (`cursorTypeEditOperations.ts:243-258`).
 bool shouldAutoClosePair({
   required CharacterPair pair,
   required String lineContent,
   required int caretOffsetInLine,
   required List<CharacterPair> pairs,
   required MonacoAutoClosingBehavior mode,
+  required bool Function(String ch) shouldAutoCloseBefore,
   required String wordSeparators,
   required String textAfterCaret,
+  bool checkBracketBalance = true,
 }) {
   if (mode == MonacoAutoClosingBehavior.never) return false;
-  final bool isQuote = pair.open == pair.close;
   final bool always = mode == MonacoAutoClosingBehavior.always;
+  final int caretOffset = caretOffsetInLine.clamp(0, lineContent.length);
 
-  final String lineAfter =
-      caretOffsetInLine < lineContent.length
-          ? lineContent.substring(caretOffsetInLine)
-          : '';
+  // `_findAutoClosingPairOpen` (`cursorTypeEditOperations.ts:384-390`):
+  // `beforeText` is tested against the line before the caret plus the typed
+  // character (the last character of the opening token).
+  final String typedChar = pair.open.isEmpty
+      ? ''
+      : pair.open.substring(pair.open.length - 1);
+  if (!matchesBeforeText(
+    pair,
+    lineContent.substring(0, caretOffset) + typedChar,
+  )) {
+    return false;
+  }
+
+  final String lineAfter = caretOffset < lineContent.length
+      ? lineContent.substring(caretOffset)
+      : '';
 
   // "Only consider auto closing the pair if an allowed character follows or
   // another autoclosed pair closing brace follows."
-  if (!always && lineAfter.isNotEmpty) {
+  if (lineAfter.isNotEmpty) {
     final String characterAfter = lineAfter[0];
     final bool beforeClosingBrace = isBeforeClosingBrace(lineAfter, pairs);
-    final String allowedBefore = switch (mode) {
-      MonacoAutoClosingBehavior.beforeWhitespace => kAutoCloseBeforeWhitespace,
-      MonacoAutoClosingBehavior.languageDefined =>
-        isQuote
-            ? kAutoCloseBeforeLanguageDefinedQuotes
-            : kAutoCloseBeforeLanguageDefinedBrackets,
-      MonacoAutoClosingBehavior.always => '',
-      MonacoAutoClosingBehavior.never => '',
-    };
-    if (!beforeClosingBrace && !allowedBefore.contains(characterAfter)) {
+    if (!beforeClosingBrace && !shouldAutoCloseBefore(characterAfter)) {
       return false;
     }
   }
 
-  // Brackets: when the language-defined strategy is used, do not insert a pair
-  // when there is an unmatched closing bracket after the caret.
-  if (!isQuote &&
-      mode == MonacoAutoClosingBehavior.languageDefined &&
+  // Brackets: do not insert a pair when there is an unmatched closing bracket
+  // after the caret. Upstream skips this for quotes/comments
+  // (`shouldCheckBracketBalance`), for `always`, and for a close character
+  // already typed (`chIsAlreadyTyped`, not modeled by the port's
+  // `canAutoClosePair` entry points).
+  if (checkBracketBalance &&
+      !always &&
       hasUnmatchedClosingBracketAfter(
         textAfterCaret: textAfterCaret,
         open: pair.open,
@@ -122,11 +189,13 @@ bool shouldAutoClosePair({
   }
 
   // "Do not auto-close ' or " after a word character."
-  if (isQuote &&
-      pair.open.length == 1 &&
-      mode != MonacoAutoClosingBehavior.always &&
-      caretOffsetInLine > 0) {
-    final int characterBefore = lineContent.codeUnitAt(caretOffsetInLine - 1);
+  // Upstream only guards `'` and `"` (not backticks) and only in `always`
+  // bypasses the guard (`cursorTypeEditOperations.ts:289-297`).
+  if (pair.open.length == 1 &&
+      (pair.open == "'" || pair.open == '"') &&
+      !always &&
+      caretOffset > 0) {
+    final int characterBefore = lineContent.codeUnitAt(caretOffset - 1);
     final classifier = getMapForWordSeparators(wordSeparators);
     if (classifier.get(characterBefore) == WordCharacterClass.regular) {
       return false;

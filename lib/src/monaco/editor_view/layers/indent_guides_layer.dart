@@ -10,6 +10,22 @@
 // the per-line guide count comes from `TextModel.guides.getLinesIndentGuides`,
 // the active scope from `TextModel.guides.getActiveIndentGuide`. Bracket-pair
 // guides are a separate concern that is not wired yet.
+//
+// The guide inputs are exactly the upstream ones:
+//  * `computeIndentLevel(line, tabSize)` for the raw indentation columns
+//    (`common/model/guidesTextModelPart.ts:34-39`, `common/model/utils.ts:13`);
+//  * `indentSize` for the guide count and the guide columns
+//    (`guidesTextModelPart.ts:516,575,581,584`; `indentGuides.ts:200,213` draws
+//    guide `indentLvl` at `(indentLvl - 1) * indentSize + 1`);
+//  * the language configuration's `foldingRules.offSide` for the level of a
+//    whitespace-only line (`guidesTextModelPart.ts:55-56,489,579`);
+//  * `highlightActiveIndentation` for the active guide (`indentGuides.ts:190-196`).
+//
+// `insertSpaces` and `autoIndent` are *not* guide inputs: neither
+// `IndentGuidesOverlay` nor `guidesTextModelPart` reads them. The overlay is
+// repainted on configuration, language-configuration, cursor, content and
+// scroll changes (`indentGuides.ts:60-105`), which is what the port's
+// `SemiCodeEditor` rebuilds deliver.
 
 import 'dart:ui' show Color;
 
@@ -62,7 +78,9 @@ class EditorIndentGuidesLayer extends EditorLayer {
   /// 1:1: `editorIndentGuide.background1`'s width, in logical pixels.
   final double lineWidth;
 
-  /// Indentation width used when no host-provided guide rows exist.
+  /// Fallback tab size for frames whose editor has no controller-installed
+  /// resolver (bare `MonacoEditorView` usage). A registered resolver supplies
+  /// `cursorConfiguration.tabSize` / `indentSize` instead.
   final int tabSize;
 
   @override
@@ -111,43 +129,115 @@ class EditorIndentGuidesLayer extends EditorLayer {
 
   /// The rows to paint.
   ///
-  /// Overridden by the caller-provided [rows] when set; otherwise empty. The
-  /// indirection exists so the layer can be driven from a view model later
-  /// without changing this file.
-  List<IndentGuideRow> _rowsOf(EditorLayerContext context) =>
-      indentGuideRowsForContext?.call(context) ??
-      computeSimpleIndentGuides(context, tabSize: tabSize);
+  /// A resolver registered for this frame's [EditorLayerContext.viewModel]
+  /// wins (the editor widget that owns the controller installs one, so the
+  /// guides read the controller's cached `CursorConfiguration` rather than a
+  /// stale widget value); otherwise the global [indentGuideRowsForContext]
+  /// hook, and finally [computeSimpleIndentGuides] with this layer's
+  /// [tabSize] (the no-controller / bare-view fallback).
+  List<IndentGuideRow> _rowsOf(EditorLayerContext context) {
+    final ViewModel? viewModel = context.viewModel;
+    final IndentGuideRowsResolver? resolver = viewModel == null
+        ? null
+        : _indentGuideRowsResolvers[viewModel];
+    if (resolver != null) return resolver(context);
+    return indentGuideRowsForContext?.call(context) ??
+        computeSimpleIndentGuides(context, tabSize: tabSize);
+  }
 }
 
 /// Supplies indent guides for a frame.
 ///
 /// A function rather than a field on the layer so `EditorIndentGuidesLayer` stays
-/// `const`-constructible and free of per-editor state.
+/// `const`-constructible and free of per-editor state. It is the layer-level
+/// test hook; an editor that owns a controller registers a resolver for its
+/// own projection instead (see [registerIndentGuideRowsResolver]), and that
+/// resolver takes precedence over this global callback.
 List<IndentGuideRow> Function(EditorLayerContext context)?
 indentGuideRowsForContext;
 
+/// Computes the guide rows for the editor that owns one frame.
+typedef IndentGuideRowsResolver = List<IndentGuideRow> Function(
+  EditorLayerContext context,
+);
+
+/// Per-projection resolvers, keyed by the identity of the frame's [ViewModel].
+///
+/// Upstream `IndentGuidesOverlay` reads its inputs from the view model that
+/// owns the frame (`indentGuides.ts:200` `model.getOptions().indentSize`,
+/// `guidesTextModelPart.ts:34-39,55-56,489` `tabSize` / `indentSize` /
+/// `foldingRules.offSide`). The port's `ViewModel` does not carry them and
+/// `MonacoEditorView` constructs the layer with only a `tabSize`, so the
+/// `SemiCodeEditor` that owns the controller registers its resolver here.
+/// Keying by [ViewModel] keeps concurrent editors independent: the old single
+/// global callback would let the last-mounted editor drive every editor's
+/// guides.
+final Map<ViewModel, IndentGuideRowsResolver> _indentGuideRowsResolvers =
+    <ViewModel, IndentGuideRowsResolver>{};
+
+/// Registers [resolver] for frames whose [EditorLayerContext.viewModel] is
+/// [viewModel], and returns a disposer that removes it.
+///
+/// A later registration for the same view model replaces the previous one;
+/// disposing an older disposable then leaves the newer registration in place.
+void Function() registerIndentGuideRowsResolver(
+  ViewModel viewModel,
+  IndentGuideRowsResolver resolver,
+) {
+  _indentGuideRowsResolvers[viewModel] = resolver;
+  return () {
+    if (identical(_indentGuideRowsResolvers[viewModel], resolver)) {
+      _indentGuideRowsResolvers.remove(viewModel);
+    }
+  };
+}
+
 /// Computes guides from the document, mirroring Monaco's
-/// `TextModel.guides.getLinesIndentGuides` + `getActiveIndentGuide`.
+/// `TextModel.guides.getLinesIndentGuides` + `getActiveIndentGuide`
+/// (`common/model/guidesTextModelPart.ts:41-302,471-589`) and
+/// `IndentGuidesOverlay.getGuidesByLine` (`indentGuides.ts:160-232`).
 ///
-/// 1:1: a content line gets `ceil(indent / tabSize)` guides, placed at visible
-/// columns `(level - 1) * tabSize + 1` (so level 1 sits at the start of the
-/// line). Whitespace-only lines inherit their guide count from the nearest
-/// content lines above and below. The active guide covers the whole indent
-/// scope of the primary cursor, not just the cursor's own line.
+/// 1:1:
+///  * raw indentation columns are [computeIndentLevel] with [tabSize] — tabs
+///    expand to the next tab stop (`guidesTextModelPart.ts:34-39`);
+///  * a content line gets `ceil(indent / indentSize)` guides, placed at
+///    visible columns `(level - 1) * indentSize + 1` (so level 1 sits at the
+///    start of the line) — upstream `guidesTextModelPart.ts:516` and
+///    `indentGuides.ts:200,213`;
+///  * a whitespace-only line inherits its guide count from the nearest content
+///    lines above and below (`guidesTextModelPart.ts:562-589`); when [offSide]
+///    is true (the language's `foldingRules.offSide`, `:55-56,489,579`) a
+///    whitespace line between a deeper block above and a shallower block below
+///    belongs to the block below, only when false to the block above;
+///  * the active guide covers the whole indent scope of the primary cursor,
+///    not just the cursor's own line.
 ///
-/// The per-line indent itself is the upstream `common/model/utils.ts` export
-/// [computeIndentLevel]; this row list only exposes its tab-stop-rounded guide
-/// counts.
+/// [indentSize] is upstream `model.getOptions().indentSize`; it defaults to
+/// [tabSize], matching the port's controller which has no separate model
+/// indent size. [tabSize] and [indentSize] are separate on purpose: upstream
+/// `indentSize: 2` with the default `tabSize: 4` computes raw indents with
+/// `tabSize` but guide counts and columns with `indentSize`
+/// (`textModelWithTokens.test.ts` `TextModel.getLineIndentGuide`).
 List<IndentGuideRow> computeSimpleIndentGuides(
   EditorLayerContext context, {
   required int tabSize,
+  int? indentSize,
+  bool offSide = false,
   bool highlightActiveIndentGuide = true,
 }) {
-  final int indentSize = tabSize < 1 ? 1 : tabSize;
+  final int tabWidth = tabSize < 1 ? 1 : tabSize;
+  final int indentWidth = indentSize == null || indentSize < 1
+      ? tabWidth
+      : indentSize;
   final EditorLayerGeometry g = context.geometry;
   final Document document = context.document;
   final ViewModel? viewModel = context.viewModel;
-  final _IndentGuidesData data = _IndentGuidesData(document, indentSize);
+  final _IndentGuidesData data = _IndentGuidesData(
+    document,
+    tabWidth,
+    indentWidth,
+    offSide,
+  );
 
   // Visible rows may map onto wrapped or folded model lines: resolve the model
   // lines they cover once, for both guide rows and the active scope bounds.
@@ -191,7 +281,8 @@ List<IndentGuideRow> computeSimpleIndentGuides(
     if (count <= 0) continue;
 
     final List<int> levels = <int>[
-      for (int level = 1; level <= count; level++) (level - 1) * indentSize + 1,
+      for (int level = 1; level <= count; level++)
+        (level - 1) * indentWidth + 1,
     ];
 
     int? activeLevel;
@@ -238,10 +329,21 @@ int computeIndentLevel(String line, int tabSize) {
 
 /// Lazily resolved per-line indent data for one frame.
 class _IndentGuidesData {
-  _IndentGuidesData(this.document, this.indentSize);
+  _IndentGuidesData(this.document, this.tabSize, this.indentSize, this.offSide);
 
   final Document document;
+
+  /// `model.getOptions().tabSize`: the tab stop used to expand the raw
+  /// leading whitespace to visible columns (`_computeIndentLevel`).
+  final int tabSize;
+
+  /// `model.getOptions().indentSize`: the indentation unit for guide counts
+  /// and guide columns (`getLinesIndentGuides` / `getGuidesByLine`).
   final int indentSize;
+
+  /// `languageConfiguration.foldingRules.offSide`, read from the resolved
+  /// language configuration (`guidesTextModelPart.ts:55-56,489`).
+  final bool offSide;
   final Map<int, int> _indents = <int, int>{};
 
   int get lineCount => document.getLineCount();
@@ -249,7 +351,7 @@ class _IndentGuidesData {
   /// Visible indent columns, or -1 for a whitespace-only line.
   int indentOf(int line) => _indents.putIfAbsent(
     line,
-    () => computeIndentLevel(document.getLineContent(line), indentSize),
+    () => computeIndentLevel(document.getLineContent(line), tabSize),
   );
 
   /// Nearest content line above [line], or null.
@@ -270,12 +372,16 @@ class _IndentGuidesData {
     return null;
   }
 
-  /// 1:1: `_getIndentLevelForWhitespaceLine` (offSide is false here; the port
-  /// has no language folding rules yet).
+  /// 1:1: `_getIndentLevelForWhitespaceLine` (`guidesTextModelPart.ts:562-589`).
+  ///
+  /// A whitespace-only line between a deeper block above and a shallower
+  /// block below belongs to the block below when [offSide] (the language's
+  /// `foldingRules.offSide`) is on, otherwise to the block above.
   int _whitespaceLineLevel(int above, int below) {
     if (above < 0 || below < 0) return 0;
     if (above < below) return 1 + above ~/ indentSize;
     if (above == below) return (below + indentSize - 1) ~/ indentSize;
+    if (offSide) return (below + indentSize - 1) ~/ indentSize;
     return 1 + below ~/ indentSize;
   }
 

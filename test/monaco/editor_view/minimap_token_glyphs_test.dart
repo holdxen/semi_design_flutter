@@ -63,8 +63,7 @@ int _runArgb(int rgb, double alpha) =>
     Color(0xFF000000 | rgb).withValues(alpha: alpha).toARGB32();
 
 class _RectRecorder implements Canvas {
-  final List<({Rect rect, Paint paint})> rects =
-      <({Rect rect, Paint paint})>[];
+  final List<({Rect rect, Paint paint})> rects = <({Rect rect, Paint paint})>[];
 
   @override
   void drawRect(Rect rect, Paint paint) =>
@@ -107,7 +106,8 @@ class _TokenFixture {
     if (wrapAt > 0) viewModel.setWrapColumn(wrapAt);
     registry = LanguageTokenizationRegistry();
     final RawTheme theme =
-        tokenTheme ?? (light ? MonacoThemes.vs.tokenTheme : MonacoThemes.vsDark.tokenTheme);
+        tokenTheme ??
+        (light ? MonacoThemes.vs.tokenTheme : MonacoThemes.vsDark.tokenTheme);
     registry.setColorMap(
       colorMap ?? Theme.createFromRawTheme(theme).getColorMap(),
     );
@@ -299,9 +299,12 @@ void main() {
       );
       // `#FF0000` sits at id 2 here, not at the theme's own id.
       expect(present.colorIdForToken(keyword), 2);
-      expect(present.colorIdForToken(
-        const TokenizedToken(startIndex: 0, endIndex: 1, type: 'text'),
-      ), 1);
+      expect(
+        present.colorIdForToken(
+          const TokenizedToken(startIndex: 0, endIndex: 1, type: 'text'),
+        ),
+        1,
+      );
 
       final MinimapTokenColorResolver absent = MinimapTokenColorResolver(
         theme: theme,
@@ -328,8 +331,9 @@ void main() {
     });
 
     test('the tracker exposes its registry colour table', () {
-      final LanguageTokenizationRegistry registry = LanguageTokenizationRegistry()
-        ..setColorMap(<String?>[null, '#FF0000', '#123456']);
+      final LanguageTokenizationRegistry registry =
+          LanguageTokenizationRegistry()
+            ..setColorMap(<String?>[null, '#FF0000', '#123456']);
       final MinimapTokensColorTracker tracker = MinimapTokensColorTracker(
         registry,
       );
@@ -388,12 +392,18 @@ void main() {
       expect(line2.length, 1);
       expect(line2.single.rect.left, closeTo(2, 0.001));
       expect(line2.single.rect.width, closeTo(10 * 1.1, 0.001));
-      expect(line2.single.paint.color.toARGB32(), _runArgb(0x008000, _lightAlpha));
+      expect(
+        line2.single.paint.color.toARGB32(),
+        _runArgb(0x008000, _lightAlpha),
+      );
 
       // Line 3 `let y = 2;`: keyword + number on their own row.
       final List<({Rect rect, Paint paint})> line3 = _runsAt(recorder, 4);
       expect(line3.length, 5);
-      expect(line3.first.paint.color.toARGB32(), _runArgb(0x0000FF, _lightAlpha));
+      expect(
+        line3.first.paint.color.toARGB32(),
+        _runArgb(0x0000FF, _lightAlpha),
+      );
       expect(line3.first.rect.width, closeTo(3 * 1.1, 0.001));
       expect(
         line3.where(
@@ -435,7 +445,7 @@ void main() {
       expect(darkKeyword.toARGB32(), isNot(lightKeyword.toARGB32()));
 
       // The lighter bitmap's relative coverage is 50/60 : 12/15 = 25/24.
-      expect(lightKeyword.a, closeTo(_normalAlpha, 0.002));
+      expect(lightKeyword.a, closeTo(_lightAlpha, 0.002));
       expect(darkKeyword.a, closeTo(_normalAlpha, 0.002));
       expect(lightKeyword.a / darkKeyword.a, closeTo(25 / 24, 0.001));
       expect(_lightAlpha / _normalAlpha, closeTo(25 / 24, 0.000001));
@@ -457,7 +467,10 @@ void main() {
       // Line 1: token runs (keyword is blue).
       final List<({Rect rect, Paint paint})> line1 = _runsAt(recorder, 0);
       expect(line1.length, 5);
-      expect(line1.first.paint.color.toARGB32(), _runArgb(0x0000FF, _lightAlpha));
+      expect(
+        line1.first.paint.color.toARGB32(),
+        _runArgb(0x0000FF, _lightAlpha),
+      );
 
       // Line 2: one unchanged foreground bar: x=2, width = 12 * 1.1,
       // foreground @ 0.38 (the pre-existing bar colour, not scaled by
@@ -472,30 +485,31 @@ void main() {
       );
     });
 
-    test('without a tokenization support the bars stay foreground-coloured', () {
-      final _TokenFixture f = _TokenFixture(
-        'const x = 1;\nconst y = 2;',
-        installSupport: false,
-      );
-      addTearDown(f.dispose);
-      expect(f.model.tokenization.tokenizationSupport, isNull);
-
-      final _RectRecorder recorder = _RectRecorder();
-      _painter(f).paint(recorder, const Size(84, 200));
-
-      for (final double top in <double>[0, 2]) {
-        final List<({Rect rect, Paint paint})> runs = _runsAt(recorder, top);
-        expect(runs.length, 1);
-        expect(runs.single.rect.left, closeTo(2, 0.001));
-        expect(runs.single.rect.width, closeTo(12 * 1.1, 0.001));
-        expect(
-          runs.single.paint.color.toARGB32(),
-          const Color(0xFF000000)
-              .withValues(alpha: _normalAlpha)
-              .toARGB32(),
+    test(
+      'without a tokenization support the bars stay foreground-coloured',
+      () {
+        final _TokenFixture f = _TokenFixture(
+          'const x = 1;\nconst y = 2;',
+          installSupport: false,
         );
-      }
-    });
+        addTearDown(f.dispose);
+        expect(f.model.tokenization.tokenizationSupport, isNull);
+
+        final _RectRecorder recorder = _RectRecorder();
+        _painter(f).paint(recorder, const Size(84, 200));
+
+        for (final double top in <double>[0, 2]) {
+          final List<({Rect rect, Paint paint})> runs = _runsAt(recorder, top);
+          expect(runs.length, 1);
+          expect(runs.single.rect.left, closeTo(2, 0.001));
+          expect(runs.single.rect.width, closeTo(12 * 1.1, 0.001));
+          expect(
+            runs.single.paint.color.toARGB32(),
+            const Color(0xFF000000).withValues(alpha: _normalAlpha).toARGB32(),
+          );
+        }
+      },
+    );
 
     test('without a tracker the tokenized model still uses the foreground bar '
         'and no background rect', () {
@@ -518,9 +532,7 @@ void main() {
       expect(recorder.rects.single.rect.width, closeTo(12 * 1.1, 0.001));
       expect(
         recorder.rects.single.paint.color.toARGB32(),
-        const Color(0xFF000000)
-            .withValues(alpha: _normalAlpha)
-            .toARGB32(),
+        const Color(0xFF000000).withValues(alpha: _normalAlpha).toARGB32(),
       );
     });
 
@@ -545,9 +557,7 @@ void main() {
       expect(runs.single.rect.left, closeTo(2, 0.001));
       expect(
         runs.single.paint.color.toARGB32(),
-        const Color(0xFF000000)
-            .withValues(alpha: _normalAlpha)
-            .toARGB32(),
+        const Color(0xFF000000).withValues(alpha: _normalAlpha).toARGB32(),
       );
     });
 
@@ -571,7 +581,10 @@ void main() {
       expect(row1.length, 1);
       expect(row1.single.rect.left, closeTo(2, 0.001));
       expect(row1.single.rect.width, closeTo(5 * 1.1, 0.001));
-      expect(row1.single.paint.color.toARGB32(), _runArgb(0x0000FF, _lightAlpha));
+      expect(
+        row1.single.paint.color.toARGB32(),
+        _runArgb(0x0000FF, _lightAlpha),
+      );
 
       // Row 2: ` x = ` -> identifier at local 1..2, `=` at local 3..4; the
       // spaces are skipped; no keyword remainder bleeds past local 0.
@@ -635,27 +648,33 @@ void main() {
       final _RectRecorder second = _RectRecorder();
       after.paint(second, const Size(84, 200));
       final List<({Rect rect, Paint paint})> runs = _runsAt(second, 0);
-      expect(runs.first.paint.color.toARGB32(), _runArgb(0x0000FF, _lightAlpha));
+      expect(
+        runs.first.paint.color.toARGB32(),
+        _runArgb(0x0000FF, _lightAlpha),
+      );
       // Default-coloured tokens (identifier/delimiter) also follow the table.
       expect(runs[1].paint.color.toARGB32(), _runArgb(0x0000FF, _lightAlpha));
     });
   });
 
   group('MinimapPainter — minimap.background override', () {
-    test('theme minimap.background wins over the tracker DefaultBackground', () {
-      final _TokenFixture f = _TokenFixture('alpha\nbeta');
-      addTearDown(f.dispose);
-      f.registry.setColorMap(<String?>[null, '#FF0000', '#123456']);
-      expect(f.tracker.getColor(ColorId.defaultBackground).argb, 0xFF123456);
+    test(
+      'theme minimap.background wins over the tracker DefaultBackground',
+      () {
+        final _TokenFixture f = _TokenFixture('alpha\nbeta');
+        addTearDown(f.dispose);
+        f.registry.setColorMap(<String?>[null, '#FF0000', '#123456']);
+        expect(f.tracker.getColor(ColorId.defaultBackground).argb, 0xFF123456);
 
-      final _RectRecorder recorder = _RectRecorder();
-      _painter(f, colors: _colorsWithOverride).paint(
-        recorder,
-        const Size(84, 200),
-      );
-      expect(recorder.rects.first.rect, Offset.zero & const Size(84, 200));
-      expect(recorder.rects.first.paint.color.toARGB32(), 0xFF102030);
-    });
+        final _RectRecorder recorder = _RectRecorder();
+        _painter(
+          f,
+          colors: _colorsWithOverride,
+        ).paint(recorder, const Size(84, 200));
+        expect(recorder.rects.first.rect, Offset.zero & const Size(84, 200));
+        expect(recorder.rects.first.paint.color.toARGB32(), 0xFF102030);
+      },
+    );
 
     test('without a tracker the override still paints the background', () {
       final _TokenFixture f = _TokenFixture('alpha\nbeta');
@@ -675,10 +694,10 @@ void main() {
       addTearDown(f.dispose);
       f.registry.setColorMap(<String?>[null, '#FF0000', '#123456']);
       final _RectRecorder recorder = _RectRecorder();
-      _painter(f, colors: _colorsWithTranslucentOverride).paint(
-        recorder,
-        const Size(84, 200),
-      );
+      _painter(
+        f,
+        colors: _colorsWithTranslucentOverride,
+      ).paint(recorder, const Size(84, 200));
       expect(recorder.rects.first.rect, Offset.zero & const Size(84, 200));
       expect(recorder.rects.first.paint.color.toARGB32(), 0x80102030);
     });
@@ -728,31 +747,108 @@ void main() {
     });
   });
 
+  group('EditorMinimap widget — token-change notifications', () {
+    testWidgets('a model token change rebuilds the minimap from the fallback '
+        'bar to token-coloured runs', (WidgetTester tester) async {
+      final Document document = Document.create('const x = 1;');
+      final TextModel model = TextModel.wrap(
+        document,
+        languageId: 'typescript',
+      );
+      model.setTokensProvider(const TypeScriptTokenizer());
+      final ViewModel viewModel = ViewModel(model);
+      final LanguageTokenizationRegistry registry =
+          LanguageTokenizationRegistry()..setColorMap(
+            Theme.createFromRawTheme(MonacoThemes.vs.tokenTheme).getColorMap(),
+          );
+      final MinimapTokensColorTracker tracker = MinimapTokensColorTracker(
+        registry,
+      );
+      final EditorScrollState scroll = EditorScrollState();
+      addTearDown(() {
+        tracker.dispose();
+        scroll.dispose();
+        viewModel.dispose();
+        model.dispose();
+        document.dispose();
+      });
+      scroll.applyMetrics(
+        contentWidth: 500,
+        contentHeight: 20,
+        viewportWidth: 500,
+        viewportHeight: 200,
+      );
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: SizedBox(
+              width: 84,
+              height: 200,
+              child: EditorMinimap(
+                document: document,
+                scroll: scroll,
+                colors: SemiCodeTheme.vs.colors,
+                viewModel: viewModel,
+                tokensColorTracker: tracker,
+                tokenTheme: MonacoThemes.vs.tokenTheme,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // No token store entry yet -> the fallback foreground bar.
+      final _RectRecorder before = _RectRecorder();
+      _widgetPainter(tester).paint(before, const Size(84, 200));
+      expect(before.rects.first.rect, Offset.zero & const Size(84, 200));
+      expect(before.rects.first.paint.color.toARGB32(), 0xFFFFFFFE);
+      final List<({Rect rect, Paint paint})> beforeRuns = _runsAt(before, 0);
+      expect(beforeRuns.length, 1);
+      expect(
+        beforeRuns.single.paint.color.toARGB32(),
+        const Color(0xFF000000).withValues(alpha: _normalAlpha).toARGB32(),
+      );
+
+      // `setTokens` notifies the tokenization ChangeNotifier, which the
+      // minimap listens to (upstream `Minimap.onTokensChanged`).
+      model.getLineTokens(1);
+      model.setTokensForTesting(1, model.getLineTokens(1).tokens);
+      await tester.pump();
+
+      final _RectRecorder after = _RectRecorder();
+      _widgetPainter(tester).paint(after, const Size(84, 200));
+      final List<({Rect rect, Paint paint})> afterRuns = _runsAt(after, 0);
+      expect(afterRuns.length, 5);
+      expect(
+        afterRuns.first.paint.color.toARGB32(),
+        _runArgb(0x0000FF, _lightAlpha),
+      );
+    });
+  });
+
   group('EditorMinimap widget — minimap.background override', () {
     testWidgets('an opaque override is the ColoredBox background and beats the '
         'tracker DefaultBackground', (WidgetTester tester) async {
-      final MinimapTokensColorTracker tracker = _tracker(
-        <String?>[null, '#FF0000', '#123456'],
-      );
-      await _pumpMinimap(
-        tester,
-        tracker: tracker,
-        colors: _colorsWithOverride,
-      );
+      final MinimapTokensColorTracker tracker = _tracker(<String?>[
+        null,
+        '#FF0000',
+        '#123456',
+      ]);
+      await _pumpMinimap(tester, tracker: tracker, colors: _colorsWithOverride);
       expect(_colorOf(tester), const Color(0xFF102030));
-      expect(_widgetPainter(tester).colors.minimapBackground,
-          const Color(0xFF102030));
+      expect(
+        _widgetPainter(tester).colors.minimapBackground,
+        const Color(0xFF102030),
+      );
     });
 
     testWidgets('an opaque override with a null-map tracker still wins', (
       WidgetTester tester,
     ) async {
       final MinimapTokensColorTracker tracker = _tracker(null);
-      await _pumpMinimap(
-        tester,
-        tracker: tracker,
-        colors: _colorsWithOverride,
-      );
+      await _pumpMinimap(tester, tracker: tracker, colors: _colorsWithOverride);
       expect(_colorOf(tester), const Color(0xFF102030));
     });
 
@@ -765,9 +861,11 @@ void main() {
 
     testWidgets('a translucent override is painted by the canvas, not by a '
         'double-blended ColoredBox', (WidgetTester tester) async {
-      final MinimapTokensColorTracker tracker = _tracker(
-        <String?>[null, '#FF0000', '#123456'],
-      );
+      final MinimapTokensColorTracker tracker = _tracker(<String?>[
+        null,
+        '#FF0000',
+        '#123456',
+      ]);
       await _pumpMinimap(
         tester,
         tracker: tracker,

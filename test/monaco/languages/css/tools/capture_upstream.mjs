@@ -664,6 +664,19 @@ const COMPLETION_OPTIONS = {
 //     `scssAtDirectives` (+ `@use` / `@forward` module loaders at top level)
 //     and SCSS selector functions; LESS prepends selector completions to
 //     property lists; both add color functions / built-ins.
+//   * SCSS `@for` / `@each` loop bindings (`cssSymbolScope.js` `ScopeBuilder`
+//     `NodeType.For` / `NodeType.Each`): the loop variables live in the body
+//     `Declarations` scope (value `undefined`, so no documentation; inner
+//     scopes shadow outer ones, nested loops chain scopes and the bindings are
+//     not visible after the loop);
+//   * SCSS `@use` / `@forward` string-literal import paths
+//     (`scssCompletion.js` `isImportPathParent` / `getCompletionForImportPath`
+//     over `scssModuleBuiltIns`): the seven `sass:*` modules as `kind: module`
+//     with a single-quoted `textEdit` replacing the whole string literal
+//     (quotes included; an unclosed string literal is just its opening quote).
+//     There is no module-member / namespace completion upstream in 6.2.14:
+//     `@use "sass:math"; a { width: math.| }` yields the plain declaration
+//     value list.
 const scssCompletionMod = require(
   path.join(
     checkout,
@@ -695,6 +708,7 @@ const SCSS_COMPLETION_DOC_SAMPLES = [
   ...COMPLETION_DOC_SAMPLES,
   ...scssCompletionMod.scssAtDirectives.map((a) => a.label),
   ...scssCompletionMod.scssModuleLoaders.map((a) => a.label),
+  ...scssCompletionMod.scssModuleBuiltIns.map((a) => a.label),
   ...functionLabels(scssCompletionMod.builtInFuncs, 'func'),
   ...functionLabels(scssCompletionMod.colorProposals, 'func'),
   ...functionLabels(scssCompletionMod.selectorFuncs, 'func'),
@@ -802,6 +816,89 @@ const SCSS_COMPLETION_CASES = [
   cursorCase(
     'scss_extend_selector',
     '.base { color: red; } .x { @extend | }'
+  ),
+  // `@for` / `@each` loop bindings: registered in the body `Declarations`
+  // scope as SCSS variables (`.value` is undefined upstream).
+  cursorCase(
+    'scss_for_loop_variable_width',
+    '@for $i from 1 through 3 { a { width: $| } }'
+  ),
+  cursorCase(
+    'scss_for_loop_variable_color',
+    '@for $i from 1 through 3 { a { color: $| } }'
+  ),
+  cursorCase(
+    'scss_for_loop_local_variable',
+    '@for $i from 1 through 3 { $x: 1px; a { width: $| } }'
+  ),
+  cursorCase(
+    'scss_for_loop_nested_each',
+    '@for $i from 1 through 3 { @each $item in a, b { a { color: $| } } }'
+  ),
+  cursorCase(
+    'scss_each_multiple_variables',
+    '@each $key, $value in (a: 1, b: 2) { a { color: $| } }'
+  ),
+  cursorCase(
+    'scss_each_variable_map',
+    '$map: (a: 1, b: 2); @each $key, $value in $map { a { color: $| } }'
+  ),
+  cursorCase(
+    'scss_for_loop_variable_shadow',
+    '$i: red; @for $i from 1 through 3 { a { color: $| } }'
+  ),
+  cursorCase(
+    'scss_for_loop_variable_outside_scope',
+    '@for $i from 1 through 3 { a { color: red; } } b { color: $| }'
+  ),
+  cursorCase(
+    'scss_for_loop_interpolation',
+    '@for $i from 1 through 3 { a { color: #{$|} } }'
+  ),
+  cursorCase(
+    'scss_for_loop_complete_variable_reference',
+    '@for $i from 1 through 3 { a { width: $i| } }'
+  ),
+  // `@use` / `@forward` string-literal import paths -> `scssModuleBuiltIns`
+  // (seven `sass:*` modules; single-quoted textEdit over the string literal).
+  cursorCase('scss_use_import_path_empty', '@use "|";'),
+  cursorCase('scss_use_import_path_prefix', '@use "sa|";'),
+  cursorCase('scss_use_import_path_before_closing_quote', '@use "sass:math|";'),
+  cursorCase('scss_use_import_path_at_string_end', '@use "sass:math"|;'),
+  cursorCase('scss_use_import_path_unclosed', '@use "|'),
+  cursorCase('scss_use_import_path_single_quote', "@use '|';"),
+  cursorCase('scss_forward_import_path_empty', '@forward "|";'),
+  cursorCase('scss_forward_import_path_prefix', '@forward "sass:m|";'),
+  cursorCase('scss_use_import_path_with_as', '@use "|" as m;'),
+  cursorCase(
+    'scss_use_import_path_second_statement',
+    '@use "sass:math"; @use "|";'
+  ),
+  cursorCase('scss_use_after_string_space', '@use "sass:math" |;'),
+  // No module-member / namespace completion upstream: `math.|` produces the
+  // plain declaration-value proposals (upstream ends the expression before a
+  // dangling `.` in front of `}`); `math.|;` keeps the failed Module node and
+  // yields no items. The `@use` import itself does not change either list.
+  cursorCase(
+    'scss_use_module_member_value',
+    '@use "sass:math"; a { width: math.| }'
+  ),
+  cursorCase(
+    'scss_use_module_member_color',
+    '@use "sass:math"; a { color: math.| }'
+  ),
+  cursorCase(
+    'scss_use_module_member_before_semicolon',
+    '@use "sass:math"; a { width: math.|; }'
+  ),
+  cursorCase('scss_value_dangling_dot_identifier', 'a { width: foo.| }'),
+  cursorCase(
+    'scss_for_loop_two_loops',
+    '@for $i from 1 through 2 { a { color: red; } } @for $j from 1 through 2 { b { width: $| } }'
+  ),
+  cursorCase(
+    'scss_for_loop_direct_declaration',
+    '@for $i from 1 through 3 { color: $| }'
   ),
 ];
 
@@ -955,8 +1052,17 @@ function captureCompletionSection(cases, languageId, docSamples) {
   const result = [];
   const samples = [];
   const seenSamples = new Set();
+  // One language service per section (= one Monaco CSS worker instance).
+  // `SCSSCompletion`'s constructor runs `addReferencesToDocumentation` on the
+  // shared `scssModuleLoaders` / `scssModuleBuiltIns` arrays, appending the
+  // `[Sass documentation](…)` link to the same documentation object every
+  // time a service is created. Creating a service per case would therefore
+  // leak that mutation into later cases (module docs with 2, 3, … links);
+  // reusing one service keeps each module item's documentation at the single
+  // link the worker actually starts with. Existing outputs are unchanged
+  // (`scss_top_level_empty` was already the first SCSS case).
+  const service = createLanguageService(languageId);
   for (const [name, text, [line, column], options] of cases) {
-    const service = createLanguageService(languageId);
     const doc = createDocument(text, languageId);
     const stylesheet = service.parseStylesheet(doc);
     const list = service.doComplete(

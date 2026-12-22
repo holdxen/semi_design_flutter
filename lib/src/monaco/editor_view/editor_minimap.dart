@@ -1,7 +1,10 @@
 // A lightweight minimap for the editor.
 //
-// The full Monaco minimap renders glyphs on a canvas; this first Flutter
-// version draws one thin bar per sampled model line plus a viewport slider.
+// The full Monaco minimap renders glyphs on a canvas; this Flutter version
+// draws one thin run per sampled model line plus a viewport slider. With a
+// `MinimapTokensColorTracker` and accurate model line tokens it paints one run
+// per token in the tracker's `getColor(colorId)` colour (still solid runs, no
+// glyph atlas); otherwise it keeps the single `colors.foreground` bar.
 // It is intentionally a view over (document, scrollState) so it works with both
 // the read-only viewer and the editable editor.
 import 'dart:math' as math;
@@ -11,8 +14,7 @@ import 'package:flutter/foundation.dart'
 import 'package:flutter/gestures.dart' show kPrimaryButton, PointerDeviceKind;
 import 'package:flutter/widgets.dart';
 
-import '../language/tokenization/tokenization_types.dart'
-    show TokenizedToken;
+import '../language/tokenization/tokenization_types.dart' show TokenizedToken;
 import '../textbuffer/document.dart';
 import '../textmate/textmate.dart' show RawTheme;
 import 'editor_line_metrics.dart';
@@ -89,9 +91,11 @@ double minimapScrollOffset(double scrollTop, double lineHeight) {
 ///     a view zone (CodeLens row, diff spacer, …) leaves a real gap, so the
 ///     minimap window keeps tracking the editor's scroll position exactly.
 ///
-/// Limit: this is still a 2px-per-default-row bar map, not Monaco's scaled
+/// Limit: this is still a 2px-per-default-row run map, not Monaco's scaled
 /// glyph minimap. In dynamic mode a tall row's bar stays a single sampled bar
-/// whose height scales with the row; it does not render wrapped/glyph content.
+/// whose height scales with the row. Token runs are solid rectangles (no glyph
+/// atlas) clipped to each view line's model slice; wrapped rows do not render
+/// indentation glyphs of their own.
 class MinimapVerticalMapping {
   MinimapVerticalMapping._({
     required this.lineHeight,
@@ -631,11 +635,16 @@ class _EditorMinimapState extends State<EditorMinimap> {
         return ListenableBuilder(
           // Rebuild the painter on scroll / view-zone changes and on the
           // tracker's `onDidChange` (a colour-map change must repaint with
-          // the rebuilt table).
+          // the rebuilt table). The model's tokenization part mirrors upstream
+          // `Minimap.onTokensChanged` / `onTokensColorsChanged`
+          // (`minimap.ts:1631-1641`): once a line's token store entry becomes
+          // accurate (or a token change fires), the minimap repaints so the
+          // line switches from the fallback bar to token-coloured runs.
           listenable: Listenable.merge(<Listenable?>[
             scroll,
             viewZoneController,
             tokensColorTracker,
+            viewModel?.model.tokenization,
           ]),
           builder: (BuildContext context, Widget? child) {
             final MinimapVerticalMapping mapping =
@@ -766,10 +775,7 @@ class _EditorMinimapState extends State<EditorMinimap> {
       // is optional): the theme colour wins.
       return SizedBox(
         width: width,
-        child: _minimapBackgroundBox(
-          _minimapBackground(colors, null),
-          body,
-        ),
+        child: _minimapBackgroundBox(_minimapBackground(colors, null), body),
       );
     }
     // The tracker is a Listenable whose notification is upstream
@@ -913,10 +919,7 @@ class MinimapPainter extends CustomPainter {
         trackerColorMap != null &&
         trackerColorMap.length > ColorId.defaultForeground;
     final MinimapTokenColorResolver? tokenColorResolver = canPaintTokenRuns
-        ? MinimapTokenColorResolver.forTracker(
-            tracker,
-            tokenTheme: tokenTheme,
-          )
+        ? MinimapTokenColorResolver.forTracker(tracker, tokenTheme: tokenTheme)
         : null;
     // Upstream `minimap.ts:2178`: `useLighterFont = tokensColorTracker
     // .backgroundIsLight()` (`>= 0.5` default-background luminance); it picks
@@ -973,7 +976,10 @@ class MinimapPainter extends CustomPainter {
         }
       }
       // Fallback: the pre-existing foreground bar.
-      final double lineWidth = math.min(size.width, content.length * kMinimapCharWidth);
+      final double lineWidth = math.min(
+        size.width,
+        content.length * kMinimapCharWidth,
+      );
       canvas.drawRect(
         Rect.fromLTWH(2, y, lineWidth, math.max(1, rowHeight * step * 0.55)),
         linePaint,
@@ -1041,10 +1047,12 @@ class MinimapPainter extends CustomPainter {
       int localStart = start - sliceStart;
       int localEnd = end - sliceStart;
       // Invisible cells (spaces/tabs): upstream only advances `dx`.
-      while (localStart < localEnd && _isMinimapBlank(content.codeUnitAt(localStart))) {
+      while (localStart < localEnd &&
+          _isMinimapBlank(content.codeUnitAt(localStart))) {
         localStart++;
       }
-      while (localEnd > localStart && _isMinimapBlank(content.codeUnitAt(localEnd - 1))) {
+      while (localEnd > localStart &&
+          _isMinimapBlank(content.codeUnitAt(localEnd - 1))) {
         localEnd--;
       }
       if (localEnd <= localStart) continue;
@@ -1057,14 +1065,11 @@ class MinimapPainter extends CustomPainter {
         (localEnd - localStart) * kMinimapCharWidth,
       );
       if (runWidth <= 0) continue;
-      final double alpha =
-          (color.a / 255) * kMinimapRunOpacity * fontScale;
+      final double alpha = (color.a / 255) * kMinimapRunOpacity * fontScale;
       canvas.drawRect(
         Rect.fromLTWH(x, y, runWidth, runHeight),
         Paint()
-          ..color = Color(
-            color.argb,
-          ).withValues(alpha: alpha.clamp(0.0, 1.0)),
+          ..color = Color(color.argb).withValues(alpha: alpha.clamp(0.0, 1.0)),
       );
     }
   }

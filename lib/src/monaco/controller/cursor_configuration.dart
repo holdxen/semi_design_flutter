@@ -293,6 +293,7 @@ class _CursorSnapshot {
     required this.insertSpaces,
     required this.autoClosingPairs,
     required this.surroundingPairs,
+    required this.surroundingPairList,
     required this.blockCommentStartToken,
     required this.comments,
     required this.brackets,
@@ -319,9 +320,12 @@ class _CursorSnapshot {
     final String bracketAutoCloseBefore =
         languageConfiguration.autoCloseBefore ??
         kAutoCloseBeforeLanguageDefinedBrackets;
+    final List<CharacterPair> effectiveSurroundingPairs =
+        List<CharacterPair>.unmodifiable(
+          languageConfiguration.effectiveSurroundingPairs,
+        );
     final Map<String, String> surroundingPairs = <String, String>{
-      for (final CharacterPair pair
-          in languageConfiguration.effectiveSurroundingPairs)
+      for (final CharacterPair pair in effectiveSurroundingPairs)
         pair.open: pair.close,
     };
     return _CursorSnapshot._(
@@ -333,6 +337,7 @@ class _CursorSnapshot {
         languageConfiguration.effectiveAutoClosingPairs,
       ),
       surroundingPairs: Map<String, String>.unmodifiable(surroundingPairs),
+      surroundingPairList: effectiveSurroundingPairs,
       blockCommentStartToken:
           languageConfiguration.comments?.blockComment?.start,
       comments: languageConfiguration.comments,
@@ -369,6 +374,7 @@ class _CursorSnapshot {
   final bool insertSpaces;
   final List<CharacterPair> autoClosingPairs;
   final Map<String, String> surroundingPairs;
+  final List<CharacterPair> surroundingPairList;
   final String? blockCommentStartToken;
   final CommentRule? comments;
   final List<CharacterPair> brackets;
@@ -567,6 +573,16 @@ class CursorConfiguration {
   /// from `getSurroundingPairs()`): the configured surrounding pairs, else
   /// the effective auto-closing pairs.
   Map<String, String> get surroundingPairs => _snapshot.surroundingPairs;
+
+  /// The port's `List<CharacterPair>` form of [surroundingPairs]: the cached
+  /// `effectiveSurroundingPairs` list before it is mapped to `open -> close`.
+  ///
+  /// Upstream `CursorConfiguration.surroundingPairs` is the map; the port's
+  /// legacy list API (`MonacoEditorController.surroundingPairs`, consumed by
+  /// the text-input bridge's surround path) returns this cached list so it
+  /// preserves the registered pair objects and their order without reading
+  /// the language configuration again.
+  List<CharacterPair> get surroundingPairList => _snapshot.surroundingPairList;
 
   /// Upstream `CursorConfiguration.blockCommentStartToken`
   /// (`comments?.blockCommentStartToken ?? null`).

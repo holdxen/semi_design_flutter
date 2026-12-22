@@ -721,6 +721,31 @@ class _CssScopeBuilder {
           );
         }
         break;
+      case CssNodeType.atRule:
+        // Upstream `cssSymbolScope.js` `ScopeBuilder.visitNode`:
+        //   * `NodeType.For`: `forNode.variable` is added to the body
+        //     `Declarations` scope (value `undefined`, i.e. no documentation);
+        //   * `NodeType.Each`: every variable in `eachNode.getVariables()` is
+        //     added to the body `Declarations` scope, in declaration order.
+        // The SCSS parser stores those bindings on `CssAtRule.controlVariables`
+        // (kept out of `children`); `_addSymbolToChildScope` creates/reuses the
+        // same body scope the `Declarations` visit later resolves to.
+        final CssAtRule atRule = node as CssAtRule;
+        final CssDeclarations? block = atRule.block;
+        if (block != null) {
+          for (final CssNode binding in atRule.controlVariables) {
+            if (binding is CssVariable) {
+              _addSymbolToChildScope(
+                block,
+                binding,
+                binding.name,
+                null,
+                _CssReferenceType.variable,
+              );
+            }
+          }
+        }
+        break;
       default:
         break;
     }
@@ -830,6 +855,11 @@ class _CssCompletionRun {
           break;
         case CssNodeType.extendsReference:
           _getCompletionsForExtendsReference(node);
+          break;
+        case CssNodeType.stringLiteral:
+          // SCSS `@use` / `@forward` import path (`getCompletionForImportPath`
+          // when the cursor is inside the literal or at its end).
+          handled = _getCompletionForImportPath(node);
           break;
         case CssNodeType.functionArgument:
           // Upstream `getCompletionsForFunctionArgument(node, node.getParent())`:
@@ -2100,6 +2130,36 @@ class _CssCompletionRun {
         ),
       );
     }
+  }
+
+  /// Upstream `SCSSCompletion.getCompletionForImportPath` for a `Use` /
+  /// `Forward` string literal (`isImportPathParent` includes those node
+  /// types): propose the seven `sass:*` built-in modules as `kind: module`
+  /// items with a single-quoted `textEdit` that replaces the whole literal
+  /// node range (including its quotes). The base implementation only forwards
+  /// to completion participants (not ported), so there is nothing else to add.
+  bool _getCompletionForImportPath(CssNode importPathNode) {
+    final CssNode? parent = importPathNode.parent;
+    if (parent is CssAtRule &&
+        (parent.lowerName == 'use' || parent.lowerName == 'forward')) {
+      for (final CssScssModule module in cssScssModuleBuiltIns) {
+        items.add(
+          CssCompletionItem(
+            label: module.label,
+            documentation: CssCompletionDocumentation.markdown(
+              module.documentation,
+            ),
+            textEdit: CssTextEdit(
+              range: _completionRange(importPathNode),
+              newText: "'${module.label}'",
+            ),
+            kind: CssCompletionItemKind.module,
+          ),
+        );
+      }
+      return true;
+    }
+    return false;
   }
 
   /// Upstream `getVariableProposals` under SCSS/LESS: `findSymbolsAtOffset`

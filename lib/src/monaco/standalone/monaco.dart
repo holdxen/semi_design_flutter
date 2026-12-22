@@ -211,8 +211,21 @@ class _OpenerRegistration<T> {
 //   * `src/vs/editor/common/languages/modesRegistry.ts:31-53,54-63`
 //     (`EditorModesRegistry.registerLanguage`/`getLanguages`/disposable,
 //     `plaintext`);
-//   * `src/vs/editor/standalone/browser/standaloneLanguages.ts:30-76`
-//     (`register`, `getLanguages`, `onLanguage` → `requestRichLanguageFeatures`);
+//   * `src/vs/editor/standalone/browser/standaloneLanguages.ts:30-96`
+//     (`register`, `getLanguages`, `getEncodedLanguageId` → languageIdCodec,
+//     `onLanguage` → rich request, `onLanguageEncountered` → basic request);
+//   * `src/vs/editor/common/services/languagesRegistry.ts:32-64`
+//     (`LanguageIdCodec`: `nullLanguage`=0 / `plaintext`=1 seeds, first-come
+//     `_nextLanguageId++`, encode unknown → `LanguageId.Null`, decode unknown
+//     → `NULL_LANGUAGE_ID`; `:154-161` allocates on first resolution of each
+//     language id and never unregisters);
+//   * `src/vs/editor/common/encodedTokenAttributes.ts:9-12`
+//     (`LanguageId.Null = 0`, `LanguageId.PlainText = 1`);
+//   * `src/vs/editor/common/services/languageService.ts:20-24,133-150`
+//     (`onDidRequestBasicLanguageFeatures`/`onDidRequestRichLanguageFeatures`,
+//     `requestBasicLanguageFeatures` fires once per id,
+//     `requestRichLanguageFeatures` requests basic first, then tokenizer
+//     creation, then rich);
 //   * `src/vs/editor/common/services/languagesRegistry.ts:111-152,70-71`
 //     (`registerLanguage` → ModesRegistry, `_registerLanguages` rebuild from
 //     `ModesRegistry.getLanguages()`, fast-path maps built in language
@@ -252,14 +265,32 @@ class _OpenerRegistration<T> {
 //     resolution until the next registration change. The port reports every
 //     rebuild (including disposal) through [MonacoLanguageRegistry.onDidChange].
 //   * Upstream `monaco.languages.onLanguage` fires on the first
-//     `ILanguageService.requestRichLanguageFeatures` for that id
-//     (`standaloneLanguages.ts:65-76`, `textModel.ts:406,2101`). The port
-//     drives that request from model creation / `setModelLanguage`; like
-//     upstream `languageService.ts:140-150`, the first request also starts a
-//     pending lazy tokenizer factory (`TokenizationRegistry.getOrCreate`),
-//     though `onLanguageEncountered` is not hooked. A subscription is
-//     single-shot and self-disposes before invoking its callback, exactly like
-//     upstream.
+//     `ILanguageService.requestRichLanguageFeatures` for that id and
+//     `monaco.languages.onLanguageEncountered` on the first
+//     `ILanguageService.requestBasicLanguageFeatures`
+//     (`standaloneLanguages.ts:61-96`, `monaco.d.ts:6673-6683`). The port
+//     drives both from model creation / `setModelLanguage` / `createEditor`,
+//     with rich requests asking for basic features first
+//     (`languageService.ts:140-150`); like upstream, the first rich request
+//     also starts a pending lazy tokenizer factory
+//     (`TokenizationRegistry.getOrCreate`). Upstream also requests basic
+//     features when tokenization encounters an embedded language
+//     (`monarchLexer.ts:878-887`, `textMateTokenizationFeatureImpl.ts:327`);
+//     the port's builtin HTML tokenizer embeds CSS/JavaScript/JSON without
+//     notifying the language registry, so that trigger is not wired —
+//     [MonacoLanguageRegistry.requestBasicLanguageFeatures] is public for
+//     tokenizers to report such encounters. A subscription is single-shot and
+//     self-disposes before invoking its callback, exactly like upstream.
+//   * Encoded language ids (`getEncodedLanguageId` / [LanguageIdCodec]) are
+//     allocated in the port's [builtinLanguageMetadata] order
+//     (`plaintext`=1, `json`=2, `jsonc`=3, `javascript`=4, `typescript`=5,
+//     `css`=6, `html`=7; duplicate contributions do not allocate a new id),
+//     then dynamic registrations in registration order; upstream allocates in
+//     `ModesRegistry.getLanguages()` contribution order. An unregistered id
+//     encodes to `0` (`LanguageId.Null`), not `plaintext`; the table is
+//     append-only, so disposing a dynamic registration leaves its number and
+//     decode entry in place. Each [Monaco] facade owns its table (upstream's
+//     `StandaloneServices` is global).
 //   * `monaco.languages.setTokensProvider` / `registerTokensProviderFactory`
 //     cover the typed manual `TokensProvider` adapter only (plus thenable
 //     providers and `onLanguage`/rich-feature-triggered lazy factories).
@@ -971,6 +1002,91 @@ final List<MonacoLanguageMetadata> builtinLanguageMetadata =
       ),
     ]);
 
+/// 1:1 port of upstream `LanguageIdCodec`
+/// (`src/vs/editor/common/services/languagesRegistry.ts:32-64`): the numeric
+/// language-id table that encoded token metadata stores in its 8-bit language
+/// slot (upstream `LanguageId` in `encodedTokenAttributes.ts:9-12`), exposed
+/// through `monaco.languages.getEncodedLanguageId`
+/// (`standaloneLanguages.ts:49-52`).
+///
+/// * `0` is upstream `LanguageId.Null` and decodes to [nullLanguageId]
+///   (`'vs.editor.nullLanguage'`); `1` is `LanguageId.PlainText` and decodes
+///   to [plaintextLanguageId] (`'plaintext'`). The constructor seeds both;
+///   they are codec entries only, not language contributions.
+/// * Every other id gets the next free number (`2`, `3`, ...) the first time
+///   [register] sees it, in registration order. Registering an id again does
+///   not consume a number or change its mapping.
+/// * [encodeLanguageId] never throws: an unregistered id (including the
+///   empty string) encodes to `0` (`LanguageId.Null`), mirroring upstream
+///   `this._languageToLanguageId.get(languageId) || LanguageId.Null` — there
+///   is no plaintext fallback. [decodeLanguageId] maps `0`, an unknown number
+///   and any out-of-range number to [nullLanguageId], mirroring upstream
+///   `this._languageIdToLanguage[languageId] || NULL_LANGUAGE_ID` (in
+///   JavaScript an out-of-range index is `undefined`; Dart would throw, so
+///   the bounds check is explicit).
+/// * The table is append-only, exactly like upstream: there is no
+///   unregister. A dynamic language keeps its number and decode entry after
+///   its registration is disposed, and re-registering it reuses that number.
+class LanguageIdCodec {
+  LanguageIdCodec() {
+    _register(nullLanguageId, nullEncodedLanguageId);
+    _register(plaintextLanguageId, plaintextEncodedLanguageId);
+  }
+
+  /// Upstream `NULL_LANGUAGE_ID` (`languagesRegistry.ts:19`): the string
+  /// returned when decoding `0` or an unknown number.
+  static const String nullLanguageId = 'vs.editor.nullLanguage';
+
+  /// Upstream `PLAINTEXT_LANGUAGE_ID` (`languages/modesRegistry.ts:54`).
+  static const String plaintextLanguageId = 'plaintext';
+
+  /// Upstream `LanguageId.Null` (`encodedTokenAttributes.ts:10`).
+  static const int nullEncodedLanguageId = 0;
+
+  /// Upstream `LanguageId.PlainText` (`encodedTokenAttributes.ts:11`).
+  static const int plaintextEncodedLanguageId = 1;
+
+  int _nextLanguageId = 2;
+  final List<String?> _languageIdToLanguage = <String?>[];
+  final Map<String, int> _languageToLanguageId = <String, int>{};
+
+  void _register(String language, int languageId) {
+    // Sparse-array semantics (`this._languageIdToLanguage[languageId] = ...`).
+    while (_languageIdToLanguage.length <= languageId) {
+      _languageIdToLanguage.add(null);
+    }
+    _languageIdToLanguage[languageId] = language;
+    _languageToLanguageId[language] = languageId;
+  }
+
+  /// Upstream `LanguageIdCodec.register(language)`: assigns the next number
+  /// (`_nextLanguageId++`) the first time [language] is seen and does nothing
+  /// for an id already in the table. Because the `0`/`1` seeds are fixed, the
+  /// first registered language gets `2`.
+  void register(String language) {
+    if (_languageToLanguageId.containsKey(language)) return;
+    _register(language, _nextLanguageId++);
+  }
+
+  /// Upstream `LanguageIdCodec.encodeLanguageId(languageId)`: the number
+  /// assigned by [register], or `0` ([nullEncodedLanguageId]) when
+  /// [languageId] was never registered.
+  int encodeLanguageId(String languageId) =>
+      _languageToLanguageId[languageId] ?? nullEncodedLanguageId;
+
+  /// Upstream `LanguageIdCodec.decodeLanguageId(languageId)`: the language
+  /// id for a number assigned by [register]; `0` decodes to [nullLanguageId],
+  /// and an unknown or out-of-range number (including a negative one, which
+  /// Dart would otherwise index from the end of the list) decodes to
+  /// [nullLanguageId] too.
+  String decodeLanguageId(int languageId) {
+    if (languageId < 0 || languageId >= _languageIdToLanguage.length) {
+      return nullLanguageId;
+    }
+    return _languageIdToLanguage[languageId] ?? nullLanguageId;
+  }
+}
+
 /// Minimal port of upstream `LanguagesRegistry` / `ILanguageService`
 /// (`languagesRegistry.ts`, `languageService.ts`) covering the language
 /// metadata that standalone `createModel` reads: mime types, extensions,
@@ -1000,8 +1116,12 @@ final List<MonacoLanguageMetadata> builtinLanguageMetadata =
 /// Also covers upstream `LanguagesRegistry.onDidChange`
 /// (`languagesRegistry.ts:70-71,151`) as [onDidChange],
 /// `monaco.languages.onLanguage` (`standaloneLanguages.ts:65-76`) as
-/// [onLanguage] via [requestRichLanguageFeatures]
-/// (`languageService.ts:140-150`), and
+/// [onLanguage] via [requestRichLanguageFeatures],
+/// `monaco.languages.onLanguageEncountered` (`standaloneLanguages.ts:85-96`)
+/// as [onLanguageEncountered] via [requestBasicLanguageFeatures]
+/// (`languageService.ts:133-150`), `monaco.languages.getEncodedLanguageId`
+/// (`standaloneLanguages.ts:49-52`) as [getEncodedLanguageId] backed by
+/// [languageIdCodec] (`languagesRegistry.ts:32-64`), and
 /// `monaco.languages.setLanguageConfiguration`
 /// (`standaloneLanguages.ts:103-113`) as [setLanguageConfiguration].
 ///
@@ -1078,8 +1198,24 @@ class MonacoLanguageRegistry {
   final List<_LanguageAssociation> _associations = <_LanguageAssociation>[];
   final Map<String, String> _mimeTypesMap = <String, String>{};
   final Map<String, String> _lowercaseNameMap = <String, String>{};
+
+  /// Upstream `ILanguageService.languageIdCodec`
+  /// (`languageService.ts:35-42` → `LanguagesRegistry.languageIdCodec`,
+  /// `languagesRegistry.ts:74-86`): the numeric id table behind
+  /// [getEncodedLanguageId]. It is seeded with `0` →
+  /// [LanguageIdCodec.nullLanguageId] and `1` →
+  /// [LanguageIdCodec.plaintextLanguageId]; each language id appearing in
+  /// the contribution list is allocated the next number in registration
+  /// order (built-ins first, then dynamic [register] calls). The table
+  /// persists across registry rebuilds and disposals (upstream never
+  /// unregisters), so numbers are stable and append-only.
+  final LanguageIdCodec languageIdCodec = LanguageIdCodec();
+
+  final Set<String> _requestedBasicLanguages = <String>{};
   final Set<String> _requestedRichLanguages = <String>{};
   final List<_OnLanguageRequestListener> _onLanguageListeners =
+      <_OnLanguageRequestListener>[];
+  final List<_OnLanguageRequestListener> _onLanguageEncounteredListeners =
       <_OnLanguageRequestListener>[];
   int _revision = 0;
 
@@ -1194,6 +1330,84 @@ class MonacoLanguageRegistry {
     return MonacoSubscription(() => _onLanguageListeners.remove(listener));
   }
 
+  /// Upstream `monaco.languages.onLanguageEncountered(languageId, callback)`
+  /// (`standaloneLanguages.ts:85-96`, `monaco.d.ts:6683`): invokes [callback]
+  /// once, the first time [languageId] is *encountered*, i.e. the first time
+  /// basic language features are requested for it
+  /// ([requestBasicLanguageFeatures]).
+  ///
+  /// A language associated with a text model is encountered first: upstream
+  /// `ILanguageService.requestRichLanguageFeatures` calls
+  /// `requestBasicLanguageFeatures` before firing the rich event
+  /// (`languageService.ts:140-150`), so model creation / [setModelLanguage] /
+  /// [createEditor] fire every matching [onLanguageEncountered] listener
+  /// *before* any matching [onLanguage] listener. Upstream also requests
+  /// basic features when tokenization meets an embedded language
+  /// (`monarchLexer.ts:878-887`); the port's tokenizers do not call the
+  /// language registry yet, so only the model-association path is wired and
+  /// `requestBasicLanguageFeatures` is public for tokenizer integrations to
+  /// report embedded encounters.
+  ///
+  /// Like [onLanguage], the subscription disposes itself before invoking
+  /// [callback], subscribing after [languageId] was already encountered never
+  /// fires, registering or disposing a language does not fire it, and all
+  /// listeners for the id fire once in registration order. The callback runs
+  /// at most once per subscription.
+  MonacoSubscription onLanguageEncountered(
+    String languageId,
+    void Function() callback,
+  ) {
+    final _OnLanguageRequestListener listener = _OnLanguageRequestListener(
+      languageId,
+      callback,
+    );
+    _onLanguageEncounteredListeners.add(listener);
+    return MonacoSubscription(
+      () => _onLanguageEncounteredListeners.remove(listener),
+    );
+  }
+
+  /// Upstream `ILanguageService.requestBasicLanguageFeatures`
+  /// (`languageService.ts:133-138`): records the first request for
+  /// [languageId] and fires every matching [onLanguageEncountered] listener
+  /// once, in registration order. Repeated requests for the same id are
+  /// no-ops. The method accepts any id without a registration check,
+  /// matching upstream.
+  ///
+  /// Upstream's basic features are the language-configuration related
+  /// features (the workbench's `languageConfigurationExtensionPoint` listens
+  /// to this event, `:109`); the port's controllers read configurations from
+  /// the shared registry directly, so the observable effect of the request
+  /// here is the event. [requestRichLanguageFeatures] calls this first,
+  /// exactly like upstream (`languageService.ts:145`); the method is public
+  /// so a tokenizer that encounters an embedded language during tokenization
+  /// can report it the way `monarchLexer.ts:883` does.
+  void requestBasicLanguageFeatures(String languageId) {
+    if (!_requestedBasicLanguages.add(languageId)) return;
+    for (final _OnLanguageRequestListener listener
+        in List<_OnLanguageRequestListener>.of(
+          _onLanguageEncounteredListeners,
+        )) {
+      if (listener.languageId != languageId) continue;
+      // Upstream removes the listener before invoking the callback
+      // (`standaloneLanguages.ts:90-93`), so a self-dispose or an exception
+      // cannot leave it subscribed. A listener disposed earlier in this pass
+      // is skipped.
+      if (!_onLanguageEncounteredListeners.remove(listener)) continue;
+      listener.callback();
+    }
+  }
+
+  /// Upstream `monaco.languages.getEncodedLanguageId(languageId)`
+  /// (`standaloneLanguages.ts:49-52`, `monaco.d.ts:6665`):
+  /// `languageService.languageIdCodec.encodeLanguageId(languageId)` — the
+  /// number allocated in [languageIdCodec] for [languageId], or `0` for an
+  /// unregistered id (upstream `LanguageId.Null`). The codec never falls
+  /// back to plaintext; use [languageIdCodec].decodeLanguageId to map a
+  /// number back.
+  int getEncodedLanguageId(String languageId) =>
+      languageIdCodec.encodeLanguageId(languageId);
+
   /// Upstream `ILanguageService.requestRichLanguageFeatures`
   /// (`languageService.ts:140-150`): records the first request for
   /// [languageId] and fires every matching [onLanguage] listener once, in
@@ -1204,7 +1418,9 @@ class MonacoLanguageRegistry {
   /// unregistered id kept verbatim, e.g. `dart`), matching upstream's
   /// unvalidated service method.
   ///
-  /// Like upstream, the first request also ensures tokenizers are created:
+  /// Like upstream, the first request asks for basic features first
+  /// (`languageService.ts:145` → [requestBasicLanguageFeatures], firing
+  /// [onLanguageEncountered]) and then ensures tokenizers are created:
   /// `languageService.ts:148` calls `TokenizationRegistry.getOrCreate(
   /// languageId)` before firing `_onDidRequestRichLanguageFeatures`. The port
   /// does the same through the attached tokenization registry
@@ -1215,6 +1431,8 @@ class MonacoLanguageRegistry {
   /// re-tokenizes bound models. When no factory is pending this is a no-op.
   void requestRichLanguageFeatures(String languageId) {
     if (!_requestedRichLanguages.add(languageId)) return;
+    // `languageService.ts:145`: `this.requestBasicLanguageFeatures(languageId);`
+    requestBasicLanguageFeatures(languageId);
     // `languageService.ts:148`: `TokenizationRegistry.getOrCreate(languageId);`
     _tokenizers.requestFactoryResolution(languageId);
     for (final _OnLanguageRequestListener listener
@@ -1234,10 +1452,19 @@ class MonacoLanguageRegistry {
     if (id.isEmpty) {
       throw ArgumentError.value(id, 'definition.id', 'must not be empty');
     }
+    final bool isNewLanguage = !_languages.containsKey(id);
     final _ResolvedLanguage language = _languages.putIfAbsent(
       id,
       () => _ResolvedLanguage(id),
     );
+    if (isNewLanguage) {
+      // `languagesRegistry.ts:154-163`: the codec allocates a number the
+      // first time a language id appears while building the resolved
+      // languages. The codec itself persists across rebuilds, so ids seen in
+      // an earlier rebuild keep their number (`register` is a no-op for
+      // them) and a disposed dynamic id is not renumbered or recycled.
+      languageIdCodec.register(id);
+    }
 
     // `languagesRegistry.ts:181-204`: a contribution without mime types gets
     // the synthetic primary mime `text/x-<id>`; a later contribution without
@@ -3623,6 +3850,9 @@ class Monaco {
   /// Starts with [builtinLanguageMetadata] and extends it with
   /// [MonacoLanguageRegistry.register] (`monaco.languages.register`),
   /// [MonacoLanguageRegistry.getLanguages], [MonacoLanguageRegistry.onLanguage],
+  /// [MonacoLanguageRegistry.onLanguageEncountered], the encoded language ids
+  /// ([MonacoLanguageRegistry.getEncodedLanguageId] /
+  /// [MonacoLanguageRegistry.languageIdCodec]),
   /// [MonacoLanguageRegistry.onDidChange] and
   /// [MonacoLanguageRegistry.setLanguageConfiguration]
   /// (`monaco.languages.setLanguageConfiguration`, backed by
@@ -3632,6 +3862,7 @@ class Monaco {
   ///
   /// `monaco.languages` is this registry object itself: in addition to the
   /// metadata APIs ([MonacoLanguageRegistry.register], [onLanguage],
+  /// [onLanguageEncountered], [getEncodedLanguageId],
   /// [setLanguageConfiguration], [setColorMap]) it carries the token-provider
   /// APIs `setTokensProvider`, `registerTokensProviderFactory` and the
   /// explicit `setMonarchTokensProvider` UnsupportedError stub. Those write
@@ -3713,8 +3944,9 @@ class Monaco {
     MonacoThemeService.addListener(_onThemeChanged);
     // Upstream `TextModel` requests rich language features on construction
     // (`textModel.ts:406`), before the model-created event reaches listeners.
-    // Register the language request first so `onLanguage` callbacks observe
-    // the model language before `onDidCreateModel` subscribers run.
+    // Register the language request first so `onLanguageEncountered` /
+    // `onLanguage` callbacks observe the model language before
+    // `onDidCreateModel` subscribers run.
     models.addCreateListener((MonacoModel model) {
       languages.requestRichLanguageFeatures(model.languageId);
     });
