@@ -677,6 +677,13 @@ const COMPLETION_OPTIONS = {
 //     There is no module-member / namespace completion upstream in 6.2.14:
 //     `@use "sass:math"; a { width: math.| }` yields the plain declaration
 //     value list.
+//   * SCSS `@include ... using (...)` / `@include ... { ... }` content blocks
+//     (`_parseMixinContentDeclaration`): `using` parameters are
+//     `FunctionParameter` symbols in the block `Declarations` scope (no
+//     `argument from` detail), nested content blocks chain scopes, and a bare
+//     block still completes as declarations. `@content($|)` and
+//     `@content(#{$|})` yield no items (upstream throws on a *complete*
+//     variable argument to `@content(...)`; that crash is not captured).
 const scssCompletionMod = require(
   path.join(
     checkout,
@@ -899,6 +906,48 @@ const SCSS_COMPLETION_CASES = [
   cursorCase(
     'scss_for_loop_direct_declaration',
     '@for $i from 1 through 3 { color: $| }'
+  ),
+  // `@include name using (...)` / `@include name { ... }` content blocks
+  // (`scssParser.js` `_parseMixinReference` tail ->
+  // `_parseMixinContentDeclaration`): `using` parameters are
+  // `FunctionParameter` symbols in the block `Declarations` scope (no
+  // `argument from '<mixin>'` detail because the parent is a
+  // `MixinContentDeclaration`); a bare block is still a declarations scope
+  // (offset at `{` proposes the property list). `@content(...)` calls are not
+  // MixinDeclaration/MixinContentReference completion targets: an empty `$`
+  // argument and `#{...}` inside an argument yield no items.
+  cursorCase(
+    'scss_include_content_using_params',
+    '@mixin foo { @content; }\na { @include foo using ($a) { color: $| } }'
+  ),
+  cursorCase(
+    'scss_include_content_using_defaults',
+    '@mixin foo { @content; }\na { @include foo using ($a, $b: 2px) { color: $| } }'
+  ),
+  cursorCase(
+    'scss_include_content_using_block_properties',
+    '@mixin foo { @content; }\na { @include foo using ($a) { | } }'
+  ),
+  cursorCase(
+    'scss_include_content_block_value',
+    '@mixin foo { @content; }\na { @include foo { color: $| } }'
+  ),
+  cursorCase(
+    'scss_include_content_using_nested',
+    '@mixin foo { @content; }\n@mixin bar { @content; }\na { @include foo using ($a) { @include bar using ($b) { color: $| } } }'
+  ),
+  cursorCase(
+    'scss_include_content_using_global',
+    '$g: red; @mixin foo { @content; }\na { @include foo using ($a: 1px) { color: $| } }'
+  ),
+  cursorCase(
+    'scss_include_content_using_local_variable',
+    '@mixin foo { @content; }\na { @include foo using ($a) { $b: 1px; color: $| } }'
+  ),
+  cursorCase('scss_content_call_empty_argument', '@mixin foo { @content($|); }'),
+  cursorCase(
+    'scss_content_call_interpolation_argument',
+    '@mixin foo { @content(#{$|}); }'
   ),
 ];
 
@@ -1487,6 +1536,8 @@ const reference = {
     notes: [
       'Reference sections: validation, formatting, rangeFormatting, symbols, folding, selection, colors, completion (cases + documentationSamples), scssCompletion, lessCompletion and hover.',
       'scssCompletion / lessCompletion capture doComplete under getSCSSLanguageService / getLESSLanguageService (Monaco CSSWorker languageId scss/less): getTermProposals built-in and color/selector functions (SCSS sortText z snippets with escaped \\$name tabs; LESS name($0)), scope-aware $name/@name variable proposals (inner scopes shadow outer; mixin/function parameters carry an `argument from \'<name>\'` detail), `#{}`/`@{}` interpolation in values/selectors/properties, `@include`/`.mixin()` reference proposals (makeTermProposal, sortText y), @function declaration symbols, SCSS extends rule symbols, and the SCSS/LESS property/top-level/selector lists (SCSS scssAtDirectives, scssModuleLoaders, selector functions; LESS selector completions). SCSS at-directive items omit textEdit upstream.',
+      'wave130 adds: SCSS @for/@each loop bindings (ScopeBuilder NodeType.For/Each adds the loop variables to the body Declarations scope, no value/documentation; inner scopes shadow, nested loops chain, not visible after the loop); SCSS @use/@forward string-literal import paths (isImportPathParent -> getCompletionForImportPath over scssModuleBuiltIns: seven sass:* modules, kind module, single-quoted textEdit over the literal range including quotes); SCSS @include ... using (...) / { ... } content blocks (using parameters are FunctionParameter symbols in the block Declarations scope, no argument-from detail; @content($|) / @content(#{$|}) yield no items). No module-member/namespace completion exists upstream 6.2.14: `@use "sass:math"; a { width: math.| }` yields the plain declaration value list.',
+      'Every completion section uses one language service instance (one Monaco CSS worker). SCSSCompletion\'s constructor runs addReferencesToDocumentation on the shared scssModuleLoaders / scssModuleBuiltIns arrays, appending one more `[Sass documentation](url)` link per service construction; creating one service per case would leak that mutation into later cases (2, 3, ... links). One service per section keeps every module item at the single link the worker starts with (existing outputs are unchanged: scss_top_level_empty was already the first SCSS case).',
       'Validation uses Monaco cssDefaults.options.lint; diagnostic codes are upstream string codes (css-rcurlyexpected, emptyRules, ...).',
       'Formatting uses Monaco cssDefaults.options.format plus tabSize=2/insertSpaces=true unless the case overrides them.',
       'Hierarchical symbols come from findDocumentSymbols2; flat symbols from findDocumentSymbols (what the CSS worker returns).',

@@ -24,9 +24,16 @@
 //     (`Variable`), `#{...}` interpolation (`Interpolation` inside an
 //     `Identifier`, carrying an `Expression`), `@mixin name(params) { body }`,
 //     `@include name(args)` (`MixinReference` with `FunctionArgument`
-//     children), `@function name(params) { body }` (`FunctionDeclaration`),
-//     `@extend selector` (`ExtendsReference`), `%placeholder` / `&` selector
-//     pieces, and `@`-prefixed control/at rules parsed as tolerant blocks;
+//     children), `@include name using ($a, $b: 2px) { body }` / `@include
+//     name { body }` content blocks (`CssMixinContentDeclaration` with
+//     `FunctionParameter` children and a `Declarations` body), `@function
+//     name(params) { body }` (`FunctionDeclaration`), `@extend selector`
+//     (`ExtendsReference`), `%placeholder` / `&` selector pieces,
+//     `@for $i ... { body }` / `@each $key, $value in ... { body }` (the
+//     `controlVariables` live on the `CssAtRule` and are kept out of
+//     `children`), `@use "path"` / `@forward "path"` (`CssStringLiteral` child
+//     for import-path completion), and other `@`-prefixed control/at rules
+//     parsed as tolerant blocks;
 //   * LESS `@name: value` variable declarations, `@name` references,
 //     `@{name}` / `${name}` interpolation in selectors / property names,
 //     `.mixin(params) {}` / `#mixin(params) {}` declarations and
@@ -37,10 +44,11 @@
 //     parser (`css_parser.dart`).
 //
 // Scopes mirror `parser/cssSymbolScope.js`: a global scope plus one scope per
-// `Declarations` node (and mixin/function parameter scopes), rule symbols for
-// single-part selectors, variable symbols for variable declarations/parameters
-// and custom properties. Completion builds that scope table in
-// `css_completion.dart`.
+// `Declarations` node (and mixin/function/content parameter scopes), rule
+// symbols for single-part selectors, variable symbols for variable
+// declarations/parameters, `@for`/`@each` loop bindings (registered in the
+// loop body's `Declarations` scope with no value) and custom properties.
+// Completion builds that scope table in `css_completion.dart`.
 //
 // Notable upstream quirks reproduced here (they drive the completion oracle):
 //   * a *complete* `$var` / `@var` reference is a `Variable` node, so
@@ -58,14 +66,26 @@
 //     at the colon and completion falls back to declaration-value proposals;
 //   * `@mixin` parameters are `FunctionParameter` nodes whose symbol value is
 //     the raw default-value text (or absent when there is none).
+//   * `@include ... using (...)` parameters are `FunctionParameter` nodes in
+//     the content block's `Declarations` scope; a bare `@include name { ... }`
+//     block is still a declarations scope even without parameters.
+//   * parenthesized SCSS values (`(a: 1, b: 2)` maps) keep their `:`, `,` and
+//     `)` inside the expression text, so the variable symbol value matches
+//     upstream; `@for` / `@each` bindings are only attached when the prelude
+//     is complete enough that upstream reaches `_parseBody`.
+//   * upstream `_parseModuleMember` leaves a dangling `.` in front of `}` out
+//     of the expression (`a { width: math. }` has Expression `math`), so
+//     completion after `math.|` / `foo.|` starts from the declaration value
+//     list; before `;` (`math.|;`) the dot stays and yields no items.
 //
-// Not modelled (documented remaining gaps in `css_completion.dart`): SCSS
-// control-flow (`@if`/`@for`/`@each`/`@while` bodies are parsed tolerantly but
-// control variables/lists are not registered as symbols), modules / `@use` /
-// `@forward` import-path completion, detached rulesets, guards, LESS lookups
-// and `~`/`e()` escapes, interpolation inside arbitrary identifiers
-// (`foo-#{$x}`), `@content` arguments and namespace qualified mixins
-// (`module.mixin`).
+// Not modelled (documented remaining gaps in `css_completion.dart`): `@if`/
+// `@while` bodies without bindings are parsed tolerantly, SCSS namespace
+// qualified mixins (`module.mixin` is parsed as a two-part reference with the
+// module dropped), `@content(...)` arguments (left to the generic at-rule),
+// `@import` string-literal paths, malformed control-flow prelude recovery
+// (upstream resyncs past the block instead of parsing the body), LESS
+// detached rulesets, guards, lookups and `~`/`e()` escapes, and interpolation
+// inside arbitrary identifiers (`foo-#{$x}`) / placeholder selectors.
 //
 // Validation (contained slice, see `css_diagnostics.dart`): the parser scans
 // with `CssScanner(lineComments: true)` (SCSS/LESS `//` comments are skipped,
@@ -213,6 +233,30 @@ class CssMixinReference extends CssNode {
   /// Argument list with [CssFunctionArgument] children (only when a
   /// parenthesis pair was parsed).
   final CssArguments? arguments;
+}
+
+/// SCSS `@include foo using ($a, $b: 2px) { ... }` / `@include foo { ... }`
+/// content block (upstream `MixinContentDeclaration`). Upstream parses the
+/// optional `using (...)` parameters as `FunctionParameter` nodes and the
+/// `{ ... }` body as `Declarations`; `ScopeBuilder.visitFunctionParameterNode`
+/// puts the parameters in the body `Declarations` scope (no
+/// `argument from '<mixin>'` detail, because the parent is not a
+/// `MixinDeclaration`). A plain `@content;` inside a mixin is not this node.
+class CssMixinContentDeclaration extends CssNode {
+  CssMixinContentDeclaration(
+    int start,
+    int end, {
+    this.parameters = const <CssFunctionParameter>[],
+    this.declarations,
+    this.hasUsing = false,
+  }) : super(CssNodeType.mixinContentDeclaration, start, end);
+
+  final List<CssFunctionParameter> parameters;
+  final CssDeclarations? declarations;
+
+  /// Whether the block was introduced by `using (...)`. Upstream does not
+  /// expose this on the node; it is kept for tests/diagnostics only.
+  final bool hasUsing;
 }
 
 /// SCSS `@extend selector` (upstream `ExtendsReference`).
@@ -1974,13 +2018,17 @@ class CssScssLessParser {
       identifier = CssIdentifier(second.start, second.end, second.text);
     }
     if (_current.type != CssTokenType.parenL) {
+      // Upstream: `if (peekIdent('using') || peek(CurlyL)) setContent(...)`.
+      final CssMixinContentDeclaration? content =
+          _isScssContentStart() ? _parseScssMixinContentDeclaration() : null;
       final CssMixinReference ref = CssMixinReference(
         at.start,
-        identifier.end,
+        content?.end ?? identifier.end,
         name: identifier.name,
         identifier: identifier,
       );
       ref.addChild(identifier);
+      if (content != null) ref.addChild(content);
       return ref;
     }
     final CssToken open = _advance();
@@ -2015,16 +2063,67 @@ class CssScssLessParser {
     }
     final CssToken close = _advance();
     arguments.end = close.start;
+    final CssMixinContentDeclaration? content =
+        _isScssContentStart() ? _parseScssMixinContentDeclaration() : null;
     final CssMixinReference ref = CssMixinReference(
       at.start,
-      close.end,
+      content?.end ?? close.end,
       name: identifier.name,
       identifier: identifier,
       arguments: arguments,
     );
     ref.addChild(identifier);
     ref.addChild(arguments);
+    if (content != null) ref.addChild(content);
     return ref;
+  }
+
+  /// Upstream `_parseMixinReference` tail: `using (...)` or a bare `{ ... }`
+  /// block after `@include name(args)`.
+  bool _isScssContentStart() =>
+      _current.type == CssTokenType.curlyL ||
+      (_current.type == CssTokenType.ident &&
+          _current.text.toLowerCase() == 'using');
+
+  /// Upstream `_parseMixinContentDeclaration`: optional `using (...)` with
+  /// `FunctionParameter`s (the same grammar as mixin/function parameters),
+  /// then an optional `{ ... }` body parsed as declarations.
+  CssMixinContentDeclaration _parseScssMixinContentDeclaration() {
+    final int start = _current.start;
+    bool hasUsing = false;
+    List<CssFunctionParameter> parameters = const <CssFunctionParameter>[];
+    if (_current.type == CssTokenType.ident &&
+        _current.text.toLowerCase() == 'using') {
+      hasUsing = true;
+      _advance();
+      if (_current.type != CssTokenType.parenL) {
+        // Upstream `finish(node, LeftParenthesisExpected, [CurlyL])`.
+        _emitError(CssErrorCode.leftParentExpected, _current);
+        return CssMixinContentDeclaration(
+          start,
+          _lastEnd > start ? _lastEnd : start,
+          hasUsing: hasUsing,
+        );
+      }
+      parameters = _parseParameters(isScss: true);
+    }
+    CssDeclarations? declarations;
+    if (_current.type == CssTokenType.curlyL) {
+      declarations = _parseDeclarations(styleRuleBody: true);
+    }
+    final int end = declarations?.end ?? (_lastEnd > start ? _lastEnd : start);
+    final CssMixinContentDeclaration content = CssMixinContentDeclaration(
+      start,
+      end,
+      parameters: parameters,
+      declarations: declarations,
+      hasUsing: hasUsing,
+    );
+    for (final CssFunctionParameter parameter in parameters) {
+      content.addChild(parameter);
+    }
+    if (declarations != null) content.addChild(declarations);
+    return content;
   }
 
   CssFunctionArgument? _parseMixinArgument() {
@@ -2187,11 +2286,23 @@ class CssScssLessParser {
     final CssValueExpression expression = CssValueExpression(start, start);
     int end = start;
     bool hasContent = false;
+    // Parenthesized expressions (`(a: 1, b: 2)` maps, grouping) keep `:`,
+    // `,` and `)` inside the value; only top-level commas/parens stop a
+    // function argument or parameter default.
+    int parenDepth = 0;
     while (!_atEnd) {
       final CssToken token = _current;
-      if (stopAtParenR && token.type == CssTokenType.parenR) break;
+      if (stopAtParenR &&
+          parenDepth == 0 &&
+          token.type == CssTokenType.parenR) {
+        break;
+      }
       if (stopAtCurlyR && token.type == CssTokenType.curlyR) break;
-      if (stopAtComma && token.type == CssTokenType.comma) break;
+      if (stopAtComma &&
+          parenDepth == 0 &&
+          token.type == CssTokenType.comma) {
+        break;
+      }
       if (token.type == CssTokenType.semicolon ||
           token.type == CssTokenType.curlyR ||
           token.type == CssTokenType.curlyL ||
@@ -2200,6 +2311,7 @@ class CssScssLessParser {
       }
       // `ident:` is the next declaration's property (missing `;`).
       if (hasContent &&
+          parenDepth == 0 &&
           token.type == CssTokenType.ident &&
           _peek(1).type == CssTokenType.colon &&
           !_peek(1).leadingWhitespace) {
@@ -2323,6 +2435,8 @@ class CssScssLessParser {
         break;
       }
       // Any other delimiter/operator is part of the value.
+      if (token.type == CssTokenType.parenL) parenDepth++;
+      if (token.type == CssTokenType.parenR && parenDepth > 0) parenDepth--;
       _advance();
       expression.addChild(
         CssTerm(

@@ -4965,6 +4965,39 @@ class _MonacoEditorController implements MonacoEditorController {
         : isQuotePair
         ? config.shouldAutoCloseBefore.quote
         : config.shouldAutoCloseBefore.bracket;
+    // `pair.shouldAutoClose(scopedLineTokens, column)`
+    // (`cursorTypeEditOperations.ts:307-311`): a pair with `notIn` must not
+    // close inside a token of a listed type. The port derives the standard
+    // token type from the token scope, the same approximation the indentation
+    // consumers use (`inspectTokenTypeForScope` -> `_reindentTokenType`);
+    // without a tokenizer the line is `Other` and every pair is allowed, like
+    // upstream's null tokenization.
+    if (pair.notIn != null && pair.notIn!.isNotEmpty) {
+      final List<ReindentLineToken>? lineTokens = _reindentLineTokensProvider()
+          ?.call(position.lineNumber);
+      if (lineTokens != null && lineTokens.isNotEmpty) {
+        // `StandardAutoClosingPairConditional.shouldAutoClose` inspects the
+        // token at `column - 2` (the character before the caret); negative
+        // offsets resolve to the first token, like upstream's binary search.
+        final int beforeCaretIndex = position.column - 2;
+        final int tokenType = tokenTypeAt(
+          lineTokens,
+          beforeCaretIndex < 0 ? 0 : beforeCaretIndex,
+        );
+        final String standardTokenType = switch (tokenType) {
+          ReindentTokenType.string => 'string',
+          ReindentTokenType.comment => 'comment',
+          ReindentTokenType.regex => 'regex',
+          _ => 'other',
+        };
+        if (!auto_closing.isAutoCloseAllowedInTokenType(
+          pair,
+          standardTokenType,
+        )) {
+          return false;
+        }
+      }
+    }
     return auto_closing.shouldAutoClosePair(
       pair: pair,
       lineContent: line,

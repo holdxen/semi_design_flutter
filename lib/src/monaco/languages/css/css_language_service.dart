@@ -213,7 +213,10 @@ class CssLanguageService {
   /// `@function` proposals, SCSS `@extend` rule symbols, SCSS built-in /
   /// color / selector functions, LESS built-in / color functions, and the
   /// SCSS/LESS property / top-level / selector lists (`scssAtDirectives`,
-  /// `@use`/`@forward` module loaders, LESS selector completions). Callers must
+  /// `@use`/`@forward` module loaders, LESS selector completions), SCSS
+  /// `@for`/`@each` loop bindings in the body scope, `@use`/`@forward`
+  /// string-literal import paths (`sass:math` …), and `@include ... using
+  /// (...)` content-block parameters. Callers must
   /// pass the [parse] result produced by the same service (or let
   /// [completion] parse the text itself) so the tree carries the matching
   /// language mode. See `css_completion.dart` for the exact surface and the

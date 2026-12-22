@@ -89,6 +89,7 @@ enum CssNodeType {
   functionArgument,
   extendsReference,
   stringLiteral,
+  mixinContentDeclaration,
 }
 
 /// Base class for all CSS AST nodes. Offsets are UTF-16, `end` exclusive.

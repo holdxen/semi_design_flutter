@@ -22,18 +22,22 @@
 //     `SurroundSelectionOperation._isSurroundSelectionType` (surroundingPairs
 //     map + autoSurround).
 //
-// Remaining token-gate gap: `CharacterPair.notIn` (`string` / `comment` /
-// `regex`) is only consumed upstream by `pair.shouldAutoClose(scopedLineTokens)`
-// in `getAutoClosingPair` (`:298-303`); the port has no standard-token-type
-// stream in this path, so `notIn` is preserved on the cached auto-closing pairs
-// but not acted on yet.
+// Token gate: `CharacterPair.notIn` (`string` / `comment` / `regex`) is
+// consumed from the scope-derived standard token type (the indentation
+// consumers' `inspectTokenTypeForScope` approximation, `:307-311` /
+// `languageConfiguration.ts:335-357`). Upstream's neutral-character
+// `getTokenTypeIfInsertingCharacter` probe (`:317-324`) is not modeled.
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:semi_design_flutter/src/monaco/controller/editor_options.dart';
 import 'package:semi_design_flutter/src/monaco/controller/monaco_editor_controller.dart';
+import 'package:semi_design_flutter/src/monaco/language/auto_closing.dart'
+    show isAutoCloseAllowedInTokenType;
 import 'package:semi_design_flutter/src/monaco/language/language_configuration.dart';
 import 'package:semi_design_flutter/src/monaco/language/language_features.dart'
     show MonacoDisposable;
+import 'package:semi_design_flutter/src/monaco/language/tokenization/tokenization_registry.dart';
+import 'package:semi_design_flutter/src/monaco/language/tokenization/tokenization_types.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/position.dart';
 import 'package:semi_design_flutter/src/monaco/textbuffer/selection.dart';
 
@@ -54,6 +58,50 @@ MonacoEditorController _controller({
   );
   addTearDown(controller.dispose);
   return controller;
+}
+
+/// Scope tokenizer for the `notIn` tests: a line starting with `//` is a
+/// comment token and a line starting with `"` is a string token; everything
+/// else is plain text (`Other`). Like the indentation consumers, the port
+/// derives the standard token type from the token scope.
+class _ScopeTokenizer extends StatefulTokenizationSupport<TokenizerState> {
+  const _ScopeTokenizer();
+
+  @override
+  String get languageId => 'notinlang';
+
+  @override
+  String get tokenPostfix => 'ni';
+
+  @override
+  TokenizerState get initialState => const _PlainTokenizerState();
+
+  @override
+  TokenizationLineResult tokenizeLineWithState(
+    String line,
+    TokenizerState state,
+  ) {
+    final TokenLineBuilder builder = TokenLineBuilder(
+      line: line,
+      defaultPostfix: 'ni',
+    );
+    if (line.startsWith('//')) {
+      builder.add(0, line.length, 'comment');
+    } else if (line.startsWith('"')) {
+      builder.add(0, line.length, 'string');
+    }
+    return TokenizationLineResult(tokens: builder.build(), endState: state);
+  }
+}
+
+class _PlainTokenizerState extends TokenizerState {
+  const _PlainTokenizerState();
+
+  @override
+  TokenizerState clone() => this;
+
+  @override
+  bool equals(TokenizerState other) => other is _PlainTokenizerState;
 }
 
 void main() {
@@ -443,6 +491,109 @@ void main() {
       );
       expect(disabled.value, '<!--\n<!--');
       expect(disabled.selections, <Selection>[caret(1, 5), caret(2, 5)]);
+    });
+  });
+
+  group('autoClosingPairs notIn token gate', () {
+    // `StandardAutoClosingPairConditional.shouldAutoClose`
+    // (`languageConfiguration.ts:348-357`): a pair with `notIn` does not
+    // auto-close when the token before the caret has one of the listed
+    // standard token types. The port derives that type from the token scope
+    // (`inspectTokenTypeForScope`), the same approximation the indentation
+    // consumers use; a language without a tokenizer behaves like upstream's
+    // null tokenization (everything `Other`).
+    const LanguageConfiguration configuration = LanguageConfiguration(
+      autoClosingPairs: <CharacterPair>[
+        CharacterPair('"', '"', notIn: <String>['string', 'comment']),
+        CharacterPair("'", "'", notIn: <String>['string']),
+        CharacterPair('(', ')', notIn: <String>['comment']),
+      ],
+    );
+    const CharacterPair doubleQuote = CharacterPair(
+      '"',
+      '"',
+      notIn: <String>['string', 'comment'],
+    );
+    const CharacterPair singleQuote = CharacterPair(
+      "'",
+      "'",
+      notIn: <String>['string'],
+    );
+    const CharacterPair paren = CharacterPair(
+      '(',
+      ')',
+      notIn: <String>['comment'],
+    );
+
+    MonacoEditorController tokenizedController(
+      String text,
+      LanguageConfigurationRegistry registry,
+    ) {
+      final MonacoEditorController controller = _controller(
+        text: text,
+        languageId: 'notinlang',
+        registry: registry,
+      );
+      controller.tokenizationRegistry = LanguageTokenizationRegistry()
+        ..register('notinlang', const _ScopeTokenizer());
+      return controller;
+    }
+
+    test('notIn blocks quotes/pairs inside string and comment tokens', () {
+      final LanguageConfigurationRegistry registry =
+          LanguageConfigurationRegistry()..register('notinlang', configuration);
+
+      // `// ` is a comment token; the char before the caret is the space, so
+      // the word-character quote guard does not interfere.
+      final MonacoEditorController comment = tokenizedController(
+        '// ',
+        registry,
+      );
+      expect(comment.canAutoClosePair(doubleQuote, 3), isFalse);
+      expect(comment.canAutoClosePair(singleQuote, 3), isTrue);
+      expect(comment.canAutoClosePair(paren, 3), isFalse);
+
+      // `" ` is a string token.
+      final MonacoEditorController string = tokenizedController('" ', registry);
+      expect(string.canAutoClosePair(doubleQuote, 2), isFalse);
+      expect(string.canAutoClosePair(singleQuote, 2), isFalse);
+      // `comment` is not in the paren pair's notIn list.
+      expect(string.canAutoClosePair(paren, 2), isTrue);
+
+      // `Other` tokens allow every pair.
+      final MonacoEditorController plain = tokenizedController(
+        'abc ',
+        registry,
+      );
+      expect(plain.canAutoClosePair(doubleQuote, 4), isTrue);
+      expect(plain.canAutoClosePair(paren, 4), isTrue);
+    });
+
+    test(
+      'without a tokenizer every token is Other and notIn does not block',
+      () {
+        final LanguageConfigurationRegistry registry =
+            LanguageConfigurationRegistry()
+              ..register('notinlang', configuration);
+        final MonacoEditorController controller = _controller(
+          text: '// ',
+          languageId: 'notinlang',
+          registry: registry,
+        );
+        expect(controller.canAutoClosePair(doubleQuote, 3), isTrue);
+        expect(controller.canAutoClosePair(paren, 3), isTrue);
+      },
+    );
+
+    test('isAutoCloseAllowedInTokenType mirrors isOK', () {
+      expect(isAutoCloseAllowedInTokenType(doubleQuote, 'string'), isFalse);
+      expect(isAutoCloseAllowedInTokenType(doubleQuote, 'comment'), isFalse);
+      expect(isAutoCloseAllowedInTokenType(doubleQuote, 'regex'), isTrue);
+      expect(isAutoCloseAllowedInTokenType(doubleQuote, 'other'), isTrue);
+      expect(isAutoCloseAllowedInTokenType(singleQuote, 'string'), isFalse);
+      expect(isAutoCloseAllowedInTokenType(singleQuote, 'comment'), isTrue);
+      expect(isAutoCloseAllowedInTokenType(paren, 'comment'), isFalse);
+      expect(isAutoCloseAllowedInTokenType(paren, 'string'), isTrue);
     });
   });
 

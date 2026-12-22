@@ -63,7 +63,11 @@
 // scopes, `#{...}`/`@{...}` interpolation, `@mixin`/`@include`/`@function`/
 // `@extend`, `.mixin()`/`#mixin()`, SCSS/LESS built-in/color/selector
 // functions, SCSS at-directives/module loaders and the SCSS/LESS property/
-// top-level/selector lists. SCSS/LESS validation is a contained slice over
+// top-level/selector lists, `@for`/`@each` loop bindings in the body scope,
+// `@use`/`@forward` string-literal import-path module builtins
+// (`sass:math` …; no module-member completion exists upstream) and
+// `@include ... using (...)` content-block parameters. SCSS/LESS validation is
+// a contained slice over
 // the same parser: upstream's shared `CSSValidation` pipeline (parse errors
 // first, then lint; `source` = `scss`/`less`) with the syntax errors captured
 // in `reference/upstream_scss_less_validation_reference.json` (see
@@ -71,8 +75,8 @@
 // folding, selection, colors, hover and navigation remain CSS-only;
 // `css_scss_less_parser.dart` is a completion-oriented parser, not a full
 // port. See `css_completion.dart` for the exact completion surface and
-// remaining gaps (import-path modules, control-flow symbols, LESS detached
-// rulesets/lookups, ...).
+// remaining gaps (LESS detached rulesets/lookups, SCSS `module.mixin`
+// namespaces, `@import` string paths, arbitrary identifier interpolation, ...).
 // Navigation deviations (custom-property sets, grid-line names, unicode
 // ranges) are listed in `css_navigation.dart`.
 

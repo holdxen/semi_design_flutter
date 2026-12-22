@@ -1340,7 +1340,7 @@ void main() {
             treeData: data,
             defaultExpandAll: true,
             selectionMode: SemiTreeSelectionMode.multiple,
-            selectedKeys: const <String>['b'],
+            selectedKeys: const <String>{'b'},
             onSelectionChange: changes.add,
           ),
         );
@@ -1361,7 +1361,7 @@ void main() {
           SemiTree(
             treeData: data,
             defaultExpandAll: true,
-            selectedKeys: const <String>['b'],
+            selectedKeys: const <String>{'b'},
             onSelectionChange: changes.add,
           ),
         );
@@ -1382,7 +1382,7 @@ void main() {
             treeData: data,
             defaultExpandAll: true,
             multiple: true,
-            selectedKeys: const <String>['b'],
+            selectedKeys: const <String>{'b'},
             onSelectionChange: changes.add,
           ),
         );
@@ -1415,7 +1415,7 @@ void main() {
             treeData: data,
             defaultExpandAll: true,
             selectionMode: SemiTreeSelectionMode.multiple,
-            selectedKeys: const <String>['b'],
+            selectedKeys: const <String>{'b'},
             renderLabelWithState: (state, node) {
               seen[node.key] = state;
               return Text('${node.key}${state.selected ? '*' : ''}');
@@ -1479,7 +1479,7 @@ void main() {
             defaultExpandAll: true,
             rowBorderRadius: 6,
             selectionMode: SemiTreeSelectionMode.multiple,
-            selectedKeys: <String>['b'],
+            selectedKeys: <String>{'b'},
           ),
         );
 

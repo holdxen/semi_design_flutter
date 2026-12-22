@@ -14,7 +14,7 @@
 // 生成器 HARDCODES 锚点断言这些片段出现在本文件。
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart' show HardwareKeyboard;
 import 'package:flutter/widgets.dart';
@@ -466,7 +466,7 @@ class SemiTree extends StatefulWidget {
   ///
   /// 非 null 即受控：点击只通过 [onSelectionChange] 回调，不内部改态。
   /// `selectionMode: multiple` 时它就是多选集合；`single` 下只会有一个。
-  final List<String>? selectedKeys;
+  final Set<String>? selectedKeys;
 
   /// 选中集合变化回调（本移植新增）。
   final ValueChanged<Set<String>>? onSelectionChange;
@@ -649,7 +649,7 @@ class _SemiTreeState extends State<SemiTree> {
     _syncSelectionFromValue(initial: true);
     // 受控 `selectedKeys` 优先于 `value`（两者都为空时保持默认空选中）。
     if (widget.selectedKeys != null) {
-      _selectedKeys = List<String>.of(widget.selectedKeys!);
+      _selectedKeys = widget.selectedKeys!.toList();
     }
     _refreshFlatten();
     widget.controller?._attach(this);
@@ -663,9 +663,9 @@ class _SemiTreeState extends State<SemiTree> {
       widget.controller?._attach(this);
     }
     if (widget.selectedKeys != null &&
-        !listEquals(oldWidget.selectedKeys, widget.selectedKeys)) {
+        !setEquals(oldWidget.selectedKeys, widget.selectedKeys)) {
       // build 紧跟着来，不需要 setState（在 didUpdateWidget 里调用也不合适）。
-      _selectedKeys = List<String>.of(widget.selectedKeys!);
+      _selectedKeys = widget.selectedKeys!.toList();
     }
     if (!identical(oldWidget.selectionMode, widget.selectionMode) ||
         oldWidget.multiple != widget.multiple) {

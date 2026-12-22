@@ -123,6 +123,36 @@
 //     variable declarations / control flow / `@return` / warn-debug-error are
 //     parsed; plain declarations are skipped), which is why `color: $|;` after
 //     a variable declaration in a function body proposes the property list.
+//   * `@for` / `@each` control-flow bindings (`ScopeBuilder` `NodeType.For` /
+//     `NodeType.Each`): the loop variables (`@for $i`, `@each $key, $value`;
+//     `CssAtRule.controlVariables`) are registered in the loop body's
+//     `Declarations` scope with no value (no documentation). Nested loops
+//     chain scopes (inner bindings first), inner declarations shadow the loop
+//     binding, and bindings are not visible after the loop. Only a complete
+//     prelude that reaches the body registers bindings (upstream only then
+//     calls `_parseBody`); malformed preludes leave the tolerant body parsed
+//     without bindings (see the remaining-gap note on recovery);
+//   * `@use` / `@forward` string-literal import paths
+//     (`SCSSCompletion.isImportPathParent` / `getCompletionForImportPath`
+//     over `scssModuleBuiltIns`): the literal is a `StringLiteral` child of
+//     the module statement; a cursor inside it or at its end proposes the
+//     seven `sass:*` modules as `kind: module` with markdown documentation
+//     (`Sass documentation` link) and a single-quoted `textEdit` replacing the
+//     whole literal range including quotes (an unclosed literal is just its
+//     opening quote). An offset after the literal (e.g. before `;`) falls
+//     back to the top-level list. Upstream 6.2.14 has no module-member /
+//     namespace completion: `@use "sass:math"; a { width: math.| }` proposes
+//     the normal declaration value list (the expression ends before a
+//     dangling `.` in front of `}`), while `math.|;` and a complete
+//     `math.div(...)` expression yield no items;
+//   * `@include name using ($a, $b: 2px) { ... }` / `@include name { ... }`
+//     content blocks (`CssMixinContentDeclaration`): `using` parameters are
+//     `FunctionParameter` symbols in the block `Declarations` scope (no
+//     `argument from` detail), nested content blocks chain scopes, and a bare
+//     block completes as declarations. `@content(...)` call arguments are not
+//     completed: an empty `$` or `#{...}` argument yields no items; upstream
+//     throws on a complete variable argument (`@content($x|)`), the port
+//     returns an empty list instead of reproducing that crash.
 //
 // SCSS/LESS remaining gaps (documented deviations from upstream):
 //   * validation/diagnostics are only a contained slice for SCSS/LESS (the
@@ -131,14 +161,25 @@
 //     `css_diagnostics.dart`), and formatting, symbols, folding, selection,
 //     colors, hover and navigation for `languageId` scss/less still run the
 //     CSS surface (or are not claimed);
-//   * the SCSS/LESS parser is completion-oriented, not a full port: control
-//     flow bindings (`@for`/`@each` variables) are not registered as symbols,
-//     `@use`/`@forward` string-literal import-path module completion is not
-//     implemented (the top-level module loaders are), `@content` arguments,
-//     SCSS `module.mixin` namespaces in `@include`, LESS detached rulesets /
-//     guards / lookups / `~`-`e()` escapes, and interpolation inside arbitrary
-//     identifiers (`foo-#{$x}`) / placeholder selectors are not modelled.
-//     SCSS/LESS `//` line comments are lexed and skipped by the parser
+//   * the SCSS/LESS parser is completion-oriented, not a full port. Still not
+//     modelled: SCSS `module.mixin` namespace qualification is parsed as a
+//     two-part reference with the module dropped (no module/namespace
+//     symbols or completion), LESS detached rulesets / guards / lookups /
+//     `~`-`e()` escapes, interpolation inside arbitrary identifiers
+//     (`foo-#{$x}`) / placeholder selectors, and `@import` string-literal
+//     paths (CSS import-path completion is participant-only upstream, and
+//     the SCSS parser's `@import` falls through to the generic at-rule).
+//     `@content(...)` arguments are not parsed as a `MixinContentReference`.
+//     Malformed control-flow prelude recovery differs: upstream `finish`
+//     resyncs past the block while the port still parses the body, so e.g.
+//     `@for $i 1 through 3 { a { color: $| } }` yields value proposals here
+//     and top-level items upstream (neither registers `$i`). Control-flow
+//     blocks nested directly in `@function` bodies are parsed as
+//     declaration blocks by the port, while upstream keeps the
+//     `_parseFunctionBodyDeclaration` grammar (plain declarations are skipped):
+//     `@function fn($x) { @for $i ... { width: $|; } }` gives value proposals
+//     here and the property list upstream. SCSS/LESS `//` line comments are
+//     lexed and skipped by the parser
 //     (`CssScanner(lineComments: true)`) for validation; completion behaviour
 //     around them is not separately captured. `var()` first-argument proposals
 //     inside scss/less still use the CSS custom-property collector.
@@ -150,17 +191,21 @@
 // `getCompletionForAtDirectives`, `getCompletionForTopLevel`,
 // `getCompletionsForExtendsReference`, `variableDefaults`, `builtInFuncs`,
 // `colorProposals`, `selectorFuncs`, `scssAtDirectives`, `scssModuleLoaders`,
-// `scssModuleBuiltIns`); `services/lessCompletion.js` `LESSCompletion`
+// `scssModuleBuiltIns`, `isImportPathParent`, `getCompletionForImportPath`);
+// `services/lessCompletion.js` `LESSCompletion`
 // (`createFunctionProposals`, `getTermProposals`, `getColorProposals`,
 // `getCompletionsForDeclarationProperty`, `builtInProposals`,
 // `colorProposals`); `parser/scssParser.js` (`_parseVariableDeclaration`,
 // `_parseInterpolation`, `_parseMixinDeclaration`, `_parseMixinReference`,
+// `_parseMixinContentDeclaration`, `_parseForStatement`, `_parseEachStatement`,
 // `_parseFunctionDeclaration`, `_parseExtends`, `_parseFunctionArgument`,
-// `_parseFunctionBodyDeclaration`), `parser/lessParser.js`
+// `_parseFunctionBodyDeclaration`, `_parseUse`, `_parseForward`,
+// `_parseModuleMember`), `parser/lessParser.js`
 // (`_parseVariableDeclaration`, `_parseInterpolation`,
 // `_parsePropertyIdentifier`, `_tryParseMixinDeclaration`,
 // `_tryParseMixinReference`), `parser/scssScanner.js`, `parser/lessScanner.js`,
-// `parser/cssSymbolScope.js` (`ScopeBuilder`, `Symbols.findSymbolsAtOffset`),
+// `parser/cssSymbolScope.js` (`ScopeBuilder.visitNode` `NodeType.For` /
+// `NodeType.Each` / `FunctionParameter`, `Symbols.findSymbolsAtOffset`),
 // and Monaco `src/languages/features/css/cssWorker.ts` (languageId →
 // getSCSSLanguageService/getLESSLanguageService/getCSSLanguageService).
 //
@@ -669,6 +714,12 @@ class _CssScopeBuilder {
         if (parent is CssMixinDeclaration) {
           scopeNode = parent.declarations;
         } else if (parent is CssFunctionDeclaration) {
+          scopeNode = parent.declarations;
+        } else if (parent is CssMixinContentDeclaration) {
+          // Upstream `visitFunctionParameterNode` uses
+          // `node.getParent().getDeclarations()`, which is the content block
+          // for `@include foo using ($a) { ... }`; parameters are added to
+          // that `Declarations` scope before its body statements.
           scopeNode = parent.declarations;
         }
         _addSymbolToChildScope(

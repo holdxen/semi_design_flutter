@@ -12,10 +12,12 @@
 // no longer chooses the built-in default auto-close-before sets or reads the
 // raw editor options.
 //
-// The token-based part that is deliberately left out: a quote inside a string
-// or comment should not auto-close (the `pair.shouldAutoClose(scopedLineTokens)`
-// and neutral-character checks). That remains a separate backlog item, so
-// `CharacterPair.notIn` is preserved on the cached pairs but not consumed here.
+// The token-based part is partially ported: `notIn` is enforced by
+// `MonacoEditorController.canAutoClosePair` from the scope-derived standard
+// token type the indentation/token-inspector consumers use
+// (`inspectTokenTypeForScope`). Upstream's `getTokenTypeIfInsertingCharacter`
+// neutral-character probe (`cursorTypeEditOperations.ts:317-324`) is not
+// modeled and remains a gap.
 
 import '../controller/editor_options.dart' show MonacoAutoClosingBehavior;
 import '../textbuffer/word_character_classifier.dart'
@@ -70,6 +72,29 @@ bool matchesBeforeText(CharacterPair pair, String text) {
   final RegExp? pattern = _beforeTextPattern(beforeText);
   if (pattern == null) return false;
   return pattern.hasMatch(text);
+}
+
+/// 1:1: `StandardAutoClosingPairConditional.isOK`
+/// (`languageConfiguration.ts:335-346`): `notIn` lists the standard token
+/// types (`'string'`, `'comment'`, `'regex'`) in which the pair must not
+/// auto-close. Every other type (`'other'`) and unknown names are allowed,
+/// like upstream's switch.
+bool isAutoCloseAllowedInTokenType(
+  CharacterPair pair,
+  String standardTokenType,
+) {
+  final List<String>? notIn = pair.notIn;
+  if (notIn == null || notIn.isEmpty) return true;
+  switch (standardTokenType) {
+    case 'string':
+      return !notIn.contains('string');
+    case 'comment':
+      return !notIn.contains('comment');
+    case 'regex':
+      return !notIn.contains('regex');
+    default:
+      return true;
+  }
 }
 
 /// 1:1: `CursorTypeEditOperations._isBeforeClosingBrace`.

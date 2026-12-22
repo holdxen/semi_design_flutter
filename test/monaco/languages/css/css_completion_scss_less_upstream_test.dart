@@ -34,6 +34,10 @@
 //     single-quoted `textEdit` over the literal range, plus the upstream
 //     absence of module-member completion (`math.|` is the plain declaration
 //     value list).
+//   * SCSS `@include ... using (...)` / `@include ... { ... }` content blocks
+//     (`MixinContentDeclaration`): `using` parameters are scope variables in
+//     the content block without `argument from` detail, nested content blocks
+//     chain scopes, and `@content(...)` call arguments yield no items.
 //
 // The parity group compares every captured item field-by-field. The
 // semantics group covers offsets/behaviours the captured samples do not spell
@@ -717,7 +721,9 @@ void main() {
       // upstream expression ends before the dangling dot.
       expect(width.items.first.textEdit?.range, Range(1, 30, 1, 35));
       expect(width.itemDefaults.editRange, Range(1, 30, 1, 35));
-      expect(labels(width), isNot(contains('floor')));
+      // `floor` is the SCSS *global* built-in function (`floor($number)`), not
+      // a `math.*` module member; no `math.*` label is ever proposed.
+      expect(item(width, 'floor').detail, r'floor($number)');
       expect(labels(width), isNot(contains('math.div')));
 
       final CssCompletionList color = completeMarked(
@@ -752,6 +758,110 @@ void main() {
     test('@use inside a rule body is not an import path', () {
       final CssCompletionList list = completeMarked('a { @use "|"; }');
       expect(list.items, isEmpty);
+    });
+
+    test('@include ... using (...) binds parameters in the content block', () {
+      final CssCompletionList list = completeMarked(
+        '@mixin foo { @content; }\n'
+        'a { @include foo using (\$a, \$b: 2px) { color: \$| } }',
+      );
+      final List<CssCompletionItem> vars = variables(list);
+      expect(vars.map((CssCompletionItem i) => i.label), <String>[
+        r'$a',
+        r'$b',
+      ]);
+      // Content parameters are function parameters in a content declaration,
+      // not a mixin declaration: no `argument from '<mixin>'` detail.
+      expect(vars[0].documentation, isNull);
+      expect(vars[0].detail, isNull);
+      expect(vars[0].kind, CssCompletionItemKind.variable);
+      expect(vars[1].documentation?.value, '2px');
+      expect(vars[1].detail, isNull);
+      expect(vars[1].kind, CssCompletionItemKind.variable);
+      expect(vars[1].sortText, 'z');
+      // One-based line 2, columns 47..48 (the `$` of `color: $`).
+      expect(vars[1].textEdit?.range, Range(2, 47, 2, 48));
+    });
+
+    test('content parameters shadow globals; a local follows the parameters', () {
+      final CssCompletionList list = completeMarked(
+        r'$g: red; @mixin foo { @content; }'
+        '\n'
+        r'a { @include foo using ($a: 1px) { color: $| } }',
+      );
+      final List<CssCompletionItem> vars = variables(list);
+      expect(vars.map((CssCompletionItem i) => i.label), <String>[
+        r'$a',
+        r'$g',
+      ]);
+      expect(vars[0].documentation?.value, '1px');
+      expect(vars[0].kind, CssCompletionItemKind.variable);
+      expect(vars[1].documentation?.value, 'red');
+      expect(vars[1].kind, CssCompletionItemKind.color);
+
+      final CssCompletionList shadowed = completeMarked(
+        r'$a: red; @mixin foo { @content; }'
+        '\n'
+        r'a { @include foo using ($a) { color: $| } }',
+      );
+      final CssCompletionItem shadow = variables(shadowed).single;
+      expect(shadow.label, r'$a');
+      expect(shadow.documentation, isNull);
+      expect(shadow.kind, CssCompletionItemKind.variable);
+
+      final CssCompletionList local = completeMarked(
+        '@mixin foo { @content; }\n'
+        'a { @include foo using (\$a) { \$b: 1px; color: \$| } }',
+      );
+      expect(variableLabels(local), <String>[r'$a', r'$b']);
+      expect(variables(local)[1].documentation?.value, '1px');
+    });
+
+    test('nested using content blocks chain scopes', () {
+      final CssCompletionList list = completeMarked(
+        '@mixin foo { @content; }\n'
+        '@mixin bar { @content; }\n'
+        'a { @include foo using (\$a) { @include bar using (\$b) { color: \$| } } }',
+      );
+      expect(variableLabels(list), <String>[r'$b', r'$a']);
+    });
+
+    test('a plain @include block completes as declarations without parameters', () {
+      final CssCompletionList properties = completeMarked(
+        '@mixin foo { @content; }\na { @include foo { | } }',
+      );
+      expect(properties.items, hasLength(1011));
+      expect(properties.items.first.label, '@extend');
+
+      final CssCompletionList value = completeMarked(
+        '@mixin foo { @content; }\na { @include foo { color: \$| } }',
+      );
+      expect(value.items, hasLength(242));
+      expect(variables(value), isEmpty);
+
+      final CssCompletionList local = completeMarked(
+        '@mixin foo { @content; }\na { @include foo { \$x: 1px; color: \$| } }',
+      );
+      expect(variableLabels(local), <String>[r'$x']);
+      expect(variables(local).single.documentation?.value, '1px');
+    });
+
+    test('@content(...) calls yield no items', () {
+      expect(
+        completeMarked('@mixin foo { @content(\$|); }').items,
+        isEmpty,
+      );
+      expect(
+        completeMarked('@mixin foo { @content(#{\$|}); }').items,
+        isEmpty,
+      );
+      // Upstream throws on a *complete* variable argument (`@content($x|)`:
+      // `func.getIdentifier is not a function`); the port returns an empty
+      // list instead of reproducing that crash.
+      expect(
+        completeMarked('@mixin foo(\$x: 1) { @content(\$x|); }').items,
+        isEmpty,
+      );
     });
   });
 
